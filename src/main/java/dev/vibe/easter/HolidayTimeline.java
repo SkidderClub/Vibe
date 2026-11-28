@@ -8,7 +8,7 @@ import java.util.*;
 public final class HolidayTimeline {
     public enum Cue { ROCKET, CREEPER }
     public static final List<String> TEST_NAMES=Collections.unmodifiableList(Arrays.asList(
-            "halloween","christmas","newyear","chinesenewyear","aprilfools","creeper","console","crash","midnight","auto","off"));
+            "halloween","christmas","newyear","chinesenewyear","aprilfools","creeper","console","crash","midnight","auto","off","PirateToken"));
     private final HolidayCalendar calendar;
     private final Random random;
     private Holiday forced,active=Holiday.NONE;

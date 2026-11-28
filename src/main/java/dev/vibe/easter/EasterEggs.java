@@ -18,6 +18,7 @@ public final class EasterEggs {
     private final HolidayTimeline timeline=new HolidayTimeline(new HolidayCalendar(),new Random());
     private final ClientFireworks fireworks=new ClientFireworks();
     private final HolidayRenderer renderer=new HolidayRenderer();
+    private final PirateTokenOverlay pirateToken=new PirateTokenOverlay();
     private final Random random=new Random();
     private WorldClient world;
     private boolean pumpkinDrawn;
@@ -33,7 +34,7 @@ public final class EasterEggs {
     public boolean christmas(){return timeline.active()==Holiday.CHRISTMAS;}
     public void tick(){
         Minecraft mc=Minecraft.getMinecraft();long now=mono();
-        if(world!=mc.theWorld){fireworks.clear();timeline.clear();world=mc.theWorld;}
+        if(world!=mc.theWorld){fireworks.clear();timeline.clear();pirateToken.worldChanged(mc);world=mc.theWorld;}
         timeline.tick(LocalDateTime.now(),now,world!=null&&mc.thePlayer!=null,mc.isGamePaused(),mc.isFullScreen());
         if(world==null||mc.thePlayer==null||mc.isGamePaused())return;
         fireworks.tick(world);drain(mc);
@@ -55,18 +56,28 @@ public final class EasterEggs {
             }
         }
     }
-    public void command(String name){Minecraft mc=Minecraft.getMinecraft();timeline.command(name,LocalDate.now(),mono(),mc.isFullScreen());drain(mc);}
+    public void chestOpened() {
+        if (random.nextInt(1000) == 0) pirateToken.play(Minecraft.getMinecraft(), false);
+    }
+
+    public void command(String name){
+        Minecraft mc=Minecraft.getMinecraft();
+        if ("PirateToken".equalsIgnoreCase(name)) {pirateToken.play(mc, true);return;}
+        if ("off".equalsIgnoreCase(name)) pirateToken.stop(mc);
+        timeline.command(name,LocalDate.now(),mono(),mc.isFullScreen());drain(mc);
+    }
     public void renderPumpkin(ScaledResolution resolution){if(shouldRenderPumpkin()){renderer.pumpkin(resolution.getScaledWidth(),resolution.getScaledHeight());pumpkinDrawn=true;}}
     public void renderEnd(){
         Minecraft mc=Minecraft.getMinecraft();if(mc.theWorld==null||mc.thePlayer==null)return;
         long now=mono();boolean crash=timeline.crash(now,mc.isFullScreen()),console=timeline.console(now),pumpkin=shouldRenderPumpkin()&&!pumpkinDrawn;
-        if(!crash&&!console&&!pumpkin)return;
+        if(!crash&&!console&&!pumpkin&&!pirateToken.active())return;
         ScaledResolution resolution=new ScaledResolution(mc);mc.entityRenderer.setupOverlayRendering();
         if(pumpkin)renderPumpkin(resolution);
         if(crash)renderer.crash(resolution.getScaledWidth(),resolution.getScaledHeight(),timeline.crashProgress(now));
         else if(console)renderer.console(resolution.getScaledWidth(),resolution.getScaledHeight(),timeline.consoleProgress(now));
+        pirateToken.render(mc,resolution.getScaledWidth(),resolution.getScaledHeight(),now);
     }
-    public void clear(){fireworks.clear();timeline.clear();world=null;renderer.close();}
+    public void clear(){fireworks.clear();timeline.clear();world=null;renderer.close();pirateToken.stop(Minecraft.getMinecraft());}
 
     public static float rainStrength(Object world,float partial){return INSTANCE.christmas()?1F:((World)world).getRainStrength(partial);}
     private static boolean snowWeather(){return INSTANCE.christmas()||dev.vibe.module.impl.visual.AmbienceModule.snowActive();}

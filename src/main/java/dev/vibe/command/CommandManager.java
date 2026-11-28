@@ -113,7 +113,7 @@ public final class CommandManager {
             if(mc.thePlayer!=null&&parts.length<=4){net.minecraft.util.BlockPos pos=mc.thePlayer.getPosition();int[] coordinates={pos.getX(),pos.getY(),pos.getZ()};String value=Integer.toString(coordinates[parts.length-2]);if(value.startsWith(needle))results.add(replaceLastToken(input,value));}
         } else if (".e".equals(root)) {
             for (String event : dev.vibe.easter.HolidayTimeline.TEST_NAMES)
-                if (event.startsWith(needle)) results.add(".e " + event);
+                if (event.regionMatches(true, 0, needle, 0, needle.length())) results.add(".e " + event);
         } else if (".toggle".equals(root) || ".t".equals(root)) {
             String payload = input.substring(root.length()).trim();
             String compact = compact(payload);
