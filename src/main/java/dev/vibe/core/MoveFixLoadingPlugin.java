@@ -39,6 +39,7 @@ public final class MoveFixLoadingPlugin implements IFMLLoadingPlugin {
                 "dev.vibe.core.ShopSaverTransformer",
                 "dev.vibe.core.BlockBreakingTransformer",
                 "dev.vibe.core.AdjustTransformer",
+                "dev.vibe.core.LadderClimbTransformer",
                 "dev.vibe.core.TabListTransformer",
                 "dev.vibe.core.RecorderRenderTransformer",
                 "dev.vibe.core.HotbarOverlayTransformer",
