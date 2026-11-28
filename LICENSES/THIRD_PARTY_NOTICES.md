@@ -147,6 +147,13 @@ the original interface design goes to Augustus.
 
 ## Bundled source and assets
 
+### PirateToken overlay
+
+The chest overlay uses the first nine seconds of Himu Motion's [Fortnite Pirate
+Shop Token Animation Overlay](https://www.youtube.com/watch?v=Lpu_0baQJs4).
+Vibe removes the green background, packs the transparent frames as WebP, and
+encodes the trimmed audio as Ogg Vorbis.
+
 ### NES emulator
 
 The adapted ES5 emulator in

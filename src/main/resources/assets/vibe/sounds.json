@@ -1,4 +1,10 @@
 {
+  "easter.pirat_token": {
+    "category": "player",
+    "sounds": [
+      "vibe:easter/pirat_token"
+    ]
+  },
   "battlefront.fire": {
     "category": "player",
     "sounds": [

@@ -62,10 +62,63 @@ public final class HolidayRenderCheck {
             check(crashId==id(renderer,"crash")&&progressId==id(renderer,"progress"),"Crash textures were not cached");
             renderer.close();check(!GL11.glIsTexture(pumpkinId)&&!GL11.glIsTexture(consoleId)&&!GL11.glIsTexture(crashId)&&!GL11.glIsTexture(progressId),"Owned textures leaked");
             checkPlayerViews(fixture);
+            checkPirateToken(fixture);
             check(GL11.glGetError()==GL11.GL_NO_ERROR,"Holiday renderer left a GL error");
             System.out.println("Holiday GPU checks passed: genuine vanilla pumpkin despite a replacement pack, first-person mask with every vanilla helmet and no helmet, no mask in either third-person view including the fallback, transparent eye opening, console reveal, fullscreen crash/progress, texture reuse/disposal and exact GL state restoration.");
         }finally{buffer.destroy();}
     }
+    private static void checkPirateToken(PathTestFixture fixture) throws Exception {
+        EasterEggs eggs = EasterEggs.INSTANCE;
+        Field overlayField = EasterEggs.class.getDeclaredField("pirateToken");
+        overlayField.setAccessible(true);
+        PirateTokenOverlay overlay = (PirateTokenOverlay) overlayField.get(eggs);
+        Field textureField = PirateTokenOverlay.class.getDeclaredField("texture");
+        textureField.setAccessible(true);
+        Field playbackField = PirateTokenOverlay.class.getDeclaredField("playback");
+        playbackField.setAccessible(true);
+        try {
+            new dev.vibe.command.CommandManager().execute(".e PirateToken");
+            check(overlay.active(), "Hidden PirateToken command did not start playback");
+            long timeout = System.nanoTime() + 10_000_000_000L;
+            frame();
+            State before = new State();
+            while (textureField.getInt(overlay) == 0 && System.nanoTime() < timeout) {
+                overlay.render(fixture.mc, W, H, 1000);
+                Thread.sleep(4);
+            }
+            before.same();
+            int texture = textureField.getInt(overlay);
+            check(texture != 0, "First keyed frame could not be decoded");
+
+            Object playback = playbackField.get(overlay);
+            Field finished = playback.getClass().getDeclaredField("finished");
+            finished.setAccessible(true);
+            while (!finished.getBoolean(playback) && System.nanoTime() < timeout) {
+                overlay.render(fixture.mc, W, H, 9999);
+                Thread.sleep(4);
+            }
+            check(finished.getBoolean(playback), "PirateToken decoder did not finish with bounded buffering");
+            frame();
+            before = new State();
+            overlay.render(fixture.mc, W, H, 9999);
+            before.same();
+            BufferedImage composed = capture("pirat-token-960.png");
+            check((composed.getRGB(8, 8) & 0xFFFFFF) == 0x83B4EA, "PirateToken green-screen background was visible");
+            int gold = 0;
+            for (int y = 60; y < 250; y++) for (int x = 0; x < W; x++) {
+                int color = composed.getRGB(x, y);
+                if ((color >> 16 & 255) > 160 && (color & 255) < 160) gold++;
+            }
+            check(gold > 500, "The keyed foreground was missing");
+            check(textureField.getInt(overlay) == texture, "PirateToken should reuse one texture");
+            overlay.render(fixture.mc, W, H, 10000);
+            check(!overlay.active() && !GL11.glIsTexture(texture), "PirateToken did not finish at nine seconds");
+            System.out.println("PirateToken GPU checks passed: hidden command, transparent keyed frames, texture reuse and exact duration.");
+        } finally {
+            eggs.clear();
+        }
+    }
+
     private static void checkPlayerViews(PathTestFixture fixture)throws Exception{
         Minecraft mc=fixture.mc;mc.displayWidth=W;mc.displayHeight=H;mc.gameSettings.guiScale=1;
         PathTestFixture.set(Minecraft.class,mc,"mcLanguageManager",new LanguageManager(new IMetadataSerializer(),"en_US"));
