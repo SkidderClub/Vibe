@@ -1,10 +1,15 @@
 package dev.vibe.core;
 
 import com.google.gson.Gson;
+import com.sun.jna.Library;
+import com.sun.jna.Native;
+import com.sun.jna.Pointer;
+import com.sun.jna.WString;
+import com.sun.jna.ptr.IntByReference;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.RandomAccessFile;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.Method;
 import java.net.SocketAddress;
@@ -25,15 +30,21 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * Discord Rich Presence for Vibe. Opens the local Discord IPC socket, reports
- * the current game (SkyWars / BedWars when the server sidebar says so), the
- * enabled module count and the client website. Every failure is non-fatal:
- * Minecraft keeps running without Discord.
+ * Discord Rich Presence for Vibe. Talks to the local Discord IPC endpoint,
+ * reports the current game (SkyWars / BedWars when the server sidebar says
+ * so), the enabled module count and the client website.
+ *
+ * <p>Windows named pipes opened through java.io are synchronous handles: a
+ * pending read blocks writes, which deadlocks the Discord handshake. The
+ * Windows transport therefore uses JNA's CreateFileW/PeekNamedPipe and polls
+ * with a single thread, so a read is never pending while a frame is written.
+ * Unix sockets allow concurrent read/write, but the same poll loop is used.</p>
  */
 public final class DiscordPresence {
     public static final String CLIENT_ID = "1576211302928621670";
     public static final String WEBSITE = "https://skidderclub.xyz";
     private static final Logger LOG = LogManager.getLogger("Vibe");
+    private static final String HANDSHAKE_JSON = "{\"v\":1,\"client_id\":\"" + CLIENT_ID + "\"}";
     private static final int HANDSHAKE = 0;
     private static final int FRAME = 1;
     private static final int CLOSE = 2;
@@ -42,14 +53,10 @@ public final class DiscordPresence {
     private static final Gson GSON = new Gson();
     private static final long SEND_INTERVAL = 15000L;
     private static final long RETRY_INTERVAL = 30000L;
-    private static final long READY_TIMEOUT = 3000L;
-    private static final long WRITE_TIMEOUT = 2000L;
+    private static final long HANDSHAKE_RETRY = 3000L;
     private static final DiscordPresence INSTANCE = new DiscordPresence();
     private final long started = System.currentTimeMillis() / 1000L;
-    private volatile Object writeLock = new Object();
-    private volatile InputStream input;
-    private volatile OutputStream output;
-    private volatile int generation;
+    private volatile Transport transport;
     private volatile String details = "In the menus";
     private volatile String state = "0/0 modules enabled · skidderclub.xyz";
     private volatile boolean running;
@@ -59,10 +66,8 @@ public final class DiscordPresence {
     private volatile boolean failureLogged;
     private volatile boolean dirty;
     private volatile long lastSend;
-    private volatile long lastFrameAt;
     private volatile long lastGameCheck;
     private Thread worker;
-    private Thread reader;
 
     private DiscordPresence() {
     }
@@ -171,27 +176,39 @@ public final class DiscordPresence {
     private void loop() {
         while (running && !stopping) {
             try {
-                if (!connected) {
-                    connect();
-                    int session = generation;
-                    ready = false;
-                    startReader(session);
-                    send(HANDSHAKE, "{\"v\":1,\"client_id\":\"" + CLIENT_ID + "\"}");
-                    long deadline = System.currentTimeMillis() + READY_TIMEOUT;
-                    while (running && !stopping && connected && session == generation && !ready
-                            && System.currentTimeMillis() < deadline) Thread.sleep(50L);
-                    if (!ready) throw new IOException("Discord did not answer the handshake");
-                    sendActivity();
-                    LOG.info("Discord RPC connected");
-                    failureLogged = false;
-                } else if (dirty || System.currentTimeMillis() - lastSend >= SEND_INTERVAL) {
-                    sendActivity();
+                Transport connection = openTransport();
+                transport = connection;
+                connected = true;
+                ready = false;
+                ByteArrayOutputStream inbox = new ByteArrayOutputStream();
+                long handshakeAt = 0L;
+                while (running && !stopping && connected) {
+                    int available = connection.available();
+                    if (available < 0) throw new IOException("Discord IPC closed");
+                    if (available > 0) {
+                        byte[] chunk = new byte[Math.min(available, 8192)];
+                        int read = connection.read(chunk);
+                        if (read <= 0) throw new IOException("Discord IPC closed");
+                        inbox.write(chunk, 0, read);
+                    }
+                    drain(connection, inbox);
+                    long now = System.currentTimeMillis();
+                    if (!ready) {
+                        if (now - handshakeAt >= HANDSHAKE_RETRY) {
+                            connection.write(frame(HANDSHAKE, HANDSHAKE_JSON));
+                            handshakeAt = now;
+                        }
+                    } else if (dirty || now - lastSend >= SEND_INTERVAL) {
+                        connection.write(frame(FRAME, activityJson()));
+                        lastSend = now;
+                        dirty = false;
+                    }
+                    Thread.sleep(50L);
                 }
-                Thread.sleep(1000L);
             } catch (InterruptedException interrupted) {
                 return;
-            } catch (Exception failure) {
-                close();
+            } catch (Throwable failure) {
+                closeTransport();
                 if (!failureLogged) {
                     LOG.warn("Discord RPC unavailable: {}", failure.toString());
                     failureLogged = true;
@@ -201,8 +218,35 @@ public final class DiscordPresence {
         }
     }
 
-    private void sendActivity() throws IOException {
-        if (stopping) return;
+    /** Reads every complete frame buffered so far and answers Discord pings. */
+    private void drain(Transport connection, ByteArrayOutputStream inbox) throws IOException {
+        while (true) {
+            byte[] data = inbox.toByteArray();
+            if (data.length < 8) return;
+            ByteBuffer header = ByteBuffer.wrap(data, 0, 8).order(ByteOrder.LITTLE_ENDIAN);
+            int opcode = header.getInt();
+            int length = header.getInt();
+            if (length < 0 || length > 1 << 20) throw new IOException("Invalid Discord frame");
+            if (data.length < 8 + length) return;
+            String text = new String(data, 8, length, StandardCharsets.UTF_8);
+            byte[] rest = Arrays.copyOfRange(data, 8 + length, data.length);
+            inbox.reset();
+            inbox.write(rest, 0, rest.length);
+            if (opcode == PING) {
+                connection.write(frame(PONG, text));
+            } else if (opcode == CLOSE) {
+                throw new IOException("Discord closed the IPC connection");
+            } else if (text.contains("\"evt\":\"READY\"")) {
+                if (!ready) LOG.info("Discord RPC connected");
+                ready = true;
+                failureLogged = false;
+            } else if (text.contains("\"evt\":\"ERROR\"")) {
+                LOG.warn("Discord RPC error: {}", text);
+            }
+        }
+    }
+
+    private String activityJson() {
         Map<String, Object> activity = new LinkedHashMap<String, Object>();
         activity.put("details", details);
         activity.put("state", state);
@@ -223,51 +267,21 @@ public final class DiscordPresence {
         payload.put("cmd", "SET_ACTIVITY");
         payload.put("args", args);
         payload.put("nonce", UUID.randomUUID().toString());
-        send(FRAME, GSON.toJson(payload));
-        lastSend = System.currentTimeMillis();
-        dirty = false;
+        return GSON.toJson(payload);
     }
 
-    private void startReader(final int session) {
-        final InputStream stream = input;
-        reader = new Thread(() -> {
-            try {
-                while (running && !stopping && connected && session == generation) {
-                    int opcode = readInt(stream);
-                    int length = readInt(stream);
-                    if (length < 0 || length > 1 << 20) throw new IOException("Invalid RPC frame");
-                    byte[] data = new byte[length];
-                    readFully(stream, data);
-                    lastFrameAt = System.currentTimeMillis();
-                    String text = new String(data, StandardCharsets.UTF_8);
-                    if (opcode == PING) send(PONG, text);
-                    else if (text.contains("\"evt\":\"READY\"")) ready = true;
-                    else if (text.contains("\"evt\":\"ERROR\"")) LOG.warn("Discord RPC error: {}", text);
-                    if (opcode == CLOSE) break;
-                }
-            } catch (Exception ignored) {
-                // Discord closed the pipe or was restarted.
-            } finally {
-                if (running && !stopping && session == generation) {
-                    connected = false;
-                    close();
-                }
-            }
-        }, "Vibe-DiscordRPC-Reader");
-        reader.setDaemon(true);
-        reader.start();
+    private static byte[] frame(int opcode, String json) {
+        byte[] data = json.getBytes(StandardCharsets.UTF_8);
+        ByteBuffer buffer = ByteBuffer.allocate(8 + data.length).order(ByteOrder.LITTLE_ENDIAN);
+        buffer.putInt(opcode).putInt(data.length).put(data);
+        return buffer.array();
     }
 
-    private void connect() throws Exception {
+    private static Transport openTransport() throws Exception {
         if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
             for (int index = 0; index < 10; index++) {
-                try {
-                    RandomAccessFile pipe = new RandomAccessFile("\\\\.\\pipe\\discord-ipc-" + index, "rw");
-                    install(new PipeInput(pipe), new PipeOutput(pipe));
-                    return;
-                } catch (IOException ignored) {
-                    // Try the next Discord client slot.
-                }
+                Pointer handle = WinPipe.open("\\\\.\\pipe\\discord-ipc-" + index);
+                if (handle != null) return new WinPipe(handle);
             }
             throw new IOException("Discord IPC pipe not found");
         }
@@ -276,22 +290,13 @@ public final class DiscordPresence {
             for (int index = 0; index < 10; index++) {
                 try {
                     SocketChannel channel = openUnix(directory + "/discord-ipc-" + index);
-                    install(Channels.newInputStream(channel), Channels.newOutputStream(channel));
-                    return;
+                    return new StreamPipe(Channels.newInputStream(channel), Channels.newOutputStream(channel));
                 } catch (Exception failure) {
                     last = failure;
                 }
             }
         }
         throw last == null ? new IOException("Discord IPC socket not found") : last;
-    }
-
-    private void install(InputStream in, OutputStream out) {
-        input = in;
-        output = out;
-        writeLock = new Object();
-        generation++;
-        connected = true;
     }
 
     private static List<String> unixDirectories() {
@@ -313,69 +318,16 @@ public final class DiscordPresence {
         return SocketChannel.open((SocketAddress) address);
     }
 
-    /**
-     * Writes on a helper thread so a Discord pipe that stopped reading can
-     * never wedge the RPC worker forever; a timeout closes and reconnects.
-     */
-    private void send(final int opcode, final String json) throws IOException {
-        final OutputStream stream = output;
-        final Object lock = writeLock;
-        if (stream == null) throw new IOException("Discord IPC is closed");
-        byte[] data = json.getBytes(StandardCharsets.UTF_8);
-        ByteBuffer header = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN);
-        header.putInt(opcode).putInt(data.length);
-        final byte[] frame = new byte[8 + data.length];
-        System.arraycopy(header.array(), 0, frame, 0, 8);
-        System.arraycopy(data, 0, frame, 8, data.length);
-        Thread sender = new Thread(() -> {
-            try {
-                synchronized (lock) {
-                    stream.write(frame);
-                    stream.flush();
-                }
-            } catch (IOException ignored) {
-            }
-        }, "Vibe-DiscordRPC-Send");
-        sender.setDaemon(true);
-        sender.start();
-        try {
-            sender.join(WRITE_TIMEOUT);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IOException("Discord IPC write interrupted");
-        }
-        if (sender.isAlive()) throw new IOException("Discord IPC write timed out");
-    }
-
-    private static int readInt(InputStream stream) throws IOException {
-        byte[] bytes = new byte[4];
-        readFully(stream, bytes);
-        return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt();
-    }
-
-    private static void readFully(InputStream stream, byte[] target) throws IOException {
-        int offset = 0;
-        while (offset < target.length) {
-            int read = stream.read(target, offset, target.length - offset);
-            if (read < 0) throw new IOException("Discord IPC closed");
-            offset += read;
-        }
-    }
-
-    private void close() {
+    private void closeTransport() {
         connected = false;
         ready = false;
-        OutputStream out = output;
-        InputStream in = input;
-        output = null;
-        input = null;
-        try {
-            if (out != null) out.close();
-        } catch (IOException ignored) {
-        }
-        try {
-            if (in != null) in.close();
-        } catch (IOException ignored) {
+        Transport current = transport;
+        transport = null;
+        if (current != null) {
+            try {
+                current.close();
+            } catch (Exception ignored) {
+            }
         }
     }
 
@@ -383,30 +335,18 @@ public final class DiscordPresence {
         if (stopping) return;
         stopping = true;
         running = false;
-        if (connected) {
-            // Clear the card before the pipe disappears; otherwise Discord can
-            // keep showing the last "Playing ..." activity after the game closed.
-            clearActivity();
+        Transport current = transport;
+        if (current != null) {
             try {
-                send(CLOSE, "{\"code\":1000,\"message\":\"Vibe shutting down\"}");
+                current.write(frame(FRAME, "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + pid()
+                        + ",\"activity\":null},\"nonce\":\"" + UUID.randomUUID() + "\"}"));
+                current.write(frame(CLOSE, "{\"code\":1000,\"message\":\"Vibe shutting down\"}"));
                 Thread.sleep(150L);
             } catch (Exception ignored) {
             }
         }
-        close();
-        Thread reading = reader;
-        if (reading != null) reading.interrupt();
-        Thread working = worker;
-        if (working != null) working.interrupt();
-    }
-
-    /** Sends SET_ACTIVITY with a null activity, which removes Vibe's card. */
-    private void clearActivity() {
-        try {
-            send(FRAME, "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + pid()
-                    + ",\"activity\":null},\"nonce\":\"" + UUID.randomUUID() + "\"}");
-        } catch (Exception ignored) {
-        }
+        closeTransport();
+        if (worker != null) worker.interrupt();
     }
 
     private static void sleep(long millis) {
@@ -433,50 +373,132 @@ public final class DiscordPresence {
         }
     }
 
-    /** RandomAccessFile-backed streams for the Windows Discord named pipe. */
-    private static final class PipeInput extends InputStream {
-        private final RandomAccessFile file;
+    /** One Discord IPC endpoint, polled by the worker thread only. */
+    private interface Transport {
+        /** Available bytes without blocking, or -1 when the peer closed. */
+        int available() throws IOException;
 
-        private PipeInput(RandomAccessFile file) {
-            this.file = file;
+        int read(byte[] buffer) throws IOException;
+
+        void write(byte[] frame) throws IOException;
+
+        void close();
+    }
+
+    /** Unix socket transport. */
+    private static final class StreamPipe implements Transport {
+        private final InputStream in;
+        private final OutputStream out;
+
+        private StreamPipe(InputStream in, OutputStream out) {
+            this.in = in;
+            this.out = out;
         }
 
         @Override
-        public int read() throws IOException {
-            return file.read();
+        public int available() throws IOException {
+            return in.available();
         }
 
         @Override
-        public int read(byte[] buffer, int offset, int length) throws IOException {
-            return file.read(buffer, offset, length);
+        public int read(byte[] buffer) throws IOException {
+            return in.read(buffer, 0, buffer.length);
         }
 
         @Override
-        public void close() throws IOException {
-            file.close();
+        public void write(byte[] frame) throws IOException {
+            out.write(frame);
+            out.flush();
+        }
+
+        @Override
+        public void close() {
+            try {
+                out.close();
+            } catch (IOException ignored) {
+            }
+            try {
+                in.close();
+            } catch (IOException ignored) {
+            }
         }
     }
 
-    private static final class PipeOutput extends OutputStream {
-        private final RandomAccessFile file;
+    /** Windows named pipe transport through JNA, avoiding synchronous-read deadlocks. */
+    private static final class WinPipe implements Transport {
+        private static final int GENERIC_READ = 0x80000000;
+        private static final int GENERIC_WRITE = 0x40000000;
+        private static final int OPEN_EXISTING = 3;
+        private static final int FILE_ATTRIBUTE_NORMAL = 0x80;
+        private final Pointer handle;
 
-        private PipeOutput(RandomAccessFile file) {
-            this.file = file;
+        private WinPipe(Pointer handle) {
+            this.handle = handle;
+        }
+
+        static Pointer open(String name) {
+            try {
+                Pointer handle = Kernel32.INSTANCE.CreateFileW(new WString(name), GENERIC_READ | GENERIC_WRITE, 0,
+                        Pointer.NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, Pointer.NULL);
+                long value = Pointer.nativeValue(handle);
+                if (value == -1L || value == 0L) return null;
+                return handle;
+            } catch (Throwable unavailable) {
+                // JNA is shipped with Minecraft; when it is missing the caller
+                // logs one warning and the client keeps working without RPC.
+                return null;
+            }
         }
 
         @Override
-        public void write(int value) throws IOException {
-            file.write(value);
+        public int available() throws IOException {
+            IntByReference available = new IntByReference();
+            if (!Kernel32.INSTANCE.PeekNamedPipe(handle, Pointer.NULL, 0, null, available, null)) {
+                return -1;
+            }
+            return available.getValue();
         }
 
         @Override
-        public void write(byte[] buffer, int offset, int length) throws IOException {
-            file.write(buffer, offset, length);
+        public int read(byte[] buffer) throws IOException {
+            IntByReference read = new IntByReference();
+            if (!Kernel32.INSTANCE.ReadFile(handle, buffer, buffer.length, read, Pointer.NULL)) {
+                throw new IOException("ReadFile failed: " + Kernel32.INSTANCE.GetLastError());
+            }
+            return read.getValue();
         }
 
         @Override
-        public void close() throws IOException {
-            file.close();
+        public void write(byte[] frame) throws IOException {
+            IntByReference written = new IntByReference();
+            if (!Kernel32.INSTANCE.WriteFile(handle, frame, frame.length, written, Pointer.NULL)
+                    || written.getValue() != frame.length) {
+                throw new IOException("WriteFile failed: " + Kernel32.INSTANCE.GetLastError());
+            }
+        }
+
+        @Override
+        public void close() {
+            Kernel32.INSTANCE.CloseHandle(handle);
+        }
+
+        private interface Kernel32 extends Library {
+            Kernel32 INSTANCE = (Kernel32) Native.loadLibrary("kernel32", Kernel32.class);
+
+            Pointer CreateFileW(WString name, int access, int share, Pointer security, int creation,
+                                int attributes, Pointer template);
+
+            boolean PeekNamedPipe(Pointer pipe, Pointer buffer, int length, IntByReference read,
+                                  IntByReference available, IntByReference left);
+
+            boolean ReadFile(Pointer pipe, byte[] buffer, int length, IntByReference read, Pointer overlapped);
+
+            boolean WriteFile(Pointer pipe, byte[] buffer, int length, IntByReference written, Pointer overlapped);
+
+            boolean CloseHandle(Pointer handle);
+
+            int GetLastError();
         }
     }
 }
+
