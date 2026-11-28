@@ -58,7 +58,7 @@ public final class DiscordPresence {
     private final long started = System.currentTimeMillis() / 1000L;
     private volatile Transport transport;
     private volatile String details = "In the menus";
-    private volatile String state = "0/0 modules enabled · skidderclub.xyz";
+    private volatile String state = "0/0 modules enabled • skidderclub.xyz";
     private volatile boolean running;
     private volatile boolean stopping;
     private volatile boolean connected;
@@ -256,8 +256,12 @@ public final class DiscordPresence {
         Map<String, Object> button = new LinkedHashMap<String, Object>();
         button.put("label", "Website");
         button.put("url", WEBSITE);
+        Map<String, Object> download = new LinkedHashMap<String, Object>();
+        download.put("label", "Download");
+        download.put("url", WEBSITE + "/#download");
         List<Object> buttons = new ArrayList<Object>();
         buttons.add(button);
+        buttons.add(download);
         activity.put("buttons", buttons);
         activity.put("instance", false);
         Map<String, Object> args = new LinkedHashMap<String, Object>();
