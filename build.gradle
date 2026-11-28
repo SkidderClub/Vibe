@@ -67,6 +67,10 @@ dependencies {
     testImplementation 'com.google.code.gson:gson:2.2.4'
     // Cookie login uses the isolated HTTP client already shipped by Minecraft 1.8.9.
     testImplementation 'org.apache.httpcomponents:httpclient:4.3.3'
+    // Discord RPC needs the Windows named-pipe API. Minecraft 1.8.9 already
+    // ships JNA 3.4.0 on the game classpath, so it is compile-time only and is
+    // never shaded into the mod JAR.
+    compileOnly 'net.java.dev.jna:jna:3.4.0'
     // Minecraft is often launched with a JRE image that does not contain
     // javac. Janino produces Java 8 compatible bytecode that remains safe for
     // Forge 1.8.9's legacy ASM transformer.

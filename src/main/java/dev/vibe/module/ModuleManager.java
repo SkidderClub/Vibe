@@ -141,6 +141,7 @@ public final class ModuleManager {
         register(new DebugModule());
         register(new DebugInfoModule());
         register(new LanguageModule());
+        register(new DiscordRpcModule());
         register(new QolModule());
         register(new ShopSaverModule());
         register(new dev.vibe.module.impl.client.JoinClaimModule());

@@ -1,5 +1,6 @@
 package dev.vibe.game.gta8;
 
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.BeforeClass;
@@ -51,6 +52,32 @@ public class Gta8GameTest {
         }
         System.out.println("Traffic cars " + traffic + ", knocked out of lane-following: " + released);
         assertTrue("Traffic should not pile up into collisions", released <= Math.max(2, traffic / 8));
+    }
+
+    @Test public void shootingATrafficCarMakesTheDriverFleeInsteadOfCrashing() throws Exception {
+        Gta8Game g = game();
+        Gta8Game.Input in = new Gta8Game.Input();
+        run(g, 4, in);
+        Gta8Vehicle target = null;
+        for (Gta8Vehicle v : g.vehicles) {
+            if (v.ai != null && v.driver != null && v.driver.kind == Gta8Ped.Kind.CIVILIAN) {
+                target = v;
+                break;
+            }
+        }
+        assertNotNull("The city should spawn a civilian traffic car", target);
+        Gta8Ped driver = target.driver;
+        Gta8Game.Hit hit = new Gta8Game.Hit();
+        hit.vehicle = target;
+        hit.distance = 1.5;
+        Method apply = Gta8Game.class.getDeclaredMethod("applyHit", Gta8Game.Hit.class,
+                double.class, double.class, double.class, double.class, double.class, double.class,
+                Gta8Weapon.class, Gta8Ped.class);
+        apply.setAccessible(true);
+        apply.invoke(g, hit, target.x + 2, target.y + 1.1, target.z, -1, 0, 0, Gta8Weapon.PISTOL, g.player);
+        assertNull("Shooting a car should eject its driver instead of crashing", target.driver);
+        assertEquals(Gta8Ped.State.FLEE, driver.state);
+        assertTrue(driver.fleeTimer > 0);
     }
 
     @Test public void holdingTheSirenKeyTogglesOnce() throws Exception {

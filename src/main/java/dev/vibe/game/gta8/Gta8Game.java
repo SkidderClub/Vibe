@@ -459,7 +459,19 @@ public final class Gta8Game {
                     if (Math.hypot(wx - px, wz - pz) < .55 && !v.burst[i]) { v.burst[i] = true; event(Event.IMPACT, px, py, pz, 2); }
                 }
             }
-            if (v.ai != null) { Gta8Traffic.release(v); if (v.driver != null && v.driver.kind == Kind.CIVILIAN) { exitVehicle(v.driver, v); v.driver.state = State.FLEE; v.driver.fleeX = x; v.driver.fleeZ = z; v.driver.fleeTimer = 12; } }
+            if (v.ai != null) {
+                Gta8Traffic.release(v);
+                // exitVehicle clears v.driver, so keep the civilian in a local
+                // before making them flee.
+                Gta8Ped driver = v.driver;
+                if (driver != null && driver.kind == Kind.CIVILIAN) {
+                    exitVehicle(driver, v);
+                    driver.state = State.FLEE;
+                    driver.fleeX = x;
+                    driver.fleeZ = z;
+                    driver.fleeTimer = 12;
+                }
+            }
             v.lastImpact = 0;
             if (shooter == player && v.model == Gta8Vehicle.Model.POLICE) police.crime(Gta8Police.Crime.ATTACK_COP, player.x, player.z);
             event(Event.IMPACT, px, py, pz, 1);
