@@ -1095,6 +1095,13 @@ public final class ClientEvents {
         }
     }
 
+    @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.LOWEST)
+    public void onChestOpened(GuiOpenEvent event) {
+        if (event.gui instanceof GuiChest && event.gui != minecraft.currentScreen) {
+            dev.vibe.easter.EasterEggs.INSTANCE.chestOpened();
+        }
+    }
+
     @SubscribeEvent
     public void onChat(ClientChatReceivedEvent event) {
         if (event.message != null) {

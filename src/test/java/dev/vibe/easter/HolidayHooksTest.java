@@ -51,6 +51,7 @@ public class HolidayHooksTest {
             CommandManager commands=new CommandManager();
             for(String prefix:Arrays.asList(".",".e"))for(String suggestion:commands.getSuggestions(prefix))assertFalse(suggestion.equals(".e")||suggestion.startsWith(".e "));
             assertTrue(commands.getSuggestions(".e ").contains(".e halloween"));assertEquals(Collections.singletonList(".e christmas"),commands.getSuggestions(".e chr"));
+            assertEquals(Collections.singletonList(".e PirateToken"),commands.getSuggestions(".e Pirate"));
             commands.execute(".help");for(String line:f.player.localMessages)assertFalse(line.contains(".e ")||line.contains(".easter"));
             int count=f.player.localMessages.size();commands.execute(".e off");assertEquals(count,f.player.localMessages.size());assertTrue(f.player.sentMessages.isEmpty());
         }

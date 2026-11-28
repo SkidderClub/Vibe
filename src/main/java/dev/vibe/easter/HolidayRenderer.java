@@ -91,13 +91,13 @@ public final class HolidayRenderer implements AutoCloseable {
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_S,GL12.GL_CLAMP_TO_EDGE);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_T,GL12.GL_CLAMP_TO_EDGE);
         GL11.glTexImage2D(GL11.GL_TEXTURE_2D,0,GL11.GL_RGBA8,image.getWidth(),image.getHeight(),0,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,bytes);return texture;
     }
-    private static void prepare(){
+    static void prepare(){
         GL20.glUseProgram(0);GL11.glDisable(GL11.GL_DEPTH_TEST);GL11.glEnable(GL11.GL_BLEND);GL11.glBlendFunc(GL11.GL_SRC_ALPHA,GL11.GL_ONE_MINUS_SRC_ALPHA);
         for(int unit=1;unit<=2;unit++){GL13.glActiveTexture(GL13.GL_TEXTURE0+unit);GL11.glDisable(GL11.GL_TEXTURE_2D);}
         GL13.glActiveTexture(GL13.GL_TEXTURE0);GL11.glTexEnvi(GL11.GL_TEXTURE_ENV,GL11.GL_TEXTURE_ENV_MODE,GL11.GL_MODULATE);
     }
     private static void rectangle(float x,float y,float w,float h,int color,float opacity){GL11.glDisable(GL11.GL_TEXTURE_2D);GL11.glColor4f((color>>16&255)/255F,(color>>8&255)/255F,(color&255)/255F,opacity);GL11.glBegin(GL11.GL_QUADS);GL11.glVertex2f(x,y);GL11.glVertex2f(x,y+h);GL11.glVertex2f(x+w,y+h);GL11.glVertex2f(x+w,y);GL11.glEnd();}
-    private static void image(int texture,float x,float y,float w,float h,float u0,float v0,float u1,float v1,float opacity){
+    static void image(int texture,float x,float y,float w,float h,float u0,float v0,float u1,float v1,float opacity){
         GL11.glEnable(GL11.GL_TEXTURE_2D);GL11.glBindTexture(GL11.GL_TEXTURE_2D,texture);GL11.glColor4f(1,1,1,opacity);
         GL11.glBegin(GL11.GL_QUADS);GL11.glTexCoord2f(u0,v0);GL11.glVertex2f(x,y);GL11.glTexCoord2f(u0,v1);GL11.glVertex2f(x,y+h);GL11.glTexCoord2f(u1,v1);GL11.glVertex2f(x+w,y+h);GL11.glTexCoord2f(u1,v0);GL11.glVertex2f(x+w,y);GL11.glEnd();
     }
