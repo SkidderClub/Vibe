@@ -6,12 +6,15 @@ import com.sun.jna.Native;
 import com.sun.jna.Pointer;
 import com.sun.jna.WString;
 import com.sun.jna.ptr.IntByReference;
+import dev.vibe.Vibe;
+import dev.vibe.module.impl.client.DiscordRpcModule;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.Method;
+import java.net.IDN;
 import java.net.SocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -56,57 +59,58 @@ public final class DiscordPresence {
     private static final long HANDSHAKE_RETRY = 3000L;
     private static final DiscordPresence INSTANCE = new DiscordPresence();
     private final long started = System.currentTimeMillis() / 1000L;
-    private volatile Transport transport;
-    private volatile String details = "In the menus";
-    private volatile String state = "0/0 modules enabled • skidderclub.xyz";
-    private volatile boolean running;
+    private volatile Activity activity;
     private volatile boolean stopping;
-    private volatile boolean connected;
-    private volatile boolean ready;
-    private volatile boolean failureLogged;
-    private volatile boolean dirty;
-    private volatile long lastSend;
-    private volatile long lastGameCheck;
+    private boolean ready;
+    private boolean failureLogged;
+    private long lastGameCheck;
     private Thread worker;
 
     private DiscordPresence() {
     }
 
-    /** Starts connecting in the background; safe to call more than once. */
-    public static synchronized void start() {
-        if (INSTANCE.running) return;
-        INSTANCE.running = true;
-        INSTANCE.dirty = true;
-        INSTANCE.worker = new Thread(INSTANCE::loop, "Vibe-DiscordRPC");
-        INSTANCE.worker.setDaemon(true);
-        INSTANCE.worker.start();
-        Runtime.getRuntime().addShutdownHook(new Thread(INSTANCE::stop, "Vibe-DiscordRPC-Stop"));
+    /** Stops reporting immediately. The worker owns the IPC disconnect and clear message. */
+    public static void disable() {
+        INSTANCE.updateActivity(null);
     }
 
-    /** Called once per client tick; throttled internally and never blocks. */
+    /** Starts reporting after the profile has been restored and only while the module is enabled. */
     public static void tick() {
-        if (!INSTANCE.running) return;
+        Vibe vibe = Vibe.getInstance();
+        DiscordRpcModule module = vibe == null || vibe.getModuleManager() == null ? null
+                : vibe.getModuleManager().getModule(DiscordRpcModule.class);
+        if (module == null || !module.isEnabled()) {
+            disable();
+            return;
+        }
+        boolean showServer = module.showServer();
+        Activity previous = INSTANCE.activity;
         long now = System.currentTimeMillis();
-        if (now - INSTANCE.lastGameCheck < 5000L) return;
+        if (previous != null && previous.showServer == showServer && now - INSTANCE.lastGameCheck < 5000L) return;
         INSTANCE.lastGameCheck = now;
-        String next = currentDetails(Minecraft.getMinecraft());
-        int[] modules = moduleCounts();
+        String details = currentDetails(Minecraft.getMinecraft(), showServer);
+        int[] modules = moduleCounts(vibe);
         String nextState = modules[0] + "/" + modules[1] + " modules enabled · skidderclub.xyz";
-        boolean changed = false;
-        if (!next.equals(INSTANCE.details)) {
-            INSTANCE.details = next;
-            changed = true;
+        if (previous == null || previous.showServer != showServer || !previous.details.equals(details)
+                || !previous.state.equals(nextState)) {
+            INSTANCE.updateActivity(new Activity(details, nextState, showServer));
         }
-        if (!nextState.equals(INSTANCE.state)) {
-            INSTANCE.state = nextState;
-            changed = true;
-        }
-        if (changed) INSTANCE.dirty = true;
     }
 
-    private static int[] moduleCounts() {
-        dev.vibe.Vibe vibe = dev.vibe.Vibe.getInstance();
-        if (vibe == null || vibe.getModuleManager() == null) return new int[]{0, 0};
+    private synchronized void updateActivity(Activity next) {
+        if (stopping || activity == next) return;
+        boolean toggled = (activity == null) != (next == null);
+        activity = next;
+        if (next != null && worker == null) {
+            worker = new Thread(this::loop, "Vibe-DiscordRPC");
+            worker.setDaemon(true);
+            Runtime.getRuntime().addShutdownHook(new Thread(this::stop, "Vibe-DiscordRPC-Stop"));
+            worker.start();
+        }
+        if (toggled) notifyAll();
+    }
+
+    private static int[] moduleCounts(Vibe vibe) {
         int enabled = 0;
         int total = 0;
         for (dev.vibe.module.Module module : vibe.getModuleManager().getModules()) {
@@ -116,7 +120,7 @@ public final class DiscordPresence {
         return new int[]{enabled, total};
     }
 
-    private static String currentDetails(Minecraft minecraft) {
+    private static String currentDetails(Minecraft minecraft, boolean showServer) {
         if (minecraft == null || minecraft.theWorld == null || minecraft.thePlayer == null) return "In the menus";
         String game;
         switch (dev.vibe.features.ServerGameMode.current()) {
@@ -130,16 +134,11 @@ public final class DiscordPresence {
             default:
                 game = "Playing Minecraft";
         }
-        String server = visibleServer(minecraft);
+        String server = showServer ? visibleServer(minecraft) : null;
         return server == null ? game : game + " on " + server;
     }
 
     private static String visibleServer(Minecraft minecraft) {
-        dev.vibe.module.impl.client.DiscordRpcModule module =
-                dev.vibe.Vibe.getInstance() == null || dev.vibe.Vibe.getInstance().getModuleManager() == null ? null
-                        : dev.vibe.Vibe.getInstance().getModuleManager().getModule(
-                                dev.vibe.module.impl.client.DiscordRpcModule.class);
-        if (module == null || !module.showServer()) return null;
         if (minecraft.isIntegratedServerRunning()) return "Singleplayer";
         net.minecraft.client.multiplayer.ServerData data = minecraft.getCurrentServerData();
         return data == null || data.serverIP == null ? null : visibleHost(data.serverIP);
@@ -152,19 +151,22 @@ public final class DiscordPresence {
      * registrable suffix is matched.
      */
     static String visibleHost(String address) {
-        String host = address.trim().toLowerCase(Locale.ROOT);
-        if (host.startsWith("[")) {
-            int end = host.indexOf(']');
-            if (end < 0) return null;
-            host = host.substring(1, end);
-        } else {
-            int colon = host.indexOf(':');
-            if (colon > 0) host = host.substring(0, colon);
+        String host = address.trim();
+        if (host.startsWith("[")) return null;
+        int colon = host.indexOf(':');
+        if (colon >= 0) {
+            if (!host.substring(colon + 1).matches("[0-9]{1,5}")) return null;
+            host = host.substring(0, colon);
         }
-        if (host.isEmpty() || host.indexOf(':') >= 0) return null;
-        if (host.matches("[0-9.]+")) return null;
+        try {
+            host = IDN.toASCII(host, IDN.USE_STD3_ASCII_RULES).toLowerCase(Locale.ROOT);
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+        if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
+        if (host.indexOf('.') < 0 || host.length() > 253 || host.matches("[0-9.]+")) return null;
         if (isProxyHost(host)) return null;
-        if (host.equals("localhost") || host.endsWith(".local")) return null;
+        if (host.endsWith(".localhost") || host.endsWith(".local")) return null;
         return host;
     }
 
@@ -174,47 +176,69 @@ public final class DiscordPresence {
     }
 
     private void loop() {
-        while (running && !stopping) {
-            try {
-                Transport connection = openTransport();
-                transport = connection;
-                connected = true;
-                ready = false;
-                ByteArrayOutputStream inbox = new ByteArrayOutputStream();
-                long handshakeAt = 0L;
-                while (running && !stopping && connected) {
-                    int available = connection.available();
-                    if (available < 0) throw new IOException("Discord IPC closed");
-                    if (available > 0) {
-                        byte[] chunk = new byte[Math.min(available, 8192)];
-                        int read = connection.read(chunk);
-                        if (read <= 0) throw new IOException("Discord IPC closed");
-                        inbox.write(chunk, 0, read);
+        try {
+            while (awaitActivity()) {
+                boolean failed = false;
+                try (Transport connection = openTransport()) {
+                    runConnection(connection);
+                } catch (InterruptedException interrupted) {
+                    throw interrupted;
+                } catch (Exception | LinkageError failure) {
+                    failed = true;
+                    if (activity != null && !stopping && !failureLogged) {
+                        LOG.warn("Discord RPC unavailable: {}", failure.toString());
+                        failureLogged = true;
                     }
-                    drain(connection, inbox);
-                    long now = System.currentTimeMillis();
-                    if (!ready) {
-                        if (now - handshakeAt >= HANDSHAKE_RETRY) {
-                            connection.write(frame(HANDSHAKE, HANDSHAKE_JSON));
-                            handshakeAt = now;
-                        }
-                    } else if (dirty || now - lastSend >= SEND_INTERVAL) {
-                        connection.write(frame(FRAME, activityJson()));
-                        lastSend = now;
-                        dirty = false;
-                    }
-                    Thread.sleep(50L);
                 }
-            } catch (InterruptedException interrupted) {
-                return;
-            } catch (Throwable failure) {
-                closeTransport();
-                if (!failureLogged) {
-                    LOG.warn("Discord RPC unavailable: {}", failure.toString());
-                    failureLogged = true;
-                }
-                sleep(RETRY_INTERVAL);
+                if (failed) awaitRetry();
             }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private synchronized boolean awaitActivity() throws InterruptedException {
+        while (activity == null && !stopping) wait();
+        return !stopping;
+    }
+
+    private synchronized void awaitRetry() throws InterruptedException {
+        if (activity != null && !stopping) wait(RETRY_INTERVAL);
+    }
+
+    private void runConnection(Transport connection) throws IOException, InterruptedException {
+        ready = false;
+        Activity sent = null;
+        ByteArrayOutputStream inbox = new ByteArrayOutputStream();
+        long handshakeAt = 0L, lastSend = 0L;
+        Activity next;
+        while (!stopping && (next = activity) != null) {
+            int available = connection.available();
+            if (available < 0) throw new IOException("Discord IPC closed");
+            if (available > 0) {
+                byte[] chunk = new byte[Math.min(available, 8192)];
+                int read = connection.read(chunk);
+                if (read <= 0) throw new IOException("Discord IPC closed");
+                inbox.write(chunk, 0, read);
+            }
+            drain(connection, inbox);
+            long now = System.currentTimeMillis();
+            if (!ready) {
+                if (now - handshakeAt >= HANDSHAKE_RETRY) {
+                    connection.write(frame(HANDSHAKE, HANDSHAKE_JSON));
+                    handshakeAt = now;
+                }
+            } else if (next == activity && (next != sent || now - lastSend >= SEND_INTERVAL)) {
+                connection.write(frame(FRAME, activityJson(next)));
+                lastSend = now;
+                sent = next;
+            }
+            Thread.sleep(50L);
+        }
+        if (sent != null) {
+            connection.write(frame(FRAME, "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + pid()
+                    + ",\"activity\":null},\"nonce\":\"" + UUID.randomUUID() + "\"}"));
+            connection.write(frame(CLOSE, "{\"code\":1000,\"message\":\"Vibe Discord Rich Presence stopped\"}"));
         }
     }
 
@@ -246,10 +270,10 @@ public final class DiscordPresence {
         }
     }
 
-    private String activityJson() {
+    private String activityJson(Activity snapshot) {
         Map<String, Object> activity = new LinkedHashMap<String, Object>();
-        activity.put("details", details);
-        activity.put("state", state);
+        activity.put("details", snapshot.details);
+        activity.put("state", snapshot.state);
         Map<String, Object> timestamps = new LinkedHashMap<String, Object>();
         timestamps.put("start", started);
         activity.put("timestamps", timestamps);
@@ -322,40 +346,15 @@ public final class DiscordPresence {
         return SocketChannel.open((SocketAddress) address);
     }
 
-    private void closeTransport() {
-        connected = false;
-        ready = false;
-        Transport current = transport;
-        transport = null;
-        if (current != null) {
-            try {
-                current.close();
-            } catch (Exception ignored) {
-            }
-        }
-    }
-
     private void stop() {
-        if (stopping) return;
-        stopping = true;
-        running = false;
-        Transport current = transport;
-        if (current != null) {
-            try {
-                current.write(frame(FRAME, "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + pid()
-                        + ",\"activity\":null},\"nonce\":\"" + UUID.randomUUID() + "\"}"));
-                current.write(frame(CLOSE, "{\"code\":1000,\"message\":\"Vibe shutting down\"}"));
-                Thread.sleep(150L);
-            } catch (Exception ignored) {
-            }
+        Thread current;
+        synchronized (this) {
+            stopping = true;
+            current = worker;
+            notifyAll();
         }
-        closeTransport();
-        if (worker != null) worker.interrupt();
-    }
-
-    private static void sleep(long millis) {
         try {
-            Thread.sleep(millis);
+            if (current != null) current.join(350L);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
@@ -377,8 +376,19 @@ public final class DiscordPresence {
         }
     }
 
+    private static final class Activity {
+        final String details, state;
+        final boolean showServer;
+
+        Activity(String details, String state, boolean showServer) {
+            this.details = details;
+            this.state = state;
+            this.showServer = showServer;
+        }
+    }
+
     /** One Discord IPC endpoint, polled by the worker thread only. */
-    private interface Transport {
+    private interface Transport extends AutoCloseable {
         /** Available bytes without blocking, or -1 when the peer closed. */
         int available() throws IOException;
 
