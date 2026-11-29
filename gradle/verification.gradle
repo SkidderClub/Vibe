@@ -102,7 +102,7 @@ tasks.register('verifyHolidayProduction', JavaExec) {
     mainClass = 'dev.vibe.verify.HolidayProductionCheck'
     workingDir project.projectDir
     systemProperty 'log4j.configurationFile', project.file('src/test/resources/log4j2-test.xml').absolutePath
-    jvmArgs '-XX:-OmitStackTraceInFastThrow', '-Dfml.coreMods.load=dev.vibe.core.MoveFixLoadingPlugin'
+    jvmArgs '-XX:-OmitStackTraceInFastThrow', "-Dfml.coreMods.load=${project.vibeCorePlugin}"
     args layout.buildDirectory.dir('holiday-production-check').get().asFile.absolutePath, (optifine.isFile() ? 'optifine' : 'forge')
 }
 
@@ -120,7 +120,7 @@ tasks.register('verifyFreecamProduction', JavaExec) {
     mainClass = 'dev.vibe.verify.FreecamProductionCheck'
     workingDir project.projectDir
     systemProperty 'log4j.configurationFile', project.file('src/test/resources/log4j2-test.xml').absolutePath
-    jvmArgs '-XX:-OmitStackTraceInFastThrow', '-Dfml.coreMods.load=dev.vibe.core.MoveFixLoadingPlugin'
+    jvmArgs '-XX:-OmitStackTraceInFastThrow', "-Dfml.coreMods.load=${project.vibeCorePlugin}"
     systemProperty 'legacy.debugClassLoading', 'true'
     systemProperty 'legacy.debugClassLoadingSave', 'true'
     File frozenClient = null
@@ -154,6 +154,8 @@ registerRenderCheck('verifyAmbienceRendering','dev.vibe.ui.ClientChangesRenderCh
         'Checks custom sun/moon, polar curtains, shooting stars, firefly glow/trails and native depth.',false){args 'ambience'}
 registerRenderCheck('verifyVisualEffects', 'dev.vibe.ui.VisualEffectsRenderCheck', 'visual-effects-check',
         'Checks Fog, Torus and the other shader effects.')
+registerRenderCheck('verifyChunkAnimations', 'dev.vibe.ui.render.ChunkAnimationRenderCheck', 'chunk-animation-check',
+        'Checks transformed terrain rendering on both VBO and display-list paths, animation modes and matrix restoration.', true)
 registerRenderCheck('verifyRavenVisuals', 'dev.vibe.ui.RavenVisualRenderCheck', 'raven-visual-check',
         'Checks Raven saturation shader pixels, resize, coexistence and cleanup.')
 registerRenderCheck('verifyChamsRendering', 'dev.vibe.ui.render.esp.ChamsRenderCheck', 'chams-render-check',

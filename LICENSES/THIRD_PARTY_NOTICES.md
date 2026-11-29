@@ -22,7 +22,7 @@ installation and use; the following files have distinct legal/documentation role
 | [AGPL-3.0.txt](AGPL-3.0.txt) | Complete AGPLv3 text for the Schizoid-derived components, distributed here under AGPL-3.0-only. |
 | [LGPL-3.0.txt](LGPL-3.0.txt) | LGPLv3 reference text for IAS and MinecraftAuth; incorporates GPL-3.0.txt. These libraries are not bundled. |
 | [webgl-noise-MIT.txt](webgl-noise-MIT.txt) | Complete MIT permission/warranty text with the Ashima Arts and Stefan Gustavson copyright notices for the noise implementation. |
-| [Mixin-MIT.txt](Mixin-MIT.txt) | MIT text as embedded in the bundled Mixin 0.7.11 JAR, used for the runtime injection layer. |
+| [Mixin-MIT.txt](Mixin-MIT.txt) | MIT text from the Mixin 0.7.11 JAR bundled in Mixin preview builds. |
 | [OFL-1.1.txt](OFL-1.1.txt) | SIL Open Font License for the bundled Noto Sans CJK font. |
 | [FONT_NOTICES.md](FONT_NOTICES.md) | Bundled Standard Galactic and Aurebesh display-font attribution and local license links. |
 | [SCHIZOID.md](SCHIZOID.md) | File-by-file Schizoid provenance, adaptations and source-distribution instructions. |
@@ -132,7 +132,7 @@ explicit in the index.
 | Rhino and Rhino Engine (Mozilla) | 1.7.15 | JavaScript runtime for the NES emulator | [MPL-2.0](https://github.com/mozilla/rhino/blob/Rhino1_7_15_Release/LICENSE.txt) |
 | imgui-java bindings and Windows/Linux/macOS natives (SpaiR) | 1.86.11 | Augustus interface | [Apache-2.0](https://github.com/SpaiR/imgui-java/blob/v1.86.11/LICENSE) |
 | JLayer (JavaZoom) | 1.0.1 | MP3 playback | [LGPL, as declared in the published POM](https://repo.maven.apache.org/maven2/javazoom/jlayer/1.0.1/jlayer-1.0.1.pom) |
-| Mixin (SpongePowered) | 0.7.11 | Runtime injection for classes migrated from the ASM transformers; Forge 1.8.9 does not provide it | [Mixin-MIT.txt](Mixin-MIT.txt) |
+| Mixin (SpongePowered) | 0.7.11 | Runtime injection for the opt-in Mixin preview | [Mixin-MIT.txt](Mixin-MIT.txt) |
 
 Native libraries have additional upstream components: imgui-java includes
 [Dear ImGui](https://github.com/ocornut/imgui/blob/v1.86/LICENSE.txt) (MIT), and WebP ImageIO uses
