@@ -2,51 +2,33 @@ package dev.vibe.core;
 
 import java.util.Map;
 import net.minecraftforge.fml.relauncher.IFMLLoadingPlugin;
+import org.spongepowered.asm.launch.MixinBootstrap;
+import org.spongepowered.asm.mixin.Mixins;
 
-/** Bootstrap for Vibe's client-side movement and rendering hooks. */
+/**
+ * Bootstrap for Vibe's client-side hooks.
+ *
+ * <p>Forge 1.8.9 does not ship Mixin, so the runtime is bundled with this mod. This core plugin
+ * exists purely to start it: {@link MixinBootstrap#init()} installs the Mixin transformer into the
+ * launch class loader, and the configuration below tells it where the mixins live. No ASM
+ * transformer is registered anymore.
+ *
+ * <p>Nothing here may reference Minecraft classes: the core plugin is constructed before the
+ * game is on the class loader.
+ */
 @IFMLLoadingPlugin.Name("VibeMoveFix")
 @IFMLLoadingPlugin.MCVersion("1.8.9")
 @IFMLLoadingPlugin.TransformerExclusions({"dev.vibe.core."})
 public final class MoveFixLoadingPlugin implements IFMLLoadingPlugin {
+    public MoveFixLoadingPlugin() {
+        MixinBootstrap.init();
+        Mixins.addConfiguration("mixins.vibe.json");
+    }
+
+    /** Mixin installs its own transformer; the core plugin contributes none. */
     @Override
     public String[] getASMTransformerClass() {
-        return new String[] {
-                "dev.vibe.core.MoveFixTransformer",
-                "dev.vibe.core.NoEscMenuTransformer",
-                "dev.vibe.core.RewoundTransformer",
-                "dev.vibe.core.NovolineAnimationTransformer",
-                "dev.vibe.core.KeepSprintTransformer",
-                "dev.vibe.core.PhaseTransformer",
-                "dev.vibe.core.ChamsTransformer",
-                "dev.vibe.core.MemeAnimationTransformer",
-                "dev.vibe.core.BigbrainTransformer",
-                "dev.vibe.core.AspectRatioTransformer",
-                "dev.vibe.core.FontLocalizationTransformer",
-                "dev.vibe.core.CustomModelTransformer",
-                "dev.vibe.core.HudItemsTransformer",
-                "dev.vibe.core.GlintTransformer",
-                "dev.vibe.core.BlockDebrisTransformer",
-                "dev.vibe.core.ItemPhysicsTransformer",
-                "dev.vibe.core.RavenFeatureTransformer",
-                "dev.vibe.core.FreecamTransformer",
-                "dev.vibe.core.AmbienceSkyTransformer",
-                "dev.vibe.core.ChunkAnimationTransformer",
-                "dev.vibe.core.ChatCompletionTransformer",
-                "dev.vibe.core.ChatterTitleTransformer",
-                "dev.vibe.core.HudChatTransformer",
-                "dev.vibe.core.WorldLoadTransformer",
-                "dev.vibe.core.WorldClientEntityTransformer",
-                "dev.vibe.core.ShopSaverTransformer",
-                "dev.vibe.core.BlockBreakingTransformer",
-                "dev.vibe.core.AdjustTransformer",
-                "dev.vibe.core.LadderClimbTransformer",
-                "dev.vibe.core.TabListTransformer",
-                "dev.vibe.core.RecorderRenderTransformer",
-                "dev.vibe.core.HotbarOverlayTransformer",
-                "dev.vibe.core.ContainerThemeTransformer",
-                "dev.vibe.core.HolidayTransformer",
-                "dev.vibe.core.BrandingTransformer"
-        };
+        return new String[0];
     }
 
     @Override public String getModContainerClass() { return null; }
