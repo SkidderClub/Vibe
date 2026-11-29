@@ -35,7 +35,7 @@ import org.apache.logging.log4j.Logger;
 /**
  * Discord Rich Presence for Vibe. Talks to the local Discord IPC endpoint,
  * reports the current game (SkyWars / BedWars when the server sidebar says
- * so), the enabled module count and the client website.
+ * so), the enabled module count and where to grab the client and its configs.
  *
  * <p>Windows named pipes opened through java.io are synchronous handles: a
  * pending read blocks writes, which deadlocks the Discord handshake. The
@@ -46,6 +46,8 @@ import org.apache.logging.log4j.Logger;
 public final class DiscordPresence {
     public static final String CLIENT_ID = "1576211302928621670";
     public static final String WEBSITE = "https://skidderclub.xyz";
+    /** Shared configs are published outside the website, so the button links the repo directly. */
+    public static final String CONFIG_REPOSITORY = "https://github.com/SkidderClub/VibeConfig";
     private static final Logger LOG = LogManager.getLogger("Vibe");
     private static final String HANDSHAKE_JSON = "{\"v\":1,\"client_id\":\"" + CLIENT_ID + "\"}";
     private static final int HANDSHAKE = 0;
@@ -277,14 +279,17 @@ public final class DiscordPresence {
         Map<String, Object> timestamps = new LinkedHashMap<String, Object>();
         timestamps.put("start", started);
         activity.put("timestamps", timestamps);
-        Map<String, Object> button = new LinkedHashMap<String, Object>();
-        button.put("label", "Website");
-        button.put("url", WEBSITE);
+        // Discord renders at most two buttons. A plain website link says nothing the client
+        // download does not already say, so the first slot points at the config repository and
+        // the second keeps the client download.
+        Map<String, Object> config = new LinkedHashMap<String, Object>();
+        config.put("label", "Download Config");
+        config.put("url", CONFIG_REPOSITORY);
         Map<String, Object> download = new LinkedHashMap<String, Object>();
         download.put("label", "Download");
         download.put("url", WEBSITE + "/#download");
         List<Object> buttons = new ArrayList<Object>();
-        buttons.add(button);
+        buttons.add(config);
         buttons.add(download);
         activity.put("buttons", buttons);
         activity.put("instance", false);
