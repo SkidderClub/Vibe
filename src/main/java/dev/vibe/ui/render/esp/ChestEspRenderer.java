@@ -26,9 +26,11 @@ public final class ChestEspRenderer {
     private final Minecraft minecraft = Minecraft.getMinecraft();
     private final BoxProjection.Camera camera = new BoxProjection.Camera();
     private final List<ScreenChest> screenChests = new ArrayList<>();
+    private EspGradient gradient;
 
     public void beginFrame() {
         screenChests.clear();
+        gradient = null;
     }
 
     public boolean hasOverlay() {
@@ -36,41 +38,50 @@ public final class ChestEspRenderer {
     }
 
     public void renderWorld(ChestEspModule module) {
-        screenChests.clear();
+        beginFrame();
         if (module == null || !module.isEnabled() || minecraft.theWorld == null || minecraft.thePlayer == null) return;
+        boolean projected = module.is2D(), draw3D = module.is3D();
+        if (!projected && !draw3D) return;
 
         RenderManager view = minecraft.getRenderManager();
         double range = module.getMaxDistance().getDouble();
         double rangeSquared = range * range;
-        boolean projected = module.is2D();
-        ScaledResolution resolution = projected ? new ScaledResolution(minecraft) : null;
-        if (projected) camera.capture();
-        else WorldRenderUtils.begin(true);
+        gradient = gradient(module);
+        ScaledResolution resolution = projected || gradient != null ? new ScaledResolution(minecraft) : null;
+        if (resolution != null) camera.capture();
+        if (draw3D) WorldRenderUtils.begin(true);
         try {
             for (TileEntity tile : minecraft.theWorld.loadedTileEntityList) {
                 if (!(tile instanceof TileEntityChest) && !(tile instanceof TileEntityEnderChest)) continue;
                 if (tile.isInvalid()) continue;
                 BlockPos pos = tile.getPos();
-                AxisAlignedBB bounds = projected ? projectedBox(tile) : SINGLE_3D;
-                if (bounds == null) continue;
+                AxisAlignedBB box2D = projected ? projectedBox(tile) : null;
+                if (box2D == null && !draw3D) continue;
+                AxisAlignedBB distanceBox = box2D == null ? SINGLE_3D : box2D;
                 double distanceSquared = minecraft.thePlayer.getDistanceSq(
-                        pos.getX() + (bounds.minX + bounds.maxX) * .5,
-                        pos.getY() + .5, pos.getZ() + (bounds.minZ + bounds.maxZ) * .5);
+                        pos.getX() + (distanceBox.minX + distanceBox.maxX) * .5,
+                        pos.getY() + .5, pos.getZ() + (distanceBox.minZ + distanceBox.maxZ) * .5);
                 if (distanceSquared > rangeSquared) continue;
                 Type type = typeOf(minecraft.theWorld.getBlockState(pos).getBlock());
                 if (type == null || !module.getStyle(type).enabled.isEnabled()) continue;
 
-                bounds = bounds.offset(pos.getX() - view.viewerPosX, pos.getY() - view.viewerPosY, pos.getZ() - view.viewerPosZ);
+                double x = pos.getX() - view.viewerPosX, y = pos.getY() - view.viewerPosY, z = pos.getZ() - view.viewerPosZ;
                 float distance = (float) (Math.sqrt(distanceSquared) / range);
-                if (projected) {
-                    EspLayout.Rect rect = camera.project(bounds, resolution.getScaledWidth_double(), resolution.getScaledHeight_double());
+                if (box2D != null) {
+                    EspLayout.Rect rect = camera.project(box2D.offset(x, y, z),
+                            resolution.getScaledWidth_double(), resolution.getScaledHeight_double());
                     if (rect != null) screenChests.add(new ScreenChest(rect, type, distance));
-                } else {
-                    drawBox3D(module, type, distance, bounds);
+                }
+                if (draw3D) {
+                    AxisAlignedBB box = SINGLE_3D.offset(x, y, z);
+                    int tint = gradient == null ? 0 : sample(gradient, camera.project(box,
+                            resolution.getScaledWidth_double(), resolution.getScaledHeight_double()),
+                            resolution.getScaledWidth(), resolution.getScaledHeight());
+                    drawBox3D(module, type, distance, box, tint);
                 }
             }
         } finally {
-            if (!projected) WorldRenderUtils.end(true);
+            if (draw3D) WorldRenderUtils.end(true);
         }
     }
 
@@ -106,56 +117,82 @@ public final class ChestEspRenderer {
         try {
             if (module == null || !module.isEnabled() || !module.is2D()) return;
             try (EffectState state = new EffectState()) {
+                ScaledResolution screen = new ScaledResolution(minecraft);
                 setup2D();
                 for (ScreenChest chest : screenChests) {
                     EspLayout.Rect box = chest.rect;
                     if (!DebugOverlay.overlaps((int) box.x, (int) box.y, (int) Math.ceil(box.right()), (int) Math.ceil(box.bottom()))) {
-                        drawBox2D(module, chest.type, chest.distance, box);
+                        drawBox2D(module, chest.type, chest.distance, box, gradient,
+                                screen.getScaledWidth(), screen.getScaledHeight());
                     }
                 }
             }
         } finally {
-            screenChests.clear();
+            beginFrame();
         }
     }
 
-    public static void drawPreview2D(ChestEspModule module, Type type, float distance, EspLayout.Rect box) {
+    public static void drawPreview2D(ChestEspModule module, Type type, float distance, EspLayout.Rect box,
+                                     EspGradient gradient, int width, int height) {
         if (box == null || !module.getStyle(type).enabled.isEnabled()) return;
         boolean clipped = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
         try (EffectState state = new EffectState()) {
             if (clipped) GL11.glEnable(GL11.GL_SCISSOR_TEST);
             setup2D();
-            drawBox2D(module, type, distance, box);
+            drawBox2D(module, type, distance, box, gradient, width, height);
         }
     }
 
     private static void setup2D() {
         GL20.glUseProgram(0);
+        EspPaintShader.invalidateViewport();
         GL11.glDisable(GL11.GL_DEPTH_TEST);
+        GL11.glDisable(GL11.GL_ALPHA_TEST);
         GL11.glDisable(GL11.GL_TEXTURE_2D);
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
     }
 
-    private static void drawBox2D(ChestEspModule module, Type type, float distance, EspLayout.Rect box) {
+    private static void drawBox2D(ChestEspModule module, Type type, float distance, EspLayout.Rect box,
+                                  EspGradient gradient, int screenWidth, int screenHeight) {
         ChestStyle style = module.getStyle(type);
         int fade = fadeColor(module, distance);
+        boolean tinted = gradient == null && module.getColorFade().isEnabled();
         float alpha = opacity(module, distance);
         float minSide = Math.min(box.w, box.h);
         float radius = Math.min(minSide / 2, module.getRounding().getFloat());
         float width = Math.min(minSide, module.getLineWidth().getFloat());
-        Esp2DRenderer.drawSolidBox(box, styleColor(module, style.fill.getArgb(), fade, alpha),
-                styleColor(module, style.outline.getArgb(), fade, alpha), radius, width,
-                module.getBoxStyle().is("Corners"), minSide * module.getCornerLength().getFloat());
+        float length = minSide * module.getCornerLength().getFloat();
+        boolean corners = module.getBoxStyle().is("Corners");
+        Esp2DRenderer.drawBoxLayer(box, styleColor(style.fill.getArgb(), fade, alpha, tinted), radius, 0,
+                false, 0, gradient, screenWidth, screenHeight);
+        if (module.getOutline2D().isEnabled()) {
+            float edge = module.getOutlineWidth().getFloat();
+            Esp2DRenderer.drawBoxLayer(box, styleColor(module.getOutlineColor().getArgb(), 0, alpha, false),
+                    radius, width + 2 * edge, corners, length + edge, null, screenWidth, screenHeight);
+        }
+        Esp2DRenderer.drawBoxLayer(box, styleColor(style.outline.getArgb(), fade, alpha, tinted),
+                radius, width, corners, length, gradient, screenWidth, screenHeight);
     }
 
-    public static void drawBox3D(ChestEspModule module, Type type, float distance, AxisAlignedBB bounds) {
+    public static void drawBox3D(ChestEspModule module, Type type, float distance, AxisAlignedBB bounds, int gradientTint) {
         ChestStyle style = module.getStyle(type);
         if (!style.enabled.isEnabled()) return;
-        int fade = fadeColor(module, distance);
+        boolean global = module.getGlobalGradient().isEnabled();
+        int fade = global ? gradientTint : fadeColor(module, distance);
+        boolean tinted = global || module.getColorFade().isEnabled();
         float alpha = opacity(module, distance);
-        WorldRenderUtils.box(bounds, styleColor(module, style.outline.getArgb(), fade, alpha),
-                styleColor(module, style.fill.getArgb(), fade, alpha), module.getLineWidth().getFloat());
+        WorldRenderUtils.box(bounds, styleColor(style.outline.getArgb(), fade, alpha, tinted),
+                styleColor(style.fill.getArgb(), fade, alpha, tinted), module.getLineWidth().getFloat());
+    }
+
+    public static EspGradient gradient(ChestEspModule module) {
+        return module.getGlobalGradient().isEnabled() ? new EspGradient(module.getGradient(), System.nanoTime() / 1.0e9) : null;
+    }
+
+    public static int sample(EspGradient gradient, EspLayout.Rect box, int width, int height) {
+        return gradient.sample(box == null ? width / 2F : box.x + box.w / 2,
+                box == null ? height / 2F : box.y + box.h / 2, width, height);
     }
 
     private static int fadeColor(ChestEspModule module, float distance) {
@@ -167,8 +204,7 @@ public final class ChestEspRenderer {
         return module.getFadeAlpha().isEnabled() ? 1 - distance : 1;
     }
 
-    private static int styleColor(ChestEspModule module, int base, int fade, float opacity) {
-        boolean useFade = module.getColorFade().isEnabled();
+    private static int styleColor(int base, int fade, float opacity, boolean useFade) {
         int rgb = (useFade ? fade : base) & 0xFFFFFF;
         float fadeAlpha = useFade ? (fade >>> 24) / 255F : 1;
         return rgb | Math.round((base >>> 24) * fadeAlpha * opacity) << 24;

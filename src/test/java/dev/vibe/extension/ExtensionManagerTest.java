@@ -153,6 +153,8 @@ public class ExtensionManagerTest {
         modules.registerDynamic(fixture); fixture.setKey(0);
         ((dev.vibe.setting.NumberSetting) fixture.getSettings().get(0)).setValue(0D);
         assertTrue(config.load("extensions", modules));
+        assertEquals(0, fixture.getKey()); assertEquals(7D, ((dev.vibe.setting.NumberSetting) fixture.getSettings().get(0)).getDouble(), 0);
+        assertTrue(config.load("extensions", modules, true, true));
         assertEquals(42, fixture.getKey()); assertEquals(7D, ((dev.vibe.setting.NumberSetting) fixture.getSettings().get(0)).getDouble(), 0);
     }
     private void activity() throws Exception {

@@ -33,7 +33,7 @@ final class BreezeWorkspace {
     private final Map<String,JsonObject> onlinePreviews=new HashMap<String,JsonObject>();
     private Page page=Page.MODULES;
     private Category category;
-    private boolean favorites,online,fetching,closed,dragging,scrollDragging,withKeys=true,withVisuals=true,inContent,expanded,bookmarkedThemes;
+    private boolean favorites,online,fetching,closed,dragging,scrollDragging,withKeys,withVisuals=true,inContent,expanded,bookmarkedThemes;
     private int x=Integer.MIN_VALUE,y,w,h,side,contentX,contentY,contentW,bottom,maxScroll,tabScroll,maxTabScroll,dragX,dragY,generation,pointerX,pointerY;
     private float scroll,targetScroll;
     private long last=System.nanoTime();

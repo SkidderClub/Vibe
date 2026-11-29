@@ -6,6 +6,7 @@ import dev.vibe.inventory.HotbarSwitches;
 import dev.vibe.module.impl.movement.FlyModule;
 import dev.vibe.network.PacketDelayService;
 import java.lang.reflect.Field;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.Gui;
@@ -21,6 +22,7 @@ import net.minecraftforge.fml.relauncher.ReflectionHelper;
 /** Adjust RewoundFlightMode, adapted to native move and walking phases. */
 public final class AdjustFlight {
     private enum State { DAMAGE, DROP, PEARL, FIREBALL, HOVER, DISABLER }
+    private static final long DAMAGE_WAIT_NANOS = TimeUnit.SECONDS.toNanos(2);
     private final Minecraft mc = Minecraft.getMinecraft();
     private final FlyModule module;
     private final AdjustFlightTracker tracker = new AdjustFlightTracker();
@@ -30,7 +32,8 @@ public final class AdjustFlight {
     private int stage, groundTicks, projectileSlot, projectileStage;
     private double lastDistance, lastX, lastZ, lastGroundY, moveSpeed;
     private long started, hoverStarted, boostUntil;
-    private boolean waitingForDamage, timerOwned, rotated;
+    private long damageDeadline;
+    private boolean timerOwned, rotated;
     private float originalPitch;
     private float previousTimer, lastTimer;
     private volatile boolean blinking;
@@ -45,9 +48,9 @@ public final class AdjustFlight {
 
     public void receive(final Packet<?> packet) {
         tracker.receive(packet, () -> {
-            if (state == State.DAMAGE && stage == 0 && waitingForDamage) {
-                waitingForDamage = false;
-                stage = 1;
+            if (state == State.DAMAGE && damageDeadline != 0) {
+                damageDeadline = 0;
+                if (stage == 0) stage = 1;
             }
         });
     }
@@ -64,6 +67,9 @@ public final class AdjustFlight {
         if (owner != null && (owner != mc.thePlayer || world != mc.theWorld || owner.isDead)) {
             module.setEnabled(false);
             tracker.clear();
+        } else if (state == State.DAMAGE && damageDeadline != 0 && System.nanoTime() - damageDeadline >= 0) {
+            module.setEnabled(false);
+            ClientChat.send("Fly stopped because the server did not confirm fall damage.");
         }
     }
 
@@ -152,7 +158,7 @@ public final class AdjustFlight {
         owner = null;
         world = null;
         stage = groundTicks = projectileStage = 0;
-        waitingForDamage = false;
+        damageDeadline = 0;
         hoverStarted = boostUntil = 0;
         moveSpeed = lastDistance = 0;
     }
@@ -193,11 +199,10 @@ public final class AdjustFlight {
             lastGroundY = mc.thePlayer.posY;
 
         if (state == State.DAMAGE) {
-            if (stage == 0 && mc.thePlayer.onGround && lastDistance > 0 && !waitingForDamage) {
+            if (stage == 0 && mc.thePlayer.onGround && lastDistance > 0 && damageDeadline == 0) {
                 if (!module.rewoundDamage.is("None") && tracker.canDamage() && damage()) {
-                    waitingForDamage = module.rewoundDamage.is("Wait");
-                    if (!waitingForDamage)
-                        stage = 1;
+                    damageDeadline = System.nanoTime() + DAMAGE_WAIT_NANOS;
+                    if (!module.rewoundDamage.is("Wait")) stage = 1;
                 } else {
                     moveSpeed = 0;
                     stage = 4;
@@ -281,6 +286,7 @@ public final class AdjustFlight {
 
         final double baseSpeed = 0.2873 * (1 + 0.2 * boost(Potion.moveSpeed));
         if (state == State.DAMAGE) {
+            final boolean waitingForDamage = stage == 0 && damageDeadline != 0;
             if (stage == 0)
                 moveSpeed = waitingForDamage ? 0 : baseSpeed;
             else if (stage == 1) {

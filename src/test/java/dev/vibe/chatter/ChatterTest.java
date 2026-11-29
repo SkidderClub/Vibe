@@ -111,6 +111,8 @@ public class ChatterTest {
         final List<String> matches=new ArrayList<>();
         Server(String name,String host){this.name=name;this.host=host;}public Object identity(){return id;}public String name(){return name;}public String server(){return host;}
         int interacted=-1;boolean ready=true;
+        int phaseDuration,phases;List<String> phaseBlocks;
+        public boolean blinkPhase(List<String> blocks,int duration){if(!ready)return false;phaseBlocks=new ArrayList<>(blocks);phaseDuration=duration;phases++;return true;}
         public void matched(Source source,Action action){matches.add(source+":"+action);}
         public void message(String text){sent.add(text);}public void leave(){leaves++;}public boolean interact(int slot){if(!ready)return false;interacted=slot;return true;}
     }
@@ -129,5 +131,34 @@ public class ChatterTest {
         engine.data().rules.clear();Rule r=new Rule("Game over",Action.INTERACT,"",0,0,true);r.source=Source.ANY;engine.data().rules.add(r);engine.save();
         engine.receive("Game over",Source.SUBTITLE,server,0);assertEquals(1,engine.pending());Server changed=new Server("Other","other.example");engine.tick(changed,100);assertEquals(-1,changed.interacted);assertEquals(0,engine.pending());
         r.hotbarSlot=9;try{r.validate();fail("Invalid hotbar slot accepted");}catch(IllegalArgumentException expected){}
+    }
+    @Test public void blinkPhaseDefaultsStartImmediatelyAndNeverSendAnEmptyChatMessage()throws Exception{
+        engine.data().rules.clear();Rule rule=new Rule();rule.trigger="Fight starts";rule.action=Action.BLINK_PHASE;
+        rule.validate();assertEquals(0,rule.phaseStartDelay);assertEquals(3000,rule.phaseDuration);
+        engine.data().rules.add(rule);engine.receive("Fight starts",server,100);engine.tick(server,100);
+        assertEquals(1,server.phases);assertEquals(3000,server.phaseDuration);
+        assertEquals(Collections.singletonList("minecraft:glass"),server.phaseBlocks);assertTrue(server.sent.isEmpty());
+        assertEquals(Collections.singletonList("CHAT:BLINK_PHASE"),server.matches);assertEquals("BlinkPhase started",engine.status());
+    }
+    @Test public void blinkPhaseUsesItsOwnDelayAndSnapshotsSelectedBlocksAndDuration()throws Exception{
+        engine.data().rules.clear();Rule rule=new Rule();rule.trigger="Round";rule.action=Action.BLINK_PHASE;rule.phaseStartDelay=1500;rule.phaseDuration=4200;
+        rule.phaseBlocks.add("minecraft:stained_glass_pane");engine.data().rules.add(rule);engine.save();
+        Rule restored=store.load().rules.get(0);assertEquals(rule.phaseBlocks,restored.phaseBlocks);assertEquals(1500,restored.phaseStartDelay);assertEquals(4200,restored.phaseDuration);
+        engine.receive("Round",server,0);rule.phaseBlocks.clear();rule.phaseDuration=8000;engine.tick(server,1499);assertEquals(0,server.phases);
+        engine.tick(server,1500);assertEquals(1,server.phases);assertEquals(4200,server.phaseDuration);assertEquals(2,server.phaseBlocks.size());
+    }
+    @Test public void blinkPhaseFailureDoesNotConsumeOncePerConnectionAndDelayedActionsCancelOnReconnect(){
+        engine.data().rules.clear();Rule rule=new Rule();rule.trigger="go";rule.action=Action.BLINK_PHASE;rule.oncePerConnection=true;engine.data().rules.add(rule);
+        server.ready=false;engine.receive("go",server,0);engine.tick(server,0);assertEquals(0,server.phases);assertTrue(engine.status().startsWith("BlinkPhase skipped"));
+        server.ready=true;engine.receive("go",server,2000);engine.tick(server,2000);assertEquals(1,server.phases);
+        engine.receive("go",server,4000);engine.tick(server,4000);assertEquals(1,server.phases);
+        engine.cancel();rule.phaseStartDelay=1000;engine.receive("go",server,5000);Server next=new Server("Steve","elsewhere.org");engine.tick(next,6000);assertEquals(0,next.phases);
+    }
+    @Test public void blinkPhaseRejectsEmptySelectionsAndInvalidTimingAndLoadsOldRulesWithDefaults(){
+        Rule old=new com.google.gson.Gson().fromJson("{\"trigger\":\"hello\",\"action\":\"MESSAGE\",\"message\":\"hi\"}",Rule.class);old.validate();assertEquals(3000,old.phaseDuration);assertEquals(1,old.phaseBlocks.size());
+        Rule rule=new Rule();rule.trigger="go";rule.action=Action.BLINK_PHASE;rule.phaseBlocks.clear();
+        try{rule.validate();fail();}catch(IllegalArgumentException expected){}
+        rule.phaseBlocks.add("minecraft:glass");rule.phaseDuration=0;try{rule.validate();fail();}catch(IllegalArgumentException expected){}
+        rule.phaseDuration=3000;rule.phaseStartDelay=-1;try{rule.validate();fail();}catch(IllegalArgumentException expected){}
     }
 }

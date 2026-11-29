@@ -131,8 +131,9 @@ public final class PhaseModule extends FeatureModule {
     }
     private void release(){for(Pending item;(item=packets.poll())!=null;){Pending p=item;Runnable write=()->{if(p.ctx.channel().isActive())p.ctx.writeAndFlush(p.packet);};if(p.ctx.executor().inEventLoop())write.run();else p.ctx.executor().execute(write);}}
     public int queuedPackets(){return packets.size();}
-    public static boolean cancelPush(Object player){PhaseModule phase=module(PhaseModule.class);return phase!=null&&phase.isEnabled()&&phase.mode.is("NCP")&&player==phase.mc.thePlayer;}
+    public static boolean cancelPush(Object player){dev.vibe.module.impl.client.ChatterModule chatter=module(dev.vibe.module.impl.client.ChatterModule.class);if(chatter!=null&&chatter.blinkPhase().cancelPush(player))return true;PhaseModule phase=module(PhaseModule.class);return phase!=null&&phase.isEnabled()&&phase.mode.is("NCP")&&player==phase.mc.thePlayer;}
     public static List<AxisAlignedBB> collisions(List<AxisAlignedBB> boxes,Object entity){
+        dev.vibe.module.impl.client.ChatterModule chatter=module(dev.vibe.module.impl.client.ChatterModule.class);if(chatter!=null)boxes=chatter.blinkPhase().collisions(boxes,entity);
         PhaseModule phase=module(PhaseModule.class);if(phase==null||!phase.isEnabled()||phase.mc.thePlayer==null||entity!=phase.mc.thePlayer||phase.mc.theWorld==null)return boxes;
         List<AxisAlignedBB> result=new ArrayList<>(boxes);
         if (phase.adjust.selected())

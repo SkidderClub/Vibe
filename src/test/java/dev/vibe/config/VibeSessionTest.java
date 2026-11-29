@@ -2,6 +2,7 @@ package dev.vibe.config;
 
 import com.google.gson.JsonObject;
 import dev.vibe.Vibe;
+import dev.vibe.command.CommandManager;
 import dev.vibe.hud.HudManager;
 import dev.vibe.module.Category;
 import dev.vibe.module.Module;
@@ -54,14 +55,20 @@ public class VibeSessionTest {
     }
 
     @Test public void restartUsesLatestSessionWhileExplicitLoadStillRestoresTheUntouchedNamedSnapshot() throws Exception {
-        config.restoreSession(f.modules); values.setKey(21); assertTrue(config.save("manual", f.modules));
+        config.restoreSession(f.modules);
+        values.setKey(21);
+        values.text.setValue("Saved profile");
+        assertTrue(config.save("manual", f.modules));
         File profile = new File(config.getDirectory(), "manual.json"); byte[] before = Files.readAllBytes(profile.toPath());
         values.setKey(38); values.text.setValue("unsaved edits"); config.tickSession(f.modules);
         assertTrue(session.isFile()); assertArrayEquals(before, Files.readAllBytes(profile.toPath()));
         config = config(); config.load(f.modules); assertEquals(21, values.getKey());
         assertTrue(config.restoreSession(f.modules)); assertEquals(38, values.getKey()); assertEquals("unsaved edits", values.text.getValue());
         assertEquals("manual", config.getActiveName()); assertEquals(Collections.singletonList("manual"), config.list());
-        assertTrue(config.load("manual", f.modules)); assertEquals(21, values.getKey());
+        assertTrue(new CommandManager().execute(".config load manual"));
+        assertEquals(38, values.getKey());
+        assertEquals("Saved profile", values.text.getValue());
+        assertTrue(config.load("manual", f.modules, true, true)); assertEquals(21, values.getKey());
         assertArrayEquals(before, Files.readAllBytes(profile.toPath()));
     }
 

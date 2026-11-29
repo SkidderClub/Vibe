@@ -110,7 +110,7 @@ public class VibeConfigFirstRunTest {
         JsonObject root = new JsonParser().parse("{\"format\":3,\"modules\":[{\"id\":\"autocrafter\",\"enabled\":true,\"key\":35,\"settings\":{\"Material\":\"Diamond\",\"Click Delay (ms)\":{\"min\":300,\"max\":450}}},{\"id\":\"hud\",\"settings\":{\"ArrayList Modules\":[\"AutoCrafter\",\"AutoBuff\"]}}]}").getAsJsonObject();
         Files.createDirectories(config.getDirectory().toPath());
         File profile=new File(config.getDirectory(),"legacy-crafter.json");Files.write(profile.toPath(),root.toString().getBytes(StandardCharsets.UTF_8));
-        assertTrue(config.load("legacy-crafter",manager));
+        assertTrue(config.load("legacy-crafter", manager, true, true));
         dev.vibe.module.impl.world.AutoCrafterModule crafter=manager.getModule(dev.vibe.module.impl.world.AutoCrafterModule.class);
         assertEquals("Crafter",crafter.getRawName());assertEquals("crafter",crafter.getId());
         assertSame(crafter,manager.getModule("AutoCrafter"));assertSame(crafter,manager.getModule("Crafter"));
@@ -141,11 +141,11 @@ public class VibeConfigFirstRunTest {
         new dev.vibe.command.CommandManager().execute(".speed Mode Custom");
         config.save(manager);
         assertArrayEquals(before, Files.readAllBytes(saved.toPath())); assertEquals(modified, saved.lastModified());
-        assertTrue(config.load("manual", manager)); assertEquals(23, speed.getKey());
+        assertTrue(config.load("manual", manager, true, true)); assertEquals(23, speed.getKey());
         speed.setKey(25);
         assertTrue(config.save("manual", manager));
         assertFalse(java.util.Arrays.equals(before, Files.readAllBytes(saved.toPath())));
-        speed.setKey(26); assertTrue(config.load("manual", manager)); assertEquals(25, speed.getKey());
+        speed.setKey(26); assertTrue(config.load("manual", manager, true, true)); assertEquals(25, speed.getKey());
     }
 
     @Test public void onlineLoadsAreInMemoryAndRespectKeybindAndVisualChoices() throws Exception {

@@ -73,6 +73,6 @@ These features use Vibe's implementations and rendering/input services. The requ
 - Health grading checks confirm the Original preview, unchanged surrounding pixels, translucent colours and additive glow. Native health icon transparency also passes.
 - Animus native rendering, preview isolation and small-screen checks pass. The five-opponent fixture measured about 0.6 ms per simulation tick and 9.8 ms per rendered frame on the laptop's GT 740M; this is a fixture measurement, not a multiplayer FPS guarantee.
 - Production Forge/OptiFine loading verifies the final transformed item/armour glint, block debris, model-pose restoration and wrapped F5 input hooks.
-- Native portal animation/state checks pass. The production JAR is `build/libs/Vibe-1.8.9-0.0.7.jar`; start it through `run.bat`.
+- Native portal animation/state checks pass. The production JAR is `build/libs/Vibe-1.8.9-0.0.8.jar`; start it through `run.bat`.
 
 Live multiplayer behaviour has not been play-tested during this change.

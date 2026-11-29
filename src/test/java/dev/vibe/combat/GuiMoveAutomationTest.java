@@ -7,6 +7,9 @@ import dev.vibe.setting.*;
 import net.minecraft.client.gui.*;
 import net.minecraft.client.gui.inventory.*;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemStack;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -33,6 +36,63 @@ public class GuiMoveAutomationTest {
             f.base.modules.registerDynamic(new dev.vibe.module.impl.client.ClickGuiModule());dev.vibe.ui.clickgui.VibeClickGui screen=new dev.vibe.ui.clickgui.VibeClickGui();f.base.mc.currentScreen=screen;
             assertTrue(GuiMoveModule.allowsKillaura());assertTrue(GuiMoveModule.allowsAutoWalk());
             PathTestFixture.set(dev.vibe.ui.clickgui.VibeClickGui.class,screen,"bindingModule",gui);assertFalse(GuiMoveModule.allowsKillaura());assertFalse(GuiMoveModule.allowsAutoWalk());
+        }
+    }
+
+    @Test public void nativeGuiInputOnlyDispatchesAttacksQueuedByAura() throws Exception {
+        try (ProjectileFixture f = new ProjectileFixture()) {
+            GuiMoveModule gui = new GuiMoveModule();
+            ProbeAura aura = new ProbeAura(f.player("Enemy", .5, 64, 2.5));
+            f.base.modules.registerDynamic(gui);
+            f.base.modules.registerDynamic(new MoveFixModule());
+            f.base.modules.registerDynamic(aura);
+            gui.setEnabled(true);
+            gui.allowKillaura.setEnabled(true);
+            gui.screens.toggle("Chests");
+            aura.setEnabled(true);
+            f.base.mc.inGameHasFocus = false;
+            f.base.mc.currentScreen = PathTestFixture.allocate(GuiChest.class);
+
+            PathTestFixture.set(EntityPlayer.class, f.self, "itemInUse", new ItemStack(Items.golden_apple));
+            f.self.drawing = true;
+            aura.tickStart();
+            assertTrue(KillAuraModule.allowInputHook(false));
+            KillAuraModule.prepareInputHook();
+            assertTrue("a GUI click cannot attack while the held item is in use",
+                    KillAuraModule.guiAttackCooldownHook(0) > 0);
+            aura.tickEnd();
+
+            f.self.drawing = false;
+            aura.tickStart();
+            assertTrue(KillAuraModule.allowInputHook(false));
+            KillAuraModule.prepareInputHook();
+            assertEquals(0, KillAuraModule.guiAttackCooldownHook(0));
+            assertTrue("one scheduled attack cannot allow a second GUI click",
+                    KillAuraModule.guiAttackCooldownHook(0) > 0);
+            aura.tickEnd();
+
+            aura.tickStart();
+            assertTrue(KillAuraModule.allowInputHook(false));
+            KillAuraModule.prepareInputHook();
+            f.base.mc.currentScreen = new GuiChat();
+            assertTrue("a click cannot carry over to a different screen",
+                    KillAuraModule.guiAttackCooldownHook(0) > 0);
+            aura.tickEnd();
+
+            f.base.mc.currentScreen = PathTestFixture.allocate(GuiInventory.class);
+            aura.tickStart();
+            assertEquals(0, KillAuraModule.guiClickCounterHook(10000, 10000));
+            assertTrue(KillAuraModule.allowInputHook(true));
+            assertTrue("the inventory's native input loop must also filter ordinary clicks",
+                    KillAuraModule.guiAttackCooldownHook(0) > 0);
+            KillAuraModule.prepareInputHook();
+            assertEquals(0, KillAuraModule.guiAttackCooldownHook(0));
+            aura.tickEnd();
+
+            f.base.mc.currentScreen = null;
+            aura.tickStart();
+            assertEquals(0, KillAuraModule.guiAttackCooldownHook(0));
+            aura.setEnabled(false);
         }
     }
     @Test public void legacyContainerPermissionStillWorksIndependently()throws Exception{

@@ -78,11 +78,11 @@ public final class VibeConfig {
                 return;
             }
         }
-        load(activeName, manager);
+        load(activeName, manager, true, true);
     }
 
     public boolean load(String name, ModuleManager manager) {
-        return load(name, manager, true, true);
+        return load(name, manager, false, true);
     }
 
     public boolean load(String name, ModuleManager manager, boolean withKeybinds, boolean withVisuals) {
@@ -595,10 +595,12 @@ public final class VibeConfig {
                         elements.add("notifications"); ((HudModule) module).getHudElements().setValue(elements);
                     }
                 }
-                if (module instanceof dev.vibe.module.impl.client.QolModule && !root.has("qolAntiCrashVersion")) {
+                if (module instanceof dev.vibe.module.impl.client.QolModule
+                        && (!root.has("qolAntiCrashVersion") || settings.has("Drop confirm"))) {
                     MultiSelectSetting features = ((dev.vibe.module.impl.client.QolModule) module).getFeatures();
                     Set<String> selected = features.copyValue();
-                    selected.add(dev.vibe.module.impl.client.QolModule.ANTI_CRASH);
+                    if (!root.has("qolAntiCrashVersion")) selected.add(dev.vibe.module.impl.client.QolModule.ANTI_CRASH);
+                    if (getBoolean(settings, "Drop confirm", false)) selected.add(dev.vibe.module.impl.client.QolModule.DROP_CONFIRM);
                     features.setValue(selected);
                 }
                 if (data.has("enabled")) module.setEnabled(getBoolean(data, "enabled", module.isConfiguredEnabled()));

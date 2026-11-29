@@ -25,7 +25,7 @@ public final class ChatterData {
         for(Rule rule:rules){if(rule==null)throw new IllegalArgumentException("Invalid rule.");rule.validate();if(!ids.add(rule.id))throw new IllegalArgumentException("Duplicate rule.");}
         for(Password pass:passwords){if(pass==null)throw new IllegalArgumentException("Invalid account.");pass.validate();if(!accounts.add(pass.key()))throw new IllegalArgumentException("Duplicate account.");}
     }
-    public enum Action { MESSAGE, LEAVE, INTERACT }
+    public enum Action { MESSAGE, LEAVE, INTERACT, BLINK_PHASE }
     public enum Source { CHAT, TITLE, SUBTITLE, ANY, HOTKEY }
     public static final class Rule {
         public String id=UUID.randomUUID().toString(),trigger="",message="";
@@ -34,13 +34,16 @@ public final class ChatterData {
         public int hotbarSlot,hotkey;
         public boolean enabled=true,oncePerConnection;
         public int minimum=300,maximum=600,cooldown=2000;
+        public int phaseStartDelay=0,phaseDuration=3000;
+        public List<String> phaseBlocks=new ArrayList<>(Collections.singletonList("minecraft:glass"));
         public Rule() { }
         public Rule(String trigger,Action action,String message,int minimum,int maximum,boolean once) {
             this.trigger=trigger;this.action=action;this.message=message;this.minimum=minimum;this.maximum=maximum;oncePerConnection=once;
         }
         public Rule copy() {
             Rule value=new Rule(trigger,action,message,minimum,maximum,oncePerConnection);
-            value.id=id;value.enabled=enabled;value.cooldown=cooldown;value.source=source;value.hotbarSlot=hotbarSlot;value.hotkey=hotkey;return value;
+            value.id=id;value.enabled=enabled;value.cooldown=cooldown;value.source=source;value.hotbarSlot=hotbarSlot;value.hotkey=hotkey;
+            value.phaseStartDelay=phaseStartDelay;value.phaseDuration=phaseDuration;value.phaseBlocks=new ArrayList<>(phaseBlocks);return value;
         }
         public void validate() {
             if(id==null||id.length()>64||action==null||source==null)throw new IllegalArgumentException("Invalid rule.");
@@ -52,6 +55,12 @@ public final class ChatterData {
                 throw new IllegalArgumentException("Enter a message to send.");
             if(minimum<0||maximum<minimum||maximum>60000)throw new IllegalArgumentException("Delay must be 0 - 60000 ms, with Min no greater than Max.");
             if(cooldown<1000||cooldown>300000)throw new IllegalArgumentException("Cooldown must be 1000 - 300000 ms.");
+            if(phaseStartDelay<0||phaseStartDelay>60000||phaseDuration<100||phaseDuration>60000)
+                throw new IllegalArgumentException("BlinkPhase start delay must be 0 - 60 seconds and duration 0.1 - 60 seconds.");
+            if(phaseBlocks==null||phaseBlocks.size()>4096||action==Action.BLINK_PHASE&&phaseBlocks.isEmpty())
+                throw new IllegalArgumentException("Select at least one block for BlinkPhase.");
+            for(String block:phaseBlocks)if(block==null||block.length()>255||!block.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))
+                throw new IllegalArgumentException("Invalid BlinkPhase block ID.");
         }
     }
     public static final class Generation {

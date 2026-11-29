@@ -307,7 +307,7 @@ public final class CommandManager {
             say("Loading online config §b" + name + "§7...");
             online.fetch(name).whenComplete((root, error) -> mc.addScheduledTask(() -> {
                 if (error != null) { say("§c" + dev.vibe.config.OnlineConfigService.errorMessage(error)); return; }
-                boolean loaded = Vibe.getInstance().getConfig().loadOnline(name, root, Vibe.getInstance().getModuleManager(), true, true);
+                boolean loaded = Vibe.getInstance().getConfig().loadOnline(name, root, Vibe.getInstance().getModuleManager(), false, true);
                 say(loaded ? "Loaded online config §b" + name + "§7. Use .config save <name> to save a local copy." : "§cCould not apply online config.");
             }));
         } else say("Usage: §b.onlineconfig <list|load <name>>");

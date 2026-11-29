@@ -16,6 +16,7 @@ import dev.vibe.setting.NumberSetting;
 import dev.vibe.setting.RangeSetting;
 import java.util.Random;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.Entity;
@@ -107,6 +108,8 @@ public class KillAuraModule extends Module {
     private boolean attackOwned;
     private boolean useOwned;
     private boolean blockOwned;
+    private GuiScreen guiInputScreen;
+    private int guiAttackPresses;
     private boolean aacReleaseResubmit;
     private boolean visualBlocking;
     private boolean hitOverridden;
@@ -132,6 +135,8 @@ public class KillAuraModule extends Module {
 
     public void tickStart() {
         restoreInput();
+        guiInputScreen = null;
+        guiAttackPresses = 0;
         if(!autoblock.is("RewoundNovoline")) {novolineWantsBlock=false;novolineBlock.release();} else novolineBlock.validate();
         if (!autoblock.is("Rewound") || !rewoundBlock.blocking()) rewoundBlock.release();
         if (previousBlockMode.equals("Hypixel") && !autoblock.is("Hypixel")) {
@@ -145,7 +150,7 @@ public class KillAuraModule extends Module {
             sessionPlayer = minecraft.thePlayer;
         }
         // Scaffold owns the server rotation and the held slot while enabled.
-        if (!canOperate() || isBreakingBlock() || ScaffoldModule.isActive() || BedAuraModule.ownsMiningInput()||AntiFireballModule.reserving()||ProjectileAuraModule.blocksRotations(this)||PearlCatcherModule.reserving()||BowAimbotModule.drawing()) { clear(); return; }
+        if (combatInputBlocked()) { clear(); return; }
         EntityLivingBase selected = chooseTarget();
         if (selected == null) {
             // RavenBS permits the physical right mouse button to maintain its
@@ -207,7 +212,7 @@ public class KillAuraModule extends Module {
     private void prepareInput() {
         if (inputPrepared) return;
         inputPrepared = true;
-        if (!canOperate() || isBreakingBlock() || ScaffoldModule.isActive() || BedAuraModule.ownsMiningInput()||AntiFireballModule.reserving()||ProjectileAuraModule.blocksRotations(this)||PearlCatcherModule.reserving()||BowAimbotModule.drawing()) {
+        if (combatInputBlocked()) {
             clear();
             releaseOwnedBlock();
             return;
@@ -293,8 +298,7 @@ public class KillAuraModule extends Module {
         // the crosshair is the aura's only on ticks it clicks or blocks: on the others your own right click is untouched
         if (clickDue || wantsBlock) overrideHit(hit);
         if (clickDue) {
-            int count = pollClicks(now);
-            for (int i = 0; i < count; i++) VanillaClicks.pulseAttack(attack);
+            queueAttackPresses(attack, pollClicks(now));
             // a tap, not a hold: let go before vanilla looks at the button again, so a swing at the air resets its miss
             // delay as your taps do. Held, the next tick's click was eaten after every air swing
             KeyBinding.setKeyBindState(attack.getKeyCode(), false);
@@ -341,13 +345,18 @@ public class KillAuraModule extends Module {
                 count++;
                 hypixelNextAttack += hypixelAttackDelay();
             }
-            for (int i = 0; i < count; i++) VanillaClicks.pulseAttack(attack);
+            queueAttackPresses(attack, count);
         }
         if (target != null && validTarget(target)) overrideHit(attackHit(sample(reach)));
         hypixelBlock.onForceAttack();
     }
 
     private void resetHypixelBlock(boolean release) { hypixelBlock.reset(release); hypixelNextAttack = 0L; }
+
+    private void queueAttackPresses(KeyBinding attack, int count) {
+        if (guiInputScreen != null) guiAttackPresses += count;
+        for (int i = 0; i < count; i++) VanillaClicks.pulseAttack(attack);
+    }
 
     /** AutoClicker.nextDelay from the uploaded RavenBS source. */
     private long hypixelAttackDelay() {
@@ -395,6 +404,18 @@ public class KillAuraModule extends Module {
     }
     private boolean guiCombatAllowed(){return dev.vibe.module.impl.movement.GuiMoveModule.allowsKillaura()
             || !notInInv.isEnabled()&&minecraft.currentScreen instanceof GuiContainer;}
+
+    private boolean combatInputBlocked() {
+        return !canOperate() || isBreakingBlock() || ScaffoldModule.isActive() || BedAuraModule.ownsMiningInput()
+                || AntiFireballModule.reserving() || ProjectileAuraModule.blocksRotations(this)
+                || PearlCatcherModule.reserving() || BowAimbotModule.drawing();
+    }
+
+    private boolean guiAttackEligible() {
+        return minecraft.currentScreen != null && target != null && !combatInputBlocked()
+                && !ProjectileAuraModule.reserving() && !minecraft.playerController.getIsHittingBlock()
+                && validTarget(target);
+    }
 
     private boolean isBreakingBlock() {
         if (!notBlockBreaking.isEnabled() || minecraft.playerController == null) return false;
@@ -739,18 +760,29 @@ public class KillAuraModule extends Module {
 
     public static boolean allowInputHook(boolean vanilla) {
         KillAuraModule aura = module();
-        return vanilla || (aura != null && aura.minecraft.currentScreen != null && aura.guiCombatAllowed()
-                && ((aura.canOperate() && aura.target != null) || aura.blockOwned));
+        if (aura == null || !aura.guiCombatAllowed() || !(aura.blockOwned || aura.guiAttackEligible())) return vanilla;
+        aura.guiInputScreen = aura.minecraft.currentScreen;
+        return true;
+    }
+
+    public static int guiAttackCooldownHook(int cooldown) {
+        KillAuraModule aura = module();
+        if (aura == null || aura.guiInputScreen == null) return cooldown;
+        // Forward only clicks explicitly queued by the aura when it participates
+        // in GUI input. Ordinary clicks on the GUI stay in the GUI.
+        if (aura.guiAttackPresses <= 0 || aura.guiInputScreen != aura.minecraft.currentScreen
+                || !aura.guiAttackEligible()) return Math.max(cooldown, 1);
+        aura.guiAttackPresses--;
+        return cooldown;
     }
 
     public static int guiClickCounterHook(int vanilla, int previous) {
         KillAuraModule aura = module();
-        // GuiContainer normally installs a 10,000-tick attack lock. Only the
-        // explicit GUI permissions remove that GUI lock; ordinary
-        // vanilla miss cooldowns are left alone.
-        return vanilla == 10000 && aura != null && aura.canOperate() && aura.target != null
-                && aura.minecraft.currentScreen != null && aura.guiCombatAllowed()
-                ? (previous >= 9999 ? 0 : previous) : vanilla;
+        // Keep clicks scoped even in screens that run the native input loop,
+        // such as Inventory, when the aura removes the GUI's attack lock.
+        if (vanilla != 10000 || aura == null || !aura.guiAttackEligible()) return vanilla;
+        aura.guiInputScreen = aura.minecraft.currentScreen;
+        return previous >= 9999 ? 0 : previous;
     }
 
     public static KillAuraModule activeController(){return module();}

@@ -62,12 +62,16 @@ final class EspPaintShader {
         GL20.glUniform1i(rainbowLocation,!solid&&paint.mode.is("Rainbow")?1:0);
         GL20.glUniform1f(saturationLocation,paint.rainbowSaturation.getFloat());
         GL20.glUniform1f(opacityLocation,opacity);
-        if(!viewportValid){VIEWPORT.clear();GL11.glGetInteger(GL11.GL_VIEWPORT,VIEWPORT);viewportValid=true;}
-        GL20.glUniform4f(viewportLocation,VIEWPORT.get(0),VIEWPORT.get(1),VIEWPORT.get(2),VIEWPORT.get(3));
-        GL20.glUniform2f(screenLocation,screenWidth,screenHeight);
+        screen(screenWidth, screenHeight);
         boolean global=paint.mode.is("Global Gradient");
         GL20.glUniform4f(regionLocation,global?0:rect.x,global?0:rect.y,global?screenWidth:rect.w,global?screenHeight:rect.h);
         return true;
+    }
+
+    private static void screen(int width, int height) {
+        if(!viewportValid){VIEWPORT.clear();GL11.glGetInteger(GL11.GL_VIEWPORT,VIEWPORT);viewportValid=true;}
+        GL20.glUniform4f(viewportLocation,VIEWPORT.get(0),VIEWPORT.get(1),VIEWPORT.get(2),VIEWPORT.get(3));
+        GL20.glUniform2f(screenLocation,width,height);
     }
 
     private static boolean useProgram() {
@@ -97,6 +101,27 @@ final class EspPaintShader {
         GL20.glUniform1f(opacityLocation, 1);
         GL20.glUniform4f(COLOR_LOCATIONS[0], (color >> 16 & 255) / 255F, (color >> 8 & 255) / 255F,
                 (color & 255) / 255F, (color >>> 24) / 255F);
+        shapeGeometry(rect, kind, radius, width, corners, length);
+        return true;
+    }
+
+    static boolean globalShape(EspLayout.Rect rect, EspGradient gradient, int screenWidth, int screenHeight,
+                               float opacity, int kind, float radius, float width, float corners, float length) {
+        if (!useProgram()) return false;
+        GL20.glUniform1i(forceRgbLocation, 0);
+        GL20.glUniform1i(countLocation, gradient.colors.length);
+        GL20.glUniform1i(rainbowLocation, 0);
+        GL20.glUniform1f(opacityLocation, opacity);
+        for (int i = 0; i < gradient.colors.length; i++) {
+            int color = gradient.colors[i];
+            GL20.glUniform4f(COLOR_LOCATIONS[i], (color >> 16 & 255) / 255F, (color >> 8 & 255) / 255F,
+                    (color & 255) / 255F, (color >>> 24) / 255F);
+            GL20.glUniform1f(STOP_LOCATIONS[i], gradient.positions[i]);
+        }
+        GL20.glUniform2f(directionLocation, gradient.dx, gradient.dy);
+        GL20.glUniform1f(phaseLocation, gradient.phase);
+        screen(screenWidth, screenHeight);
+        GL20.glUniform4f(regionLocation, 0, 0, screenWidth, screenHeight);
         shapeGeometry(rect, kind, radius, width, corners, length);
         return true;
     }

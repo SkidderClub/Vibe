@@ -6,6 +6,7 @@ import dev.vibe.ui.GuiRenderState;
 import dev.vibe.ui.WorldRenderUtils;
 import dev.vibe.ui.render.esp.BoxProjection;
 import dev.vibe.ui.render.esp.ChestEspRenderer;
+import dev.vibe.ui.render.esp.EspGradient;
 import dev.vibe.ui.render.esp.EspLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ModelChest;
@@ -28,6 +29,7 @@ final class ChestEspPreview {
     void draw(ChestEspModule module, Type type, float distance, float yaw, int centerX, int centerY,
               double screenWidth, double screenHeight) {
         EspLayout.Rect projected = null;
+        EspGradient gradient = ChestEspRenderer.gradient(module);
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
         GlStateManager.pushMatrix();
         try {
@@ -51,13 +53,15 @@ final class ChestEspPreview {
                 RenderHelper.disableStandardItemLighting();
             }
             if (distance <= 1 && module.getStyle(type).enabled.isEnabled()) {
-                if (module.is2D()) {
+                if (module.is2D() || gradient != null) {
                     camera.capture();
                     projected = camera.project(ChestEspRenderer.box2D(), screenWidth, screenHeight);
-                } else {
+                }
+                if (module.is3D()) {
                     WorldRenderUtils.begin(true);
                     try {
-                        ChestEspRenderer.drawBox3D(module, type, distance, ChestEspRenderer.box3D());
+                        int tint = gradient == null ? 0 : ChestEspRenderer.sample(gradient, projected, (int) screenWidth, (int) screenHeight);
+                        ChestEspRenderer.drawBox3D(module, type, distance, ChestEspRenderer.box3D(), tint);
                     } finally {
                         WorldRenderUtils.end(true);
                     }
@@ -68,6 +72,8 @@ final class ChestEspPreview {
             GL11.glPopAttrib();
             GuiRenderState.prepare(false);
         }
-        if (projected != null) ChestEspRenderer.drawPreview2D(module, type, distance, projected);
+        if (module.is2D() && projected != null) {
+            ChestEspRenderer.drawPreview2D(module, type, distance, projected, gradient, (int) screenWidth, (int) screenHeight);
+        }
     }
 }

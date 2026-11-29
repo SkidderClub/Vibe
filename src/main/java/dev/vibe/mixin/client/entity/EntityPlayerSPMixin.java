@@ -3,13 +3,16 @@ package dev.vibe.mixin.client.entity;
 import dev.vibe.inventory.DropConfirmation;
 import dev.vibe.inventory.HotbarSwitches;
 import dev.vibe.miniblox.MinibloxProtocol;
+import dev.vibe.module.impl.client.QolModule;
 import dev.vibe.module.impl.client.ShopSaverModule;
 import dev.vibe.module.impl.movement.FreecamModule;
 import dev.vibe.module.impl.movement.MoveFixModule;
 import dev.vibe.module.impl.movement.PhaseModule;
 import dev.vibe.module.impl.world.ScaffoldModule;
 import dev.vibe.movement.RewoundHooks;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityItem;
@@ -47,6 +50,12 @@ public abstract class EntityPlayerSPMixin {
     @Inject(method = "dropOneItem", at = @At("HEAD"), cancellable = true)
     private void vibe$dropConfirmation(boolean all, CallbackInfoReturnable<EntityItem> cir) {
         if (!DropConfirmation.allowDrop(this, all)) cir.setReturnValue(null);
+    }
+
+    @Redirect(method = "onLivingUpdate", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/Minecraft;displayGuiScreen(Lnet/minecraft/client/gui/GuiScreen;)V"))
+    private void vibe$portalScreen(Minecraft client, GuiScreen screen) {
+        QolModule.portalScreen(client, screen);
     }
 
     // ------------------------------------------------------------------ hotbar scope

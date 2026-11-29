@@ -3,6 +3,23 @@ package dev.vibe.ui.menu;
 /** Static release notes used by the expandable main-menu changelog. */
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
+            new Entry("v0.0.8 - 29.11.2026", new String[] {
+                    "+ Chatter BlinkPhase with a block picker, instant start and three-second duration defaults",
+                    "+ AIAura V2, RawMouseInput, DebugInfo and toggleable Discord Rich Presence",
+                    "+ Diablo, Adjust and Fan ClickGUI themes, TargetHUD styles and source-based modes",
+                    "+ Join Claim, Killsay, AntiAim, NoRotateSet, Fake Player, NoBob, Shop Saver and Timer",
+                    "+ Chest Aura, chest NBT copying, chat controls and infinite Custom Chat history",
+                    "+ Hitmarker Sounds with eight cues and adjustable volume",
+                    "+ QOL Portal Screens and optional Drop Confirm in the feature selection",
+                    "~ ChestESP combines 2D and 3D, with outlines and a global gradient",
+                    "+ ESP effect tags with potion colours and custom colour modes",
+                    "~ Config loading preserves keybinds by default; startup restores saved bindings",
+                    "~ AutoWalk coordinate paths and patrols; GUI Move combat and chat options",
+                    "~ Rewound flight self-damage recovery and consistent Killaura GUI input handling",
+                    "~ Inventory safety, FastBreak, bed statistics, SmoothF5 and Block Debris fixes",
+                    "~ Chinese phone ringtone follows client language without an IP lookup",
+                    "~ OptiFine compatibility preserved; Mixin preview remains opt-in"
+            }),
             new Entry("15.11.2026", new String[] {
                     "~ Inventory and chest delays honor low values; faster empty-slot armor equips",
                     "~ Vanilla Inventory Manager works with the inventory closed; duplicate bows and rods are cleaned",

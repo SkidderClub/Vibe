@@ -65,4 +65,18 @@ public class ChatterModuleTest {
         }
     }
     private static Field field(String name)throws Exception{Field field=ChatterModule.class.getDeclaredField(name);field.setAccessible(true);return field;}
+    @Test public void chatStartsBlinkPhaseImmediatelyAndWorldChangesCancelDelayedStarts()throws Exception{
+        try(PathTestFixture f=new PathTestFixture()){
+            PathTestFixture.set(Minecraft.class,f.mc,"session",new Session("Self","","","legacy"));
+            PathTestFixture.set(Minecraft.class,f.mc,"currentServerData",new ServerData("Test","example.org",false));
+            PathTestFixture.set(EntityPlayerSP.class,f.player,"sendQueue",PathTestFixture.allocate(NetHandlerPlayClient.class));
+            ChatterModule module=new ChatterModule();f.modules.registerDynamic(module);ChatterEngine engine=new ChatterEngine(new ChatterStore(temporary.getRoot().toPath()));field("engine").set(module,engine);
+            engine.data().rules.clear();ChatterData.Rule rule=new ChatterData.Rule();rule.trigger="start";rule.action=ChatterData.Action.BLINK_PHASE;engine.data().rules.add(rule);module.setEnabled(true);
+            module.receive("start");assertTrue(module.blinkPhase().active());assertEquals(0,engine.pending());assertTrue(f.player.sentMessages.isEmpty());
+            module.blinkPhase().stop(false);engine.cancel();rule.phaseStartDelay=2000;
+            module.receive("start");assertFalse(module.blinkPhase().active());assertEquals(1,engine.pending());
+            f.mc.theWorld=PathTestFixture.allocate(PathTestFixture.FixtureWorld.class);module.tick();assertEquals(0,engine.pending());assertFalse(module.blinkPhase().active());
+            module.setEnabled(false);
+        }
+    }
 }

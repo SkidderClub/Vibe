@@ -1,5 +1,40 @@
 # Vibe changelog
 
+## 0.0.8
+
+29 November 2026
+
+### New
+
+- Chatter's BlinkPhase action, with a searchable block picker, start delay and duration sliders. Defaults to an immediate start and three seconds of blinking; selected blocks regain collision when it ends.
+- AIAura V2, RawMouseInput and DebugInfo modules.
+- Discord Rich Presence as a toggleable Client module, enabled by default, with download and config links.
+- Diablo, Adjust and Fan ClickGUI themes, additional TargetHUD and animation styles, and source-based combat and movement modes.
+- Join Claim, Killsay, AntiAim, NoRotateSet, Fake Player, NoBob, Shop Saver and Timer modules.
+- Chest Aura options in ChestStealer, chest NBT copying, chat copy/remove controls and infinite Custom Chat history.
+- Hitmarker Sounds with eight selectable cues and a volume slider.
+- Portal Screens in QOL. Drop Confirm now appears in QOL's multiselect and is disabled by default; existing enabled settings migrate.
+
+### Improved
+
+- ChestESP supports simultaneous 2D and 3D rendering, configurable 2D outlines and a global colour gradient.
+- ESP's Effects text displays observed potion effects with effect colours, custom colours or gradients.
+- Loading a config preserves current keybinds by default; startup still restores saved keybinds.
+- AutoWalk supports coordinate destinations and patrols. GUI Move supports combat, chat rotations and AutoWalk options.
+- Added RealRewoundPlayers display filtering, target-priority ESP controls, boat crafting and comic hit effects.
+- Moved extension JARs to `vibe/extensions-jar/` and separated translations into language files.
+- Phone's Chinese ringtone follows the selected client language without an IP lookup.
+
+### Fixed
+
+- Rewound flight can recover from unconfirmed self-damage instead of remaining stuck until the next round.
+- Killaura's GUI input handling respects the same combat restrictions as normal gameplay and clears queued attack presses correctly.
+- BlinkPhase preserves MoveFix rotations, releases buffered packets in order and discards obsolete movement on corrections or world changes.
+- Fixed inventory cursor/drop handling, golden-apple protection, FastBreak and destroyed-bed statistics.
+- Fixed SmoothF5 camera transitions, Block Debris and world-change performance issues.
+- Kept the Mixin migration opt-in to preserve normal Forge and OptiFine compatibility.
+- Corrected the hidden PirateToken command and reduced its random chest overlay chance to 1 in 1,000.
+
 ## 0.0.7
 
 16 November 2026

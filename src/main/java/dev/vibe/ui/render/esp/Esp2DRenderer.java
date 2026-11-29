@@ -1,5 +1,6 @@
 package dev.vibe.ui.render.esp;
 
+import dev.vibe.hud.EffectText;
 import dev.vibe.module.impl.visual.Esp2DSettings;
 import dev.vibe.module.impl.visual.Esp2DSettings.*;
 import dev.vibe.ui.DebugOverlay;
@@ -10,6 +11,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.item.ItemStack;
+import net.minecraft.potion.Potion;
+import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.EnumChatFormatting;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
@@ -23,12 +26,33 @@ public final class Esp2DRenderer {
         public String nativeItem = "";
         public int teamColor,profile,forcedColor;public boolean hurt;
         public final ItemStack[] equipment;
+        private List<EffectLabel> effects = Collections.emptyList();
         public Actor(String name,float health,float maxHealth,float armor,float distance,String itemName,
                      ItemStack item,ItemStack[] equipment,float opacity) {
             this.name=clean(name);this.health=health;this.maxHealth=maxHealth;this.armor=armor;this.distance=distance;
             this.itemName=clean(itemName);this.item=item;this.equipment=equipment==null?new ItemStack[0]:equipment;this.opacity=opacity;
         }
         private static String clean(String text) { return text==null?"":EnumChatFormatting.getTextWithoutFormattingCodes(text); }
+
+        public void captureEffects(Collection<PotionEffect> active) {
+            if (active.isEmpty()) {
+                effects = Collections.emptyList();
+                return;
+            }
+            List<PotionEffect> ordered = new ArrayList<>(active);
+            ordered.sort(Comparator.comparingInt(PotionEffect::getPotionID));
+            effects = new ArrayList<>(ordered.size());
+            for (PotionEffect effect : ordered) {
+                int id = effect.getPotionID();
+                if (id < 0 || id >= Potion.potionTypes.length || Potion.potionTypes[id] == null) continue;
+                effects.add(new EffectLabel(EffectText.name(effect, true), EffectText.color(Potion.potionTypes[id])));
+            }
+        }
+    }
+    private static final class EffectLabel {
+        final String name;
+        final int color;
+        EffectLabel(String name, int color) { this.name = name; this.color = color; }
     }
     public static final class Frame {
         public final EspLayout.Rect box;
@@ -54,7 +78,20 @@ public final class Esp2DRenderer {
                 w=e.vertical()?e.width.getFloat()*s:along;h=e.vertical()?along:e.width.getFloat()*s;
                 if(e.vertical())offset+=outline;
             }
-            else if(e.kind==Kind.TEXT){TextStyle t=e.resolvedText();float size=t.size.getFloat()/9*s;String text=label(e,settings,actor);w=textWidth(t,text)*size;h=textHeight(t,text)*size;}
+            else if(e.kind==Kind.TEXT){
+                TextStyle t=e.resolvedText();
+                float size=t.size.getFloat()/9*s;
+                if (e == settings.effects) {
+                    w = 0;
+                    h = -2 * size;
+                    for (EffectLabel effect : actor.effects) {
+                        w = Math.max(w, textWidth(t, effect.name) * size);
+                        h += (textHeight(t, effect.name) + 2) * size;
+                    }
+                } else {
+                    String text=label(e,settings,actor);w=textWidth(t,text)*size;h=textHeight(t,text)*size;
+                }
+            }
             else {int count=e.kind==Kind.ARMOR?equipmentCount(actor):1;w=16*s*(e.kind==Kind.ARMOR&&!e.vertical()?count:1);h=16*s*(e.kind==Kind.ARMOR&&e.vertical()?count:1);}
             float pad=outline;
             if(e.kind==Kind.TEXT && e.resolvedText().shadow.isEnabled())pad=Math.max(pad,s*e.resolvedText().size.getFloat()/9);
@@ -65,6 +102,7 @@ public final class Esp2DRenderer {
         return new Frame(box,result,scale);
     }
     private boolean available(Element e,Esp2DSettings s,Actor a) {
+        if (e == s.effects) return !a.effects.isEmpty();
         if(e==s.itemName)return !a.itemName.isEmpty();if(e==s.itemIcon)return a.item!=null || !a.nativeItem.isEmpty();
         if(e==s.armor)return equipmentCount(a)>0;return true;
     }
@@ -133,7 +171,10 @@ public final class Esp2DRenderer {
                     ratio=Math.max(0,Math.min(1,ratio));
                     EspLayout.Rect fill=e.vertical()?new EspLayout.Rect(r.x,r.bottom()-r.h*ratio,r.w,r.h*ratio):new EspLayout.Rect(r.x,r.y,r.w*ratio,r.h);
                     if(!shape(settings,e.color,fill,r,actor,screenWidth,screenHeight,seconds,false,0,1,0,0,0,0)){paint(settings,e.color,r,screenWidth,screenHeight,false,actor,seconds);quad(fill);GL20.glUseProgram(0);}
-                }else if(e.kind==Kind.TEXT){drawText(settings,e,label(e,settings,actor),r,s,actor,screenWidth,screenHeight,seconds);}
+                }else if(e.kind==Kind.TEXT){
+                    if (e == settings.effects) drawEffects(settings,e,r,s,actor,screenWidth,screenHeight,seconds);
+                    else drawText(settings,e,label(e,settings,actor),r,s,actor,screenWidth,screenHeight,seconds,0);
+                }
                 else {
                     if(e.backgroundEnabled.isEnabled())solid(r.expand(2*s),alpha(resolve(e.background,actor),actor.opacity));
                     if(e.outline.isEnabled())border(r,e.outlineWidth.getFloat()*s,alpha(resolve(e.outlineColor,actor),actor.opacity));
@@ -173,7 +214,26 @@ public final class Esp2DRenderer {
         if(!EspPaintShader.shape(settings,paint,rect,paintRect,w,h,actor.opacity,seconds,actor.teamColor,actor.hurt,actor.forcedColor,override,resolved,kind,radius,width,corners,length))return false;
         quad(rect.expand((kind==2?width/2:0)+2));GL20.glUseProgram(0);return true;
     }
-    private void drawText(Esp2DSettings settings,Element e,String value,EspLayout.Rect r,float scale,Actor actor,int w,int h,double seconds) {
+    private void drawEffects(Esp2DSettings settings, Element e, EspLayout.Rect bounds, float scale,
+                             Actor actor, int width, int height, double seconds) {
+        TextStyle style = e.resolvedText();
+        float size = style.size.getFloat() / 9 * scale;
+        float y = bounds.y;
+        for (EffectLabel effect : actor.effects) {
+            float effectWidth = textWidth(style, effect.name) * size;
+            float effectHeight = textHeight(style, effect.name) * size;
+            String position = e.position.getValue();
+            float x = position.startsWith("Left") ? bounds.right() - effectWidth
+                    : position.startsWith("Right") ? bounds.x : bounds.x + (bounds.w - effectWidth) / 2;
+            EspLayout.Rect line = new EspLayout.Rect(x, y, effectWidth, effectHeight);
+            drawText(settings, e, effect.name, line, scale, actor, width, height, seconds,
+                    style.color.mode.is("Effect Color") ? force(effect.color, actor) : 0);
+            y += effectHeight + 2 * size;
+        }
+    }
+
+    private void drawText(Esp2DSettings settings,Element e,String value,EspLayout.Rect r,float scale,Actor actor,int w,int h,double seconds,
+                          int effectColor) {
         TextStyle t=e.resolvedText();float size=t.size.getFloat()/9*scale,opacity=actor.opacity;
         GlStateManager.pushMatrix();GlStateManager.translate(r.x,r.y-(t.font.is("Minecraft")?0:font(t).inkTop(value)*size),0);GlStateManager.scale(size,size,1);
         try {
@@ -188,9 +248,10 @@ public final class Esp2DRenderer {
                 if(t.shadow.isEnabled())text(t,value,1,1,alpha(0xB0000000,opacity));
             } finally {if(run!=null)run.endRun();}
             boolean protectedName=dev.vibe.hud.NameProtectRenderer.styles(value);
-            boolean shader=!protectedName&&paint(settings,t.color,r,w,h,true,actor,seconds);
-            if(protectedName)GL20.glUseProgram(0);
-            text(t,value,0,0,shader?0xFFFFFFFF:alpha(fallback(settings,t.color,r,w,h,seconds,actor),opacity));
+            boolean shader=effectColor==0&&!protectedName&&paint(settings,t.color,r,w,h,true,actor,seconds);
+            if(protectedName||effectColor!=0)GL20.glUseProgram(0);
+            int textColor = effectColor == 0 && !shader ? fallback(settings,t.color,r,w,h,seconds,actor) : effectColor;
+            text(t,value,0,0,shader?0xFFFFFFFF:alpha(textColor,opacity));
         } finally {GL20.glUseProgram(0);GlStateManager.popMatrix();}
     }
     private void text(TextStyle t,String value,float x,float y,int color) {
@@ -265,22 +326,27 @@ public final class Esp2DRenderer {
     private static int alpha(int color,float opacity) {return color&0xFFFFFF|Math.round((color>>>24)*Math.max(0,Math.min(1,opacity)))<<24;}
     public static void color(int c) {GL11.glColor4f((c>>16&255)/255F,(c>>8&255)/255F,(c&255)/255F,(c>>>24)/255F);}
     public static void solid(EspLayout.Rect r,int color) {GL20.glUseProgram(0);GlStateManager.disableTexture2D();GL11.glEnable(GL11.GL_BLEND);GL11.glBlendFunc(770,771);color(color);quad(r);}
-    /** A color-only box using the same fractional coverage and corner geometry as Player ESP. */
-    static void drawSolidBox(EspLayout.Rect r, int fill, int outline, float radius, float width, boolean corners, float length) {
-        if ((fill >>> 24) != 0) {
-            if (EspPaintShader.solidShape(r, fill, 1, radius, 0, 0, 0)) {
-                quad(r.expand(2));
-                GL20.glUseProgram(0);
-            } else solidRounded(r, radius, fill);
+    /** Paints a chest layer with the same rounded edges and fractional coverage as Player ESP. */
+    static void drawBoxLayer(EspLayout.Rect rect, int tint, float radius, float width, boolean corners, float length,
+                             EspGradient gradient, int screenWidth, int screenHeight) {
+        if ((tint >>> 24) == 0) return;
+        int kind = width > 0 ? 2 : 1;
+        float opacity = (tint >>> 24) / 255F;
+        boolean shaded = gradient == null
+                ? EspPaintShader.solidShape(rect, tint, kind, radius, width, corners ? 1F : 0F, length)
+                : EspPaintShader.globalShape(rect, gradient, screenWidth, screenHeight,
+                        opacity, kind, radius, width, corners ? 1F : 0F, length);
+        if (shaded) {
+            quad(rect.expand(width / 2 + 2));
+            GL20.glUseProgram(0);
+            return;
         }
-        if ((outline >>> 24) != 0) {
-            if (EspPaintShader.solidShape(r, outline, 2, radius, width, corners ? 1 : 0, length)) {
-                quad(r.expand(width / 2 + 2));
-                GL20.glUseProgram(0);
-            } else {
-                color(outline);
-                stroke(r, radius, width, corners, length);
-            }
+        if (gradient != null) tint = alpha(gradient.sample(rect.x + rect.w / 2, rect.y + rect.h / 2,
+                screenWidth, screenHeight), opacity);
+        if (kind == 1) solidRounded(rect, radius, tint);
+        else {
+            color(tint);
+            stroke(rect, radius, width, corners, length);
         }
     }
     private static void border(EspLayout.Rect r,float width,int color) {

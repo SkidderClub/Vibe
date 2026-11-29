@@ -26,7 +26,7 @@ public final class DropConfirmation {
             net.minecraft.client.gui.Gui.drawRect(x,y+Math.round(size*(1-remaining)),x+size,y+size,Math.round(120*intro)<<24|color&0xFFFFFF);
         }
     }
-    public static boolean enabled(){QolModule q=FeatureModule.module(QolModule.class);return q!=null&&q.isEnabled()&&q.dropConfirm.isEnabled();}
+    public static boolean enabled(){return QolModule.active(QolModule.DROP_CONFIRM);}
     public static boolean protects(ItemStack stack){return enabled()&&InventoryManagerModule.shouldKeep(stack);}
     public static boolean allowDrop(Object entity,boolean all){
         Minecraft mc=Minecraft.getMinecraft();if(entity!=mc.thePlayer||mc.thePlayer==null)return true;

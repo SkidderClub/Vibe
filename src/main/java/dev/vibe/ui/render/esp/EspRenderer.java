@@ -148,6 +148,9 @@ public final class EspRenderer {
                                 held == null ? "" : held.getDisplayName(), held, armor,
                                 antiInvisible ? qol.getInvisibleAlpha().getFloat() / 255F : 1);
                         actor.profile=esp.resolvedProfile(esp.profileFor(player));actor.teamColor=esp.teamColor(player);actor.hurt=player.hurtTime>0;
+                        if (esp.get2D(actor.profile).effects.enabled.isEnabled()) {
+                            actor.captureEffects(player.getActivePotionEffects());
+                        }
                         actor.forcedColor=hypixel==null?0:hypixel.visualColor(player);
                         int inherited=esp.inheritedColorOverride(esp.profileFor(player),actor.teamColor,actor.hurt);
                         if(inherited!=0)actor.forcedColor=inherited;

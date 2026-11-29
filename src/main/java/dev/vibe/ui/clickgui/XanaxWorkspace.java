@@ -45,7 +45,7 @@ final class XanaxWorkspace {
     private int configX = savedConfigX, configY = savedConfigY, configWidth = CONFIG_WIDTH, configHeight = CONFIG_HEIGHT;
     private int resizing, resizeOffsetX, resizeOffsetY;
     private int dragging, dragX, dragY, scrollOffset, lastMouseY;
-    private boolean compact, showConfigs, withKeybinds = true, creating, selectAll;
+    private boolean compact, showConfigs, withKeybinds, creating, selectAll;
     private Category category = savedCategory;
     private Module selected, binding;
     private Hit slider;

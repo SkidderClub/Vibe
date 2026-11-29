@@ -4,6 +4,7 @@ import dev.vibe.module.Category;
 import dev.vibe.module.Module;
 import dev.vibe.setting.BooleanSetting;
 import dev.vibe.setting.ColorSetting;
+import dev.vibe.setting.ModeSetting;
 import dev.vibe.setting.MultiSelectSetting;
 import dev.vibe.setting.NumberSetting;
 import java.util.Arrays;
@@ -12,19 +13,27 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Vec3;
 import org.lwjgl.input.Keyboard;
 
 /** Client feedback for successful local attacks. */
 public final class HitmarkerModule extends Module {
     public static final String COMIC = "Comic";
+    private static final String SOUNDS = "Sounds";
 
     private final MultiSelectSetting modes = addSetting(new MultiSelectSetting("Modes",
-            Arrays.asList("2D (Crosshair)", "3D (World)", "Torus", "Hologram", "Particle", COMIC), Arrays.asList("2D (Crosshair)")));
+            Arrays.asList("2D (Crosshair)", "3D (World)", "Torus", "Hologram", "Particle", COMIC, SOUNDS),
+            Arrays.asList("2D (Crosshair)")));
+    private final ModeSetting sound = addSetting(new ModeSetting("Sound", "Soft Tap", () -> modes.isSelected(SOUNDS),
+            "Soft Tap", "Pulse", "Chime", "Bell", "Metal Tick", "Digital Beep", "Bubble", "Sharp Click"));
+    private final NumberSetting soundVolume = addSetting(new NumberSetting("Sound Volume", 45, 0, 100, 1,
+            () -> modes.isSelected(SOUNDS)));
     public final NumberSetting comicDuration = addSetting(new NumberSetting("Comic Duration (ms)", 550, 150, 1500, 25, () -> modes.isSelected(COMIC)));
     public final NumberSetting comicSize = addSetting(new NumberSetting("Comic Size", 1, .4, 2.5, .05, () -> modes.isSelected(COMIC)));
     public final NumberSetting comicCount = addSetting(new NumberSetting("Comic Words Per Hit", 2, 1, 5, 1, () -> modes.isSelected(COMIC)));
@@ -116,6 +125,13 @@ public final class HitmarkerModule extends Module {
             while (comicWords.size() > 40) comicWords.removeFirst();
         }
         Minecraft mc=Minecraft.getMinecraft();
+        if (modes.isSelected(SOUNDS) && soundVolume.getInt() > 0 && mc.getSoundHandler() != null) {
+            String cue = sound.getValue().toLowerCase(java.util.Locale.ROOT).replace(' ', '_');
+            mc.getSoundHandler().playSound(new PositionedSoundRecord(new ResourceLocation("vibe", "hitmarker." + cue),
+                    soundVolume.getFloat() / 100, 1, 0, 0, 0) {
+                @Override public AttenuationType getAttenuationType() { return AttenuationType.NONE; }
+            });
+        }
         if(modes.isSelected("Particle")&&mc.theWorld!=null&&target.worldObj==mc.theWorld)
             particles.emit(mc.theWorld,particleSettings,new Vec3(lastX,lastY,lastZ),new Vec3(lastLookX,lastLookY,lastLookZ),lastHit);
         if(modes.isSelected("Hologram")&&target instanceof net.minecraft.entity.player.EntityPlayer&&(lastHologram==0||lastHit-lastHologram>=hologramDelay.getInt())){

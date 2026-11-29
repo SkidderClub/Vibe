@@ -112,7 +112,7 @@ public final class EspEditorGui extends GuiScreen {
             if(chestTab){
                 button(chests.isEnabled()?"ChestESP On":"ChestESP Off",780,45,121,chests.isEnabled());
                 button("2D",18,45,82,chests.is2D());
-                button("3D",109,45,82,!chests.is2D());
+                button("3D",109,45,82,chests.is3D());
                 drawChestPreview();
             }else{
                 button(esp.isEnabled()?"ESP ON":"ESP OFF",800,45,101,esp.isEnabled());
@@ -190,6 +190,10 @@ public final class EspEditorGui extends GuiScreen {
         Esp2DRenderer.Actor actor=new Esp2DRenderer.Actor(previewName,15,20,16,12,"Diamond Sword",new ItemStack(Items.diamond_sword),
                 new ItemStack[]{new ItemStack(Items.diamond_helmet),new ItemStack(Items.diamond_chestplate),new ItemStack(Items.diamond_leggings),new ItemStack(Items.diamond_boots)},1);
         actor.teamColor=PREVIEW_TEAM;actor.hurt=previewHurt;actor.profile=esp.resolvedProfile(esp.editingProfile());
+        if (esp.get2D(actor.profile).effects.enabled.isEnabled()) {
+            actor.captureEffects(Arrays.asList(new net.minecraft.potion.PotionEffect(net.minecraft.potion.Potion.damageBoost.id, 600, 1),
+                    new net.minecraft.potion.PotionEffect(net.minecraft.potion.Potion.absorption.id, 600, 0)));
+        }
         actor.forcedColor=esp.inheritedColorOverride(esp.editingProfile(),PREVIEW_TEAM,previewHurt);return actor;
     }
     private void draw3DPreview() {
@@ -214,8 +218,13 @@ public final class EspEditorGui extends GuiScreen {
             setting(chests.getBoxStyle(),"2D box style");
             setting(chests.getCornerLength(),"Corner length");
             setting(chests.getRounding(),"Corner radius");
+            setting(chests.getOutline2D(),"2D outline");
+            setting(chests.getOutlineWidth(),"Outline width");
+            setting(chests.getOutlineColor(),"Outline color");
             setting(chests.getLineWidth(),"Line width");
             setting(chests.getMaxDistance(),"Max distance");
+            setting(chests.getGlobalGradient(),"Global gradient");
+            if (chests.getGlobalGradient().isEnabled()) gradient(chests.getGradient());
             setting(chests.getColorFade(),"Distance color fade");
             setting(chests.getNearColor(),"Near color");
             setting(chests.getFarColor(),"Far color");
@@ -404,7 +413,7 @@ public final class EspEditorGui extends GuiScreen {
         if(button==0){
             if(hit(780,45,121,23,mx,my)){chests.toggle();return;}
             if(hit(18,45,82,23,mx,my)||hit(109,45,82,23,mx,my)){
-                chests.getMode().setValue(hit(18,45,82,23,mx,my)?"2D":"3D");buildRows();return;
+                chests.getModes().toggle(hit(18,45,82,23,mx,my)?"2D":"3D");buildRows();return;
             }
             for(Type type:Type.values()){
                 if(hit(28+type.ordinal()*111,117,105,23,mx,my)){previewChest=type;return;}

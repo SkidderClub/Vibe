@@ -1,4 +1,12 @@
 {
+  "hitmarker.soft_tap": { "category": "player", "sounds": ["vibe:hitmarker/soft_tap"] },
+  "hitmarker.pulse": { "category": "player", "sounds": ["vibe:hitmarker/pulse"] },
+  "hitmarker.chime": { "category": "player", "sounds": ["vibe:hitmarker/chime"] },
+  "hitmarker.bell": { "category": "player", "sounds": ["vibe:hitmarker/bell"] },
+  "hitmarker.metal_tick": { "category": "player", "sounds": ["vibe:hitmarker/metal_tick"] },
+  "hitmarker.digital_beep": { "category": "player", "sounds": ["vibe:hitmarker/digital_beep"] },
+  "hitmarker.bubble": { "category": "player", "sounds": ["vibe:hitmarker/bubble"] },
+  "hitmarker.sharp_click": { "category": "player", "sounds": ["vibe:hitmarker/sharp_click"] },
   "easter.pirat_token": {
     "category": "player",
     "sounds": [

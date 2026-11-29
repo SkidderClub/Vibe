@@ -12,6 +12,19 @@ public final class AdjustTransformer implements net.minecraft.launchwrapper.ICla
             if(player&&(m.name.equals("dropOneItem")||m.name.equals("func_71040_bB")||m.name.equals("a"))&&(m.desc.equals("(Z)Lnet/minecraft/entity/item/EntityItem;")||m.desc.equals("(Z)Luz;"))){
                 InsnList h=new InsnList();h.add(new VarInsnNode(ALOAD,0));h.add(new VarInsnNode(ILOAD,1));h.add(new MethodInsnNode(INVOKESTATIC,DROP,"allowDrop","(Ljava/lang/Object;Z)Z",false));allowOrNull(m,h);changed=true;
             }
+            if (player && m.desc.equals("()V")
+                    && (m.name.equals("onLivingUpdate") || m.name.equals("func_70636_d") || m.name.equals("m"))) {
+                for (AbstractInsnNode instruction : m.instructions.toArray()) {
+                    if (!(instruction instanceof MethodInsnNode)) continue;
+                    MethodInsnNode call = (MethodInsnNode) instruction;
+                    if (!(call.owner.equals("net/minecraft/client/Minecraft") || call.owner.equals("ave"))) continue;
+                    if (!(call.name.equals("displayGuiScreen") || call.name.equals("func_147108_a") || call.name.equals("a"))) continue;
+                    if (!(call.desc.equals("(Lnet/minecraft/client/gui/GuiScreen;)V") || call.desc.equals("(Laxu;)V"))) continue;
+                    m.instructions.set(call, new MethodInsnNode(INVOKESTATIC, "dev/vibe/module/impl/client/QolModule",
+                            "portalScreen", "(Ljava/lang/Object;Ljava/lang/Object;)V", false));
+                    changed = true;
+                }
+            }
             if(controller&&(m.name.equals("windowClick")||m.name.equals("func_78753_a")||m.name.equals("a"))&&(m.desc.equals("(IIIILnet/minecraft/entity/player/EntityPlayer;)Lnet/minecraft/item/ItemStack;")||m.desc.equals("(IIIILwn;)Lzx;"))){
                 InsnList h=new InsnList();for(int i=1;i<=4;i++)h.add(new VarInsnNode(ILOAD,i));h.add(new VarInsnNode(ALOAD,5));h.add(new MethodInsnNode(INVOKESTATIC,DROP,"allowClick","(IIIILjava/lang/Object;)Z",false));allowOrNull(m,h);changed=true;
             }

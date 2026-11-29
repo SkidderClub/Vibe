@@ -48,13 +48,13 @@ public class AdjustPortTest {
     }
     @Test public void inventoryManagerDoesNotPlanOrAttemptProtectedDrops()throws Exception{
         try(AutomationFixture f=new AutomationFixture()){
-            QolModule qol=new QolModule();f.base.modules.registerDynamic(qol);qol.setEnabled(true);qol.dropConfirm.setValue(true);
+            QolModule qol=new QolModule();f.base.modules.registerDynamic(qol);qol.setEnabled(true);qol.getFeatures().toggle(QolModule.DROP_CONFIRM);
             dev.vibe.module.impl.world.InventoryManagerModule manager=new dev.vibe.module.impl.world.InventoryManagerModule();f.base.modules.registerDynamic(manager);
             InventoryEditorModule editor=new InventoryEditorModule();f.base.modules.registerDynamic(editor);InventoryLayout layout=new InventoryLayout();layout.set(40,InventoryLayout.Type.SWORD);editor.setLayout(layout);
             for(Setting<?> setting:manager.getSettings())if(setting instanceof RangeSetting)((RangeSetting)setting).setRange(0,0);
             f.player.inventory.mainInventory[9]=new ItemStack(Items.diamond_sword);f.mc.currentScreen=PathTestFixture.allocate(net.minecraft.client.gui.inventory.GuiInventory.class);manager.setEnabled(true);
             for(int i=0;i<12;i++){f.player.ticksExisted++;manager.tick();}assertTrue("Protected stacks must never reach the window-click dispatcher",f.queue.packets.isEmpty());assertNotNull(f.player.inventory.mainInventory[9]);
-            qol.dropConfirm.setValue(false);for(int i=0;i<4;i++){f.player.ticksExisted++;manager.tick();}assertNull("Without confirmation the configured drop bin must still work",f.player.inventory.mainInventory[9]);manager.setEnabled(false);
+            qol.getFeatures().toggle(QolModule.DROP_CONFIRM);for(int i=0;i<4;i++){f.player.ticksExisted++;manager.tick();}assertNull("Without confirmation the configured drop bin must still work",f.player.inventory.mainInventory[9]);manager.setEnabled(false);
         }
     }
     @Test public void antiAimIsFallbackAndCombatOwnsTheNextInput() throws Exception {
@@ -74,7 +74,7 @@ public class AdjustPortTest {
     }
     @Test public void confirmUsefulDropsBeforeMutationAndExpireOnSlotChange() throws Exception {
         try(AutomationFixture f=new AutomationFixture()){
-            QolModule qol=new QolModule();f.base.modules.registerDynamic(qol);qol.setEnabled(true);qol.dropConfirm.setValue(true);
+            QolModule qol=new QolModule();f.base.modules.registerDynamic(qol);qol.setEnabled(true);qol.getFeatures().toggle(QolModule.DROP_CONFIRM);
             ItemStack sword=new ItemStack(Items.diamond_sword);f.player.inventory.mainInventory[0]=sword;
             assertFalse(DropConfirmation.allowDrop(f.player,false));assertSame(sword,f.player.getHeldItem());assertTrue(DropConfirmation.allowDrop(f.player,false));
             f.player.inventory.mainInventory[1]=new ItemStack(Items.iron_sword);f.player.inventory.currentItem=1;assertFalse(DropConfirmation.allowDrop(f.player,true));assertTrue(DropConfirmation.allowDrop(f.player,true));

@@ -28,7 +28,8 @@ public final class ConfigEditorGui extends GuiScreen {
     private boolean onlineTab, fetching;
     private int scroll, request;
     private String status = "Changes are saved only when you choose Save or New.";
-    private static boolean loadWithKeybinds = true, loadWithVisuals = true;
+    private static boolean loadWithKeybinds;
+    private static boolean loadWithVisuals = true;
 
     public ConfigEditorGui(ConfigEditorModule module) { this.module = module; }
 

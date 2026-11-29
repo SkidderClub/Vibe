@@ -32,12 +32,12 @@ final class EffectsRenderer {
         for(int i=0;i<count;i++){
             PotionEffect effect=effects.get(i);Potion potion=Potion.potionTypes[effect.getPotionID()];if(potion==null)continue;
             int yy=y+(upwards?count-1-i:i)*(row+gap);HudOverlayRenderer.panel(manager,hud,element,s,x,yy,w,row);
-            int textLeft=x+7,color=s.potionColors.isEnabled()?0xFF000000|potion.getLiquidColor():s.accent.getArgb();
+            int textLeft=x+7,color=s.potionColors.isEnabled()?EffectText.color(potion):s.accent.getArgb();
             if(s.icons.isEnabled()&&potion.hasStatusIcon()){
                 int icon=potion.getStatusIconIndex();mc.getTextureManager().bindTexture(ICONS);GlStateManager.color(1,1,1,1);
                 Gui.drawModalRectWithCustomSizedTexture(x+7,yy+(row-18)/2,icon%8*18,198+icon/8*18,18,18,256,256);textLeft+=25;
             }
-            String name=I18n.format(effect.getEffectName());if(s.amplifier.isEnabled()&&effect.getAmplifier()>0)name+=" "+level(effect.getAmplifier()+1);
+            String name=EffectText.name(effect,s.amplifier.isEnabled());
             String timer=effect.getIsPotionDurationMax()?"∞":Potion.getDurationString(effect);
             int textY=yy+(row-barSpace-body)/2;
             if(s.names.isEnabled())mc.fontRendererObj.drawString(mc.fontRendererObj.trimStringToWidth(name,w-(textLeft-x)-7),textLeft,textY,s.text.getArgb(),s.shadow.isEnabled());
@@ -50,5 +50,4 @@ final class EffectsRenderer {
             }
         }
     }
-    private static String level(int value){String[] roman={"","I","II","III","IV","V","VI","VII","VIII","IX","X"};return value<roman.length?roman[value]:String.valueOf(value);}
 }

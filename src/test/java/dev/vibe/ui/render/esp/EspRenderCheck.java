@@ -28,6 +28,8 @@ import net.minecraft.client.resources.data.*;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
+import net.minecraft.potion.Potion;
+import net.minecraft.potion.PotionEffect;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.tileentity.TileEntityEnderChest;
@@ -65,12 +67,40 @@ public final class EspRenderCheck {
             set(ModuleManager.class,modules,"modules",new ArrayList<dev.vibe.module.Module>(Arrays.asList(esp,editorModule,chests)));set(Vibe.class,vibe,"moduleManager",modules);
             esp.getModes().setValue(new LinkedHashSet<String>(Arrays.asList("2D")));renderer=new Esp2DRenderer();
             cornersAndContext();textBackgrounds();textAfterBars();fontFilterRestored();distanceAnchors();subpixelOutlines();subpixelBars();scalingGallery();healthAndState();check("bars");gradientMask();check("gradient");textFonts();check("fonts");editor(editorModule);check("editor");protectedNameGlow();check("protected name");
-            inheritedTargetColor();hotbarDepthOverlay();chestProjection();check("ChestESP world and overlay");
+            inheritedTargetColor();effectTag();hotbarDepthOverlay();chestProjection();check("ChestESP world and overlay");
             if(GL11.glGetError()!=0)throw new AssertionError("OpenGL error after ESP checks");
             System.out.println("ESP native checks passed: Player ESP rendering, editor controls, both ChestESP previews and projected double chests.");
         } finally {buffer.destroy();}
     }
     private static Esp2DRenderer.Actor actor(float health,float max) {Esp2DRenderer.Actor a=new Esp2DRenderer.Actor("Player",health,max,14,12,"Service pistol",null,null,1);a.nativeItem="Pistol";return a;}
+
+    private static void effectTag() throws Exception {
+        Esp2DSettings settings = new EspModule().get2D();
+        for (Esp2DSettings.Element element : settings.elements) element.enabled.setValue(false);
+        settings.distanceScaling.setValue(0D);
+        settings.effects.enabled.setValue(true);
+        Esp2DRenderer.Actor actor = actor(20, 20);
+        EspLayout.Rect box = new EspLayout.Rect(300, 180, 100, 180);
+        if (renderer.measure(settings, actor, box).elements.containsKey("Effects")) {
+            throw new AssertionError("Empty effect tags reserve layout space");
+        }
+        actor.captureEffects(Arrays.asList(new PotionEffect(Potion.damageBoost.id, 600, 1),
+                new PotionEffect(Potion.absorption.id, 600, 0)));
+        frame();
+        EspLayout.Rect tag = renderer.draw(settings, actor, box, W, H, true).elements.get("Effects");
+        int red = dev.vibe.hud.EffectText.color(Potion.damageBoost) & 0xFFFFFF;
+        int gold = dev.vibe.hud.EffectText.color(Potion.absorption) & 0xFFFFFF;
+        boolean hasRed = false, hasGold = false;
+        for (int y = (int) tag.y; y < Math.ceil(tag.bottom()); y++) {
+            for (int x = (int) tag.x; x < Math.ceil(tag.right()); x++) {
+                int rgb = pixel(x, y) & 0xFFFFFF;
+                hasRed |= rgb == red;
+                hasGold |= rgb == gold;
+            }
+        }
+        if (!hasRed || !hasGold) throw new AssertionError("The effects tag lost its per-effect colors");
+        save("effects-tag.png");
+    }
     private static void inheritedTargetColor()throws Exception{
         EspModule targetEsp=new EspModule();Esp2DSettings settings=targetEsp.get2D();
         for(Esp2DSettings.Element element:settings.elements)element.enabled.setValue(false);
@@ -209,7 +239,7 @@ public final class EspRenderCheck {
             Esp2DSettings s=new EspModule().get2D(profile);s.distanceScaling.setValue(0D);
             for(Esp2DSettings.Element e:s.elements)e.enabled.setValue(false);
             s.healthBar.position.setValue("Right");s.healthBar.outline.setValue(false);s.healthBar.backgroundEnabled.setValue(false);s.healthBar.color.solid.setValue(0);
-            for(Esp2DSettings.Element e:s.elements)if(e.kind==Esp2DSettings.Kind.TEXT){
+            for(Esp2DSettings.Element e:s.elements)if(e.kind==Esp2DSettings.Kind.TEXT && e!=s.effects){
                 e.enabled.setValue(true);e.backgroundEnabled.setValue(true);e.background.setValue(0xFFFF0000);e.outline.setValue(true);e.outlineColor.setValue(0xFF000000);
                 for(String font:new String[]{"Minecraft","Sans","Sans Bold"}){
                     e.useDefaultText.setValue(profile!=1);Esp2DSettings.TextStyle t=e.resolvedText();t.font.setValue(font);t.shadow.setValue(true);t.color.solid.setValue(0xFFFFFFFF);
@@ -307,14 +337,16 @@ public final class EspRenderCheck {
 
     private static void chestEditor(EspEditorGui gui) throws Exception {
         GuiInput.mouseClicked(gui, 410, 15, 0);
-        if (!chests.getMode().is("3D")) throw new AssertionError("Existing ChestESP must default to 3D");
+        if (!chests.is3D() || chests.is2D()) throw new AssertionError("ChestESP must default to 3D");
         frame(); gui.drawScreen(0, 0, 0); save("chest-esp-editor-3d.png");
         GuiInput.mouseClicked(gui, 60, 53, 0);
-        if (!chests.is2D()) throw new AssertionError("ChestESP tab did not switch the live render mode");
+        if (!chests.is2D() || !chests.is3D()) throw new AssertionError("Enabling 2D removed the 3D preview");
         GuiInput.mouseClicked(gui, 700, 127, 0);
         if (!chests.getBoxStyle().is("Full box")) throw new AssertionError("ChestESP editor did not change the live box style");
         GuiInput.mouseClicked(gui, 290, 128, 0);
-        frame(); gui.drawScreen(0, 0, 0); save("chest-esp-editor-2d.png");
+        chests.getOutline2D().setValue(true);
+        chests.getGlobalGradient().setValue(true);
+        frame(); gui.drawScreen(0, 0, 0); save("chest-esp-editor-combined.png");
         int before = pixel(193, 320);
         GuiInput.mouseClicked(gui, 190, 320, 0);
         GuiInput.mouseClickMove(gui, 226, 320, 0, 100);
@@ -349,7 +381,7 @@ public final class EspRenderCheck {
         set(World.class, world, "loadedTileEntityList", Arrays.<TileEntity>asList(west, east, ender));
         ChestEspModule settings = new ChestEspModule();
         settings.setEnabled(true);
-        settings.getMode().setValue("2D");
+        settings.getModes().toggle("2D");
         settings.getBoxStyle().setValue("Full box");
         settings.getFadeAlpha().setEnabled(false);
         settings.getNormalOutline().setValue(0xFFFF0000);

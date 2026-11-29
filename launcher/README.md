@@ -112,7 +112,7 @@ Stop ends Minecraft on every Java version.
 | Tag `launcher-v<version>` matching `VibeLauncher.VERSION` | Launcher release with `VibeLauncher.jar` and `VibeLauncher.jar.sha256`. |
 
 To release Vibe, set `version` in `build.gradle`, merge to `main`, then push the
-tag (`git tag v0.0.7 && git push origin v0.0.7`). To release the launcher, raise
+tag (`git tag v0.0.8 && git push origin v0.0.8`). To release the launcher, raise
 `VERSION` in `VibeLauncher.java`, merge, then push `launcher-v<version>`.
 
 ## Launcher releases

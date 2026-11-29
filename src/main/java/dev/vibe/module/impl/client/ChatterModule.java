@@ -16,11 +16,15 @@ public final class ChatterModule extends Module {
     public final dev.vibe.inventory.ItemSwitching switching = new dev.vibe.inventory.ItemSwitching(this::addSetting,"Basic");
     private dev.vibe.inventory.HotbarSwitches.Lease slotLease;
     private ChatterEngine engine;
+    private final ChatterBlinkPhase blinkPhase=new ChatterBlinkPhase();
+    private net.minecraft.client.multiplayer.WorldClient ruleWorld;
+    private net.minecraft.client.entity.EntityPlayerSP rulePlayer;
     private String session="";
     private boolean menuRequested;
     private GuiScreen menuParent;
     private int interactionSlot=-1;private boolean useOwned;private NetHandlerPlayClient interactionConnection;private long interactionQueued;
-    public ChatterModule(){super("Chatter","React to chat with delayed messages or leaving the server",Category.CLIENT,Keyboard.KEY_NONE);}
+    public ChatterModule(){super("Chatter","React to messages with chat, interactions, BlinkPhase or leaving the server",Category.CLIENT,Keyboard.KEY_NONE);}
+    public ChatterBlinkPhase blinkPhase(){return blinkPhase;}
     public ChatterEngine engine() {
         if(engine==null)engine=new ChatterEngine(new ChatterStore(new File(Minecraft.getMinecraft().mcDataDir,"vibe/chatter").toPath()));
         return engine;
@@ -34,7 +38,7 @@ public final class ChatterModule extends Module {
         }
     }
     @Override protected void onDisable(){clear();}
-    public void clear(){if(engine!=null)engine.cancel();session="";interactionSlot=-1;interactionConnection=null;releaseUse();if(slotLease!=null){slotLease.close(true,switching.silent());slotLease=null;}}
+    public void clear(){blinkPhase.stop(true);if(engine!=null)engine.cancel();session="";ruleWorld=null;rulePlayer=null;interactionSlot=-1;interactionConnection=null;releaseUse();if(slotLease!=null){slotLease.close(true,switching.silent());slotLease=null;}}
     private void releaseUse(){if(useOwned){dev.vibe.input.VanillaClicks.discardPresses(Minecraft.getMinecraft().gameSettings.keyBindUseItem);dev.vibe.input.VanillaClicks.restore(Minecraft.getMinecraft().gameSettings.keyBindUseItem);useOwned=false;}}
     private boolean canInteract(){Minecraft mc=Minecraft.getMinecraft();return isEnabled()&&mc.thePlayer!=null&&mc.theWorld!=null&&mc.currentScreen==null&&mc.inGameHasFocus&&!mc.thePlayer.isUsingItem()
             &&!dev.vibe.module.impl.world.ScaffoldModule.isActive()&&!dev.vibe.module.impl.world.BedAuraModule.ownsMiningInput()
@@ -62,6 +66,7 @@ public final class ChatterModule extends Module {
     public void tick(){
         releaseUse();
         Minecraft mc=Minecraft.getMinecraft();
+        blinkPhase.tick(now());
         if(slotLease!=null&&(!slotLease.valid()||mc.thePlayer==null||!mc.thePlayer.isUsingItem())){slotLease.close(true,switching.silent());slotLease=null;}
         // Opening after chat key handling also lets the normal setting command
         // open this editor, instead of vanilla Enter immediately closing it.
@@ -72,6 +77,7 @@ public final class ChatterModule extends Module {
     private ChatterEngine.Connection context() {
         Minecraft mc=Minecraft.getMinecraft();
         if(mc.thePlayer==null||mc.theWorld==null||mc.isSingleplayer()||mc.getNetHandler()==null)return null;
+        if(ruleWorld!=mc.theWorld||rulePlayer!=mc.thePlayer){if(engine!=null)engine.cancel();blinkPhase.stop(false);ruleWorld=mc.theWorld;rulePlayer=mc.thePlayer;}
         String current=mc.getSession().getUsername();
         if(!session.equals(current)){if(engine!=null)engine.cancel();session=current;}
         final NetHandlerPlayClient handler=mc.getNetHandler();
@@ -82,11 +88,12 @@ public final class ChatterModule extends Module {
             public void matched(ChatterData.Source source,ChatterData.Action action){
                 if(!isEnabled()||mc.getNetHandler()!=handler)return;
                 String origin=source==ChatterData.Source.TITLE?"Title":source==ChatterData.Source.SUBTITLE?"Subtitle":source==ChatterData.Source.HOTKEY?"Hotkey":"Chat";
-                String queued=action==ChatterData.Action.LEAVE?"disconnect queued":action==ChatterData.Action.INTERACT?"item interaction queued":"message queued";
+                String queued=action==ChatterData.Action.LEAVE?"disconnect queued":action==ChatterData.Action.INTERACT?"item interaction queued":action==ChatterData.Action.BLINK_PHASE?"BlinkPhase queued":"message queued";
                 dev.vibe.feedback.ModuleFeedback.message("chatter.match",getName(),origin+" matched: "+queued);
             }
             public void message(String value){if(mc.getNetHandler()==handler&&mc.thePlayer!=null)mc.thePlayer.sendChatMessage(value);}
             public boolean interact(int slot){if(mc.getNetHandler()!=handler||interactionSlot>=0||!canInteract())return false;interactionSlot=slot;interactionConnection=handler;interactionQueued=now();return true;}
+            public boolean blinkPhase(java.util.List<String> blocks,int duration){return isEnabled()&&mc.getNetHandler()==handler&&blinkPhase.start(blocks,duration,now());}
             public void leave(){if(mc.getNetHandler()!=handler)return;mc.theWorld.sendQuittingDisconnectingPacket();mc.loadWorld(null);mc.displayGuiScreen(new GuiMultiplayer(new GuiMainMenu()));}
         };
     }

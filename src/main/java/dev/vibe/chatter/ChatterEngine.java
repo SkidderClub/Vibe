@@ -11,6 +11,7 @@ public final class ChatterEngine {
         Object identity(); String name(); String server();
         void message(String value); void leave();
         default boolean interact(int hotbarSlot){return false;}
+        default boolean blinkPhase(List<String> blocks,int duration){return false;}
         /** Reports an accepted trigger without exposing chat text or account passwords. */
         default void matched(Source source,Action action){}
     }
@@ -53,11 +54,12 @@ public final class ChatterEngine {
             if(!rule.enabled||rule.source!=Source.ANY&&rule.source!=source||rule.oncePerConnection&&completed.contains(rule.id)||pending.stream().anyMatch(p->p.rule.id.equals(rule.id)))continue;
             Long previous=lastMatch.get(rule.id);if(previous!=null&&now-previous<rule.cooldown)continue;
             if(matches(rule.trigger,text,name)&&pending.size()<32) {
-                pending.add(new Pending(rule.copy(),now+rule.minimum+random.nextInt(rule.maximum-rule.minimum+1)));
+                pending.add(new Pending(rule.copy(),now+delay(rule)));
                 lastMatch.put(rule.id,now);status="Action queued";
                 context.matched(source,rule.action);
             }
         }
+        immediatePhases(context,now);
     }
     public void tick(Connection context,long now) {
         if(!available||!bind(context))return;
@@ -69,6 +71,10 @@ public final class ChatterEngine {
                 return;
             }
             iterator.remove();
+            if(next.rule.action==Action.BLINK_PHASE){
+                executePhase(next,context);
+                return;
+            }
             try {
                 if(next.rule.action==Action.LEAVE){context.leave();status="Left server";cancel();return;}
                 String output=expand(next.rule.message,name,server);
@@ -85,9 +91,21 @@ public final class ChatterEngine {
         if(!available||key<=0||!bind(context))return;
         for(Rule rule:data.rules){if(!rule.enabled||rule.source!=Source.HOTKEY||rule.hotkey!=key||rule.oncePerConnection&&completed.contains(rule.id)||pending.stream().anyMatch(p->p.rule.id.equals(rule.id)))continue;
             Long previous=lastMatch.get(rule.id);if(previous!=null&&now-previous<rule.cooldown||pending.size()>=32)continue;
-            pending.add(new Pending(rule.copy(),now+rule.minimum+random.nextInt(rule.maximum-rule.minimum+1)));lastMatch.put(rule.id,now);status="Action queued";context.matched(Source.HOTKEY,rule.action);
+            pending.add(new Pending(rule.copy(),now+delay(rule)));lastMatch.put(rule.id,now);status="Action queued";context.matched(Source.HOTKEY,rule.action);
+        }
+        immediatePhases(context,now);
+    }
+    private void immediatePhases(Connection context,long now){
+        for(Iterator<Pending> it=pending.iterator();it.hasNext();){Pending next=it.next();
+            if(next.rule.action==Action.BLINK_PHASE&&next.due<=now){it.remove();executePhase(next,context);}
         }
     }
+    private void executePhase(Pending next,Connection context){
+        if(context.blinkPhase(Collections.unmodifiableList(next.rule.phaseBlocks),next.rule.phaseDuration)){
+            completed.add(next.rule.id);status="BlinkPhase started";
+        }else status="BlinkPhase skipped: already active, unavailable world or invalid block selection";
+    }
+    private int delay(Rule rule){return rule.action==Action.BLINK_PHASE?rule.phaseStartDelay:rule.minimum+random.nextInt(rule.maximum-rule.minimum+1);}
     public static boolean matches(String pattern,String text,String name) {
         if(pattern==null||text==null)return false;
         String expanded=pattern.replace("%name%",name).toLowerCase(Locale.ROOT);

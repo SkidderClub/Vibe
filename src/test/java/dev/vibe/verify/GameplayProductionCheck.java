@@ -14,6 +14,8 @@ public final class GameplayProductionCheck {
         verifyWorldEntityTracking(loader, dumps);
         verifyClientHook(loader, dumps, "net.minecraft.client.multiplayer.WorldClient", "func_73029_E",
                 "dev/vibe/module/impl/client/QolModule", "barrierParticles", 1);
+        verifyClientHook(loader, dumps, "net.minecraft.client.entity.EntityPlayerSP", "func_70636_d",
+                "dev/vibe/module/impl/client/QolModule", "portalScreen", 1);
         verifyClientHook(loader, dumps, "net.minecraft.client.renderer.EntityRenderer", "func_78475_f",
                 "dev/vibe/module/impl/visual/NoBobModule", "suppressHook", 1);
         verifyClientHook(loader, dumps, "net.minecraft.client.network.NetHandlerPlayClient", "func_147258_a",

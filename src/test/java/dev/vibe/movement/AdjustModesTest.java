@@ -464,6 +464,31 @@ public class AdjustModesTest {
         }
     }
 
+    @Test public void unacknowledgedFlightStopsAndReleasesTheClientTimer() throws Exception {
+        try (RewoundModesTest.Fixture fixture = new RewoundModesTest.Fixture()) {
+            final FlyModule fly = flight();
+            fly.rewoundDisabler.setValue(false);
+            fly.rewoundDamage.setValue("Wait");
+            fly.setEnabled(true);
+            final AdjustFlight state = state(fly);
+            field(AdjustFlight.class, "damageDeadline").setLong(state, System.nanoTime() - 1);
+            field(AdjustFlight.class, "timerOwned").setBoolean(state, true);
+            field(AdjustFlight.class, "previousTimer").setFloat(state, 1);
+            field(AdjustFlight.class, "lastTimer").setFloat(state, 0.9F);
+            CombatTimerAccess.setSpeed(0.9F);
+
+            fly.tick();
+            assertFalse(fly.isEnabled());
+            assertEquals(1F, CombatTimerAccess.getSpeed(), 0);
+            assertEquals(0, field(AdjustFlight.class, "damageDeadline").getLong(state));
+            assertTrue("timing out does not send new packets", fixture.queue.packets.isEmpty());
+
+            fly.setEnabled(true);
+            assertEquals(0, field(AdjustFlight.class, "damageDeadline").getLong(state));
+            fly.setEnabled(false);
+        }
+    }
+
     @Test public void blinkPhaseTracksSkyWarsLocationFloorAndCountdownPackets() throws Exception {
         try (RewoundModesTest.Fixture fixture = new RewoundModesTest.Fixture()) {
             final PhaseModule phase = register(new PhaseModule());

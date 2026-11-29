@@ -252,6 +252,7 @@ public final class MoveFixTransformer implements net.minecraft.launchwrapper.ICl
             if (opcode == Opcodes.GETFIELD && "I".equals(desc)
                     && ("leftClickCounter".equals(name) || "field_71429_W".equals(name) || "ag".equals(name))) {
                 super.visitMethodInsn(Opcodes.INVOKESTATIC, "dev/vibe/module/impl/combat/AutoClickerModule", "missCooldownHook", "(I)I", false);
+                super.visitMethodInsn(Opcodes.INVOKESTATIC, AURA_HOOK, "guiAttackCooldownHook", "(I)I", false);
             }
         }
     }

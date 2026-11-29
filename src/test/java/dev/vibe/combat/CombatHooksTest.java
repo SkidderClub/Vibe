@@ -135,6 +135,7 @@ public class CombatHooksTest {
         String clickBody="vibe$click$"+(obfuscated?"aw":"clickMouse");
         MethodNode body=method(node,clickBody,"()V");verify(node,body);
         assertTrue(calls(body,"missCooldownHook")>0);
+        assertEquals(1,calls(body,"guiAttackCooldownHook"));
         String murder="dev/vibe/module/impl/meme/HypixelModule";
         assertEquals(1,calls(click,"beginClickHook",murder));
         assertTrue(callIndex(click,"beginClickHook",murder)<callIndex(click,clickBody,node.name));

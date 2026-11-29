@@ -32,7 +32,7 @@ import net.minecraft.network.play.server.S08PacketPlayerPosLook;
  */
 public final class PacketDelayService {
 
-    public enum Owner { LAG_RANGE, BACKTRACK, REWOUND_FLIGHT, ADJUST_PHASE }
+    public enum Owner { LAG_RANGE, BACKTRACK, REWOUND_FLIGHT, ADJUST_PHASE, CHATTER_PHASE }
 
     private static final String HANDLER = "vibe_packet_delay";
     private static final PacketDelayService INSTANCE = new PacketDelayService();
@@ -131,6 +131,11 @@ public final class PacketDelayService {
         if(phase!=null)phase.mutate(packet);
         dev.vibe.module.impl.client.DisablerModule disabler=dev.vibe.features.FeatureModule.module(dev.vibe.module.impl.client.DisablerModule.class);
         if(disabler!=null&&disabler.outbound(packet,ctx,promise))return true;
+        dev.vibe.module.impl.client.ChatterModule chatter=FeatureModule.module(dev.vibe.module.impl.client.ChatterModule.class);
+        if(chatter!=null&&chatter.blinkPhase().hold(packet)){
+            queue(outbound,new Entry(Owner.CHATTER_PHASE,packet,ctx,promise,Long.MAX_VALUE));
+            return true;
+        }
         if (phase != null && phase.holdAdjust(packet)) {
             queue(outbound, new Entry(Owner.ADJUST_PHASE, packet, ctx, promise, Long.MAX_VALUE));
             return true;
@@ -162,6 +167,8 @@ public final class PacketDelayService {
     public static boolean isUnmodified(Object packet) { return UNMODIFIED.containsKey(packet); }
 
     private boolean delayInbound(Packet<?> packet, ChannelHandlerContext ctx) {
+        dev.vibe.module.impl.client.ChatterModule chatter=FeatureModule.module(dev.vibe.module.impl.client.ChatterModule.class);
+        if(chatter!=null)chatter.blinkPhase().receive(packet);
         final FlyModule fly = FeatureModule.module(FlyModule.class);
         if (fly != null) fly.observeInbound(packet);
         dev.vibe.module.impl.movement.PhaseModule phase=dev.vibe.features.FeatureModule.module(dev.vibe.module.impl.movement.PhaseModule.class);if(phase!=null)phase.receive(packet);
@@ -240,6 +247,18 @@ public final class PacketDelayService {
         flush(Owner.BACKTRACK);
         flush(Owner.REWOUND_FLIGHT);
         flush(Owner.ADJUST_PHASE);
+        discard(Owner.CHATTER_PHASE);
+    }
+
+    /** Forget packets belonging to a superseded world without replaying them into the next world. */
+    public void discard(final Owner owner){
+        final Channel channel=installedChannel;
+        Runnable discard=()->{discardEntries(inbound,owner);discardEntries(outbound,owner);};
+        if(channel==null||!channel.isOpen()||channel.eventLoop().inEventLoop())discard.run();
+        else channel.eventLoop().execute(discard);
+    }
+    private void discardEntries(List<Entry> entries,Owner owner){
+        for(Entry entry:entries)if(entry.owner==owner&&entries.remove(entry)&&entry.promise!=null)entry.promise.trySuccess();
     }
 
     /** Snapshot of the retained outbound stream in original send order. */

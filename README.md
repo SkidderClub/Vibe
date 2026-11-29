@@ -55,8 +55,10 @@ The launcher downloads ready-made Vibe JARs from this repository's
 [Releases](https://github.com/SkidderClub/Vibe/releases), keeps downloaded versions
 under `versions/` and starts a persistent Forge 1.8.9 profile with OptiFine.
 Minecraft, Forge, OptiFine and the private Java 8 runtime are prepared on first use.
-The **Versions** page lists stable releases and development pre-releases;
-**Update to latest** selects the latest stable client release.
+The **Versions** page lists stable releases and development pre-releases.
+With automatic updates enabled, the launcher follows the newest client build,
+including pre-releases, unless you select an older build. **Update to latest**
+clears that selection and returns to the newest available version.
 
 It reads accounts from Vibe's encrypted vault, opens the Alt Manager for new
 sign-ins, manages custom mods and extensions, shares menu themes with the client,
