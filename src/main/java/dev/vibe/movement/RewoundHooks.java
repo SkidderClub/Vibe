@@ -75,6 +75,28 @@ public final class RewoundHooks {
         double[] water=jesus==null?null:jesus.move(entity,result==null?x:result[0],result==null?y:result[1],result==null?z:result[2]);
         return water==null?result:water;
     }
+
+    /*
+     * Entity.moveEntity(DDD) is reached through two mixin classes: the argument modifier runs after
+     * the head hook has already asked the modules for a replacement vector, so the result is handed
+     * over through this slot instead of a mixin field the other class cannot see.
+     */
+    private static double[] pendingMove;
+
+    public static void prepareMove(Object entity, double x, double y, double z) {
+        pendingMove = move(entity, x, y, z);
+    }
+
+    public static double pendingAxis(int axis, double fallback) {
+        return pendingMove == null ? fallback : pendingMove[axis];
+    }
+
+    public static double[] takePendingMove() {
+        double[] result = pendingMove;
+        pendingMove = null;
+        return result;
+    }
+
     public static void input(net.minecraft.util.MovementInput input) {
         SpeedModule speed = module(SpeedModule.class);
         if (speed != null && speed.rewoundControlsJump() || dev.vibe.module.impl.world.ScaffoldModule.ownsNovolineJump()) input.jump = false;

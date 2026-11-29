@@ -109,6 +109,11 @@ With `JAVA_HOME` set to JDK 21, use `./gradlew build` on Linux/macOS or
 `runClient` accepts `-PvibePersistentRun`, `-PvibeFreshRun`, `-PvibeOptifine` and
 `-PvibeMaxMemory=<MB>`; see [gradle/client-run.gradle](gradle/client-run.gradle).
 
+To test the experimental Mixin migration, run `.\run-fresh.bat -PvibeMixinPreview`
+on Windows or `./gradlew runClient -PvibeFreshRun -PvibeMixinPreview` elsewhere.
+Preview artifacts go in `build/mixin-preview/`. Launcher releases use the existing
+Forge transformers while gameplay compatibility is being verified.
+
 ## Checks
 
 `build` runs the unit tests. Rendering checks are separate because they need a real

@@ -102,7 +102,7 @@ tasks.register('verifyHolidayProduction', JavaExec) {
     mainClass = 'dev.vibe.verify.HolidayProductionCheck'
     workingDir project.projectDir
     systemProperty 'log4j.configurationFile', project.file('src/test/resources/log4j2-test.xml').absolutePath
-    jvmArgs '-XX:-OmitStackTraceInFastThrow', '-Dfml.coreMods.load=dev.vibe.core.MoveFixLoadingPlugin'
+    jvmArgs '-XX:-OmitStackTraceInFastThrow', "-Dfml.coreMods.load=${project.vibeCorePlugin}"
     args layout.buildDirectory.dir('holiday-production-check').get().asFile.absolutePath, (optifine.isFile() ? 'optifine' : 'forge')
 }
 
@@ -120,7 +120,7 @@ tasks.register('verifyFreecamProduction', JavaExec) {
     mainClass = 'dev.vibe.verify.FreecamProductionCheck'
     workingDir project.projectDir
     systemProperty 'log4j.configurationFile', project.file('src/test/resources/log4j2-test.xml').absolutePath
-    jvmArgs '-XX:-OmitStackTraceInFastThrow', '-Dfml.coreMods.load=dev.vibe.core.MoveFixLoadingPlugin'
+    jvmArgs '-XX:-OmitStackTraceInFastThrow', "-Dfml.coreMods.load=${project.vibeCorePlugin}"
     systemProperty 'legacy.debugClassLoading', 'true'
     systemProperty 'legacy.debugClassLoadingSave', 'true'
     File frozenClient = null

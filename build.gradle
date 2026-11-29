@@ -8,6 +8,15 @@ group = 'dev.vibe'
 // generateBuildInfo exposes it to the code as dev.vibe.BuildInfo.VERSION.
 version = '0.0.7'
 
+def mixinPreview = providers.gradleProperty('vibeMixinPreview').isPresent()
+ext.vibeCorePlugin = mixinPreview ? 'dev.vibe.core.MixinLoadingPlugin' : 'dev.vibe.core.MoveFixLoadingPlugin'
+if (mixinPreview) {
+    layout.buildDirectory.set(layout.projectDirectory.dir('build/mixin-preview'))
+} else {
+    sourceSets.main.java.exclude 'dev/vibe/mixin/**', 'dev/vibe/core/MixinLoadingPlugin.java'
+    sourceSets.main.resources.exclude 'mixins.vibe.json'
+}
+
 base {
     archivesName = 'Vibe-1.8.9'
 }
@@ -56,6 +65,12 @@ repositories {
     mavenCentral()
     maven { url = 'https://maven.wagyourtail.xyz/releases' }
     maven { url = 'https://maven.minecraftforge.net/' }
+    if (mixinPreview) {
+        maven {
+            url = 'https://repo.spongepowered.org/repository/maven-public/'
+            content { includeModule 'org.spongepowered', 'mixin' }
+        }
+    }
     maven { url = 'https://jitpack.io' }
 }
 
@@ -89,6 +104,10 @@ dependencies {
     implementation 'io.github.spair:imgui-java-natives-macos:1.86.11'
     implementation 'javazoom:jlayer:1.0.1'
     implementation 'com.github.HypixelNCP:modapi:1.0.4'
+    if (mixinPreview) {
+        // Forge 1.8.9 does not provide Mixin. Bundle it only in the opt-in preview.
+        implementation 'org.spongepowered:mixin:0.7.11-SNAPSHOT'
+    }
 }
 
 unimined.minecraft {
@@ -113,7 +132,13 @@ unimined.minecraft {
             javaVersion = JavaVersion.VERSION_1_8
             // Development runs use class directories, so the JAR manifest
             // cannot register Vibe's core plugin for us.
-            jvmArgs '-Dfml.coreMods.load=dev.vibe.core.MoveFixLoadingPlugin'
+            jvmArgs "-Dfml.coreMods.load=${project.vibeCorePlugin}"
+            // -PvibeMixinDebug dumps every applied mixin to <gameDir>/.mixin.out/ so the
+            // injected bytecode can be compared against the old ASM output.
+            if (mixinPreview && project.providers.gradleProperty('vibeMixinDebug').isPresent()) {
+                jvmArgs '-Dmixin.debug.verbose=true', '-Dmixin.debug.export=true',
+                        '-Dmixin.debug.injectors=true'
+            }
         }
     }
 }
@@ -128,6 +153,7 @@ def bundledLibraries = providers.provider {
     named { it.startsWith('webp-imageio') } +
         named { it.contains('imgui') } +
         named { it.startsWith('rhino') || it.contains('janino') || it.contains('commons-compiler') || it.contains('jlayer') } +
+        (mixinPreview ? named { it.startsWith('mixin-') } : []) +
         named { it == 'modapi-1.0.4.jar' }
 }
 ext.vibeBundledLibraries = bundledLibraries
@@ -168,6 +194,9 @@ processResources {
 }
 
 jar {
+    if (!mixinPreview) {
+        exclude 'dev/vibe/mixin/**', 'dev/vibe/core/MixinLoadingPlugin.class', 'mixins.vibe*.json'
+    }
     // Also exclude stale output from a checkout that previously bundled these optional features.
     exclude 'dev/vibe/lego/**', 'assets/vibe/lego/**', 'dev/vibe/module/impl/meme/Lego*.class'
     exclude 'dev/vibe/module/impl/movement/TestModule*.class', 'dev/vibe/extension/lego/**', 'dev/vibe/extension/example/**'
@@ -189,7 +218,7 @@ jar {
             'Implementation-Title': 'Vibe',
             'Implementation-Version': project.version,
             'Built-JDK': JavaVersion.current().toString(),
-            'FMLCorePlugin': 'dev.vibe.core.MoveFixLoadingPlugin',
+            'FMLCorePlugin': vibeCorePlugin,
             'FMLCorePluginContainsFMLMod': 'true'
         )
     }
@@ -220,3 +249,14 @@ apply from: 'gradle/optifine.gradle'
 apply from: 'gradle/extensions.gradle'
 apply from: 'gradle/launcher-extensions.gradle'
 apply from: 'gradle/verification.gradle'
+
+// Mixin 0.7.11's annotation processor does not run on the JDK 21 toolchain, so Unimined
+// builds the refmap from mixins.vibe.json plus the annotations during remapJar instead.
+// The refmap is what makes MCP names work in production, where classes are searge-named.
+if (mixinPreview) {
+    tasks.named('remapJar', xyz.wagyourtail.unimined.api.minecraft.task.RemapJarTask) {
+        mixinRemap {
+            enableBaseMixin()
+        }
+    }
+}
