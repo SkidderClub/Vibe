@@ -52,8 +52,9 @@ public abstract class EntityRendererMixin {
         AspectRatioModule.perspective(fov, aspect, near, far, false);
     }
 
+    // OptiFine moves the projection into the longer overload and leaves a forwarding method.
     @Redirect(
-            method = "renderHand",
+            method = {"renderHand(FI)V", "renderHand(FIZZZ)V"},
             at = @At(value = "INVOKE", target = "Lorg/lwjgl/util/glu/Project;gluPerspective(FFFF)V"))
     private void vibe$aspectHand(float fov, float aspect, float near, float far) {
         AspectRatioModule.perspective(fov, aspect, near, far, true);
@@ -131,6 +132,14 @@ public abstract class EntityRendererMixin {
         return EasterEggs.rainStrength(world, partialTicks);
     }
 
+    @Redirect(
+            method = "renderRainSnow",
+            at = @At(value = "INVOKE", target = "LConfig;isRainOff()Z", remap = false),
+            require = 0)
+    private boolean vibe$rainOff() {
+        return EasterEggs.rainOff();
+    }
+
     // ---------------------------------------------------------------- RavenFeature
 
     @Inject(method = "hurtCameraEffect", at = @At("HEAD"), cancellable = true)
@@ -183,7 +192,7 @@ public abstract class EntityRendererMixin {
         if (FreecamModule.orientCameraHook(partialTicks)) ci.cancel();
     }
 
-    @Inject(method = "renderHand", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "renderHand(FI)V", at = @At("HEAD"), cancellable = true)
     private void vibe$freecamHand(float partialTicks, int pass, CallbackInfo ci) {
         if (FreecamModule.cameraActiveHook()) ci.cancel();
     }
@@ -254,7 +263,7 @@ public abstract class EntityRendererMixin {
     }
 
     @Redirect(
-            method = "renderHand",
+            method = "renderHand(FI)V",
             at = @At(
                     value = "FIELD",
                     opcode = Opcodes.GETFIELD,

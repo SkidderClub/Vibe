@@ -2,6 +2,7 @@ package dev.vibe.easter;
 
 import dev.vibe.easter.HolidayCalendar.Holiday;
 import dev.vibe.module.impl.movement.FreecamModule;
+import java.lang.reflect.Method;
 import java.time.*;
 import java.util.Random;
 import net.minecraft.client.Minecraft;
@@ -85,4 +86,26 @@ public final class EasterEggs {
     public static boolean snowBiome(Object biome){return snowWeather()||((BiomeGenBase)biome).getEnableSnow();}
     public static float temperature(Object biome,Object pos){return snowWeather()?-.5F:((BiomeGenBase)biome).getFloatTemperature((BlockPos)pos);}
     public static boolean rainOff(boolean original){return !snowWeather()&&original;}
+
+    /** Called only from OptiFine's renderer. Its Config class is in the default package. */
+    public static boolean rainOff() {
+        try {
+            Method method = OptiFineWeather.IS_RAIN_OFF;
+            return method != null && rainOff((Boolean) method.invoke(null));
+        } catch (ReflectiveOperationException ignored) {
+            return false;
+        }
+    }
+
+    private static final class OptiFineWeather {
+        private static final Method IS_RAIN_OFF = findRainOff();
+
+        private static Method findRainOff() {
+            try {
+                return Class.forName("Config").getMethod("isRainOff");
+            } catch (ReflectiveOperationException ignored) {
+                return null;
+            }
+        }
+    }
 }
