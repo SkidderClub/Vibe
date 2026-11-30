@@ -24,16 +24,20 @@ public final class SelfUpdate {
         if (args.length != 4) return;
         Path staged = Paths.get(args[0]), current = Paths.get(args[1]), lock = Paths.get(args[3]);
         String java = args[2];
-        waitForLock(lock, 60000);
-        for (int attempt = 0; attempt < 30; attempt++) {
-            try {
-                replace(staged, current);
-                break;
-            } catch (IOException retry) {
-                Thread.sleep(1000);
+        boolean replaced = false;
+        if (waitForLock(lock, 60000)) {
+            for (int attempt = 0; attempt < 30; attempt++) {
+                try {
+                    replace(staged, current);
+                    replaced = true;
+                    break;
+                } catch (IOException retry) {
+                    Thread.sleep(1000);
+                }
             }
         }
-        new ProcessBuilder(java, "-jar", current.toString(), "--wait-for-lock").start();
+        new ProcessBuilder(java, "-jar", current.toString(), "--wait-for-lock",
+                replaced ? "--launcher-updated" : "--launcher-update-failed").start();
     }
 
     private static void replace(Path staged, Path current) throws IOException {
@@ -49,7 +53,7 @@ public final class SelfUpdate {
     }
 
     /** The old launcher holds this lock until its JVM exits. */
-    private static void waitForLock(Path file, long timeoutMillis) throws InterruptedException {
+    private static boolean waitForLock(Path file, long timeoutMillis) throws InterruptedException {
         long deadline = System.currentTimeMillis() + timeoutMillis;
         while (System.currentTimeMillis() < deadline) {
             try {
@@ -58,7 +62,7 @@ public final class SelfUpdate {
                     FileLock lock = channel.tryLock();
                     if (lock != null) {
                         lock.release();
-                        return;
+                        return true;
                     }
                 } finally {
                     channel.close();
@@ -68,5 +72,6 @@ public final class SelfUpdate {
             }
             Thread.sleep(250);
         }
+        return false;
     }
 }

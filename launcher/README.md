@@ -117,13 +117,15 @@ tag (`git tag v0.0.8 && git push origin v0.0.8`). To release the launcher, raise
 
 ## Launcher releases
 
-The launcher checks the GitHub releases of `SkidderClub/Vibe` for a newer build.
-A release counts when it has an asset named `VibeLauncher.jar` (or
-`VibeLauncher-<version>.jar`) and the matching `.sha256` file from
-`launcher/build/`; the version comes from the asset name or a tag such as
-`launcher-v2.1.0`. Mod releases without these assets are ignored. The update is
-downloaded, checked against the checksum and installed by a small helper once the
-launcher has exited; the launcher then starts again, even if the replacement failed.
+At startup, the launcher checks the GitHub releases of `SkidderClub/Vibe` for
+a newer launcher JAR. When one is available, a notification shows its version
+and links directly to the JAR. Automatic launcher updates are enabled by default
+and can be turned off under **Settings → Updates**.
+
+For an automatic install, the launcher downloads and verifies the JAR using
+GitHub's SHA-256 digest or the matching `.sha256` asset. A helper replaces the
+current JAR and restarts the launcher. **Download JAR** stays available under
+**Settings → Updates** if you need to replace it manually.
 
 ## Troubleshooting
 

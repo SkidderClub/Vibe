@@ -170,6 +170,15 @@ public final class I18n {
         de("You have the newest launcher.", "Du hast den neuesten Launcher.");
         de("Version {0} is available.", "Version {0} ist verfügbar.");
         de("Launcher update available", "Launcher-Update verfügbar");
+        de("Checking for launcher updates", "Launcher-Updates werden gesucht");
+        de("Update launcher automatically", "Launcher automatisch aktualisieren");
+        de("Install new launcher releases on startup and restart the launcher.", "Neue Launcher-Versionen beim Start installieren und den Launcher neu starten.");
+        de("Version {0} is downloading. The launcher will restart when ready.", "Version {0} wird heruntergeladen. Danach startet der Launcher neu.");
+        de("Download JAR", "JAR herunterladen");
+        de("Launcher updated", "Launcher aktualisiert");
+        de("Vibe Launcher {0} is installed.", "Vibe Launcher {0} ist installiert.");
+        de("The launcher JAR could not be replaced. You can download the new JAR from GitHub.", "Die Launcher-JAR konnte nicht ersetzt werden. Du kannst die neue JAR von GitHub herunterladen.");
+        de("The downloaded JAR does not match launcher version {0}.", "Die heruntergeladene JAR entspricht nicht der Launcher-Version {0}.");
         de("Version {0} is ready to install.", "Version {0} kann installiert werden.");
         de("Update", "Aktualisieren");
         de("Update check failed: {0}", "Update-Prüfung fehlgeschlagen: {0}");

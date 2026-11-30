@@ -18,23 +18,32 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.jar.JarFile;
+import java.util.jar.Manifest;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Self-updates from GitHub releases. Only assets named {@code VibeLauncher*.jar}
- * with a matching {@code .sha256} file count, so the mod's own release JARs are
- * never mistaken for a launcher build.
+ * Finds launcher JARs in Vibe's GitHub releases and verifies them before installation.
  */
 public final class LauncherUpdater {
     public static final class Release {
-        public final String version, jarUrl, checksumUrl, pageUrl;
-        Release(String version, String jarUrl, String checksumUrl, String pageUrl) {
-            this.version = version; this.jarUrl = jarUrl; this.checksumUrl = checksumUrl; this.pageUrl = pageUrl;
+        public final String version, jarUrl;
+        private final String checksumUrl, digest;
+
+        Release(String version, String jarUrl, String checksumUrl, String digest) {
+            this.version = version;
+            this.jarUrl = jarUrl;
+            this.checksumUrl = checksumUrl;
+            this.digest = digest;
         }
+
+        public boolean hasChecksum() { return checksumUrl != null || digest != null; }
     }
 
-    private static final Pattern JAR = Pattern.compile("(?i)VibeLauncher[-_ ]?v?([0-9][0-9A-Za-z.\\-]*)?\\.jar");
+    private static final String VERSION_NUMBER = "[0-9]+(?:\\.[0-9]+)+";
+    private static final Pattern JAR = Pattern.compile("(?i)VibeLauncher(?:[-_ ]?v?(" + VERSION_NUMBER + "))?\\.jar");
+    private static final Pattern TAG = Pattern.compile("(?i)launcher[-_]?v?(" + VERSION_NUMBER + ")");
     private final AppPaths paths;
     private final AppLog log;
 
@@ -45,52 +54,88 @@ public final class LauncherUpdater {
 
     /** The newest launcher release that is newer than this build, or {@code null}. */
     public Release check() throws IOException {
-        String url = "https://api.github.com/repos/" + VibeLauncher.OWNER + "/" + VibeLauncher.REPOSITORY + "/releases?per_page=100";
+        String url = "https://api.github.com/repos/" + VibeLauncher.RELEASES_OWNER + "/" + VibeLauncher.RELEASES_REPOSITORY + "/releases?per_page=100";
+        return newestRelease(Http.getText(url, 8 * 1024 * 1024), VibeLauncher.VERSION);
+    }
+
+    static Release newestRelease(String json, String currentVersion) throws IOException {
         Release best = null;
-        for (Object item : Json.array(Json.parse(Http.getText(url, 8 * 1024 * 1024)))) {
+        for (Object item : Json.array(Json.parse(json))) {
             Map<String, Object> release = Json.object(item);
             if (Json.bool(release, "draft") || Json.bool(release, "prerelease")) continue;
             String tag = Json.string(release, "tag_name");
-            String jar = null, checksum = null, version = null;
+            Matcher tagVersion = TAG.matcher(tag);
+            String taggedVersion = tagVersion.matches() ? tagVersion.group(1) : null;
             List<Object> assets = Json.array(release, "assets");
             for (Object assetItem : assets) {
                 Map<String, Object> asset = Json.object(assetItem);
-                Matcher matcher = JAR.matcher(Json.string(asset, "name"));
+                String name = Json.string(asset, "name");
+                Matcher matcher = JAR.matcher(name);
                 if (!matcher.matches()) continue;
-                jar = trusted(Json.string(asset, "browser_download_url"));
-                version = matcher.group(1);
-                String expected = Json.string(asset, "name") + ".sha256";
+                String version = matcher.group(1) == null ? taggedVersion : matcher.group(1);
+                if (version == null || !Version.isNewer(version, currentVersion)) continue;
+                if (taggedVersion != null && !taggedVersion.equals(version)) continue;
+                String jar = trustedAsset(asset, tag);
+                if (jar == null) continue;
+                String checksum = null;
                 for (Object other : assets) {
                     Map<String, Object> candidate = Json.object(other);
-                    String name = Json.string(candidate, "name");
-                    if (name.equalsIgnoreCase(expected) || name.equalsIgnoreCase(Json.string(asset, "name").replaceFirst("(?i)\\.jar$", ".sha256"))) {
-                        checksum = trusted(Json.string(candidate, "browser_download_url"));
+                    String checksumName = Json.string(candidate, "name");
+                    if (checksumName.equalsIgnoreCase(name + ".sha256")
+                            || checksumName.equalsIgnoreCase(name.replaceFirst("(?i)\\.jar$", ".sha256"))) {
+                        checksum = trustedAsset(candidate, tag);
+                        if (checksum != null) break;
                     }
                 }
-                break;
+                String digest = Json.string(asset, "digest").toLowerCase(Locale.ROOT);
+                Release candidate = new Release(version, jar, checksum, digest.matches("sha256:[0-9a-f]{64}") ? digest.substring(7) : null);
+                if (best == null || Version.isNewer(version, best.version)
+                        || version.equals(best.version) && candidate.hasChecksum() && !best.hasChecksum()) {
+                    best = candidate;
+                }
             }
-            if (jar == null || checksum == null) continue;
-            if (version == null || version.isEmpty()) {
-                if (!tag.toLowerCase(Locale.ROOT).contains("launcher")) continue;
-                version = tag.replaceFirst("(?i)^launcher[-_]?", "");
-            }
-            version = version.replaceFirst("^[vV]", "");
-            if (!Version.isNewer(version, VibeLauncher.VERSION)) continue;
-            if (best == null || Version.isNewer(version, best.version)) best = new Release(version, jar, checksum, Json.string(release, "html_url"));
         }
         return best;
     }
 
     /** Downloads and verifies the release. Returns the staged JAR. */
     public Path download(Release release, Progress progress) throws IOException {
-        Path staged = paths.root().resolve("VibeLauncher-" + release.version.replaceAll("[^0-9A-Za-z.-]", "") + ".jar");
-        Http.download(release.jarUrl, staged, 64L * 1024L * 1024L, progress.bytes(I18n.t("Downloading launcher {0}", release.version)));
-        String expected = Http.getText(release.checksumUrl, 4096).trim().split("\\s+")[0].toLowerCase(Locale.ROOT);
-        if (!expected.matches("[0-9a-f]{64}") || !expected.equals(Http.sha256(staged))) {
-            Files.deleteIfExists(staged);
-            throw new LauncherException(ErrorCode.LAUNCHER_CHECKSUM, I18n.t("The launcher update failed its checksum test and was discarded."));
+        String expected = release.digest;
+        if (expected == null && release.checksumUrl != null) {
+            expected = Http.getText(release.checksumUrl, 4096).trim().split("\\s+")[0].toLowerCase(Locale.ROOT);
         }
-        return staged;
+        if (expected == null || !expected.matches("[0-9a-f]{64}")) throw checksumFailure();
+
+        Path staged = paths.root().resolve("VibeLauncher-" + release.version + ".jar");
+        try {
+            Http.download(release.jarUrl, staged, 64L * 1024L * 1024L, progress.bytes(I18n.t("Downloading launcher {0}", release.version)));
+            verifyDownload(staged, expected, release.version);
+            return staged;
+        } catch (IOException error) {
+            Files.deleteIfExists(staged);
+            throw error;
+        }
+    }
+
+    static void verifyDownload(Path staged, String expected, String version) throws IOException {
+        if (!expected.equals(Http.sha256(staged))) throw checksumFailure();
+        try (JarFile jar = new JarFile(staged.toFile())) {
+            Manifest manifest = jar.getManifest();
+            if (manifest == null || !VibeLauncher.class.getName().equals(manifest.getMainAttributes().getValue("Main-Class"))
+                    || !version.equals(manifest.getMainAttributes().getValue("Implementation-Version"))
+                    || jar.getJarEntry("dev/vibe/launcher/VibeLauncher.class") == null) {
+                throw new LauncherException(ErrorCode.LAUNCHER_UPDATE, I18n.t("The downloaded JAR does not match launcher version {0}.", version));
+            }
+        }
+    }
+
+    private static LauncherException checksumFailure() {
+        return new LauncherException(ErrorCode.LAUNCHER_CHECKSUM, I18n.t("The launcher update failed its checksum test and was discarded."));
+    }
+
+    public boolean canInstall(Release release) {
+        Path current = Platform.currentJar();
+        return release.hasChecksum() && current != null && Files.isWritable(current) && Files.isWritable(current.getParent());
     }
 
     /**
@@ -142,11 +187,15 @@ public final class LauncherUpdater {
         builder.start();
     }
 
-    private static String trusted(String url) {
+    private static String trustedAsset(Map<String, Object> asset, String tag) {
+        String url = Json.string(asset, "browser_download_url");
         try {
             URI uri = URI.create(url);
-            return "https".equalsIgnoreCase(uri.getScheme()) && "github.com".equalsIgnoreCase(uri.getHost()) ? url : null;
-        } catch (Exception ignored) {
+            String path = "/" + VibeLauncher.RELEASES_OWNER + "/" + VibeLauncher.RELEASES_REPOSITORY
+                    + "/releases/download/" + tag + "/" + Json.string(asset, "name");
+            return "https".equalsIgnoreCase(uri.getScheme()) && "github.com".equalsIgnoreCase(uri.getHost())
+                    && uri.getUserInfo() == null && uri.getPort() == -1 && path.equalsIgnoreCase(uri.getPath()) ? url : null;
+        } catch (IllegalArgumentException ignored) {
             return null;
         }
     }

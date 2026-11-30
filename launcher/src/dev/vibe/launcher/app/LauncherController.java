@@ -180,7 +180,7 @@ public final class LauncherController {
     // ---- lifecycle ---------------------------------------------------------
 
     /** Loads local state and starts the background checks; call once the window is visible. */
-    public void start() {
+    public void start(boolean updateFailed, boolean updated) {
         reloadAccounts();
         reloadMods();
         refreshVersionList();
@@ -198,14 +198,24 @@ public final class LauncherController {
             versions.cleanLeftovers();
             updater.cleanUp();
         });
+        if (updated) {
+            notice(Notice.Level.SUCCESS, I18n.t("Launcher updated"),
+                    I18n.t("Vibe Launcher {0} is installed.", VibeLauncher.VERSION), null, null);
+        } else if (updateFailed) {
+            notice(Notice.Level.WARNING, I18n.t("Launcher update failed"),
+                    I18n.t("The launcher JAR could not be replaced. You can download the new JAR from GitHub."), null, null);
+        }
         boolean setupNeeded = versionList.isEmpty() || !runtime.isReady();
         // Never touch downloaded files while a game started earlier is still using them.
-        if (attached == null && (setupNeeded || settings.followsLatestVibeVersion())) {
-            submit(setupNeeded ? I18n.t("Preparing Vibe") : I18n.t("Checking for updates"), false);
+        if (attached == null) {
+            submit(I18n.t("Checking for launcher updates"), false, () -> checkLauncherUpdate(!updateFailed),
+                    setupNeeded || settings.followsLatestVibeVersion());
         } else {
-            worker.execute(this::loadReleases);
+            worker.execute(() -> {
+                checkLauncherUpdate(false);
+                loadReleases();
+            });
         }
-        worker.execute(this::checkLauncherUpdate);
     }
 
     /** Stops background work. Downloads are interrupted so no half-written file stays behind. */
@@ -778,19 +788,37 @@ public final class LauncherController {
 
     /** Prepares versions and runtime and, if a launch is queued, starts the game afterwards. */
     private void submit(final String title, final boolean forLaunch) {
+        submit(title, forLaunch, null, true);
+    }
+
+    private void submit(String title, boolean forLaunch, java.util.function.BooleanSupplier launcherCheck, boolean prepareVibe) {
         lastFailure = null;
         synchronized (queueLock) { queueOpen = true; }
         setState(State.PREPARING, title, "", -1);
         task = worker.submit(() -> {
+            String operation = title;
             try {
-                prepare(forLaunch);
+                if (launcherCheck != null) {
+                    if (launcherCheck.getAsBoolean()) {
+                        closeQueue();
+                        return; // The updater is taking over and restarting the launcher.
+                    }
+                    if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
+                    operation = prepareVibe ? I18n.t("Preparing Vibe") : I18n.t("Checking for updates");
+                    setProgress(operation, "", -1);
+                }
+                if (prepareVibe) prepare(forLaunch);
+                else loadReleases();
                 boolean start;
                 synchronized (queueLock) {
                     start = launchQueued;
                     launchQueued = false;
                     queueOpen = false;
                 }
-                if (start) startGame();
+                if (start) {
+                    if (!prepareVibe) prepare(true);
+                    startGame();
+                }
                 else setState(State.IDLE, "", "", -1);
             } catch (Exception error) {
                 closeQueue();
@@ -799,7 +827,7 @@ public final class LauncherController {
                     console.append("[Launcher] Cancelled.");
                     return;
                 }
-                fail(I18n.t("{0} failed", title), error, ErrorCode.UNEXPECTED, true, I18n.t("Show console"), Notice.SHOW_CONSOLE);
+                fail(I18n.t("{0} failed", operation), error, ErrorCode.UNEXPECTED, true, I18n.t("Show console"), Notice.SHOW_CONSOLE);
                 setState(State.IDLE, "", "", -1);
             }
         });
@@ -1063,7 +1091,7 @@ public final class LauncherController {
 
     public void checkForUpdates() {
         if (state != State.IDLE) return;
-        worker.execute(this::checkLauncherUpdate);
+        worker.execute(() -> checkLauncherUpdate(false));
         submit(I18n.t("Checking for updates"), false);
     }
 
@@ -1101,40 +1129,57 @@ public final class LauncherController {
         });
     }
 
-    private void checkLauncherUpdate() {
+    /** Returns true when the verified update has been handed off for restart. */
+    private boolean checkLauncherUpdate(boolean allowAutomaticInstall) {
         try {
-            launcherUpdate = updater.check();
-            launcherUpdateStatus = launcherUpdate == null ? I18n.t("You have the newest launcher.") : I18n.t("Version {0} is available.", launcherUpdate.version);
-            if (launcherUpdate != null) {
-                final LauncherUpdater.Release release = launcherUpdate;
-                notice(Notice.Level.INFO, I18n.t("Launcher update available"), I18n.t("Version {0} is ready to install.", release.version), I18n.t("Update"), this::installLauncherUpdate);
+            LauncherUpdater.Release release = updater.check();
+            launcherUpdate = release;
+            launcherUpdateStatus = release == null ? I18n.t("You have the newest launcher.") : I18n.t("Version {0} is available.", release.version);
+            if (release == null || Thread.currentThread().isInterrupted()) return false;
+            boolean install = allowAutomaticInstall && settings.autoUpdateLauncher() && updater.canInstall(release);
+            String message = install ? I18n.t("Version {0} is downloading. The launcher will restart when ready.", release.version)
+                    : launcherUpdateStatus;
+            notice(Notice.Level.INFO, I18n.t("Launcher update available"), message,
+                    I18n.t("Download JAR"), () -> browse(release.jarUrl));
+            if (install) {
+                setProgress(I18n.t("Updating the launcher"), "", -1);
+                return stageLauncherUpdate(release);
             }
         } catch (IOException error) {
             ErrorCode code = ErrorCode.of(error, ErrorCode.LAUNCHER_UPDATE);
             launcherUpdateStatus = I18n.t("Update check failed: {0}", Text.describe(error) + " (" + code.id() + ")");
             log.warn(code.id() + " Launcher update check failed: " + Text.describe(error));
+        } finally {
+            fire(Event.LAUNCHER_UPDATE);
         }
-        fire(Event.LAUNCHER_UPDATE);
+        return false;
     }
+
+    public boolean canInstallLauncherUpdate(LauncherUpdater.Release release) { return release != null && updater.canInstall(release); }
 
     public void installLauncherUpdate() {
         final LauncherUpdater.Release release = launcherUpdate;
-        if (release == null || state != State.IDLE) return;
+        if (state != State.IDLE || !canInstallLauncherUpdate(release)) return;
         setState(State.PREPARING, I18n.t("Updating the launcher"), "", -1);
         task = worker.submit(() -> {
-            try {
-                Path staged = updater.download(release, (message, detail, fraction) -> setProgress(message, detail, fraction));
-                updater.installOnExit(staged);
-                SwingUtilities.invokeLater(exit);
-            } catch (Exception error) {
-                if (LauncherException.cancelled(error) || Thread.currentThread().isInterrupted()) {
-                    setState(State.IDLE, "", "", -1);
-                    return;
-                }
-                fail(I18n.t("Launcher update failed"), error, ErrorCode.LAUNCHER_UPDATE, true, null, null);
-                setState(State.IDLE, "", "", -1);
-            }
+            if (!stageLauncherUpdate(release)) setState(State.IDLE, "", "", -1);
         });
+    }
+
+    private boolean stageLauncherUpdate(LauncherUpdater.Release release) {
+        try {
+            Path staged = updater.download(release, this::setProgress);
+            if (Thread.currentThread().isInterrupted()) return false;
+            updater.installOnExit(staged);
+            SwingUtilities.invokeLater(exit);
+            return true;
+        } catch (IOException | RuntimeException error) {
+            if (!LauncherException.cancelled(error) && !Thread.currentThread().isInterrupted()) {
+                fail(I18n.t("Launcher update failed"), error, ErrorCode.LAUNCHER_UPDATE, false,
+                        I18n.t("Download JAR"), () -> browse(release.jarUrl));
+            }
+            return false;
+        }
     }
 
     public void openPath(Path path) {

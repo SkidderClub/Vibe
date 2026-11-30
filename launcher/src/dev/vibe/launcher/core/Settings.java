@@ -68,6 +68,9 @@ public final class Settings {
     public boolean autoUpdate() { return !"false".equals(get("autoUpdate", "true")); }
     public void setAutoUpdate(boolean value) { set("autoUpdate", Boolean.toString(value)); }
 
+    public boolean autoUpdateLauncher() { return !"false".equals(get("autoUpdateLauncher", "true")); }
+    public void setAutoUpdateLauncher(boolean value) { set("autoUpdateLauncher", Boolean.toString(value)); }
+
     public boolean followsLatestVibeVersion() { return autoUpdate() && pinnedVibeVersion().isEmpty(); }
 
     public boolean animations() { return !"false".equals(get("animations", "true")); }

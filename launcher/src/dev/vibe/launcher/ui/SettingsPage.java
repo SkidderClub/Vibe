@@ -19,7 +19,7 @@ final class SettingsPage extends JPanel {
     private final Label sourceStatus = new Label("", Style.small(), Label.Tone.MUTED, 3);
     private final Label launcherStatus = new Label("", Style.small(), Label.Tone.MUTED, 2);
     private final Label java8 = new Label("", Style.small(), Label.Tone.MUTED);
-    private final FlatButton updateVibe, updateLauncher;
+    private final FlatButton updateVibe, updateLauncher, downloadLauncher;
     private final JPanel folders = new JPanel(new GridLayout(0, 3, 10, 10));
 
     SettingsPage(LauncherController controller) {
@@ -66,13 +66,24 @@ final class SettingsPage extends JPanel {
         sourceRow.add(sourceButtons);
         updates.add(sourceRow);
         updates.add(Pages.divider());
+        Toggle autoLauncher = new Toggle(settings.autoUpdateLauncher(), settings::setAutoUpdateLauncher);
+        updates.add(Pages.setting(I18n.t("Update launcher automatically"),
+                I18n.t("Install new launcher releases on startup and restart the launcher."), autoLauncher));
+        updates.add(Pages.divider());
         updateLauncher = new FlatButton(I18n.t("Install update"), Icons.DOWNLOAD, FlatButton.Kind.PRIMARY, controller::installLauncherUpdate);
+        downloadLauncher = new FlatButton(I18n.t("Download JAR"), Icons.EXTERNAL, FlatButton.Kind.SECONDARY, () -> {
+            LauncherUpdater.Release release = controller.launcherUpdate();
+            if (release != null) controller.browse(release.jarUrl);
+        });
+        Stack.Panel launcherButtons = Stack.row(8);
+        launcherButtons.add(downloadLauncher);
+        launcherButtons.add(updateLauncher);
         Stack.Panel launcherRow = Stack.row(18);
         Stack.Panel launcherText = Stack.column(3);
         launcherText.add(new Label(I18n.t("Launcher {0}", VibeLauncher.VERSION), Style.bodyBold(), Label.Tone.TEXT));
         launcherText.add(launcherStatus);
         launcherRow.add(launcherText, Stack.FILL);
-        launcherRow.add(updateLauncher);
+        launcherRow.add(launcherButtons);
         updates.add(launcherRow);
         body.add(updates);
 
@@ -169,8 +180,10 @@ final class SettingsPage extends JPanel {
 
         LauncherUpdater.Release release = controller.launcherUpdate();
         launcherStatus.setText(controller.launcherUpdateStatus().isEmpty() ? I18n.t("Checking GitHub…") : controller.launcherUpdateStatus());
-        updateLauncher.setVisible(release != null);
+        updateLauncher.setVisible(controller.canInstallLauncherUpdate(release));
         updateLauncher.setEnabled(idle);
+        downloadLauncher.setVisible(release != null);
+        downloadLauncher.setToolTipText(release == null ? null : release.jarUrl);
 
         String java8Home = controller.settings().java8Home();
         java8.setText("Java 8:  " + (java8Home.isEmpty() ? I18n.t("installed on first launch") : java8Home));

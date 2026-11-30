@@ -1,6 +1,8 @@
 package dev.vibe.launcher.install;
 
 import dev.vibe.launcher.Check;
+import dev.vibe.launcher.VibeLauncher;
+import dev.vibe.launcher.core.Http;
 import dev.vibe.launcher.core.Progress;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -98,6 +100,53 @@ public final class InstallTests {
             Check.equal("new", new String(Files.readAllBytes(current), StandardCharsets.UTF_8));
         });
 
+        check.test("launcher update finds the newest stable official launcher JAR", () -> {
+            String old = launcherRelease("launcher-v2.2.1", false, "VibeLauncher.jar", "");
+            String stable = launcherRelease("launcher-v2.10.0", false, "VibeLauncher.jar", "sha256:" + repeat("a", 64));
+            String preview = launcherRelease("launcher-v3.0.0", true, "VibeLauncher.jar", "");
+            String game = launcherRelease("v9.0.0", false, "Vibe-1.8.9-9.0.0.jar", "");
+            String wrongRepo = launcherRelease("launcher-v9.0.0", false, "VibeLauncher.jar", "")
+                    .replace("SkidderClub/Vibe", "AnotherOwner/Vibe");
+            LauncherUpdater.Release update = LauncherUpdater.newestRelease(
+                    "[" + preview + "," + old + "," + stable + "," + game + "," + wrongRepo + "]", "2.2.1");
+            Check.equal("2.10.0", update.version);
+            Check.equal(VibeLauncher.RELEASES_URL + "/download/launcher-v2.10.0/VibeLauncher.jar", update.jarUrl);
+            Check.isTrue(update.hasChecksum(), "GitHub digest enables installation");
+            Check.equal(null, LauncherUpdater.newestRelease("[" + stable + "," + preview + "," + game + "]", "2.10.0"));
+        });
+
+        check.test("launcher update offers a manual JAR when its checksum is unavailable", () -> {
+            String release = launcherRelease("launcher-v2.3.0", false, "VibeLauncher.jar", "");
+            LauncherUpdater.Release update = LauncherUpdater.newestRelease("[" + release + "]", "2.2.2");
+            Check.equal("2.3.0", update.version);
+            Check.isTrue(!update.hasChecksum(), "unverified downloads cannot be installed automatically");
+            String checksum = "{\"name\":\"VibeLauncher.jar.sha256\",\"browser_download_url\":\""
+                    + update.jarUrl + ".sha256\"}";
+            String withChecksum = release.replace("]}", "," + checksum + "]}");
+            Check.isTrue(LauncherUpdater.newestRelease("[" + withChecksum + "]", "2.2.2").hasChecksum(),
+                    "supports existing releases with a checksum asset");
+        });
+
+        check.test("launcher update verifies both the checksum and launcher version", () -> {
+            Path staged = temp.resolve("verified-launcher.jar");
+            java.util.jar.Manifest manifest = new java.util.jar.Manifest();
+            manifest.getMainAttributes().putValue("Manifest-Version", "1.0");
+            manifest.getMainAttributes().putValue("Main-Class", VibeLauncher.class.getName());
+            manifest.getMainAttributes().putValue("Implementation-Version", "2.3.0");
+            String mainEntry = "dev/vibe/launcher/VibeLauncher.class";
+            try (java.util.jar.JarOutputStream jar = new java.util.jar.JarOutputStream(Files.newOutputStream(staged), manifest);
+                 java.io.InputStream main = VibeLauncher.class.getResourceAsStream("/" + mainEntry)) {
+                jar.putNextEntry(new ZipEntry(mainEntry));
+                byte[] buffer = new byte[4096];
+                for (int read; (read = main.read(buffer)) != -1;) jar.write(buffer, 0, read);
+                jar.closeEntry();
+            }
+            String checksum = Http.sha256(staged);
+            LauncherUpdater.verifyDownload(staged, checksum, "2.3.0");
+            Check.fails(IOException.class, () -> LauncherUpdater.verifyDownload(staged, checksum, "2.4.0"));
+            Check.fails(IOException.class, () -> LauncherUpdater.verifyDownload(staged, repeat("a", 64), "2.3.0"));
+        });
+
         check.test("changelog sections become plain text", () -> {
             String markdown = "# Vibe changelog\n\n## Unreleased\n\n- Added **GTA8** in [docs/GTA8.md](GTA8.md), run `./gradlew x`.\n"
                     + "  Continued line.\n- Second\n\n## v0.0.5\n\n* Old entry\n";
@@ -117,6 +166,12 @@ public final class InstallTests {
     }
 
     private static boolean isWindows() { return System.getProperty("os.name", "").toLowerCase().contains("win"); }
+
+    private static String launcherRelease(String tag, boolean prerelease, String asset, String digest) {
+        return "{\"tag_name\":\"" + tag + "\",\"prerelease\":" + prerelease
+                + ",\"assets\":[{\"name\":\"" + asset + "\",\"digest\":\"" + digest + "\",\"browser_download_url\":\""
+                + VibeLauncher.RELEASES_URL + "/download/" + tag + "/" + asset + "\"}]}";
+    }
 
     private static String repeat(String value, int count) {
         StringBuilder builder = new StringBuilder();

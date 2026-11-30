@@ -33,7 +33,7 @@ import javax.swing.SwingUtilities;
  * account to use through a small bridge file.</p>
  */
 public final class VibeLauncher {
-    public static final String VERSION = "2.2.1";
+    public static final String VERSION = "2.2.2";
     public static final String PRODUCT = "Vibe Launcher";
     public static final String OWNER = "SkidderClub";
     public static final String REPOSITORY = "Vibe";
@@ -91,7 +91,8 @@ public final class VibeLauncher {
                 LauncherController controller = new LauncherController(paths, settings, log);
                 LauncherFrame frame = new LauncherFrame(controller);
                 frame.setVisible(true);
-                controller.start();
+                controller.start(Arrays.asList(args).contains("--launcher-update-failed"),
+                        Arrays.asList(args).contains("--launcher-updated"));
             } catch (RuntimeException | Error error) {
                 log.error(ErrorCode.STARTUP_FAILED.id() + " The launcher could not start", error);
                 fatal(ErrorCode.STARTUP_FAILED, Text.describe(error) + "\n" + I18n.t("Launcher log: {0}", log.file()));
