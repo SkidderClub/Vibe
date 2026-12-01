@@ -10,8 +10,10 @@ import dev.vibe.ui.DebugOverlay;
 import dev.vibe.ui.KawaseBlur;
 import dev.vibe.ui.NeverLoseFont;
 import dev.vibe.ui.RenderUtils;
+import dev.vibe.ui.novoline.NovolineFonts;
 import java.util.*;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
 import org.lwjgl.opengl.GL11;
@@ -26,6 +28,11 @@ public final class ArrayListRenderer {
     public void draw(HudModule hud, HudElement element, ScaledResolution screen, boolean preview) {
         applyPreset(hud);
         ArrayListSettings s = hud.array;
+        boolean novoline = s.font.is("Novoline Client");
+        FontRenderer bitmapFont = novoline ? NovolineFonts.pixel()
+                : s.font.is("Minecraft") || s.font.is("Novoline Vanilla") ? mc.fontRendererObj : null;
+        NeverLoseFont smoothFont = s.font.is("Smooth Bold") ? bold : smooth;
+        String format = !novoline && s.bold.isEnabled() ? "§l" : "";
         hud.synchronizeArrayListModules();
         List<Row> rows = new ArrayList<>();
         for (Module module : Vibe.getInstance().getModuleManager().getModules()) {
@@ -38,18 +45,18 @@ public final class ArrayListRenderer {
             rows.add(new Row(name("Custom Cosmetics",s), "",0));
             rows.add(new Row(name("Sprint",s), decorate("Legit",s),0));
         }
-final float scale = s.scale.getFloat() * element.getScale();
+        final float scale = s.scale.getFloat() * element.getScale();
         float inset = Math.max(s.padding.getFloat(), Math.max(hud.getArrayOutline().isEnabled() ? s.outlineWidth.getFloat() + 1 : 1,
                 s.rail.is("None") ? 0 : s.railWidth.getFloat() + 1));
         float maximum = 12;
         for (Row row : rows) {
-            row.width = textWidth(row.name+row.suffix,s)*scale + 2*inset*scale;
+            row.width = textWidth(row.name + row.suffix, bitmapFont, smoothFont, format)*scale + 2*inset*scale;
             maximum = Math.max(maximum,row.width);
         }
         Comparator<Row> width = Comparator.comparingDouble((Row r) -> -r.width).thenComparing(r -> r.name);
         Collections.sort(rows,s.sorting.is("Width") ? width : s.sorting.is("Category")
                 ? Comparator.comparingInt((Row r) -> r.category).thenComparing(width) : Comparator.comparing(r -> r.name));
-        float textHeight = (s.font.is("Minecraft")||s.font.is("Novoline Vanilla")) ? mc.fontRendererObj.FONT_HEIGHT : font(s).inkHeight("Agjpqy");
+        float textHeight = bitmapFont != null ? bitmapFont.FONT_HEIGHT : smoothFont.inkHeight("Agjpqy");
         float rh = Math.max(textHeight + 2 * (hud.getArrayOutline().isEnabled() ? s.outlineWidth.getFloat() + 1 : 1),s.rowHeight.getFloat())*scale;
         float gap = s.gap.getFloat()*scale;
         int maxRows = Math.max(1,(int)(screen.getScaledHeight()/(rh+gap)));
@@ -131,12 +138,13 @@ final float scale = s.scale.getFloat() * element.getScale();
                 float rail=s.railWidth.getFloat()*scale;
                 if(s.rail.is("Both")||s.rail.is("Outer"))rect(right?r.x+r.width-rail:r.x,r.y,right?r.x+r.width:r.x+rail,r.y+rh,r.color);
                 if(s.rail.is("Both")||s.rail.is("Inner"))rect(right?r.x:r.x+r.width-rail,r.y,right?r.x+rail:r.x+r.width,r.y+rh,r.color);
-                float textWidth=textWidth(r.name+r.suffix,s)*scale;
+                float textWidth = textWidth(r.name + r.suffix, bitmapFont, smoothFont, format)*scale;
                 float x=right?r.x+r.width-inset*scale-textWidth:r.x+inset*scale;
                 float y=r.y+(rh-textHeight*scale)/2;
-                if (!(s.font.is("Minecraft")||s.font.is("Novoline Vanilla"))) y -= (font(s).inkTop("Agjpqy") - 1)*scale;
-drawText(r.name,x,y,s,hud,i,rows.size(),now,false,element.getScale());
-drawText(r.suffix,x+textWidth(r.name,s)*scale,y,s,hud,i,rows.size(),now,true,element.getScale());
+                if (bitmapFont == null) y -= (smoothFont.inkTop("Agjpqy") - 1)*scale;
+                drawText(r.name,x,y,s,hud,i,rows.size(),now,false,element.getScale(),bitmapFont,smoothFont,format);
+                drawText(r.suffix,x+textWidth(r.name,bitmapFont,smoothFont,format)*scale,y,s,hud,i,rows.size(),now,true,
+                        element.getScale(),bitmapFont,smoothFont,format);
             }
         } finally {
             // Restore Minecraft's cache too; glPopAttrib alone only restores
@@ -178,25 +186,28 @@ drawText(r.suffix,x+textWidth(r.name,s)*scale,y,s,hud,i,rows.size(),now,true,ele
         if(s.casing.is("Uppercase"))value=value.toUpperCase(Locale.ROOT);
         return s.separator.is("Dash")?" - "+value:s.separator.is("Brackets")?" ["+value+"]":s.separator.is("Parentheses")?" ("+value+")":" "+value;
     }
-    private NeverLoseFont font(ArrayListSettings s){return s.font.is("Novoline Client")?dev.vibe.ui.novoline.NovolineFonts.ARRAY:s.font.is("Smooth Bold")?bold:smooth;}
-    private float textWidth(String text,ArrayListSettings s){return (s.font.is("Minecraft")||s.font.is("Novoline Vanilla"))?mc.fontRendererObj.getStringWidth((s.bold.isEnabled()?"§l":"")+text):font(s).width(text);}
-    private void text(String text,float x,float y,int color,ArrayListSettings s){
+    private static float textWidth(String text, FontRenderer bitmapFont, NeverLoseFont smoothFont, String format) {
+        return bitmapFont != null ? bitmapFont.getStringWidth(format + text) : smoothFont.width(text);
+    }
+
+    private static void text(String text, float x, float y, int color, FontRenderer bitmapFont,
+                             NeverLoseFont smoothFont, String format) {
         // Vanilla treats alpha 0..3 as an unspecified alpha and makes it fully
         // opaque. A faint glow/faded row must never turn into solid copies.
-        if((color>>>24)<((s.font.is("Minecraft")||s.font.is("Novoline Vanilla"))?4:1))return;
-        if((s.font.is("Minecraft")||s.font.is("Novoline Vanilla")))mc.fontRendererObj.drawString((s.bold.isEnabled()?"§l":"")+text,x,y,color,false);
-        else font(s).draw(text,x,y-1,color);
+        if ((color >>> 24) < (bitmapFont != null ? 4 : 1)) return;
+        if (bitmapFont != null) bitmapFont.drawString(format + text, x, y, color, false);
+        else smoothFont.draw(text, x, y-1, color);
     }
-    private void drawText(String text,float x,float y,ArrayListSettings s,HudModule hud,int index,int count,long now,boolean suffix,float elementScale){
+    private void drawText(String text,float x,float y,ArrayListSettings s,HudModule hud,int index,int count,long now,boolean suffix,
+                          float elementScale, FontRenderer bitmapFont, NeverLoseFont smoothFont, String format){
         if(text.isEmpty())return;
         // Only glyph draws happen until the end of this label, so one alpha-test query serves them all.
-        NeverLoseFont run=(s.font.is("Minecraft")||s.font.is("Novoline Vanilla"))?null:font(s);
-        if(run!=null)run.beginRun();
+        if (bitmapFont == null) smoothFont.beginRun();
         GlStateManager.pushMatrix();
         try {
-GlStateManager.translate(x,y,0);GlStateManager.scale(s.scale.getFloat()*elementScale,s.scale.getFloat()*elementScale,1);
+            GlStateManager.translate(x,y,0);GlStateManager.scale(s.scale.getFloat()*elementScale,s.scale.getFloat()*elementScale,1);
             boolean gradient = s.horizontal.isEnabled() && (!suffix || s.suffixAccent.isEnabled());
-            float total=Math.max(1,textWidth(text,s));
+            float total=Math.max(1,textWidth(text,bitmapFont,smoothFont,format));
             // Finish each effect for the whole label before painting glyphs.
             // Otherwise the next glyph's glow/shadow overwrites the previous one.
             for (int pass=0;pass<3;pass++) {
@@ -208,13 +219,13 @@ GlStateManager.translate(x,y,0);GlStateManager.scale(s.scale.getFloat()*elementS
                             :color(hud,index,count,gradient?cursor/total:0,now);
                     if(pass==0){
                         float r=Math.min(1.25f,s.textGlowRadius.getFloat()*.35f);int glow=alpha(c,s.textGlowStrength.getFloat()*.18f);
-                        for(int j=0;j<4;j++){double a=j*Math.PI/2;text(part,cursor+(float)Math.cos(a)*r,(float)Math.sin(a)*r,glow,s);}
-                    } else if(pass==1)text(part,cursor+1,1,(c&0xFF000000)|((c&0xFCFCFC)>>2),s);
-                    else text(part,cursor,0,c,s);
-                    cursor+=textWidth(part,s);
+                        for(int j=0;j<4;j++){double a=j*Math.PI/2;text(part,cursor+(float)Math.cos(a)*r,(float)Math.sin(a)*r,glow,bitmapFont,smoothFont,format);}
+                    } else if(pass==1)text(part,cursor+1,1,(c&0xFF000000)|((c&0xFCFCFC)>>2),bitmapFont,smoothFont,format);
+                    else text(part,cursor,0,c,bitmapFont,smoothFont,format);
+                    cursor+=textWidth(part,bitmapFont,smoothFont,format);
                 }
             }
-        }finally{GlStateManager.popMatrix();if(run!=null)run.endRun();}
+        }finally{GlStateManager.popMatrix();if(bitmapFont==null)smoothFont.endRun();}
     }
     private static void drawPerimeter(List<ArrayListOutline.Box> boxes,String shape,float thickness,
                                       float radius,ArrayListSettings glow,java.util.function.IntUnaryOperator colors) {

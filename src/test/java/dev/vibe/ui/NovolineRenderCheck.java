@@ -50,6 +50,22 @@ public final class NovolineRenderCheck {
         for(String font:new String[]{"Novoline Client","Novoline Vanilla"}){
             hud.array.font.setValue(font);ClientChangesRenderCheck.frame(1280,720);manager.drawPreview(manager.getElement(HudManager.ARRAY_LIST),mc.fontRendererObj);save(out.resolve(font.replace(' ','-').toLowerCase(java.util.Locale.ROOT)+".png"));
         }
+        hud.getArrayListModules().setValue(java.util.Collections.singleton("MoveFix"));
+        hud.array.font.setValue("Novoline Client");
+        hud.array.suffix.setValue("None");
+        hud.array.spaces.setEnabled(false);
+        hud.array.scale.setValue(1.0);
+        hud.array.padding.setValue(4.0);
+        hud.array.rail.setValue("None");
+        hud.getArrayOutline().setEnabled(false);
+        HudManager.HudElement arrayList = manager.getElement(HudManager.ARRAY_LIST);
+        arrayList.setScale(1.0F);
+        ClientChangesRenderCheck.frame(1280,720);
+        manager.drawPreview(arrayList,mc.fontRendererObj);
+        int targetHudFontWidth = dev.vibe.ui.novoline.NovolineFonts.pixel().getStringWidth("MoveFix");
+        if (arrayList.getWidth() != targetHudFontWidth + 8) {
+            throw new AssertionError("Novoline Arraylist measurement differs from its TargetHUD font");
+        }
         PosePlayer player=PathTestFixture.allocate(PosePlayer.class);mc.thePlayer=player;
         try{
             for(String mode:NovolineAnimations.MODES){

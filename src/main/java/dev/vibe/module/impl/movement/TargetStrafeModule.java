@@ -5,9 +5,12 @@ import dev.vibe.movement.OrbitSteering;
 import dev.vibe.module.Category;
 import dev.vibe.module.impl.combat.*;
 import dev.vibe.setting.*;
+import dev.vibe.ui.RenderUtils;
+import java.awt.Color;
 import java.util.*;
 import net.minecraft.entity.*;
 import net.minecraft.util.*;
+import org.lwjgl.opengl.GL11;
 
 /** Own movement only: the combat module retains its yaw, pitch and aim point. */
 public final class TargetStrafeModule extends FeatureModule {
@@ -18,7 +21,13 @@ public final class TargetStrafeModule extends FeatureModule {
     public final BooleanSetting onlyKillaura=addSetting(new BooleanSetting("Only While Killaura",false)),onlySpeed=addSetting(new BooleanSetting("Only While Speed",false));
     public final BooleanSetting onlyFly = addSetting(new BooleanSetting("Only While Fly", false));
     public final BooleanSetting holdJump=addSetting(new BooleanSetting("Only While Jump Key",false)),autoJump=addSetting(new BooleanSetting("Auto Jump",true)),voidCheck=addSetting(new BooleanSetting("Void Check",true)),preview=addSetting(new BooleanSetting("Draw Radius",true));
+    public final ModeSetting radiusColorMode = addSetting(new ModeSetting("Radius Color Mode", "Static", preview::isEnabled,
+            "Static", "Rainbow", "Fade"));
     public final ColorSetting color=addSetting(new ColorSetting("Radius Color",0xB47ACFFF,preview::isEnabled));
+    public final ColorSetting radiusFadeColor = addSetting(new ColorSetting("Radius Fade Color", 0xB4C078FF,
+            () -> preview.isEnabled() && radiusColorMode.is("Fade")));
+    public final NumberSetting radiusRotateSpeed = addSetting(new NumberSetting("Radius Rotate Speed", .25, 0, 2, .05,
+            () -> preview.isEnabled() && !radiusColorMode.is("Static")));
     public final ModeSetting lineStyle = addSetting(new ModeSetting("Radius Style", "Line", preview::isEnabled,
             "Line", "Dots", "Dotted Line", "Hexagon"));
     public final NumberSetting lineWidth = addSetting(new NumberSetting("Radius Line Width", 1.5, .5, 6, .5,
@@ -35,6 +44,8 @@ public final class TargetStrafeModule extends FeatureModule {
     private boolean wallContact;
     private boolean approaching;
     private double[] steering;
+    private long lastRadiusFrame;
+    private double radiusPhase;
     public TargetStrafeModule(){super("Targetstrafe","Circle a filtered target using shared MoveFix movement ownership",Category.MOVEMENT);}
     @Override public void input(MovementInput input){MoveFixModule fix=module(MoveFixModule.class);if(fix!=null)fix.clearForcedMovement(getId());EntityLivingBase previous=target;target=null;steering=null;
         ProjectileDodgeModule dodge=module(ProjectileDodgeModule.class);
@@ -101,22 +112,47 @@ public final class TargetStrafeModule extends FeatureModule {
     }
     @Override public void tick(){if(!controlling()||!dependenciesActive())release();}
     private void release(){target=null;steering=null;wallContact=approaching=false;lastManualSide=0;MoveFixModule fix=module(MoveFixModule.class);if(fix!=null)fix.clearForcedMovement(getId());}
-    @Override protected void onDisable(){release();side=1;}
+    @Override protected void onDisable(){release();side=1;lastRadiusFrame=0;}
     /** Keep the chosen world vector when Rewound Speed supplies the horizontal magnitude. */
     public static double[] speedDirection(){TargetStrafeModule m=module(TargetStrafeModule.class);if(m==null||!m.isEnabled()||m.steering==null||!m.controlling()||!m.dependenciesActive())return null;MoveFixModule fix=module(MoveFixModule.class);return fix!=null&&fix.ownsForcedMovement(m.getId())?m.steering:null;}
     @Override public void render(float partial) {
-        if (target == null || target.worldObj != mc.theWorld || !preview.isEnabled()) return;
+        if (target == null || target.worldObj != mc.theWorld || !preview.isEnabled()) {
+            lastRadiusFrame = 0;
+            return;
+        }
         double x = target.lastTickPosX + (target.posX - target.lastTickPosX) * partial;
         double y = target.getEntityBoundingBox().minY + (target.lastTickPosY - target.posY) * (1 - partial) + .03;
         double z = target.lastTickPosZ + (target.posZ - target.lastTickPosZ) * partial;
-        boolean dots = lineStyle.is("Dots"), dashed = lineStyle.is("Dotted Line");
-        int count = lineStyle.is("Hexagon") ? 6 : dots || dashed ? marks.getInt() : 64;
-        List<Vec3> ring = new ArrayList<>(dashed ? count * 2 : count + 1);
-        for (int i = 0; i < count; i++) {
-            ring.add(ringPoint(x, y, z, i / (double) count));
-            if (dashed) ring.add(ringPoint(x, y, z, (i + dashLength.getDouble() / 100) / count));
+        boolean dots = lineStyle.is("Dots"), dashed = lineStyle.is("Dotted Line"), hexagon = lineStyle.is("Hexagon");
+        boolean gradient = !radiusColorMode.is("Static");
+        long now = gradient ? System.nanoTime() : 0;
+        if (lastRadiusFrame != 0 && gradient) {
+            radiusPhase = (radiusPhase + (now - lastRadiusFrame) * 1E-9 * radiusRotateSpeed.getDouble()) % 1;
         }
-        if (dots) WorldDraw.points(ring, color.getArgb(), dotSize.getFloat());
+        lastRadiusFrame = now;
+
+        int count = hexagon ? (gradient ? 72 : 6) : (dots || dashed ? marks.getInt() : 64);
+        int vertexCount = dashed ? count * 2 : count;
+        List<Vec3> ring = new ArrayList<>(vertexCount + 1);
+        int[] colors = gradient ? new int[vertexCount] : null;
+        double dash = dashLength.getDouble() / 100;
+        double outerRadius = radius.getDouble();
+        double hexHalfSide = Math.PI / 6;
+        for (int i = 0; i < vertexCount; i++) {
+            double turn = dashed ? (i / 2 + (i % 2) * dash) / count : (double) i / count;
+            double angle = turn * 2 * Math.PI;
+            double distance = outerRadius;
+            if (hexagon && gradient) {
+                // Sample additional vertices on each flat edge so the hue stays smooth through the corners.
+                distance *= Math.cos(hexHalfSide) / Math.cos(angle % (2 * hexHalfSide) - hexHalfSide);
+            }
+            ring.add(new Vec3(x + Math.cos(angle) * distance, y, z + Math.sin(angle) * distance));
+            if (gradient) colors[i] = radiusColor(turn - radiusPhase);
+        }
+        if (gradient) {
+            int primitive = dots ? GL11.GL_POINTS : dashed ? GL11.GL_LINES : GL11.GL_LINE_LOOP;
+            WorldDraw.gradient(ring, colors, dots ? dotSize.getFloat() : lineWidth.getFloat(), primitive);
+        } else if (dots) WorldDraw.points(ring, color.getArgb(), dotSize.getFloat());
         else if (dashed) WorldDraw.segments(ring, color.getArgb(), lineWidth.getFloat());
         else {
             ring.add(ring.get(0));
@@ -124,8 +160,16 @@ public final class TargetStrafeModule extends FeatureModule {
         }
     }
 
-    private Vec3 ringPoint(double x, double y, double z, double turn) {
-        double angle = turn * Math.PI * 2;
-        return new Vec3(x + Math.cos(angle) * radius.getDouble(), y, z + Math.sin(angle) * radius.getDouble());
+    int radiusColor(double turn) {
+        int primary = color.getArgb();
+        double phase = turn - Math.floor(turn);
+        if (radiusColorMode.is("Rainbow")) {
+            return (primary & 0xFF000000) | (Color.HSBtoRGB((float) phase, .65F, 1) & 0xFFFFFF);
+        }
+        if (radiusColorMode.is("Fade")) {
+            float blend = (float) (.5 - .5 * Math.cos(phase * 2 * Math.PI));
+            return RenderUtils.blend(primary, radiusFadeColor.getArgb(), blend);
+        }
+        return primary;
     }
 }

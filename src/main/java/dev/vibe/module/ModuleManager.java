@@ -152,6 +152,7 @@ public final class ModuleManager {
         register(new EagleModule());
         register(new FastPlaceModule());
         register(new ScaffoldModule());
+        register(new BlockInModule());
         register(new InventoryManagerModule());
         register(new AutoBuffModule());
         register(new AutoRespawnModule());

@@ -306,18 +306,64 @@ public class ScaffoldModuleTest {
         assertEquals(0.42F, ScaffoldModule.jumpMotionHook(0.42F, player), 0.0F);
     }
 
-    @Test public void blockSlotPrefersTheSlotInUseThenTheLargestPlaceableStack() throws Exception {
+    @Test public void blockSelectionOrdersPlaceableStacksAndKeepsTheActiveSlot() throws Exception {
         InventoryPlayer inventory = player.inventory;
         inventory.mainInventory[1] = new ItemStack(Blocks.wool, 32);
         inventory.mainInventory[2] = new ItemStack(Blocks.sand, 64);
-        inventory.mainInventory[4] = new ItemStack(Blocks.planks, 64);
-        assertEquals("Sand falls and is never used; the first largest stack wins", 3, ScaffoldModule.findBlockSlot(inventory, 0));
-        assertEquals(1, ScaffoldModule.findBlockSlot(inventory, 1));
-        inventory.mainInventory[1].stackSize = 1;
-        assertEquals("A last block in the current slot is not preferred", 3, ScaffoldModule.findBlockSlot(inventory, 1));
+        inventory.mainInventory[4] = new ItemStack(Blocks.planks, 8);
+        ModeSetting selection = (ModeSetting) scaffold.getSettings().stream()
+                .filter(setting -> setting.getRawName().equals("Selection Mode")).findFirst().get();
+        assertEquals("Lowest", selection.getValue());
+        assertEquals(0, range("Keep Blocks").getMinInt());
+        assertEquals(0, range("Keep Blocks").getMaxInt());
+        for (String mode : new String[] {"Lowest", "Highest", "Left", "Right", "Random"}) {
+            selection.setValue(mode);
+            scaffold.setEnabled(true);
+            scaffold.tickStart();
+            int slot = scaffold.getServerSlot();
+            if (mode.equals("Random")) assertTrue(slot == 1 || slot == 3 || slot == 4);
+            else assertEquals(mode, mode.equals("Left") ? 1 : mode.equals("Highest") ? 3 : 4, slot);
+            selection.setValue(slot == 1 ? "Right" : "Left");
+            scaffold.tickStart();
+            assertEquals("A mode change must not interrupt an active stack", slot, scaffold.getServerSlot());
+            scaffold.setEnabled(false);
+        }
         assertFalse(ScaffoldModule.isPlaceable(new ItemStack(Blocks.chest)));
         assertTrue(ScaffoldModule.isPlaceable(new ItemStack(Blocks.wool)));
-        assertEquals(1 + 64 + 64, scaffold.getBlockCount());
+        assertEquals(32 + 64 + 8, scaffold.getBlockCount());
+
+        selection.setValue("Lowest");
+        inventory.mainInventory[4].stackSize = 1;
+        scaffold.setEnabled(true);
+        scaffold.tickStart();
+        assertEquals(4, scaffold.getServerSlot());
+        assertTrue("The default reserve allows placing the last block", scaffold.canSpendSelectedBlock());
+    }
+
+    @Test public void reserveSwitchesStacksAndFallsBackToTheRemainingBlocks() throws Exception {
+        player.inventory.mainInventory[1] = new ItemStack(Blocks.wool, 4);
+        player.inventory.mainInventory[2] = new ItemStack(Blocks.planks, 2);
+        range("Keep Blocks").setRange(3, 3);
+        scaffold.setEnabled(true);
+        scaffold.tickStart();
+        assertEquals(1, scaffold.getServerSlot());
+
+        player.inventory.mainInventory[1].stackSize = 3;
+        assertFalse("A second placement in the same tick cannot spend the reserve", scaffold.canSpendSelectedBlock());
+        scaffold.tickStart();
+        assertEquals(3, scaffold.getServerSlot());
+
+        stone.stackSize = 0;
+        scaffold.tickStart();
+        assertEquals(2, scaffold.getServerSlot());
+        assertTrue(scaffold.canSpendSelectedBlock());
+        player.inventory.mainInventory[2].stackSize = 1;
+        scaffold.tickStart();
+        assertEquals(2, scaffold.getServerSlot());
+        assertTrue("The last block is usable when finishing a reserve stack", scaffold.canSpendSelectedBlock());
+        player.inventory.mainInventory[2].stackSize = 0;
+        scaffold.tickStart();
+        assertEquals(1, scaffold.getServerSlot());
     }
 
     @Test public void rotationsIncludeTheSourcePortedHypixelProfile() {

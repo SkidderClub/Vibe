@@ -10,7 +10,7 @@ import net.minecraft.util.ResourceLocation;
 
 /** The actual supplied SF and Styles Icons faces. Textures remain lazy until first draw. */
 public final class NovolineFonts {
-    public static final NeverLoseFont LABEL=face("SF.ttf",18), HEADER=face("SF.ttf",20), ARRAY=face("SF.ttf",21), ICON=face("stylesicons.ttf",24), NOTICE=face("stylesicons.ttf",50);
+    public static final NeverLoseFont LABEL=face("SF.ttf",18), HEADER=face("SF.ttf",20), ICON=face("stylesicons.ttf",24), NOTICE=face("stylesicons.ttf",50);
     private static FontRenderer pixel;
     private NovolineFonts(){}
     private static NeverLoseFont face(String name,int size){

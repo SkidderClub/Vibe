@@ -185,7 +185,7 @@ final class HypixelScaffold {
    }
    private boolean selectPlacementStack(EntityPlayerSP player) {
       heldBlockCount = getBlockCount(player.getHeldItem());
-      return heldBlockCount > 0;
+      return heldBlockCount > 0 && owner.canSpendSelectedBlock();
    }
    int preferredIceSlot(EntityPlayerSP player) {
       return isIceSelectionEnabled() && isKeepYActive()

@@ -11,6 +11,7 @@ import dev.vibe.module.impl.meme.HypixelModule;
 import dev.vibe.module.impl.movement.AntiAFKModule;
 import dev.vibe.module.impl.movement.FlyModule;
 import dev.vibe.module.impl.movement.FreecamModule;
+import dev.vibe.module.impl.movement.MoveFixModule;
 import dev.vibe.module.impl.world.BedAuraModule;
 import dev.vibe.module.impl.world.NoEscMenuModule;
 import dev.vibe.module.impl.world.ScaffoldModule;
@@ -197,7 +198,8 @@ public abstract class MinecraftMixin {
 
     @Inject(method = "rightClickMouse", at = @At("HEAD"), cancellable = true)
     private void vibe$auraRightClick(CallbackInfo ci) {
-        if (FlyModule.blockClickHook(FreecamModule.cameraActiveHook()) || KillAuraModule.hypixelRightClickHook()) ci.cancel();
+        if (FlyModule.blockClickHook(FreecamModule.cameraActiveHook()) || KillAuraModule.hypixelRightClickHook()
+                || MoveFixModule.cancelStaleBlockClick()) ci.cancel();
     }
 
     // ---------------------------------------------------------------- WorldLoad

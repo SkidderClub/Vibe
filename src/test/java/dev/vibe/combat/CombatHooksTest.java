@@ -188,6 +188,11 @@ public class CombatHooksTest {
     }
 
     private void verifyRaven(boolean obfuscated, JarFile jar) throws Exception {
+        ClassNode minecraft = transform(obfuscated ? "ave" : MC, MC,
+                obfuscated ? read(jar.getInputStream(jar.getJarEntry("ave.class"))) : resource(MC));
+        MethodNode rightClick = method(minecraft, obfuscated ? "ax" : "rightClickMouse", "()V");
+        verify(minecraft, rightClick);
+        assertEquals(1, calls(rightClick, "cancelStaleBlockClick"));
         String rendererName = "net.minecraft.client.renderer.EntityRenderer";
         String handlerName = "net.minecraft.client.network.NetHandlerPlayClient";
         String controllerName = "net.minecraft.client.multiplayer.PlayerControllerMP";

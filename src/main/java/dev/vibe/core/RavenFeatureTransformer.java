@@ -33,6 +33,7 @@ public final class RavenFeatureTransformer implements net.minecraft.launchwrappe
                 guard(method, "dev/vibe/network/InboundSafety", "reject", true, false);
             }
             if (minecraft && method.desc.equals("()V") && named(method, "rightClickMouse", "func_147121_ag", "ax")) {
+                guard(method, "dev/vibe/module/impl/movement/MoveFixModule", "cancelStaleBlockClick", false, false);
                 guard(method, AURA, "hypixelRightClickHook", false, false);
             }
             if (controller && named(method, "sendUseItem", "func_78769_a", "a")

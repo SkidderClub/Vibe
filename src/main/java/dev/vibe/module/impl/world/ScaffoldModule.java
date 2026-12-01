@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockAir;
 import net.minecraft.block.BlockCarpet;
@@ -134,6 +135,9 @@ public final class ScaffoldModule extends Module {
             () -> mode.is("Normal") && sneak.isEnabled()));
     private final BooleanSetting safeWalk = addSetting(new BooleanSetting("Safe Walk", true, () -> mode.is("Normal")));
     private final BooleanSetting movementFix = addSetting(new BooleanSetting("Move Fix", true, () -> mode.is("Normal") && !hypixelRotations()));
+    private final ModeSetting blockSelection = addSetting(new ModeSetting("Selection Mode", "Lowest",
+            "Random", "Left", "Right", "Highest", "Lowest"));
+    private final RangeSetting keepBlocks = addSetting(new RangeSetting("Keep Blocks", 0, 0, 0, 5, 1));
     public final dev.vibe.inventory.ItemSwitching switching = new dev.vibe.inventory.ItemSwitching(this::addSetting,"Silent");
     private dev.vibe.inventory.HotbarSwitches.Lease slotLease;
     private final BooleanSetting swing = addSetting(new BooleanSetting("Swing", false));
@@ -149,6 +153,7 @@ public final class ScaffoldModule extends Module {
     private boolean novolineTowering;
     private final Minecraft minecraft = Minecraft.getMinecraft();
     private final Random random = new Random();
+    private final Random blockRandom = new Random();
     private final AuraRotation rotation = new AuraRotation();
     private EntityPlayerSP owner;
     private int targetY;
@@ -172,8 +177,8 @@ public final class ScaffoldModule extends Module {
     private int cornerZ;
     private long cornerSince;
     private int blockSlot = -1;
-    /** Hotbar slot the server holds while Spoof Slot keeps the visible slot. */
-    private int serverSlot = -1;
+    private int blockReserve;
+    private final int[] keptCounts = new int[9];
     /** Visible slot to restore once vanilla's click pass has finished. */
     private int swappedSlot = -1;
     /** Visible slot before Scaffold selected blocks without Spoof Slot. */
@@ -192,6 +197,7 @@ public final class ScaffoldModule extends Module {
 
     @Override
     protected void onEnable() {
+        resetBlockSelection();
         ncpTowering = false;
         ncpTowerBlockedUntil = 0;
         starting = true;
@@ -224,7 +230,7 @@ public final class ScaffoldModule extends Module {
         if(slotLease!=null){slotLease.close(false,true);slotLease=null;}
         restoreSlot = -1;
         // The next syncCurrentPlayItem returns the server to the visible slot.
-        serverSlot = blockSlot = -1;
+        resetBlockSelection();
         if (minecraft.gameSettings != null && sprintOwned) VanillaClicks.restore(minecraft.gameSettings.keyBindSprint);
         sprintOwned = false;
         setTowerTimer(false);
@@ -248,7 +254,8 @@ public final class ScaffoldModule extends Module {
             owner = player;
             starting = true;
             if(slotLease!=null)slotLease.close(false,true);slotLease=null;
-            serverSlot = blockSlot = swappedSlot = restoreSlot = -1;
+            swappedSlot = restoreSlot = -1;
+            resetBlockSelection();
             blockPos = null;
             facing = null;
             targetBox = null;
@@ -265,23 +272,7 @@ public final class ScaffoldModule extends Module {
             hypixel.reset();
             wasHypixel = hypixelRotations();
         }
-        blockSlot = findBlockSlot(player.inventory, serverSlot >= 0 ? serverSlot : player.inventory.currentItem);
-        if (hypixelRotations()) {
-            if (blockSlot < 0 || !hypixel.accepts(player.inventory.getStackInSlot(blockSlot))) {
-                blockSlot = -1;
-                int largest = 0;
-                for (int slot = 0; slot < 9; slot++) {
-                    ItemStack stack = player.inventory.getStackInSlot(slot);
-                    if (hypixel.accepts(stack) && stack.stackSize > largest) {
-                        blockSlot = slot;
-                        largest = stack.stackSize;
-                    }
-                }
-            }
-            int preferred = hypixel.preferredIceSlot(player);
-            if (preferred >= 0) blockSlot = preferred;
-        }
-        serverSlot = switching.silent() ? blockSlot : -1;
+        selectBlockStack(player);
         if (blockSlot < 0 || fix == null) {
             if(slotLease!=null){slotLease.close(false,true);slotLease=null;}
             releaseRotation();
@@ -879,7 +870,7 @@ public final class ScaffoldModule extends Module {
                 || minecraft.playerController == null || minecraft.currentScreen != null || blockSlot < 0) {
             return;
         }
-        if(slotLease==null||!slotLease.active())return;
+        if (slotLease == null || !slotLease.active() || !canSpendSelectedBlock()) return;
         dev.vibe.inventory.HotbarSwitches.beginInputHook();
         setRightClickDelay(0);
         if (hypixelRotations()) return;
@@ -896,7 +887,7 @@ public final class ScaffoldModule extends Module {
     }
 
     private boolean place(EntityPlayerSP player, MoveFixModule fix) {
-        if (blockPos == null || facing == null) return false;
+        if (blockPos == null || facing == null || !canSpendSelectedBlock()) return false;
         // Telly only places once it has turned around in the air.
         if (mode.is("Telly") && !tellyPlacing) return false;
         MovingObjectPosition hit = serverRayTrace(player, fix);
@@ -922,6 +913,7 @@ public final class ScaffoldModule extends Module {
 
     /** Vanilla rightClickMouse on a block hit: place, otherwise use the item. */
     private void rightClick(EntityPlayerSP player, MovingObjectPosition hit) {
+        if (!canSpendSelectedBlock()) return;
         ItemStack held = player.getHeldItem();
         if (!interactCancelled(player, hit)
                 && minecraft.playerController.onPlayerRightClick(player, minecraft.theWorld, held, hit.getBlockPos(), hit.sideHit, hit.hitVec)) {
@@ -932,7 +924,7 @@ public final class ScaffoldModule extends Module {
         }
         clearEmptyStack(player, held);
         ItemStack current = player.inventory.getCurrentItem();
-        if (current != null) minecraft.playerController.sendUseItem(player, minecraft.theWorld, current);
+        if (current != null && canSpendSelectedBlock()) minecraft.playerController.sendUseItem(player, minecraft.theWorld, current);
     }
 
     /** Forge posts this from rightClickMouse, not from the controller; listeners may cancel it. */
@@ -1104,21 +1096,88 @@ public final class ScaffoldModule extends Module {
 
     // ----------------------------------------------------------------------------------------- blocks
 
-    /** Prefers the slot already in use, then the largest stack of placeable blocks in the hotbar. */
-    static int findBlockSlot(InventoryPlayer inventory, int preferred) {
-        if (preferred >= 0 && preferred < 9) {
-            ItemStack stack = inventory.mainInventory[preferred];
-            if (isPlaceable(stack) && stack.stackSize > 1) return preferred;
+    private void resetBlockSelection() {
+        blockSlot = -1;
+        blockReserve = 0;
+        Arrays.fill(keptCounts, 0);
+    }
+
+    private void selectBlockStack(EntityPlayerSP player) {
+        if (canSpendSelectedBlock()) return;
+
+        InventoryPlayer inventory = player.inventory;
+        Predicate<ItemStack> accepts = hypixelRotations() ? hypixel::accepts : ScaffoldModule::isPlaceable;
+        ItemStack current = blockSlot < 0 ? null : inventory.getStackInSlot(blockSlot);
+        if (blockSlot >= 0) {
+            // A later random draw should not spend this stack's reserve while
+            // another stack still has blocks available above its reserve.
+            keptCounts[blockSlot] = accepts.test(current) ? blockReserve : 0;
         }
+        int min = keepBlocks.getMinInt();
+        int max = keepBlocks.getMaxInt();
+        int nextReserve = min == max ? min : min + blockRandom.nextInt(max - min + 1);
+        int next = findBlockSlot(inventory, accepts, blockSlot, nextReserve, false);
+        if (hypixelRotations()) {
+            // The optional ice preference applies at the same stack boundary.
+            int preferred = hypixel.preferredIceSlot(player);
+            if (preferred >= 0 && preferred != blockSlot
+                    && inventory.getStackInSlot(preferred).stackSize > Math.max(nextReserve, keptCounts[preferred])) {
+                next = preferred;
+            }
+        }
+        if (next < 0) {
+            // No other stack can spare the reserve. Finish this stack, or pick
+            // from whatever usable blocks are left if it is already empty.
+            nextReserve = 0;
+            next = accepts.test(current) ? blockSlot : findBlockSlot(inventory, accepts, -1, 0, true);
+        }
+        blockSlot = next;
+        blockReserve = nextReserve;
+        if (next >= 0) keptCounts[next] = 0;
+    }
+
+    private int findBlockSlot(InventoryPlayer inventory, Predicate<ItemStack> accepts, int exclude, int reserve, boolean allowReserves) {
         int best = -1;
-        int largest = 0;
+        int bestSize = 0;
+        int eligible = 0;
         for (int slot = 0; slot < 9; slot++) {
-            ItemStack stack = inventory.mainInventory[slot];
-            if (!isPlaceable(stack) || stack.stackSize <= largest) continue;
-            largest = stack.stackSize;
-            best = slot;
+            if (slot == exclude) continue;
+            ItemStack stack = inventory.getStackInSlot(slot);
+            int minimum = allowReserves ? reserve : Math.max(reserve, keptCounts[slot]);
+            if (!accepts.test(stack) || stack.stackSize <= minimum) continue;
+            switch (blockSelection.getValue()) {
+                case "Left": return slot;
+                case "Right":
+                    best = slot;
+                    break;
+                case "Random":
+                    if (blockRandom.nextInt(++eligible) == 0) best = slot;
+                    break;
+                case "Highest":
+                    if (best < 0 || stack.stackSize > bestSize) {
+                        best = slot;
+                        bestSize = stack.stackSize;
+                    }
+                    break;
+                default: // Lowest
+                    if (best < 0 || stack.stackSize < bestSize) {
+                        best = slot;
+                        bestSize = stack.stackSize;
+                    }
+                    break;
+            }
         }
         return best;
+    }
+
+    boolean canSpendSelectedBlock() {
+        if (blockSlot < 0 || minecraft.thePlayer == null) return false;
+        ItemStack stack = minecraft.thePlayer.inventory.getStackInSlot(blockSlot);
+        return acceptsBlockStack(stack) && stack.stackSize > blockReserve;
+    }
+
+    private boolean acceptsBlockStack(ItemStack stack) {
+        return hypixelRotations() ? hypixel.accepts(stack) : isPlaceable(stack);
     }
 
     static boolean isPlaceable(ItemStack stack) {
@@ -1141,8 +1200,13 @@ public final class ScaffoldModule extends Module {
     public ItemStack getBlockStack() {
         EntityPlayerSP player = minecraft.thePlayer;
         if (player == null) return null;
-        int slot = blockSlot >= 0 ? blockSlot : findBlockSlot(player.inventory, player.inventory.currentItem);
-        return slot < 0 ? null : player.inventory.mainInventory[slot];
+        ItemStack selected = blockSlot < 0 ? null : player.inventory.getStackInSlot(blockSlot);
+        if (acceptsBlockStack(selected)) return selected;
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack stack = player.inventory.getStackInSlot(slot);
+            if (acceptsBlockStack(stack)) return stack;
+        }
+        return null;
     }
 
     public boolean shouldRenderCount() {

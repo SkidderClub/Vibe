@@ -18,6 +18,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.entity.Entity;
+import net.minecraft.item.ItemBlock;
+import net.minecraft.item.ItemStack;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.client.C03PacketPlayer;
 import net.minecraft.util.AxisAlignedBB;
@@ -753,6 +755,33 @@ public final class MoveFixModule extends Module {
         float cosinePitch = -net.minecraft.util.MathHelper.cos(pitchRadians);
         float sinePitch = net.minecraft.util.MathHelper.sin(pitchRadians);
         return new Vec3(sineYaw * cosinePitch, sinePitch, cosineYaw * cosinePitch);
+    }
+
+    /** Vanilla right-click may still have a block hit from an earlier rendered frame. */
+    public static boolean cancelStaleBlockClick() {
+        Minecraft minecraft = Minecraft.getMinecraft();
+        if (minecraft == null || minecraft.theWorld == null || minecraft.playerController == null) return false;
+        EntityPlayerSP player = minecraft.thePlayer;
+        MovingObjectPosition clicked = minecraft.objectMouseOver;
+        if (player == null || minecraft.getRenderViewEntity() != player || clicked == null
+                || clicked.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) return false;
+        ItemStack held = player.getHeldItem();
+        if (held == null || !(held.getItem() instanceof ItemBlock)) return false;
+
+        // Do not turn a user's block click into a placement under a different view.
+        MoveFixModule fix = module();
+        if (fix != null && fix.rotationPlayer == player) {
+            FakeRotation rotation = fix.activeRotation();
+            if (rotation != null && (Math.abs(RotationMath.difference(player.rotationYaw, rotation.yaw)) > 1.0E-4F
+                    || Math.abs(player.rotationPitch - rotation.pitch) > 1.0E-4F)) return true;
+        }
+        Vec3 eyes = player.getPositionEyes(1.0F);
+        Vec3 look = lookVector(player.rotationYaw, player.rotationPitch);
+        double reach = minecraft.playerController.getBlockReachDistance();
+        Vec3 end = eyes.addVector(look.xCoord * reach, look.yCoord * reach, look.zCoord * reach);
+        MovingObjectPosition current = minecraft.theWorld.rayTraceBlocks(eyes, end, false, false, true);
+        return current == null || current.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK
+                || !current.getBlockPos().equals(clicked.getBlockPos()) || current.sideHit != clicked.sideHit;
     }
 
     private static MoveFixModule module() {
