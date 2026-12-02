@@ -1,7 +1,11 @@
 package dev.vibe.verify;
 
 import java.io.File;
+import java.net.JarURLConnection;
+import java.net.URL;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import net.minecraft.launchwrapper.LaunchClassLoader;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.*;
@@ -10,6 +14,7 @@ import org.objectweb.asm.tree.*;
 public final class GameplayProductionCheck {
     public static void verify(LaunchClassLoader loader) throws Exception {
         java.lang.reflect.Field field=LaunchClassLoader.class.getDeclaredField("tempFolder");field.setAccessible(true);File dumps=(File)field.get(null);
+        verifyMixinHooks(loader, dumps);
         verifyWorldLoadCollections(loader, dumps);
         verifyWorldEntityTracking(loader, dumps);
         verifyClientHook(loader, dumps, "net.minecraft.client.multiplayer.WorldClient", "func_73029_E",
@@ -103,6 +108,31 @@ public final class GameplayProductionCheck {
         }
     }
 
+    private static void verifyMixinHooks(LaunchClassLoader loader, File dumps) throws Exception {
+        Class<?> bootstrap = Class.forName("org.spongepowered.asm.launch.MixinBootstrap", false, loader);
+        Path bundled = Paths.get(System.getProperty("vibe.check.frozenJar")).toRealPath();
+        URL location = bootstrap.getProtectionDomain().getCodeSource().getLocation();
+        if ("jar".equals(location.getProtocol())) location = ((JarURLConnection) location.openConnection()).getJarFileURL();
+        Path loaded = Paths.get(location.toURI()).toRealPath();
+        if (!bundled.equals(loaded)) {
+            throw new AssertionError("Mixin loaded from " + loaded + " instead of " + bundled);
+        }
+        verifyClientHook(loader, dumps, "net.minecraft.client.gui.GuiChat", null,
+                "dev/vibe/command/VibeChatGui", "sendAutocomplete", 1);
+        verifyClientHook(loader, dumps, "net.minecraft.client.gui.GuiIngame", null,
+                "dev/vibe/module/impl/client/ChatterModule", "titleHook", 1);
+        verifyClientHook(loader, dumps, "net.minecraft.client.gui.GuiIngame", null,
+                "dev/vibe/hud/HudManager", "replacesHotbar", 1);
+        verifyClientHook(loader, dumps, "net.minecraftforge.client.GuiIngameForge", null,
+                "dev/vibe/hud/HudManager", "replacesHotbar", 1);
+        verifyClientHook(loader, dumps, "net.minecraft.client.particle.EffectRenderer", null,
+                "dev/vibe/module/impl/visual/BlockDebrisModule", "destroyHook", 1);
+        verifyClientHook(loader, dumps, "net.minecraft.client.renderer.ItemRenderer", null,
+                "dev/vibe/ui/render/NovolineAnimations", "transform", 1);
+        verifyClientHook(loader, dumps, "net.minecraft.client.renderer.entity.RenderEntityItem", null,
+                "dev/vibe/module/impl/visual/ItemPhysicsModule", "transform", 1);
+    }
+
     private static void verifyClientHook(LaunchClassLoader loader, File dumps, String className, String methodName,
             String owner, String hook, int expected) throws Exception {
         Class.forName(className, false, loader).getDeclaredMethods();
@@ -111,7 +141,7 @@ public final class GameplayProductionCheck {
         int found = 0;
         for (Object entry : node.methods) {
             MethodNode method = (MethodNode) entry;
-            if (!methodName.equals(method.name)) continue;
+            if (methodName != null && !methodName.equals(method.name)) continue;
             for (AbstractInsnNode instruction : method.instructions.toArray()) {
                 if (instruction instanceof MethodInsnNode) {
                     MethodInsnNode call = (MethodInsnNode) instruction;

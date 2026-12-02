@@ -88,22 +88,25 @@ registerRenderCheck('verifyFreecamRendering', 'dev.vibe.camera.FreecamRenderChec
 
 def freecamProductionForge = configurations.create('freecamProductionForge') { transitive = false }
 dependencies.add(freecamProductionForge.name, "net.minecraftforge:forge:${minecraft_version}-${forge_version}:universal")
+def productionOptifine = layout.buildDirectory.file('optifine/preview_OptiFine_1.8.9_HD_U_M6_pre2.jar').get().asFile
+def verifyWithOptifine = productionOptifine.isFile() && !providers.gradleProperty('vibeVerifyStockForge').isPresent()
 tasks.register('verifyHolidayProduction', JavaExec) {
     group = 'verification'
     description = 'Checks seasonal hook linkage through the real Forge/OptiFine launch transformers without opening the game.'
     dependsOn tasks.named('testClasses'), tasks.named('remapJar')
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) }
-    def libraries = sourceSets.test.runtimeClasspath.filter { it.isFile() && !it.name.startsWith('forge-') && !it.name.startsWith('minecraft-') }
+    def libraries = sourceSets.test.runtimeClasspath.filter { it.isFile() && !it.name.startsWith('forge-') && !it.name.startsWith('minecraft-') && !it.name.startsWith('mixin-') }
     classpath = sourceSets.test.output + libraries + freecamProductionForge + files(
             new File(gradle.gradleUserHomeDir, 'caches/unimined/net/minecraft/minecraft/1.8.9/minecraft-1.8.9-client.jar'),
             tasks.named('remapJar').flatMap { it.archiveFile })
-    def optifine = layout.buildDirectory.file('optifine/preview_OptiFine_1.8.9_HD_U_M6_pre2.jar').get().asFile
-    if (optifine.isFile()) classpath += files(optifine)
+    if (verifyWithOptifine) classpath += files(productionOptifine)
     mainClass = 'dev.vibe.verify.HolidayProductionCheck'
-    workingDir project.projectDir
+    def checkDirectory = layout.buildDirectory.dir('holiday-production-check').get().asFile
+    workingDir checkDirectory
+    doFirst { java.nio.file.Files.createDirectories(checkDirectory.toPath()) }
     systemProperty 'log4j.configurationFile', project.file('src/test/resources/log4j2-test.xml').absolutePath
     jvmArgs '-XX:-OmitStackTraceInFastThrow', "-Dfml.coreMods.load=${project.vibeCorePlugin}"
-    args layout.buildDirectory.dir('holiday-production-check').get().asFile.absolutePath, (optifine.isFile() ? 'optifine' : 'forge')
+    args checkDirectory.absolutePath, (verifyWithOptifine ? 'optifine' : 'forge')
 }
 
 tasks.register('verifyFreecamProduction', JavaExec) {
@@ -111,14 +114,12 @@ tasks.register('verifyFreecamProduction', JavaExec) {
     description = 'Checks Freecam production loading through Forge/OptiFine while the build JAR is replaced.'
     dependsOn tasks.named('testClasses'), tasks.named('remapJar')
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) }
-    def libraries = sourceSets.test.runtimeClasspath.filter { it.isFile() && !it.name.startsWith('forge-') && !it.name.startsWith('minecraft-') }
+    def libraries = sourceSets.test.runtimeClasspath.filter { it.isFile() && !it.name.startsWith('forge-') && !it.name.startsWith('minecraft-') && !it.name.startsWith('mixin-') }
     classpath = sourceSets.test.output + libraries + freecamProductionForge + files(
             new File(gradle.gradleUserHomeDir, 'caches/unimined/net/minecraft/minecraft/1.8.9/minecraft-1.8.9-client.jar'),
             tasks.named('remapJar').flatMap { it.archiveFile })
-    def optifine = layout.buildDirectory.file('optifine/preview_OptiFine_1.8.9_HD_U_M6_pre2.jar').get().asFile
-    if (optifine.isFile()) classpath += files(optifine)
+    if (verifyWithOptifine) classpath += files(productionOptifine)
     mainClass = 'dev.vibe.verify.FreecamProductionCheck'
-    workingDir project.projectDir
     systemProperty 'log4j.configurationFile', project.file('src/test/resources/log4j2-test.xml').absolutePath
     jvmArgs '-XX:-OmitStackTraceInFastThrow', "-Dfml.coreMods.load=${project.vibeCorePlugin}"
     systemProperty 'legacy.debugClassLoading', 'true'
@@ -129,9 +130,10 @@ tasks.register('verifyFreecamProduction', JavaExec) {
         File builtClient = tasks.named('remapJar').get().archiveFile.get().asFile.canonicalFile
         def checkDirectory = layout.buildDirectory.dir('freecam-production-check').get().asFile.toPath()
         java.nio.file.Files.createDirectories(checkDirectory)
+        workingDir checkDirectory.toFile()
         // LaunchWrapper stops saving transformed classes after ten runs in the same game directory.
         setArgs([java.nio.file.Files.createTempDirectory(checkDirectory, 'game-').toFile().absolutePath,
-                 optifine.isFile() ? 'optifine' : 'forge'])
+                 verifyWithOptifine ? 'optifine' : 'forge'])
         File fixture = java.nio.file.Files.createTempDirectory(checkDirectory, 'fixture-').toFile()
         mutableClient = new File(fixture, builtClient.name)
         java.nio.file.Files.copy(builtClient.toPath(), mutableClient.toPath())

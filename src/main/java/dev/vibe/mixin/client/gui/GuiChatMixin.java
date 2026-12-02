@@ -1,46 +1,19 @@
 package dev.vibe.mixin.client.gui;
 
 import dev.vibe.command.VibeChatGui;
-import dev.vibe.hud.HudChat;
 import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraft.network.Packet;
-import org.lwjgl.input.Mouse;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/**
- * Was: the GuiChat half of {@code HudChatTransformer}.
- *
- * <p>Vanilla samples the raw LWJGL pointer in {@code mouseClicked}; the custom layout needs the
- * value in its own coordinate space, so the two reads are rerouted.
- */
+/** Routes local command suggestions through the vanilla tab-completion cycle. */
 @Mixin(GuiChat.class)
 public abstract class GuiChatMixin {
 
-    /**
-     * The custom layout hit-tests in raw display pixels; vanilla re-samples the pointer here.
-     * A redirect may not read the redirected call's result, so the sample is repeated in place.
-     */
-    @Redirect(
-            method = "mouseClicked",
-            at = @At(value = "INVOKE", target = "Lorg/lwjgl/input/Mouse;getX()I"))
-    private int vibe$mouseX() {
-        return HudChat.mouseX(Mouse.getX());
-    }
-
-    @Redirect(
-            method = "mouseClicked",
-            at = @At(value = "INVOKE", target = "Lorg/lwjgl/input/Mouse;getY()I"))
-    private int vibe$mouseY() {
-        return HudChat.mouseY(Mouse.getY());
-    }
-
-    // ------------------------------------------------------------------ dot-command completion
-
-    /** Dot commands answer locally, so the outgoing C01 is routed before it hits the network. */
+    /** Dot commands answer locally before the completion request is sent. */
     @Redirect(
             method = "sendAutocompleteRequest",
             at = @At(value = "INVOKE",
@@ -68,7 +41,7 @@ public abstract class GuiChatMixin {
 
     @Redirect(
             method = "onAutocompleteResponse",
-            at = @At(value = "INVOKE", target = "Ljava/lang/String;substring(I)Ljava/lang/String;"))
+            at = @At(value = "INVOKE", target = "Ljava/lang/String;substring(I)Ljava/lang/String;", remap = false))
     private String vibe$completionPrefix(String text, int start) {
         return VibeChatGui.completionPrefix(text, start, this);
     }

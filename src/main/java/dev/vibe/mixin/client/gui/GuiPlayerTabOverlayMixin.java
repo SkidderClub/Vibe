@@ -14,9 +14,6 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * <p>Vanilla sorts the tab entries with a static {@code Ordering}; the hook filters that sorted
  * list before vanilla applies its 80-entry cap. The ordering itself is still performed by
  * Guava, so only the presentation list changes and {@code NetHandlerPlayClient} stays untouched.
- *
- * <p>The redirect handler is static so it can receive the {@code Ordering} instance that vanilla
- * keeps in a static field.
  */
 @Mixin(GuiPlayerTabOverlay.class)
 public abstract class GuiPlayerTabOverlayMixin {
@@ -26,7 +23,7 @@ public abstract class GuiPlayerTabOverlayMixin {
             method = "renderPlayerlist",
             at = @At(
                     value = "INVOKE",
-                    target = "Lcom/google/common/collect/Ordering;sortedCopy(Ljava/lang/Iterable;)Ljava/util/List;"))
+                    target = "Lcom/google/common/collect/Ordering;sortedCopy(Ljava/lang/Iterable;)Ljava/util/List;", remap = false))
     private List vibe$filterTabEntries(Ordering ordering, Iterable input) {
         return RewoundPlayers.tabEntries(ordering.sortedCopy(input));
     }

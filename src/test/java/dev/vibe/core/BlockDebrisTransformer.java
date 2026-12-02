@@ -1,4 +1,6 @@
 package dev.vibe.core;
+
+// Legacy bytecode fixture for tests that exercise the hook outside LaunchWrapper.
 import net.minecraft.launchwrapper.IClassTransformer;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
