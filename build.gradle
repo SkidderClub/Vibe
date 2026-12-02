@@ -211,6 +211,11 @@ jar {
             'Implementation-Title': 'Vibe',
             'Implementation-Version': project.version,
             'Built-JDK': JavaVersion.current().toString(),
+            // Forge's tweaker discovery puts the mod on LaunchWrapper's parent classpath
+            // before Mixin loads its services. ForceLoadAsMod keeps Vibe in Forge's mod scan.
+            'TweakClass': 'org.spongepowered.asm.launch.MixinTweaker',
+            'TweakOrder': '0',
+            'ForceLoadAsMod': 'true',
             'FMLCorePlugin': vibeCorePlugin,
             'FMLCorePluginContainsFMLMod': 'true'
         )

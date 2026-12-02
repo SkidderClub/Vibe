@@ -17,8 +17,14 @@ public final class EspLayout {
     public static final class Request {
         public final String id, side;
         public final float w, h, order, offset, padding;
+        private final boolean anchorToSide;
         public Request(String id, String side, float w, float h, float order, float offset, float padding) {
+            this(id, side, w, h, order, offset, padding, false);
+        }
+        Request(String id, String side, float w, float h, float order, float offset, float padding,
+                boolean anchorToSide) {
             this.id=id; this.side=side; this.w=w; this.h=h; this.order=order; this.offset=offset; this.padding=padding;
+            this.anchorToSide = anchorToSide;
         }
     }
     public static float scale(float projectedHeight, float strength) {
@@ -56,24 +62,59 @@ public final class EspLayout {
                 y+=r.offset;
             } else x+=r.offset;
             Rect rect = new Rect(x,y,r.w,r.h);
-            // Move outward past each collision; every step strictly advances, so even oversized tags terminate.
-            for (int pass=0; pass<=occupied.size(); pass++) {
-                boolean moved=false;
+            if (r.anchorToSide && (left || right)) {
+                // Reserve the same space for side bars and equipment as the projected box moves.
+                String edge = left ? "Left" : "Right";
                 for (Rect obstacle : occupied) {
-                    if (!rect.expand(r.padding).overlaps(obstacle,gap-.001F)) continue;
-                    if(r.side.equals(sides.get(obstacle)) && r.side.endsWith("Up")) y=Math.max(y,obstacle.bottom()+gap+r.padding);
-                    else if(r.side.equals(sides.get(obstacle)) && r.side.endsWith("Down")) y=Math.min(y,obstacle.y-gap-r.padding-r.h);
-                    else if (left) x=Math.min(x,obstacle.x-gap-r.padding-r.w);
-                    else if (right) x=Math.max(x,obstacle.right()+gap+r.padding);
-                    else if (bottom) y=Math.max(y,obstacle.bottom()+gap+r.padding);
-                    else y=Math.min(y,obstacle.y-gap-r.padding-r.h);
-                    rect=new Rect(x,y,r.w,r.h); moved=true;
+                    if (!edge.equals(sides.get(obstacle))) continue;
+                    x = left ? Math.min(x, obstacle.x - gap - r.padding - r.w)
+                            : Math.max(x, obstacle.right() + gap + r.padding);
                 }
-                if (!moved) break;
+                rect = placeAlongEdge(new Rect(x, y, r.w, r.h), occupied, gap + r.padding, down);
+            } else {
+                // Move outward past each collision; every step strictly advances, so even oversized tags terminate.
+                for (int pass=0; pass<=occupied.size(); pass++) {
+                    boolean moved=false;
+                    for (Rect obstacle : occupied) {
+                        if (!rect.expand(r.padding).overlaps(obstacle,gap-.001F)) continue;
+                        if(r.side.equals(sides.get(obstacle)) && r.side.endsWith("Up")) y=Math.max(y,obstacle.bottom()+gap+r.padding);
+                        else if(r.side.equals(sides.get(obstacle)) && r.side.endsWith("Down")) y=Math.min(y,obstacle.y-gap-r.padding-r.h);
+                        else if (left) x=Math.min(x,obstacle.x-gap-r.padding-r.w);
+                        else if (right) x=Math.max(x,obstacle.right()+gap+r.padding);
+                        else if (bottom) y=Math.max(y,obstacle.bottom()+gap+r.padding);
+                        else y=Math.min(y,obstacle.y-gap-r.padding-r.h);
+                        rect=new Rect(x,y,r.w,r.h); moved=true;
+                    }
+                    if (!moved) break;
+                }
             }
             result.put(r.id,rect); Rect reserved=rect.expand(r.padding);occupied.add(reserved);sides.put(reserved,r.side);
         }
         return result;
+    }
+
+    private static Rect placeAlongEdge(Rect tag, List<Rect> occupied, float spacing, boolean preferAbove) {
+        float above = tag.y;
+        float below = tag.y;
+        // Search in both vertical directions so a crowded corner only moves the tag as far as necessary.
+        for (int pass = 0; pass < occupied.size(); pass++) {
+            float previousAbove = above;
+            float previousBelow = below;
+            for (Rect obstacle : occupied) {
+                if (tag.x >= obstacle.right() + spacing - .001F
+                        || tag.right() <= obstacle.x - spacing + .001F) continue;
+                float clearAbove = obstacle.y - spacing - tag.h;
+                float clearBelow = obstacle.bottom() + spacing;
+                if (above > clearAbove + .001F && above < clearBelow - .001F) above = clearAbove;
+                if (below > clearAbove + .001F && below < clearBelow - .001F) below = clearBelow;
+            }
+            if (above == previousAbove && below == previousBelow) break;
+        }
+        if (above == tag.y && below == tag.y) return tag;
+        float aboveDistance = tag.y - above;
+        float belowDistance = below - tag.y;
+        boolean useAbove = aboveDistance < belowDistance || (preferAbove && aboveDistance == belowDistance);
+        return new Rect(tag.x, useAbove ? above : below, tag.w, tag.h);
     }
 
     public static String snap(Rect box, float x, float y, boolean fourSides) {

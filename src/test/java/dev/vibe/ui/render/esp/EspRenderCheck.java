@@ -100,6 +100,28 @@ public final class EspRenderCheck {
         }
         if (!hasRed || !hasGold) throw new AssertionError("The effects tag lost its per-effect colors");
         save("effects-tag.png");
+
+        // A shorter projection brings the effects into the same row as the player's name.
+        settings.name.enabled.setValue(true);
+        actor = new Esp2DRenderer.Actor("Long player display name", 20, 20, 0, 12, "", null, null, 1);
+        actor.captureEffects(Arrays.asList(new PotionEffect(Potion.damageBoost.id, 600, 1),
+                new PotionEffect(Potion.absorption.id, 600, 0)));
+        for (String side : new String[]{"Right Up", "Left Down"}) {
+            settings.effects.position.setValue(side);
+            settings.name.position.setValue(side.equals("Right Up") ? "Bottom" : "Top");
+            EspLayout.Rect tall = new EspLayout.Rect(300, 180, 24, 180);
+            EspLayout.Rect shortBox = new EspLayout.Rect(300, 180, 24, 8);
+            EspLayout.Rect tallTag = renderer.measure(settings, actor, tall).elements.get("Effects");
+            frame();
+            Esp2DRenderer.Frame compact = renderer.draw(settings, actor, shortBox, W, H, true);
+            EspLayout.Rect shortTag = compact.elements.get("Effects");
+            if (Math.abs(tallTag.x - shortTag.x) > .001F) {
+                throw new AssertionError(side + " effects jumped sideways near a wide name tag");
+            }
+            if (shortTag.overlaps(compact.elements.get("Name"), 4.99F)) {
+                throw new AssertionError(side + " effects overlapped the name tag or its shadow");
+            }
+        }
     }
     private static void inheritedTargetColor()throws Exception{
         EspModule targetEsp=new EspModule();Esp2DSettings settings=targetEsp.get2D();

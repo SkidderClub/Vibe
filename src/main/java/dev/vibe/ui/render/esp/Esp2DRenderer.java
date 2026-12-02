@@ -96,7 +96,7 @@ public final class Esp2DRenderer {
             float pad=outline;
             if(e.kind==Kind.TEXT && e.resolvedText().shadow.isEnabled())pad=Math.max(pad,s*e.resolvedText().size.getFloat()/9);
             if(e.kind!=Kind.TEXT&&e.backgroundEnabled.isEnabled())pad=Math.max(pad,2*s);
-            requests.add(new EspLayout.Request(e.title,e.position.getValue(),w,h,e.order.getFloat(),offset,pad));
+            requests.add(new EspLayout.Request(e.title,e.position.getValue(),w,h,e.order.getFloat(),offset,pad,e==settings.effects));
         }
         Map<String,EspLayout.Rect> result=EspLayout.arrange(drawn,requests,settings.gap.getFloat()*scale);
         return new Frame(box,result,scale);
