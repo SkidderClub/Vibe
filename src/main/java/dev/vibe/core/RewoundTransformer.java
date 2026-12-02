@@ -80,11 +80,6 @@ public final class RewoundTransformer implements net.minecraft.launchwrapper.ICl
                     && (field.name.equals("minY") || field.name.equals("field_72338_b") || field.name.equals("b"))) {
                 method.instructions.insert(field, new MethodInsnNode(INVOKESTATIC, HOOK, "walkingY", "(D)D", false));
             }
-            AbstractInsnNode next = field.getNext();
-            while (next != null && next.getOpcode() < 0) next = next.getNext();
-            if (field.getOpcode() == GETFIELD && "I".equals(field.desc) && next instanceof IntInsnNode && ((IntInsnNode) next).operand == 20) {
-                method.instructions.insert(field, new MethodInsnNode(INVOKESTATIC, HOOK, "positionTicks", "(I)I", false));
-            }
             if (field.getOpcode() != GETFIELD || !"Z".equals(field.desc)
                     || !(field.name.equals("onGround") || field.name.equals("field_70122_E") || field.name.equals("C"))) continue;
             method.instructions.insertBefore(field, new InsnNode(DUP));

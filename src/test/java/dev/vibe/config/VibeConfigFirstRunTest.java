@@ -4,8 +4,13 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.vibe.Vibe;
+import dev.vibe.hud.HudManager;
 import dev.vibe.module.ModuleManager;
+import dev.vibe.module.impl.client.HudModule;
+import dev.vibe.module.impl.combat.CriticalsModule;
+import dev.vibe.module.impl.combat.KillAuraModule;
 import dev.vibe.module.impl.movement.SpeedModule;
+import dev.vibe.module.impl.movement.NoSlowModule;
 import dev.vibe.module.impl.combat.VelocityModule;
 import dev.vibe.setting.ModeSetting;
 import dev.vibe.setting.MultiSelectSetting;
@@ -57,6 +62,62 @@ public class VibeConfigFirstRunTest {
         assertFalse(new File(config.getDirectory(), "default.json").exists());
         assertFalse(new File(new File(forgeConfig, "vibe"), "active-profile.txt").exists());
         assertTrue(manager.getModule("ESP").isEnabled());
+        assertTrue(manager.getModule(HudModule.class).getHudElements().isSelected(HudManager.BAR));
+    }
+
+    @Test public void addsTheBarToOldProfilesAndRetainsAnExplicitOffChoice() throws Exception {
+        Vibe vibe = new Vibe(); vibeField.set(null, vibe);
+        ModuleManager manager = new ModuleManager();
+        VibeConfig config = new VibeConfig(temporary.newFolder("bar-profile"));
+        field(Vibe.class, "moduleManager").set(vibe, manager);
+        field(Vibe.class, "config").set(vibe, config);
+        Files.createDirectories(config.getDirectory().toPath());
+        Files.write(new File(config.getDirectory(), "old.json").toPath(),
+                "{\"format\":3,\"modules\":[{\"id\":\"hud\",\"settings\":{\"HUD Elements\":[\"watermark\"]}}]}"
+                        .getBytes(StandardCharsets.UTF_8));
+        MultiSelectSetting elements = manager.getModule(HudModule.class).getHudElements();
+        assertTrue(config.load("old", manager));
+        assertTrue(elements.isSelected(HudManager.BAR));
+        elements.toggle(HudManager.BAR);
+        assertTrue(config.save("new", manager));
+        elements.toggle(HudManager.BAR);
+        assertTrue(config.load("new", manager));
+        assertFalse(elements.isSelected(HudManager.BAR));
+    }
+
+    @Test public void migratesRemovedModesAndRoundTripsRenamedCriticalsMode() throws Exception {
+        Vibe vibe = new Vibe(); vibeField.set(null, vibe);
+        ModuleManager manager = new ModuleManager();
+        VibeConfig config = new VibeConfig(temporary.newFolder("mode-profiles"));
+        field(Vibe.class, "moduleManager").set(vibe, manager);
+        field(Vibe.class, "config").set(vibe, config);
+        ModeSetting criticals = manager.getModule(CriticalsModule.class).mode;
+        ModeSetting block = setting(manager.getModule(KillAuraModule.class), "Autoblock Mode", ModeSetting.class);
+        ModeSetting noSlow = manager.getModule(NoSlowModule.class).getMode();
+        assertEquals(java.util.Arrays.asList("NoGround", "Jump", "Rewound"), criticals.getModes());
+        assertEquals(java.util.Collections.singletonList("Vanilla"), noSlow.getModes());
+        assertTrue(block.getModes().contains("Rewound"));
+        assertFalse(block.getModes().contains("RewoundNovoline"));
+
+        Files.createDirectories(config.getDirectory().toPath());
+        for (String former : new String[]{"Rewound", "RewoundDiablo", "RewoundAdjust"}) {
+            JsonObject root = new JsonObject();
+            JsonArray modules = new JsonArray();
+            modules.add(module("criticals", "Mode", former));
+            modules.add(module("killaura", "Autoblock Mode", "RewoundNovoline"));
+            modules.add(module("noslow", "Mode", "Rewound"));
+            root.add("modules", modules);
+            Files.write(new File(config.getDirectory(), former + ".json").toPath(),
+                    root.toString().getBytes(StandardCharsets.UTF_8));
+            assertTrue(config.load(former, manager));
+            assertEquals("RewoundAdjust".equals(former) ? "Rewound" : "NoGround", criticals.getValue());
+            assertEquals("None", block.getValue());
+            assertEquals("Vanilla", noSlow.getValue());
+        }
+        assertTrue(config.save("renamed", manager));
+        criticals.setValue("Jump");
+        assertTrue(config.load("renamed", manager));
+        assertEquals("Rewound", criticals.getValue());
     }
 
     @Test public void migratesVelocitySelectionAndRemovedBhopCustomMode() throws Exception {

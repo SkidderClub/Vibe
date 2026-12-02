@@ -70,8 +70,36 @@ public final class HudOverlaysRenderCheck {
         lavaWidgets(mc,manager,hud,output);
         HudAdditionsRenderCheck.verify(mc,manager,hud,output);
         HudPolishRenderCheck.verify(mc,manager,hud,output);
+        progressBar(mc, manager, hud, output);
         check(GL11.glGetError()==0,"Custom HUD overlays left a GL error");
         System.out.println("Custom HUD pixels passed: six hotbar themes, three health modes, transparent analog clock, custom Tab, chat side/bottom resizing, native item previews and Lavalamp widgets.");
+    }
+    private static void progressBar(Minecraft mc, HudManager manager, HudModule hud, Path output) throws Exception {
+        mc.gameSettings.guiScale = 1;
+        HudManager.HudElement bar = manager.getElement(HudManager.BAR);
+        frame(1280,720);
+        manager.drawPreview(bar, mc.fontRendererObj);
+        check(bar.getLeft() == 590 && bar.getTop() == 380 && bar.getWidth() == 100 && bar.getHeight() == 4,
+                "Bar default bounds differ from the legacy Fly bar");
+        check(pixel(600,382,720) == 0x77BBFF && pixel(685,382,720) != 0x77BBFF,
+                "The default fill and empty track did not render separately");
+        ScaledResolution resolution = new ScaledResolution(mc);
+        bar.moveTo(80, 90, resolution);
+        bar.setScale(1.5F);
+        hud.bar.height.setValue(10D);
+        hud.bar.radius.setValue(5D);
+        hud.bar.bubbles.setEnabled(true);
+        hud.bar.glow.setEnabled(true);
+        hud.bar.outline.setEnabled(true);
+        for (String mode : new String[]{"Fade", "Rainbow"}) {
+            hud.bar.colorMode.setValue(mode);
+            frame(1280,720);
+            manager.drawPreview(bar, mc.fontRendererObj);
+            check(bar.getLeft() == 80 && bar.getTop() == 90 && bar.getWidth() == 150 && bar.getHeight() == 15,
+                    "Bar lost its position or scale in " + mode);
+            check(pixel(91,97,720) != pixel(165,97,720), "Missing Bar gradient in " + mode);
+        }
+        save(output.resolve("progress-bar-rainbow.png"),1280,720);
     }
     private static void hotbarSwitchHighlight(Minecraft mc,HudManager manager,HudModule hud,Path output)throws Exception{
         net.minecraft.client.entity.EntityPlayerSP oldPlayer=mc.thePlayer;

@@ -9,7 +9,6 @@ import dev.vibe.module.impl.movement.FlyModule;
 import dev.vibe.module.impl.movement.PhaseModule;
 import dev.vibe.module.impl.movement.AntiVoidModule;
 import dev.vibe.module.impl.movement.NoFallModule;
-import dev.vibe.module.impl.movement.NoSlowModule;
 import dev.vibe.module.impl.movement.SpeedModule;
 import java.util.Collections;
 import java.util.Set;
@@ -40,8 +39,6 @@ public final class RewoundHooks {
         if (step != null) step.rewoundPreUpdate(entity);
         AntiVoidModule antiVoid = module(AntiVoidModule.class);
         if (antiVoid != null) antiVoid.preUpdate(entity);
-        CriticalsModule criticals = module(CriticalsModule.class);
-        if (criticals != null) criticals.rewoundPreUpdate(entity);
     }
     public static float preStepHeight(Object entity, float vanilla) {
         StepModule step = module(StepModule.class);
@@ -123,12 +120,8 @@ public final class RewoundHooks {
         dev.vibe.module.impl.movement.JesusModule jesus=module(dev.vibe.module.impl.movement.JesusModule.class);
         if(jesus!=null)jesus.novolinePreUpdate(entity);
         AdjustJesus.beforeWalking();
-        KillAuraModule aura = KillAuraModule.activeController();
-        if(aura!=null)aura.novolineBeforeWalking(entity);
         NoFallModule fall = module(NoFallModule.class);
         if (fall != null && (criticals == null || !criticals.ownsWalkingGround(entity))) fall.beforeWalking(entity);
-        NoSlowModule slow = module(NoSlowModule.class);
-        if (slow != null) slow.beforeWalking(entity);
     }
     public static boolean ground(Object entity, boolean vanilla) {
         PhaseModule phase = module(PhaseModule.class);
@@ -144,11 +137,6 @@ public final class RewoundHooks {
         CriticalsModule criticals = module(CriticalsModule.class);
         return AdjustJesus.walkingY(criticals == null ? vanilla : criticals.rewoundWalkingY(vanilla));
     }
-    public static int positionTicks(int vanilla) {
-        CriticalsModule criticals = module(CriticalsModule.class);
-        return criticals == null ? vanilla : criticals.rewoundPositionTicks(vanilla);
-    }
-
     public static void trackWalkingPacket(Object packet, Object entity) {
         if (!(packet instanceof C03PacketPlayer)) return;
         CriticalsModule criticals = module(CriticalsModule.class);
@@ -167,12 +155,10 @@ public final class RewoundHooks {
             CriticalsModule criticals = module(CriticalsModule.class);
             if (criticals != null) criticals.adjustAfterWalking();
             dev.vibe.module.impl.movement.LongJumpModule longJump=module(dev.vibe.module.impl.movement.LongJumpModule.class);if(longJump!=null)longJump.diabloAfterWalking(entity);
-            NoSlowModule slow = module(NoSlowModule.class);
-            if (slow != null) slow.afterWalking(entity);
             dev.vibe.module.impl.world.ScaffoldModule scaffold=module(dev.vibe.module.impl.world.ScaffoldModule.class);
             if(scaffold!=null)scaffold.novolineAfterWalking();
             KillAuraModule aura = KillAuraModule.activeController();
-            if (aura != null) {aura.rewoundAfterWalking(entity);aura.novolineAfterWalking(entity);}
+            if (aura != null) aura.rewoundAfterWalking(entity);
         } finally { endWalking(); }
     }
     public static void endWalking() {
@@ -180,8 +166,6 @@ public final class RewoundHooks {
         if (fly != null) fly.endRewoundWalking();
         CriticalsModule criticals = module(CriticalsModule.class);
         if (criticals != null) criticals.endRewoundWalking();
-        NoSlowModule slow = module(NoSlowModule.class);
-        if (slow != null) slow.endWalking();
         NoFallModule fall = module(NoFallModule.class);
         if (fall != null) fall.afterWalking();
     }
@@ -198,7 +182,6 @@ public final class RewoundHooks {
         if(flags!=null&&packet instanceof S08PacketPlayerPosLook)flags.observe((S08PacketPlayerPosLook)packet);
         dev.vibe.module.impl.world.ScaffoldModule scaffold = module(dev.vibe.module.impl.world.ScaffoldModule.class);
         if (scaffold != null && packet instanceof S08PacketPlayerPosLook) scaffold.onTowerCorrection((S08PacketPlayerPosLook) packet);
-        KillAuraModule aura=KillAuraModule.activeController();if(aura!=null&&packet instanceof S08PacketPlayerPosLook)aura.novolineCorrection();
         SpeedModule speed = module(SpeedModule.class);
         if (speed != null && packet instanceof S08PacketPlayerPosLook) speed.rewoundCorrection((S08PacketPlayerPosLook) packet);
     }

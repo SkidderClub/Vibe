@@ -2,12 +2,9 @@ package dev.vibe.movement;
 
 import dev.vibe.Vibe;
 import dev.vibe.combat.CombatTimerAccess;
-import dev.vibe.module.impl.combat.CriticalsModule;
 import dev.vibe.module.impl.movement.LongJumpModule;
 import dev.vibe.module.impl.visual.AnimationsModule;
 import dev.vibe.network.PacketDelayService;
-import io.netty.buffer.Unpooled;
-import net.minecraft.network.PacketBuffer;
 import net.minecraft.network.play.client.C03PacketPlayer;
 import net.minecraft.potion.*;
 import org.junit.Test;
@@ -15,21 +12,6 @@ import static org.junit.Assert.*;
 
 /** Native packet serialization and constants from the supplied Diablo Watchdog modes. */
 public class DiabloModesTest {
-    @Test public void criticalOffsetsAlternateWithoutForcingPositionSerialization() throws Exception {
-        DiabloCriticals state=new DiabloCriticals();Object player=new Object(),world=new Object();
-        state.prepare(player,world,true,true,64);
-        C03PacketPlayer first=new C03PacketPlayer.C04PacketPlayerPosition(2,64,3,true);state.outbound(first);
-        assertEquals(64.01,first.getPositionY(),0);assertFalse(first.isOnGround());
-        C03PacketPlayer look=new C03PacketPlayer.C05PacketPlayerLook(20,30,true);state.outbound(look);
-        assertEquals(64.007,look.getPositionY(),0);assertFalse(look.isMoving());
-        PacketBuffer bytes=new PacketBuffer(Unpooled.buffer());try{look.writePacketData(bytes);assertEquals(9,bytes.readableBytes());}finally{bytes.release();}
-        state.prepare(player,world,false,false,65);C03PacketPlayer air=new C03PacketPlayer(true);state.outbound(air);assertTrue(air.isOnGround());
-        state.prepare(player,world,true,true,64);C03PacketPlayer third=new C03PacketPlayer();state.outbound(third);assertEquals(64.01,third.getPositionY(),0);
-        state.prepare(player,world,true,false,64);state.outbound(new C03PacketPlayer());
-        state.prepare(player,world,true,true,64);C03PacketPlayer reset=new C03PacketPlayer();state.outbound(reset);assertEquals(64.01,reset.getPositionY(),0);
-        state.prepare(player,new Object(),true,true,70);C03PacketPlayer changed=new C03PacketPlayer();state.outbound(changed);assertEquals(70.01,changed.getPositionY(),0);
-        state.reset();C03PacketPlayer disabled=new C03PacketPlayer(true);state.outbound(disabled);assertTrue(disabled.isOnGround());
-    }
     @Test public void longJumpSends49UnmodifiedPairsAndAnOrdinaryGroundPacket() throws Exception {
         try(RewoundModesTest.Fixture f=new RewoundModesTest.Fixture()){
             DiabloLongJump jump=new DiabloLongJump();jump.begin(f.player,f.world);
@@ -65,9 +47,6 @@ public class DiabloModesTest {
             RewoundHooks.beforeWalking(f.player);assertEquals((double).70F,f.player.motionY,0);
             f.player.onGround=false;RewoundHooks.afterWalking(f.player);assertTrue(f.player.motionZ>.3);
             f.player.onGround=true;RewoundHooks.beforeWalking(f.player);assertFalse(jump.isEnabled());assertEquals(1,CombatTimerAccess.getSpeed(),0);
-            CriticalsModule criticals=new CriticalsModule();Vibe.getInstance().getModuleManager().registerDynamic(criticals);
-            criticals.mode.setValue("RewoundDiablo");criticals.setEnabled(true);criticals.tick();f.player.movementInput.jump=false;criticals.input(f.player.movementInput);assertFalse(f.player.movementInput.jump);
-            criticals.setEnabled(false);C03PacketPlayer p=new C03PacketPlayer(true);criticals.outbound(p);assertTrue(p.isOnGround());
             AnimationsModule animations=new AnimationsModule();assertTrue(animations.getBlockingStyle().getModes().contains("Diablo"));assertTrue(animations.getBlockingStyle().getModes().contains("ExihiDiablo"));
         }
     }
@@ -88,15 +67,15 @@ public class DiabloModesTest {
     @Test public void allDiabloChoicesPersistThroughProfileReload() throws Exception {
         try(RewoundModesTest.Fixture f=new RewoundModesTest.Fixture()){
             dev.vibe.module.ModuleManager modules=Vibe.getInstance().getModuleManager();
-            CriticalsModule criticals=new CriticalsModule();LongJumpModule jump=new LongJumpModule();AnimationsModule animations=new AnimationsModule();
+            LongJumpModule jump=new LongJumpModule();AnimationsModule animations=new AnimationsModule();
             dev.vibe.module.impl.client.ClickGuiModule gui=new dev.vibe.module.impl.client.ClickGuiModule();
             dev.vibe.module.impl.client.HudModule hud=new dev.vibe.module.impl.client.HudModule();
             dev.vibe.module.impl.client.KillsayModule say=new dev.vibe.module.impl.client.KillsayModule();
-            for(dev.vibe.module.Module module:new dev.vibe.module.Module[]{criticals,jump,animations,gui,hud,say})modules.registerDynamic(module);
-            criticals.mode.setValue("RewoundDiablo");jump.getMode().setValue("RewoundDiablo");animations.getBlockingStyle().setValue("ExihiDiablo");gui.getTheme().setValue("Diablo");hud.targetHud.mode.setValue("Diablo");say.mode.setValue("Diablo");
+            for(dev.vibe.module.Module module:new dev.vibe.module.Module[]{jump,animations,gui,hud,say})modules.registerDynamic(module);
+            jump.getMode().setValue("RewoundDiablo");animations.getBlockingStyle().setValue("ExihiDiablo");gui.getTheme().setValue("Diablo");hud.targetHud.mode.setValue("Diablo");say.mode.setValue("Diablo");
             dev.vibe.config.VibeConfig profile=new dev.vibe.config.VibeConfig(java.nio.file.Files.createTempDirectory("diablo-profile-").toFile());assertTrue(profile.save("diablo",modules));
-            criticals.mode.setValue("Jump");jump.getMode().setValue("Custom");animations.getBlockingStyle().setValue("Vanilla");gui.getTheme().setValue("Skeet");hud.targetHud.mode.setValue("Novoline");say.mode.setValue("Vibe");
-            assertTrue(profile.load("diablo",modules));assertEquals("RewoundDiablo",criticals.mode.getValue());assertEquals("RewoundDiablo",jump.getMode().getValue());
+            jump.getMode().setValue("Custom");animations.getBlockingStyle().setValue("Vanilla");gui.getTheme().setValue("Skeet");hud.targetHud.mode.setValue("Novoline");say.mode.setValue("Vibe");
+            assertTrue(profile.load("diablo",modules));assertEquals("RewoundDiablo",jump.getMode().getValue());
             assertEquals("ExihiDiablo",animations.getBlockingStyle().getValue());assertEquals("Diablo",gui.getTheme().getValue());assertEquals("Diablo",hud.targetHud.mode.getValue());assertEquals("Diablo",say.mode.getValue());
         }
     }

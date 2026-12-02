@@ -66,6 +66,7 @@ public final class HudManager {
     public static final String CPS_GRAPH = "cpsgraph";
     public static final String NOTIFICATIONS = "notifications";
     public static final String BLOCK_COUNTER="blockcounter",DYNAMIC_ISLAND="dynamicisland";
+    public static final String BAR = "bar";
     public static final String EFFECTS="effects",CUSTOM_GUIS="customguis";
     public static final String KEYSTROKES="keystrokes";
     public static final String CHAT="customchat", HOTBAR="customhotbar", CUSTOM_HEALTH="customhealth", TAB="customtab";
@@ -93,6 +94,8 @@ public final class HudManager {
     private final HudElement tab=new HudElement(TAB,0,12,false,false);
     private final HudOverlayRenderer overlays=new HudOverlayRenderer();
     private final HudElement blockCounter=new HudElement(BLOCK_COUNTER,9,145,false,false);
+    private final HudElement bar = new HudElement(BAR, 0, 20, false, false, true);
+    private final ProgressBarRenderer barRenderer = new ProgressBarRenderer();
     private final HudElement dynamicIsland=new HudElement(DYNAMIC_ISLAND,0,8,false,false);
     private final BlockCounterRenderer blockCounterRenderer=new BlockCounterRenderer();
     private final HudElement effects=new HudElement(EFFECTS,9,60,true,false),customGuis=new HudElement(CUSTOM_GUIS,0,0,false,false);
@@ -203,6 +206,7 @@ public final class HudManager {
             if(isEnabled(CUSTOM_HEALTH)&&(minecraft.playerController==null||minecraft.playerController.shouldDrawHUD()))renderScaled(customHealth,resolution,()->overlays.health(this,hud,customHealth,resolution,previewingHud));
             if(isEnabled(TAB)&&overlays.tabVisible()&&!DynamicIslandRenderer.owns(hud,"Tab"))renderScaled(tab,resolution,()->overlays.tab(this,hud,tab,resolution,false));
             if(isEnabled(BLOCK_COUNTER))renderScaled(blockCounter,resolution,()->blockCounterRenderer.draw(this,hud,blockCounter,resolution,false));else blockCounterRenderer.reset();
+            if (isEnabled(BAR)) renderScaled(bar, resolution, () -> barRenderer.draw(hud.bar, bar, resolution, font, false));
             if(isEnabled(EFFECTS))renderScaled(effects,resolution,()->effectsRenderer.draw(this,hud,effects,resolution,false));else effectsRenderer.clear();
             if(isEnabled(KEYSTROKES))renderScaled(keystrokes,resolution,()->keystrokesRenderer.draw(this,hud,keystrokes,resolution,false));
             if(isEnabled(DYNAMIC_ISLAND)){
@@ -1162,6 +1166,7 @@ if ((hud != null && hud.getMode().is("LiquidGlass")) || "LiquidGlass".equalsIgno
 
     public HudElement getElement(String id) {
         if(dashboardElements.containsKey(id))return dashboardElements.get(id);
+        if (BAR.equals(id)) return bar;
         if(KEYSTROKES.equals(id))return keystrokes;
         if(EFFECTS.equals(id))return effects;if(CUSTOM_GUIS.equals(id))return customGuis;
         if(BLOCK_COUNTER.equals(id))return blockCounter;if(DYNAMIC_ISLAND.equals(id))return dynamicIsland;
@@ -1210,7 +1215,7 @@ if ((hud != null && hud.getMode().is("LiquidGlass")) || "LiquidGlass".equalsIgno
 
     public String[] getElementIds() {
         return new String[] {WATERMARK, ARRAY_LIST, COORDINATES, SCOREBOARD, CLOCK, SESSION_INFO, MOTION_GRAPH, STALKER,
-                ARMOR, INVENTORY, HEALTH, CPS, CPS_GRAPH, TARGET_HUD, NOTIFICATIONS, MUSIC, GHOSTS,CHAT,HOTBAR,CUSTOM_HEALTH,TAB,BLOCK_COUNTER,DYNAMIC_ISLAND,EFFECTS,CUSTOM_GUIS,KEYSTROKES,"radar","networkgraph","killfeed","sessiontimeline","candle","keybindlist",MatchCountdowns.ID};
+                ARMOR, INVENTORY, HEALTH, CPS, CPS_GRAPH, TARGET_HUD, NOTIFICATIONS, MUSIC, GHOSTS,CHAT,HOTBAR,CUSTOM_HEALTH,TAB,BLOCK_COUNTER,BAR,DYNAMIC_ISLAND,EFFECTS,CUSTOM_GUIS,KEYSTROKES,"radar","networkgraph","killfeed","sessiontimeline","candle","keybindlist",MatchCountdowns.ID};
     }
 
     public boolean isEnabled(String id) {
@@ -1261,6 +1266,7 @@ if ((hud != null && hud.getMode().is("LiquidGlass")) || "LiquidGlass".equalsIgno
     }
     public List<dev.vibe.setting.Setting<?>> overlaySettings(String id){
         HudModule hud=Vibe.getInstance().getModuleManager().getModule(HudModule.class);if(hud==null)return Collections.emptyList();
+        if (BAR.equals(id)) return hud.bar.all;
         if(hud.dashboards.containsKey(id))return hud.dashboards.get(id).all;
         if(KEYSTROKES.equals(id))return hud.keystrokes.all;if(BLOCK_COUNTER.equals(id))return hud.blockCounter.all;if(DYNAMIC_ISLAND.equals(id))return hud.island.all;
         if(EFFECTS.equals(id))return hud.effects.all;if(CUSTOM_GUIS.equals(id))return hud.containers.all;
@@ -1285,6 +1291,7 @@ if ((hud != null && hud.getMode().is("LiquidGlass")) || "LiquidGlass".equalsIgno
             else if(element==effects)renderScaled(element,resolution,()->effectsRenderer.draw(this,hud,element,resolution,true));
             else if(element==customGuis)ContainerThemes.preview(this,hud,element,resolution);
             else if(element==blockCounter)renderScaled(element,resolution,()->blockCounterRenderer.draw(this,hud,element,resolution,true));
+            else if (element == bar) renderScaled(bar, resolution, () -> barRenderer.draw(hud.bar, bar, resolution, font, true));
             else if(element==dynamicIsland)renderScaled(element,resolution,()->islandRenderer.draw(this,hud,element,resolution,overlays,null,true));
             else if(element==chat)renderScaled(element,resolution,()->HudChat.draw(this,hud,chat,resolution,true));
             else if(element==hotbar)renderScaled(element,resolution,()->overlays.hotbar(this,hud,hotbar,resolution,true));
@@ -1358,6 +1365,7 @@ if ((hud != null && hud.getMode().is("LiquidGlass")) || "LiquidGlass".equalsIgno
         root.add(SCOREBOARD, scoreboard.toJson());
         root.add(CLOCK, clock.toJson());
         root.add(BLOCK_COUNTER,blockCounter.toJson());root.add(DYNAMIC_ISLAND,dynamicIsland.toJson());
+        root.add(BAR, bar.toJson());
         root.add(EFFECTS,effects.toJson());root.add(CUSTOM_GUIS,customGuis.toJson());
         root.add(KEYSTROKES,keystrokes.toJson());
         for(HudElement element:dashboardElements.values())root.add(element.id,element.toJson());
@@ -1388,7 +1396,7 @@ if ((hud != null && hud.getMode().is("LiquidGlass")) || "LiquidGlass".equalsIgno
         scoreboard.fromJson(root.has(SCOREBOARD) && root.get(SCOREBOARD).isJsonObject() ? root.getAsJsonObject(SCOREBOARD) : null);
         targetHud.fromJson(root.has(TARGET_HUD) && root.get(TARGET_HUD).isJsonObject() ? root.getAsJsonObject(TARGET_HUD) : null);
         clock.fromJson(root.has(CLOCK) && root.get(CLOCK).isJsonObject() ? root.getAsJsonObject(CLOCK) : null);
-        for(String id:new String[]{CHAT,HOTBAR,CUSTOM_HEALTH,TAB,BLOCK_COUNTER,DYNAMIC_ISLAND,EFFECTS,CUSTOM_GUIS,KEYSTROKES})getElement(id).fromJson(root.has(id)&&root.get(id).isJsonObject()?root.getAsJsonObject(id):null);
+        for(String id:new String[]{CHAT,HOTBAR,CUSTOM_HEALTH,TAB,BLOCK_COUNTER,BAR,DYNAMIC_ISLAND,EFFECTS,CUSTOM_GUIS,KEYSTROKES})getElement(id).fromJson(root.has(id)&&root.get(id).isJsonObject()?root.getAsJsonObject(id):null);
         ghosts.fromJson(root.has(GHOSTS) && root.get(GHOSTS).isJsonObject() ? root.getAsJsonObject(GHOSTS) : null);
         sessionInfo.fromJson(root.has(SESSION_INFO) && root.get(SESSION_INFO).isJsonObject() ? root.getAsJsonObject(SESSION_INFO) : null);
         motionGraph.fromJson(root.has(MOTION_GRAPH) && root.get(MOTION_GRAPH).isJsonObject() ? root.getAsJsonObject(MOTION_GRAPH) : null);
@@ -1570,7 +1578,7 @@ if ((hud != null && hud.getMode().is("LiquidGlass")) || "LiquidGlass".equalsIgno
             x = defaultX;
             y = defaultY;
             rightAnchored = defaultRightAnchored;
-            centred = HEALTH.equals(id) || CPS.equals(id) || TARGET_HUD.equals(id);
+            centred = HEALTH.equals(id) || CPS.equals(id) || TARGET_HUD.equals(id) || BAR.equals(id);
             verticallyCentred = defaultVerticallyCentred;
         }
 

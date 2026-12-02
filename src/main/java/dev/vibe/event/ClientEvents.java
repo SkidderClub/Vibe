@@ -606,8 +606,6 @@ public final class ClientEvents {
                     oofArrowsRenderer.render();
                     hitmarkerRenderer.renderOverlay();
                     scaffoldCountRenderer.render();
-                    final FlyModule fly = Vibe.getInstance().getModuleManager().getModule(FlyModule.class);
-                    if (fly != null) fly.renderRewoundProgress(event.resolution.getScaledWidth(), event.resolution.getScaledHeight());
                     if (deferredCrosshair) customCrosshairRenderer.render();
                     freecamHudRenderer.render();
                     debugInfoRenderer.render();

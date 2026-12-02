@@ -50,8 +50,8 @@ public final class HudModule extends Module {
             () -> true));
 
     private final MultiSelectSetting hudElements = addSetting(new MultiSelectSetting("HUD Elements",
-                        Arrays.asList("watermark", "arraylist", "coordinates", "scoreboard", "clock", "sessioninfo", "motiongraph", "stalker", "armor", "inventory", "health", "cps", "cpsgraph", "notifications", "targethud", "ghosts", "customchat", "customhotbar", "customhealth", "customtab", "blockcounter", "dynamicisland", "effects", "customguis", "keystrokes", "radar", "networkgraph", "killfeed", "sessiontimeline", "candle","keybindlist",dev.vibe.hud.MatchCountdowns.ID),
-            Arrays.asList("watermark", "arraylist", "coordinates", "scoreboard", "notifications")));
+                        Arrays.asList("watermark", "arraylist", "coordinates", "scoreboard", "clock", "sessioninfo", "motiongraph", "stalker", "armor", "inventory", "health", "cps", "cpsgraph", "notifications", "targethud", "ghosts", "customchat", "customhotbar", "customhealth", "customtab", "blockcounter", "dynamicisland", "effects", "customguis", "keystrokes", "radar", "networkgraph", "killfeed", "sessiontimeline", "candle","keybindlist",dev.vibe.hud.MatchCountdowns.ID,dev.vibe.hud.HudManager.BAR),
+            Arrays.asList("watermark", "arraylist", "coordinates", "scoreboard", "notifications", dev.vibe.hud.HudManager.BAR)));
 
     private final BooleanSetting replaceScoreboardServer = addSetting(new BooleanSetting("Replace Scoreboard Server", false,
             () -> true));
@@ -90,6 +90,7 @@ public final class HudModule extends Module {
     public final dev.vibe.hud.OverlaySettings.Health customHealth = new dev.vibe.hud.OverlaySettings.Health(this::addSetting);
     public final dev.vibe.hud.OverlaySettings.Tab tab = new dev.vibe.hud.OverlaySettings.Tab(this::addSetting);
     public final dev.vibe.hud.OverlaySettings.BlockCounter blockCounter = new dev.vibe.hud.OverlaySettings.BlockCounter(this::addSetting);
+    public final dev.vibe.hud.ProgressBarSettings bar = new dev.vibe.hud.ProgressBarSettings(this::addSetting);
     public final dev.vibe.hud.OverlaySettings.DynamicIsland island = new dev.vibe.hud.OverlaySettings.DynamicIsland(this::addSetting);
     public final dev.vibe.hud.WatermarkSettings watermark = new dev.vibe.hud.WatermarkSettings(this::addSetting);
     public final dev.vibe.hud.OverlaySettings.Effects effects = new dev.vibe.hud.OverlaySettings.Effects(this::addSetting);

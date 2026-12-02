@@ -21,13 +21,33 @@ public class PhaseTest {
     @Test public void watchdogCageQueuesMovementKeepsControlPacketsAndReleasesOnTheStartBanner()throws Exception{
         try(RewoundModesTest.Fixture f=new RewoundModesTest.Fixture()){
             PhaseModule phase=new PhaseModule();Vibe.getInstance().getModuleManager().registerDynamic(phase);f.player.ticksExisted=31;phase.setEnabled(true);
+            assertEquals(-1F, phase.blinkHudProgress(), 0F);
             phase.receive(new S45PacketTitle(S45PacketTitle.Type.TITLE,new ChatComponentText("§c3")));phase.tick();phase.preUpdate(f.player);
+            assertTrue(phase.blinkHudProgress() > .9F);
             EmbeddedChannel channel=new EmbeddedChannel(new ChannelDuplexHandler(){@Override public void write(ChannelHandlerContext ctx,Object packet,ChannelPromise promise){if(!phase.outbound((Packet<?>)packet,ctx,promise))ctx.write(packet,promise);}});
             C03PacketPlayer movement=new C03PacketPlayer();assertFalse(channel.writeOutbound(movement));assertEquals(1,phase.queuedPackets());
             C00PacketKeepAlive alive=new C00PacketKeepAlive();C01PacketChatMessage chat=new C01PacketChatMessage("hello");C0FPacketConfirmTransaction confirm=new C0FPacketConfirmTransaction();
             channel.writeOutbound(alive,chat,confirm);assertSame(alive,channel.readOutbound());assertSame(chat,channel.readOutbound());assertSame(confirm,channel.readOutbound());
             phase.receive(new S02PacketChat(new ChatComponentText("▬▬▬▬▬▬▬▬▬▬▬")));phase.tick();channel.runPendingTasks();assertSame(movement,channel.readOutbound());assertEquals(0,phase.queuedPackets());
+            assertEquals(-1F, phase.blinkHudProgress(), 0F);
             phase.setEnabled(false);channel.finish();
+        }
+    }
+    @Test public void blinkHudUsesTheCountdownOnlyWhileTheSessionIsActive() throws Exception {
+        try (RewoundModesTest.Fixture f = new RewoundModesTest.Fixture()) {
+            PhaseModule phase = new PhaseModule();
+            phase.mode.setValue("Blink");
+            phase.setEnabled(true);
+            java.lang.reflect.Field field = PhaseModule.class.getDeclaredField("adjust");
+            field.setAccessible(true);
+            AdjustPhase adjust = (AdjustPhase) field.get(phase);
+            phase.maintainAdjust();
+            dev.vibe.path.PathTestFixture.set(AdjustPhase.class, adjust, "countdownEnd", System.currentTimeMillis() + 575);
+            assertEquals(-1F, phase.blinkHudProgress(), 0F);
+            dev.vibe.path.PathTestFixture.set(AdjustPhase.class, adjust, "blinking", true);
+            assertEquals(.5F, phase.blinkHudProgress(), .05F);
+            phase.setEnabled(false);
+            assertEquals(-1F, phase.blinkHudProgress(), 0F);
         }
     }
     @Test public void ncpOwnsOnlyItsLocalCollisionAndMotionStateAndRestoresItWhenDisabled()throws Exception{

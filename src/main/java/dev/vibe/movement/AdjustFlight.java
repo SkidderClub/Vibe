@@ -9,7 +9,6 @@ import java.lang.reflect.Field;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
-import net.minecraft.client.gui.Gui;
 import net.minecraft.item.ItemEnderPearl;
 import net.minecraft.item.ItemFireball;
 import net.minecraft.item.ItemStack;
@@ -372,16 +371,13 @@ public final class AdjustFlight {
             module.setEnabled(false);
     }
 
-    public void renderProgress(final int width, final int height) {
-        if (!module.isEnabled() || owner != mc.thePlayer) return;
-        final float progress;
+    public float hudProgress() {
+        if (!module.isEnabled() || owner == null || owner != mc.thePlayer || world != mc.theWorld) return -1;
         if (state == State.HOVER && hoverStarted != 0)
-            progress = Math.min(1, (System.currentTimeMillis() - hoverStarted) / 4250.0F);
-        else if (state == State.DISABLER && tracker.active() && module.rewoundProgress.isEnabled())
-            progress = tracker.progress();
-        else return;
-        Gui.drawRect(width / 2 - 50, height / 2 + 20, width / 2 + 50, height / 2 + 24, 0x99000000);
-        Gui.drawRect(width / 2 - 50, height / 2 + 20, width / 2 - 50 + (int) (100 * progress), height / 2 + 24, 0xFF77BBFF);
+            return Math.min(1, (System.currentTimeMillis() - hoverStarted) / 4250.0F);
+        if (state == State.DISABLER && tracker.active() && module.rewoundProgress.isEnabled())
+            return tracker.progress();
+        return -1;
     }
 
     private boolean ready() {

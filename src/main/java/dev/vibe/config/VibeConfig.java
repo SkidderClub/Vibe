@@ -8,6 +8,7 @@ import com.google.gson.JsonPrimitive;
 import dev.vibe.Vibe;
 import dev.vibe.module.impl.client.HudModule;
 import dev.vibe.module.impl.client.NameProtectModule;
+import dev.vibe.module.impl.combat.CriticalsModule;
 import dev.vibe.module.Module;
 import dev.vibe.module.ModuleManager;
 import dev.vibe.setting.BooleanSetting;
@@ -237,6 +238,8 @@ public final class VibeConfig {
         // Version 3 distinguishes deliberate selections from the former stock ArrayList list.
         root.addProperty("format", FORMAT_VERSION);
         root.addProperty("toggleFeedbackVersion", 1);
+        root.addProperty("hudBarVersion", 1);
+        root.addProperty("criticalsModeVersion", 1);
         root.addProperty("qolAntiCrashVersion", 1);
         if (Vibe.getInstance() != null && Vibe.getInstance().getHudManager() != null)
             root.add("hud", Vibe.getInstance().getHudManager().toJson());
@@ -567,6 +570,13 @@ public final class VibeConfig {
                     if (savedSetting == null && setting instanceof MultiSelectSetting
                             && "Modes".equals(setting.getRawName())) savedSetting = settings.get("Mode");
                     if (savedSetting == null) continue;
+                    if (module instanceof CriticalsModule && setting == ((CriticalsModule) module).mode && savedSetting.isJsonPrimitive()) {
+                        String mode = savedSetting.getAsString();
+                        if ("RewoundAdjust".equalsIgnoreCase(mode)) savedSetting = new JsonPrimitive("Rewound");
+                        else if (!root.has("criticalsModeVersion") && "Rewound".equalsIgnoreCase(mode)) {
+                            savedSetting = new JsonPrimitive("NoGround");
+                        }
+                    }
                     // The former BHop Custom mode was removed. Keep its
                     // profile selectable by mapping it to Speed's Custom
                     // branch instead of restoring a second hop mode.
@@ -590,9 +600,11 @@ public final class VibeConfig {
                 if (module instanceof HudModule) {
                     if (getInt(root, "format", 1) < 3) ((HudModule) module).migrateLegacyArrayListModules();
                     // Opt older profiles into the new widget once; saved off choices remain off.
-                    if (!root.has("toggleFeedbackVersion")) {
+                    if (!root.has("toggleFeedbackVersion") || !root.has("hudBarVersion")) {
                         Set<String> elements = ((HudModule) module).getHudElements().copyValue();
-                        elements.add("notifications"); ((HudModule) module).getHudElements().setValue(elements);
+                        if (!root.has("toggleFeedbackVersion")) elements.add("notifications");
+                        if (!root.has("hudBarVersion")) elements.add(dev.vibe.hud.HudManager.BAR);
+                        ((HudModule) module).getHudElements().setValue(elements);
                     }
                 }
                 if (module instanceof dev.vibe.module.impl.client.QolModule

@@ -130,7 +130,7 @@ public class AdjustModesTest {
     @Test public void criticalsPreserveAdjustJesusHoverAfterMerge() throws Exception {
         try (RewoundModesTest.Fixture fixture = new RewoundModesTest.Fixture()) {
             final CriticalsModule criticals = register(new CriticalsModule());
-            criticals.mode.setValue("RewoundAdjust");
+            criticals.mode.setValue("Rewound");
             criticals.setEnabled(true);
             final dev.vibe.module.impl.movement.JesusModule jesus = register(new dev.vibe.module.impl.movement.JesusModule());
             jesus.mode.setValue("RewoundAdjust");
@@ -151,7 +151,7 @@ public class AdjustModesTest {
     @Test public void criticalsUseReferenceOffsetsAndServerFallWithoutMovingThePlayer() throws Exception {
         try (RewoundModesTest.Fixture fixture = new RewoundModesTest.Fixture()) {
             final CriticalsModule criticals = register(new CriticalsModule());
-            criticals.mode.setValue("RewoundAdjust");
+            criticals.mode.setValue("Rewound");
             criticals.setEnabled(true);
             fixture.player.ticksExisted = 40;
             walk(fixture);
@@ -213,7 +213,7 @@ public class AdjustModesTest {
     @Test public void criticalsYieldToJumpMiningAndFlightAndResetAcrossPlayers() throws Exception {
         try (RewoundModesTest.Fixture fixture = new RewoundModesTest.Fixture()) {
             final CriticalsModule criticals = register(new CriticalsModule());
-            criticals.mode.setValue("RewoundAdjust");
+            criticals.mode.setValue("Rewound");
             criticals.setEnabled(true);
             fixture.player.motionY = 0.42;
             RewoundHooks.beforeWalking(fixture.player);

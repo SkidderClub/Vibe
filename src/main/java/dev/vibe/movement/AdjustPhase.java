@@ -38,6 +38,12 @@ public final class AdjustPhase {
         return module.mode.is("Blink") || module.mode.is("Vertical") || module.mode.is("Packetless");
     }
 
+    public float blinkHudProgress() {
+        if (!blinking || owner != mc.thePlayer || world != mc.theWorld || countdownEnd == 0) return -1;
+        long remaining = countdownEnd - System.currentTimeMillis() + 100;
+        return (float) Math.max(0, Math.min(1, remaining / (module.blinkPhaseAt.getDouble() * 1000 + 100)));
+    }
+
     public void receive(final Packet<?> packet) {
         if (packet instanceof S01PacketJoinGame || packet instanceof S07PacketRespawn || packet instanceof S08PacketPlayerPosLook
                 || packet instanceof S3BPacketScoreboardObjective || packet instanceof S3EPacketTeams

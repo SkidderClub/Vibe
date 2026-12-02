@@ -256,8 +256,9 @@ public final class BedAuraModule extends Module {
     public BlockPos getTarget() { return target; }
     public boolean isActivelyMining() { return isEnabled() && owner == minecraft.thePlayer && ready && target != null; }
     public float getAuraBreakProgress() {
-        if (!isActivelyMining() || minecraft.playerController == null) return 0.0F;
-        return dev.vibe.module.impl.visual.BreakProgressModule.controllerProgress(minecraft.playerController);
+        if (!isActivelyMining() || !holdingAttack || minecraft.theWorld == null || minecraft.currentScreen != null
+                || owner.capabilities.isCreativeMode || !owner.capabilities.allowEdit) return -1;
+        return dev.vibe.module.impl.visual.BreakProgressModule.controllerProgress(minecraft.playerController, target);
     }
     public ColorSetting getTargetColor() { return targetColor; }
     public boolean shouldRenderTarget() { return isEnabled() && renderTarget.isEnabled() && target != null; }

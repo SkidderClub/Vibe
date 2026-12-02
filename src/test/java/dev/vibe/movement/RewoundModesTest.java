@@ -177,7 +177,7 @@ public class RewoundModesTest implements Opcodes {
             f.player.movementInput = new MovementInput() {
                 @Override public void updatePlayerMoveState() { moveForward = 1; moveStrafe = -.3F; jump = true; sneak = true; }
             };
-            f.slow.installInputHook(); select(f.slow, "Mode", "Rewound"); f.slow.setEnabled(true);
+            f.slow.installInputHook(); f.slow.setEnabled(true);
             f.player.using = f.player.blocking = true;
             f.player.movementInput.updatePlayerMoveState();
             assertEquals(1, f.player.movementInput.moveForward * .2F, 0);
@@ -192,16 +192,13 @@ public class RewoundModesTest implements Opcodes {
         }
     }
 
-    @Test public void failedWalkingClearsFallAndReblockScopes() throws Exception {
-        for (boolean beforeMovement : new boolean[] {false, true}) try (Fixture f = new Fixture()) {
-            select(f.slow, "Mode", "Rewound"); f.slow.setEnabled(true); f.player.blocking = true;
+    @Test public void failedWalkingClearsFallScope() throws Exception {
+        try (Fixture f = new Fixture()) {
             select(f.fall, "Mode", "Rewound"); f.fall.setEnabled(true); f.player.fallDistance = 4;
-            f.queue.failMovement = !beforeMovement; f.queue.failRelease = beforeMovement;
+            f.queue.failMovement = true;
             try { f.player.onUpdateWalkingPlayer(); fail("Expected the transport fixture failure"); }
             catch (IllegalStateException expected) { assertEquals("fixture transport", expected.getMessage()); }
-            f.slow.afterWalking(f.player);
-            if (beforeMovement) assertTrue(f.queue.packets.isEmpty());
-            else assertSequence(f.queue.packets, C07PacketPlayerDigging.class);
+            assertTrue(f.queue.packets.isEmpty());
             assertFalse(RewoundHooks.ground(f.player, false));
         }
     }
@@ -209,19 +206,19 @@ public class RewoundModesTest implements Opcodes {
     @Test public void modeNamesAndOptionsRoundTripThroughTheRealConfigSystem() throws Exception {
         try (Fixture f = new Fixture()) {
             select(f.aura, "Autoblock Mode", "Rewound");
-            for (Module m : new Module[] {f.speed, f.slow, f.fall}) select(m, "Mode", "Rewound");
+            for (Module m : new Module[] {f.speed, f.fall}) select(m, "Mode", "Rewound");
             select(f.speed, "Fast fall", "Snap");
             File directory = java.nio.file.Files.createTempDirectory(java.nio.file.Files.createDirectories(java.nio.file.Paths.get("build/exire-port")), "config-").toFile();
             dev.vibe.config.VibeConfig config = new dev.vibe.config.VibeConfig(directory);
             ModuleManager modules = Vibe.getInstance().getModuleManager();
             assertTrue(config.save("rewound", modules));
             select(f.aura, "Autoblock Mode", "None");
-            select(f.speed, "Mode", "Legit"); select(f.slow, "Mode", "Vanilla"); select(f.fall, "Mode", "No Ground");
+            select(f.speed, "Mode", "Legit"); select(f.fall, "Mode", "No Ground");
             select(f.speed, "Fast fall", "Off");
             assertTrue(config.load("rewound", modules));
             for (Module m : new Module[] {f.aura, f.speed, f.slow, f.fall}) {
                 ModeSetting mode = (ModeSetting) m.getSettings().stream().filter(s -> s.getRawName().equals(m == f.aura ? "Autoblock Mode" : "Mode")).findFirst().get();
-                assertEquals("Rewound", mode.getValue());
+                assertEquals(m == f.slow ? "Vanilla" : "Rewound", mode.getValue());
                 assertFalse("Loading this disabled preset must not enable its modules", m.isEnabled());
             }
             assertEquals("Snap", ((ModeSetting) f.speed.getSettings().stream().filter(s -> s.getRawName().equals("Fast fall")).findFirst().get()).getValue());
@@ -264,35 +261,19 @@ public class RewoundModesTest implements Opcodes {
         }
     }
 
-    @Test public void nativeWalkingNoSlowPacketsEncloseMovementAndRespectItemFilters() throws Exception {
+    @Test public void vanillaNoSlowRespectsItemFiltersWithoutExtraWalkingPackets() throws Exception {
         try (Fixture f = new Fixture()) {
-            select(f.slow, "Mode", "Rewound"); f.slow.setEnabled(true);
+            f.slow.setEnabled(true);
             f.player.using = f.player.blocking = true;
+            assertTrue(f.slow.applies());
             f.player.onUpdateWalkingPlayer();
-            assertSequence(f.queue.packets, C07PacketPlayerDigging.class, C03PacketPlayer.class, C08PacketPlayerBlockPlacement.class);
-            C07PacketPlayerDigging release = (C07PacketPlayerDigging) f.queue.packets.get(0);
-            assertEquals(C07PacketPlayerDigging.Action.RELEASE_USE_ITEM, release.getStatus());
-            assertEquals(BlockPos.ORIGIN, release.getPosition()); assertEquals(EnumFacing.DOWN, release.getFacing());
-            C08PacketPlayerBlockPlacement block = (C08PacketPlayerBlockPlacement) f.queue.packets.get(2);
-            assertEquals(new BlockPos(-1, -1, -1), block.getPosition()); assertEquals(255, block.getPlacedBlockDirection());
-            assertTrue(ItemStack.areItemStacksEqual(f.player.getHeldItem(), block.getStack()));
-            f.slow.getItems().toggle("Swords"); f.queue.packets.clear();
-            f.player.onUpdateWalkingPlayer(); assertSequence(f.queue.packets, C03PacketPlayer.class);
-            f.player.inventory.mainInventory[0] = new ItemStack(Items.bread); f.player.blocking = false; f.queue.packets.clear();
-            assertTrue(f.slow.applies()); f.player.onUpdateWalkingPlayer(); assertSequence(f.queue.packets, C03PacketPlayer.class);
+            assertSequence(f.queue.packets, C03PacketPlayer.class);
+            f.slow.getItems().toggle("Swords");
+            assertFalse(f.slow.applies());
+            f.player.inventory.mainInventory[0] = new ItemStack(Items.bread); f.player.blocking = false;
+            assertTrue(f.slow.applies());
             f.player.inventory.mainInventory[0] = new ItemStack(Items.potionitem, 1, 16384);
-            assertFalse("Splash potions are excluded by Exire", f.slow.applies());
-        }
-    }
-
-    @Test public void noSlowDoesNotReblockAChangedSlotOrAfterDisable() throws Exception {
-        try (Fixture f = new Fixture()) {
-            select(f.slow, "Mode", "Rewound"); f.slow.setEnabled(true); f.player.blocking = true;
-            f.slow.beforeWalking(f.player); f.player.inventory.currentItem = 1; f.slow.afterWalking(f.player);
-            assertSequence(f.queue.packets, C07PacketPlayerDigging.class);
-            f.player.inventory.currentItem = 0; f.queue.packets.clear();
-            f.slow.beforeWalking(f.player); f.slow.setEnabled(false); f.slow.afterWalking(f.player);
-            assertSequence(f.queue.packets, C07PacketPlayerDigging.class);
+            assertTrue(f.slow.applies());
         }
     }
 
@@ -321,7 +302,7 @@ public class RewoundModesTest implements Opcodes {
         }
     }
 
-    @Test public void auraBlocksBeforeFirstHitAndNextNoSlowUpdateWrapsItsServerSideBlock() throws Exception {
+    @Test public void auraBlocksBeforeFirstHitAndReleasesOnDisable() throws Exception {
         try (Fixture f = new Fixture()) {
             select(f.aura, "Autoblock Mode", "Rewound"); f.aura.setEnabled(true);
             Player target = PathTestFixture.allocate(Player.class); target.effects = new HashMap<>(); target.worldObj = f.world;
@@ -333,11 +314,6 @@ public class RewoundModesTest implements Opcodes {
             assertSequence(f.queue.packets, C03PacketPlayer.class, C08PacketPlayerBlockPlacement.class,
                     C0APacketAnimation.class, C02PacketUseEntity.class, C08PacketPlayerBlockPlacement.class);
             assertTrue(f.aura.isRewoundBlocking()); assertFalse(f.player.isUsingItem());
-            select(f.slow, "Mode", "Rewound"); f.slow.setEnabled(true); f.queue.packets.clear();
-            f.player.onUpdateWalkingPlayer();
-            assertTrue(f.queue.packets.get(0) instanceof C07PacketPlayerDigging);
-            assertTrue(f.queue.packets.get(1) instanceof C03PacketPlayer);
-            assertTrue(f.queue.packets.get(2) instanceof C08PacketPlayerBlockPlacement);
             f.queue.packets.clear(); f.aura.setEnabled(false);
             assertSequence(f.queue.packets, C07PacketPlayerDigging.class);
             assertFalse(f.aura.isRewoundBlocking());
@@ -467,10 +443,10 @@ public class RewoundModesTest implements Opcodes {
         @Override public void attackTargetEntityWithCurrentItem(Entity target) { }
     }
     public static class Connection extends NetHandlerPlayClient {
-        List<Packet<?>> packets; boolean failMovement, failRelease;
+        List<Packet<?>> packets; boolean failMovement;
         protected Connection() { super(null, null, null, null); }
         @Override public void addToSendQueue(Packet packet) {
-            if (failMovement && packet instanceof C03PacketPlayer || failRelease && packet instanceof C07PacketPlayerDigging) throw new IllegalStateException("fixture transport");
+            if (failMovement && packet instanceof C03PacketPlayer) throw new IllegalStateException("fixture transport");
             packets.add(packet);
         }
     }

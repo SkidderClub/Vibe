@@ -94,7 +94,7 @@ public final class PacketDelayService {
         if (moveFix != null) moveFix.applyToOutgoing(packet);
         KillAuraModule aura = Vibe.getInstance() == null ? null
                 : KillAuraModule.activeController();
-        if (aura != null && (aura.novolineVeto(packet) || aura.deferAacRelease(packet))) {
+        if (aura != null && aura.deferAacRelease(packet)) {
             promise.trySuccess();
             return true;
         }

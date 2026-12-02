@@ -179,9 +179,8 @@ public final class FlyModule extends Module {
         return blocked || fly != null && fly.rewoundBlinking();
     }
 
-    public void renderRewoundProgress(final int width, final int height) {
-        if (mode.is("Rewound"))
-            rewound.renderProgress(width, height);
+    public float getRewoundHudProgress() {
+        return mode.is("Rewound") ? rewound.hudProgress() : -1;
     }
 
     private void setHorizontalSpeed(double speed) {

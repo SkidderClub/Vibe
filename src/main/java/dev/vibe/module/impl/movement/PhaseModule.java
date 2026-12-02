@@ -25,6 +25,7 @@ public final class PhaseModule extends FeatureModule {
     private EntityPlayerSP owner;private Object world;private String activeMode;
     private boolean claimed,oldClip,shouldSpeed;private float oldJump;
     private volatile boolean cage,blinking;
+    private long watchdogHudDeadline;
     private volatile boolean packetShift;
     private volatile double packetStepX,packetStepZ;
     private int ticks,delay;private long sinkAt;
@@ -46,13 +47,20 @@ public final class PhaseModule extends FeatureModule {
         adjust.reset();
         blinking=cage=packetShift=false;if(flush)release();else packets.clear();signals.clear();
         if(claimed&&owner!=null){if(owner.noClip&&!FreecamModule.cameraActiveHook())owner.noClip=oldClip;if(owner.jumpMovementFactor==0)owner.jumpMovementFactor=oldJump;}
-        claimed=false;owner=null;world=null;activeMode=null;ticks=delay=0;shouldSpeed=false;
+        claimed=false;owner=null;world=null;activeMode=null;ticks=delay=0;shouldSpeed=false;watchdogHudDeadline=0;
     }
     @Override public void tick(){
         if(owner!=mc.thePlayer||world!=mc.theWorld){reset(false);initialize();}
         else if(!mode.getValue().equals(activeMode))initialize();
         for(Packet<?> packet;(packet=signals.poll())!=null;){
-            if(packet instanceof S45PacketTitle){S45PacketTitle title=(S45PacketTitle)packet;if(title.getType()==S45PacketTitle.Type.TITLE&&title.getMessage()!=null&&"3".equals(dev.vibe.pit.PitStatus.plain(title.getMessage().getUnformattedText())))cage=true;}
+            if (packet instanceof S45PacketTitle) {
+                S45PacketTitle title = (S45PacketTitle) packet;
+                if (title.getType() == S45PacketTitle.Type.TITLE && title.getMessage() != null
+                        && "3".equals(dev.vibe.pit.PitStatus.plain(title.getMessage().getUnformattedText()))) {
+                    if (!cage) watchdogHudDeadline = System.nanoTime() + 3_000_000_000L;
+                    cage = true;
+                }
+            }
             if(packet instanceof S02PacketChat){S02PacketChat chat=(S02PacketChat)packet;if(chat.getChatComponent()!=null&&dev.vibe.pit.PitStatus.plain(chat.getChatComponent().getUnformattedText()).startsWith("▬▬▬▬▬▬▬▬▬▬▬")){cage=false;blinking=false;release();}}
         }
     }
@@ -64,6 +72,13 @@ public final class PhaseModule extends FeatureModule {
 
     public void maintainAdjust() {
         adjust.maintain();
+    }
+
+    public float blinkHudProgress() {
+        if (!isEnabled() || mc.thePlayer == null || mc.thePlayer.isDead || mc.theWorld == null) return -1;
+        if (mode.is("Blink")) return adjust.blinkHudProgress();
+        if (!mode.is("Watchdog") || !blinking || !cage || owner != mc.thePlayer || world != mc.theWorld) return -1;
+        return Math.max(0, Math.min(1, (watchdogHudDeadline - System.nanoTime()) / 3_000_000_000F));
     }
 
     public boolean holdAdjust(final Packet<?> packet) {

@@ -1,17 +1,17 @@
 # Rewound modes
 
-Seven selectable modes port the branches selected by the user-supplied Exire
-`ncp.json`. Existing Vibe modes and saved configurations keep their defaults.
+These modes port branches selected by the user-supplied Exire `ncp.json`.
 
 | Vibe setting | Selected Exire implementation |
 | --- | --- |
 | Killaura → Autoblock Mode → Rewound | `KillAuraNcpAutoBlock`, plus `IAutoBlock.unblock` |
 | Speed → Mode → Rewound | `NcpModesSpeed`, `SpeedMode.REWOUND` |
-| NoSlow → Mode → Rewound | `NcpNoSlowDown`, filtered by `NoSlowDownModule.shouldNoSlowDown` |
 | NoFall → Mode → Rewound | `VanillaNoFall` |
 | Step → Mode → Rewound | `NcpStep` and `StepModule`'s Speed pause |
 | AntiVoid → Mode → Rewound | `NcpAntiVoid` and `VoidUtil` |
-| Criticals → Mode → Rewound | `UpdatedNcpCriticals` |
+
+NoSlow offers Vanilla. Criticals offers NoGround, Jump, and Rewound, which was
+previously called RewoundAdjust.
 
 ## Behavior and integration
 
@@ -38,13 +38,6 @@ item C08 block packet. Leaving block range or stopping aura releases the owned
 block with C07. Vibe's existing targeting, reach, rotations, click settings and
 other modules' action reservations still apply. It does not force the local use
 key or queue an additional input-phase attack.
-
-NoSlow preserves normal movement input for selected items. While sword-blocking
-(including the Rewound aura's server-side block), it sends C07 release before
-the native walking update and C08 reblock afterward. Food and bow use preserve
-input without sending sword-block packets; splash potions are excluded, as in
-the source. Pending reblocks are discarded if the held stack, slot, player or
-mode changes.
 
 NoFall marks the walking update grounded only when `fallDistance > 2.0`, then
 resets fall distance to zero. All native C03 variants read that scoped flag;
@@ -78,14 +71,6 @@ it sends a C04 at the current X/Z and **current Y + 100**, grounded false.
 The exact packet bypasses Vibe's mutation/delay/script hooks, matching
 `PacketUtil.sendNoEvent`; local position and velocity are not changed. State is
 cleared when disabled or changing player/world.
-
-Criticals counts grounded native pre-updates. After three grounded ticks, if
-the block under the player is not air, a slab or stairs, it forces a position
-packet with ground false and adds `1.7E-14` on even ticks or `1E-17` on odd ticks
-to packet Y. Position is forced even when the epsilon rounds away, as it can
-at ordinary world heights. Physical position, bounding box and ground state
-are unchanged. Airborne ticks reset the counter. The uploaded config's Packet
-delay setting belongs to a different Criticals mode and is not added here.
 
 ## Source reference
 
@@ -158,11 +143,11 @@ void/unloaded columns.
 `RewoundModesTest` exercises reference hop values, potion boosts, setback
 cooldowns, relative look flags, optional fast fall, collision/stair handling,
 timer cleanup, item filters, and actual transformed native walking packets.
-It checks post-hit swing/attack/block order and the following NoSlow sequence.
+It checks Killaura's Rewound mode and its compatibility with Vanilla NoSlow.
 Disabled native walking traces must match the unmodified writer byte for byte.
 `RewoundExtraModesTest` covers the Step offsets/delay/timer/Speed interaction,
-Criticals' forced native packets and excluded block types, AntiVoid's independent
-ground history and void prediction, recovery packet bypass, and config persistence.
+the renamed Criticals mode's interaction with NoFall, AntiVoid's independent
+ground history and void prediction, and config persistence.
 
 `RewoundHooksTest` analyzes mapped and obfuscated Forge bytecode, checks native
 thread-gate ordering and verifies repeat transformation does not duplicate hooks.

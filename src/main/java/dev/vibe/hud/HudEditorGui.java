@@ -251,8 +251,9 @@ public final class HudEditorGui extends GuiScreen {
         }
         if (controlsInStage && selected != null) {
             int controlsTop = contentBottom - Math.max(CONTROL,themeHeight((stageRight-stageLeft-GAP)/2)), middle = stageLeft + (stageRight - stageLeft - GAP) / 2;
-            drawScale(stageLeft, middle, controlsTop, mouseX, mouseY);
-            drawTheme(middle + GAP, stageRight, controlsTop, mouseX, mouseY);
+            boolean theme = themeHeight(stageRight - middle) > 0;
+            drawScale(stageLeft, theme ? middle : stageRight, controlsTop, mouseX, mouseY);
+            if (theme) drawTheme(middle + GAP, stageRight, controlsTop, mouseX, mouseY);
         }
     }
 
@@ -369,8 +370,11 @@ public final class HudEditorGui extends GuiScreen {
             if (!controlsInStage) {
                 drawScale(inspectorLeft, right, y, mouseX, mouseY);
                 y += CONTROL + GAP;
-                drawTheme(inspectorLeft, right, y, mouseX, mouseY);
-                y += themeHeight(right-inspectorLeft) + GAP;
+                int theme = themeHeight(right - inspectorLeft);
+                if (theme > 0) {
+                    drawTheme(inspectorLeft, right, y, mouseX, mouseY);
+                    y += theme + GAP;
+                }
             }
             List<Setting<?>> settings = visibleSettings();
             if (settings.isEmpty()) AccountScreenStyle.rawText(AccountScreenStyle.fit("No settings", right - inspectorLeft), inspectorLeft + 2, y + 4, MUTED);
@@ -443,7 +447,7 @@ public final class HudEditorGui extends GuiScreen {
         return THEMES;
     }
     private int themeHeight(int width){
-        return CONTROL;
+        return selected != null && HudManager.BAR.equals(selected.getId()) ? 0 : CONTROL;
     }
     private void drawTheme(int x,int right,int y,int mouseX,int mouseY){
         final HudManager.HudElement element=selected;HudModule hud=Vibe.getInstance().getModuleManager().getModule(HudModule.class);
@@ -936,7 +940,8 @@ public final class HudEditorGui extends GuiScreen {
 
     private int maxSettingsScroll() {
         if (selected == null) return 0;
-        int content = controlsInStage ? 0 : CONTROL+themeHeight(inspectorWidth-6)+2*GAP;
+        int theme = themeHeight(inspectorWidth - 6);
+        int content = controlsInStage ? 0 : CONTROL + GAP + (theme > 0 ? theme + GAP : 0);
         List<Setting<?>> settings = visibleSettings();
         if (settings.isEmpty()) content += 12;
         for (Setting<?> setting : settings) content += settingHeight(setting) + GAP;
@@ -966,7 +971,8 @@ public final class HudEditorGui extends GuiScreen {
             settings.addAll(hud.notifications.all);
             if (selected != null && "Skeet".equalsIgnoreCase(effectiveTheme(selected))) settings.remove(hud.notifications.radius);
         }
-        if (selected != null && ("LiquidGlass".equalsIgnoreCase(effectiveTheme(selected)) || "Lavalamp".equalsIgnoreCase(effectiveTheme(selected)))) {
+        if (selected != null && !HudManager.BAR.equals(element)
+                && ("LiquidGlass".equalsIgnoreCase(effectiveTheme(selected)) || "Lavalamp".equalsIgnoreCase(effectiveTheme(selected)))) {
             if (HudManager.NOTIFICATIONS.equals(element)) settings.remove(hud.notifications.background);
             settings.add(hud.getLiquidGlassBlur()); settings.add(hud.getLiquidGlassBlurStrength());
             settings.add(hud.getLiquidGlassRefraction()); settings.add(hud.getLiquidGlassOpacity()); settings.add(hud.getLiquidGlassTint());
@@ -991,6 +997,7 @@ public final class HudEditorGui extends GuiScreen {
         }
         if(HudManager.KEYSTROKES.equals(element))return LanguageManager.translate(value.replaceFirst("(?i)^Keystrokes\\s+", ""));
         if(HudManager.BLOCK_COUNTER.equals(element))return LanguageManager.translate(value.replaceFirst("(?i)^Block Counter\\s+", ""));
+        if(HudManager.BAR.equals(element))return LanguageManager.translate(value.substring("Bar ".length()));
         if(HudManager.DYNAMIC_ISLAND.equals(element))return LanguageManager.translate(value.replaceFirst("(?i)^Dynamic Island\\s+", ""));
         if(HudManager.EFFECTS.equals(element))return LanguageManager.translate(value.replaceFirst("(?i)^Effects\\s+", ""));
         if(HudManager.CUSTOM_GUIS.equals(element))return LanguageManager.translate(value.replaceFirst("(?i)^Custom GUIs\\s+", ""));

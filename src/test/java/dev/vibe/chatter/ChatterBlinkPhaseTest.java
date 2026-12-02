@@ -22,6 +22,16 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ChatterBlinkPhaseTest {
+    @Test public void hudProgressReflectsTheRemainingFractionOfTheActiveSession() throws Exception {
+        try (Fixture f = new Fixture()) {
+            long now = System.nanoTime() / 1000000L;
+            assertEquals(-1F, f.phase.hudProgress(), 0F);
+            assertTrue(f.phase.start(Collections.singletonList("minecraft:glass"), 60000, now - 15000));
+            assertEquals(.75F, f.phase.hudProgress(), .01F);
+            f.phase.tick(now + 45000);
+            assertEquals(-1F, f.phase.hudProgress(), 0F);
+        }
+    }
     @Test public void filtersSelectedShapesOnlyAndRestoresCollisionOnTimeout()throws Exception{
         try(Fixture f=new Fixture()){
             f.world.block(0,64,0,Blocks.glass.getDefaultState());

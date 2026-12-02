@@ -85,49 +85,6 @@ public class RewoundExtraModesTest {
         }
     }
 
-    @Test public void criticalsForceNativePositionPacketsAfterThreeGroundedUpdatesEvenWhenIdle() throws Exception {
-        try (RewoundModesTest.Fixture f = new RewoundModesTest.Fixture()) {
-            CriticalsModule criticals = register(new CriticalsModule()); criticals.mode.setValue("Rewound"); criticals.setEnabled(true);
-            for (int tick = 0; tick < 4; tick++) {
-                f.player.ticksExisted = tick; RewoundHooks.preUpdate(f.player); f.queue.packets.clear(); f.player.onUpdateWalkingPlayer();
-                C03PacketPlayer packet = (C03PacketPlayer) f.queue.packets.get(0);
-                assertEquals(tick < 2, packet.isOnGround());
-                if (tick >= 2) {
-                    assertTrue("Odd-tick epsilon rounds away at Y=64, but position still must be forced", packet instanceof C04PacketPlayerPosition);
-                    assertEquals(64 + (tick % 2 == 0 ? 1.7E-14 : 1E-17), packet.getPositionY(), 0);
-                }
-                assertEquals(64, f.player.posY, 0); assertEquals(64, f.player.getEntityBoundingBox().minY, 0);
-                assertTrue(f.player.onGround);
-                assertEquals(1.5, RewoundHooks.walkingY(1.5), 0);
-                // Enabling through the keyboard can precede that tick's native
-                // update; the following generic tick must retain its count.
-                criticals.tick();
-            }
-            f.player.onGround = false; RewoundHooks.preUpdate(f.player); f.player.onGround = true;
-            f.queue.packets.clear(); f.player.onUpdateWalkingPlayer();
-            assertTrue(((C03PacketPlayer) f.queue.packets.get(0)).isOnGround());
-            assertFalse(f.queue.packets.get(0) instanceof C04PacketPlayerPosition);
-            criticals.setEnabled(false);
-        }
-    }
-
-    @Test public void criticalsSkipAirSlabsAndStairsAndResetAfterDisable() throws Exception {
-        try (RewoundModesTest.Fixture f = new RewoundModesTest.Fixture()) {
-            CriticalsModule criticals = register(new CriticalsModule()); criticals.mode.setValue("Rewound"); criticals.setEnabled(true);
-            for (int i = 0; i < 3; i++) RewoundHooks.preUpdate(f.player);
-            for (IBlockState under : new IBlockState[] {Blocks.air.getDefaultState(), Blocks.stone_slab.getDefaultState(), Blocks.oak_stairs.getDefaultState()}) {
-                f.world.underBlock = under; f.queue.packets.clear(); f.player.onUpdateWalkingPlayer();
-                assertTrue(((C03PacketPlayer) f.queue.packets.get(0)).isOnGround());
-            }
-            f.world.underBlock = Blocks.stone.getDefaultState(); f.world.loaded = false; f.queue.packets.clear(); f.player.onUpdateWalkingPlayer();
-            assertTrue(((C03PacketPlayer) f.queue.packets.get(0)).isOnGround());
-            f.world.loaded = true; criticals.setEnabled(false); criticals.setEnabled(true);
-            RewoundHooks.preUpdate(f.player); f.queue.packets.clear(); f.player.onUpdateWalkingPlayer();
-            assertTrue(((C03PacketPlayer) f.queue.packets.get(0)).isOnGround());
-            criticals.setEnabled(false);
-        }
-    }
-
     @Test public void antiVoidUsesSixBlockGroundHistoryEvenWhenNoFallResetsVanillaFallDistance() throws Exception {
         try (RewoundModesTest.Fixture f = new RewoundModesTest.Fixture()) {
             VoidWorld world = voidWorld(); f.mc.theWorld = world; f.player.worldObj = world;
@@ -206,7 +163,7 @@ public class RewoundExtraModesTest {
                     .forEach(s -> ((dev.vibe.setting.ModeSetting) s).setValue("Always On Ground"));
             f.fall.setEnabled(true);
             CriticalsModule criticals = register(new CriticalsModule());
-            criticals.mode.setValue("RewoundAdjust");
+            criticals.mode.setValue("Rewound");
             criticals.setEnabled(true);
             f.player.onUpdateWalkingPlayer();
             C03PacketPlayer walking = (C03PacketPlayer) f.queue.packets.get(0);

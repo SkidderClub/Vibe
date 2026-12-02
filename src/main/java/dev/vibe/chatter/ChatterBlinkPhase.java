@@ -33,7 +33,7 @@ public final class ChatterBlinkPhase {
             if(block==null||block==Blocks.air)return false;
             blocks.add(block);
         }
-        session=new Session(mc.thePlayer,mc.theWorld,mc.getNetHandler(),Collections.unmodifiableSet(blocks),now+duration);
+        session=new Session(mc.thePlayer,mc.theWorld,mc.getNetHandler(),Collections.unmodifiableSet(blocks),now+duration,duration);
         return true;
     }
 
@@ -66,6 +66,13 @@ public final class ChatterBlinkPhase {
             &&mc.getNetHandler()==value.connection&&value.player.isEntityAlive();}
 
     public boolean active(){Session current=session;return current!=null&&valid(current)&&System.nanoTime()/1000000L<current.until;}
+
+    public float hudProgress() {
+        Session current = session;
+        if (current == null || !valid(current)) return -1;
+        long remaining = current.until - System.nanoTime() / 1000000L;
+        return remaining > 0 ? Math.min(1, remaining / (float) current.duration) : -1;
+    }
 
     public List<AxisAlignedBB> collisions(List<AxisAlignedBB> boxes,Object entity){
         if(!active()||entity!=mc.thePlayer)return boxes;
@@ -114,8 +121,9 @@ public final class ChatterBlinkPhase {
 
     private static final class Session {
         final EntityPlayerSP player;final WorldClient world;final NetHandlerPlayClient connection;final Set<Block> blocks;final long until;
-        Session(EntityPlayerSP player,WorldClient world,NetHandlerPlayClient connection,Set<Block> blocks,long until){
-            this.player=player;this.world=world;this.connection=connection;this.blocks=blocks;this.until=until;
+        final int duration;
+        Session(EntityPlayerSP player,WorldClient world,NetHandlerPlayClient connection,Set<Block> blocks,long until,int duration){
+            this.player=player;this.world=world;this.connection=connection;this.blocks=blocks;this.until=until;this.duration=duration;
         }
     }
 }

@@ -8,6 +8,7 @@ import dev.vibe.setting.BooleanSetting;
 import dev.vibe.setting.ModeSetting;
 import java.lang.reflect.Field;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.PlayerControllerMP;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.MovingObjectPosition;
 import org.lwjgl.input.Keyboard;
@@ -19,8 +20,6 @@ public final class BreakProgressModule extends Module {
     private final BooleanSetting showBedAura = addSetting(new BooleanSetting("Show BedAura", true));
     private final BooleanSetting fadeIn = addSetting(new BooleanSetting("Fade in", false));
     private final Minecraft minecraft = Minecraft.getMinecraft();
-    private static Field damageField;
-    private static boolean damageFieldResolved;
     private float progress;
     private BlockPos block;
     private String progressText = "";
@@ -64,18 +63,33 @@ public final class BreakProgressModule extends Module {
         return controllerProgress(minecraft.playerController);
     }
 
-    public static float controllerProgress(net.minecraft.client.multiplayer.PlayerControllerMP controller) {
-        if (controller == null) return 0.0F;
-        if (!damageFieldResolved) {
-            damageFieldResolved = true;
-            for (String name : new String[] {"curBlockDamageMP", "field_78770_f"}) try {
-                damageField = net.minecraft.client.multiplayer.PlayerControllerMP.class.getDeclaredField(name);
-                damageField.setAccessible(true);
-                break;
-            } catch (Exception ignored) { }
+    public static float controllerProgress(PlayerControllerMP controller) {
+        if (controller == null || ControllerFields.DAMAGE == null) return 0.0F;
+        try { return ControllerFields.DAMAGE.getFloat(controller); }
+        catch (IllegalAccessException ignored) { return 0.0F; }
+    }
+
+    /** A zero fraction is valid for a fresh dig. A negative result means another block or no active dig. */
+    public static float controllerProgress(PlayerControllerMP controller, BlockPos target) {
+        if (controller == null || target == null || !controller.getIsHittingBlock()
+                || ControllerFields.BLOCK == null) return -1;
+        try {
+            return target.equals(ControllerFields.BLOCK.get(controller)) ? controllerProgress(controller) : -1;
+        } catch (IllegalAccessException ignored) { return -1; }
+    }
+
+    private static final class ControllerFields {
+        static final Field DAMAGE = field("curBlockDamageMP", "field_78770_f");
+        static final Field BLOCK = field("currentBlock", "field_178895_c");
+
+        private static Field field(String... names) {
+            for (String name : names) try {
+                Field field = PlayerControllerMP.class.getDeclaredField(name);
+                field.setAccessible(true);
+                return field;
+            } catch (ReflectiveOperationException | SecurityException ignored) { }
+            return null;
         }
-        try { return damageField == null ? 0.0F : damageField.getFloat(controller); }
-        catch (Exception ignored) { return 0.0F; }
     }
 
     private void updateText() {

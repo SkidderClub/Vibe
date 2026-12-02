@@ -32,7 +32,7 @@ public class RewoundHooksTest {
         byte[] result = transformer.transform(raw, mapped, original);
         assertArrayEquals(result, transformer.transform(raw, mapped, result));
         ClassNode node = new ClassNode(); new ClassReader(result).accept(node, 0);
-        int before = 0, after = 0, ground = 0, move = 0, correction = 0, preStep = 0, step = 0, postStep = 0, preUpdate = 0, y = 0, force = 0;
+        int before = 0, after = 0, ground = 0, move = 0, correction = 0, preStep = 0, step = 0, postStep = 0, preUpdate = 0, y = 0;
         for (Object value : node.methods) {
             MethodNode method = (MethodNode) value;
             new Analyzer(new BasicVerifier()).analyze(node.name, method);
@@ -51,7 +51,6 @@ public class RewoundHooksTest {
                 if (call.name.equals("postStep")) postStep++;
                 if (call.name.equals("preUpdate")) preUpdate++;
                 if (call.name.equals("walkingY")) y++;
-                if (call.name.equals("positionTicks")) force++;
                 if (call.name.equals("correction")) {
                     correction++;
                     assertTrue("The native thread gate must run before the correction hook", threadIndex >= 0 && threadIndex < method.instructions.indexOf(instruction));
@@ -60,7 +59,7 @@ public class RewoundHooksTest {
         }
         if (mapped.endsWith("EntityPlayerSP")) {
             assertEquals(1, before); assertEquals(1, after); assertEquals(1, move);
-            assertEquals(1, preUpdate); assertEquals(1, force); assertTrue(y >= 4);
+            assertEquals(1, preUpdate); assertTrue(y >= 4);
             assertTrue("Every C03 variant needs the ground override", ground >= 4);
         } else if (mapped.endsWith(".Entity")) {
             assertEquals(1, preStep); assertEquals(1, step); assertEquals(1, postStep);

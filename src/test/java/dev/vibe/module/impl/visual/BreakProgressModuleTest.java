@@ -66,6 +66,15 @@ public class BreakProgressModuleTest {
         field(PlayerControllerMP.class,"curBlockDamageMP").setFloat(mc.playerController,0F);
         module.tick(); assertNull(module.getBlock());
     }
+    @Test public void targetedProgressUsesOnlyTheControllerDigForThatBlock() throws Exception {
+        field(PlayerControllerMP.class,"currentBlock").set(mc.playerController,target);
+        assertEquals(-1F, BreakProgressModule.controllerProgress(mc.playerController, target), 0F);
+        field(PlayerControllerMP.class,"isHittingBlock").setBoolean(mc.playerController,true);
+        assertEquals(.5F, BreakProgressModule.controllerProgress(mc.playerController, target), 0F);
+        assertEquals(-1F, BreakProgressModule.controllerProgress(mc.playerController, target.up()), 0F);
+        field(PlayerControllerMP.class,"curBlockDamageMP").setFloat(mc.playerController,0F);
+        assertEquals(0F, BreakProgressModule.controllerProgress(mc.playerController, target), 0F);
+    }
     private static Field field(Class<?> type,String name)throws Exception {
         Field field=type.getDeclaredField(name); field.setAccessible(true); return field;
     }
