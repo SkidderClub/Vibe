@@ -2,6 +2,8 @@ package dev.vibe.verify;
 
 import java.io.File;
 import java.io.PrintStream;
+import java.lang.reflect.Field;
+import java.net.URLClassLoader;
 import java.util.*;
 import net.minecraft.launchwrapper.*;
 import net.minecraftforge.fml.common.launcher.FMLTweaker;
@@ -26,6 +28,7 @@ public final class FreecamProductionCheck {
         public static void main(String[] ignored) throws Exception {
             try {
                 LaunchClassLoader loader=Launch.classLoader;
+                verifyModDiscovery(loader);
                 RewoundProductionCheck.verify(loader);
                 GameplayProductionCheck.verify(loader);
                 OUTPUT.println("Native Escape classification and instant Auto Head completion linked through production Forge/OptiFine.");
@@ -124,6 +127,24 @@ public final class FreecamProductionCheck {
                     throw new AssertionError("Installed ghost branding hooks missing: "+BrandingObserver.hooks);
             } catch(Throwable failure) {
                 failure.printStackTrace(ERROR);throw new RuntimeException("Production Freecam linkage failed",failure);
+            }
+        }
+
+        private static void verifyModDiscovery(LaunchClassLoader loader) throws Exception {
+            // Forge's discovery code must run in LaunchClassLoader like it does in Minecraft.
+            Class<?> discovererType = loader.loadClass("net.minecraftforge.fml.common.discovery.ModDiscoverer");
+            Class<?> modLoaderType = loader.loadClass("net.minecraftforge.fml.common.ModClassLoader");
+            Object discoverer = discovererType.newInstance();
+            File frozenJar = new File(System.getProperty("vibe.check.frozenJar")).getCanonicalFile();
+            try (URLClassLoader modLoader = (URLClassLoader) modLoaderType.getConstructor(ClassLoader.class).newInstance(loader)) {
+                discovererType.getMethod("findClasspathMods", modLoaderType).invoke(discoverer, modLoader);
+                Field candidates = discovererType.getDeclaredField("candidates");
+                candidates.setAccessible(true);
+                for (Object candidate : (List<?>) candidates.get(discoverer)) {
+                    File file = (File) candidate.getClass().getMethod("getModContainer").invoke(candidate);
+                    if (file.getCanonicalFile().equals(frozenJar)) return;
+                }
+                throw new AssertionError("Forge skipped the frozen Vibe JAR during classpath discovery");
             }
         }
     }

@@ -216,8 +216,9 @@ jar {
             'TweakClass': 'org.spongepowered.asm.launch.MixinTweaker',
             'TweakOrder': '0',
             'ForceLoadAsMod': 'true',
-            'FMLCorePlugin': vibeCorePlugin,
-            'FMLCorePluginContainsFMLMod': 'true'
+            // Mixin would use FMLCorePluginContainsFMLMod to make Forge skip this JAR
+            // on the classpath, where run.bat places its per-session copy.
+            'FMLCorePlugin': vibeCorePlugin
         )
     }
 }
