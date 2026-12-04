@@ -67,7 +67,7 @@ public final class EspRenderCheck {
             set(ModuleManager.class,modules,"modules",new ArrayList<dev.vibe.module.Module>(Arrays.asList(esp,editorModule,chests)));set(Vibe.class,vibe,"moduleManager",modules);
             esp.getModes().setValue(new LinkedHashSet<String>(Arrays.asList("2D")));renderer=new Esp2DRenderer();
             cornersAndContext();textBackgrounds();textAfterBars();fontFilterRestored();distanceAnchors();subpixelOutlines();subpixelBars();scalingGallery();healthAndState();check("bars");gradientMask();check("gradient");textFonts();check("fonts");editor(editorModule);check("editor");protectedNameGlow();check("protected name");
-            inheritedTargetColor();effectTag();hotbarDepthOverlay();chestProjection();check("ChestESP world and overlay");
+            inheritedTargetColor();effectTag();shaderFireDepth();hotbarDepthOverlay();chestProjection();check("ChestESP world and overlay");
             if(GL11.glGetError()!=0)throw new AssertionError("OpenGL error after ESP checks");
             System.out.println("ESP native checks passed: Player ESP rendering, editor controls, both ChestESP previews and projected double chests.");
         } finally {buffer.destroy();}
@@ -121,6 +121,51 @@ public final class EspRenderCheck {
             if (shortTag.overlaps(compact.elements.get("Name"), 4.99F)) {
                 throw new AssertionError(side + " effects overlapped the name tag or its shadow");
             }
+        }
+    }
+
+    private static void shaderFireDepth() {
+        EspModule fire = new EspModule();
+        EspModule.FireSettings settings = fire.getShaderFire(0);
+        settings.glow.setValue(0D);
+        settings.speed.setValue(0D);
+        DynamicTexture skin = new DynamicTexture(1, 1);
+        skin.getTextureData()[0] = 0xFFFFFFFF;
+        skin.updateDynamicTexture();
+        try {
+            for (boolean walls : new boolean[]{false, true}) {
+                settings.throughWalls.setValue(walls);
+                frame();
+                GL11.glEnable(GL11.GL_SCISSOR_TEST);
+                GL11.glScissor(440, 0, W - 440, H);
+                GL11.glDepthMask(true);
+                GL11.glClearDepth(.2);
+                GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+                GL11.glClearDepth(1);
+                GL11.glDisable(GL11.GL_SCISSOR_TEST);
+                GL11.glDisable(GL11.GL_DEPTH_TEST);
+                ChamsSceneDepth.capture();
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, skin.getGlTextureId());
+                ShaderFireRenderer.capture(0, settings, 0xFFFF5722, true, () -> {
+                    GL11.glBegin(GL11.GL_QUADS);
+                    GL11.glTexCoord2f(.5F, .5F);
+                    GL11.glVertex2f(400, 180);
+                    GL11.glVertex2f(480, 180);
+                    GL11.glVertex2f(480, 340);
+                    GL11.glVertex2f(400, 340);
+                    GL11.glEnd();
+                });
+                ShaderFireRenderer.finish();
+                if (pixel(399, 280) == 0) throw new AssertionError("ShaderFire outline did not appear on the visible edge");
+                if ((pixel(480, 280) != 0) != walls) throw new AssertionError("ShaderFire did not honor terrain depth");
+                if (pixel(425, 280) != 0) throw new AssertionError("ShaderFire filled the silhouette interior");
+                if (GL11.glIsEnabled(GL11.GL_DEPTH_TEST) || GL11.glIsEnabled(GL11.GL_SCISSOR_TEST)) {
+                    throw new AssertionError("ShaderFire leaked render state");
+                }
+            }
+        } finally {
+            ChamsSceneDepth.invalidate();
+            skin.deleteGlTexture();
         }
     }
     private static void inheritedTargetColor()throws Exception{
@@ -340,7 +385,7 @@ public final class EspRenderCheck {
         GuiInput.mouseClicked(gui,(int)name.right()+1,(int)name.bottom()+1,0);GuiInput.mouseClickMove(gui,(int)name.right()+28,(int)name.bottom()+12,0,100);GuiInput.mouseReleased(gui,0,0,0);
         if(esp.get2D().name.scale.getDouble()<=before)throw new AssertionError("Resize handle did not scale name");
         GuiInput.mouseClicked(gui,109+10,45+10,0);GuiInput.mouseClicked(gui,200+10,45+10,0);GuiInput.mouseClicked(gui,291+10,45+10,0);
-        GuiInput.mouseClicked(gui,392,55,0);
+        GuiInput.mouseClicked(gui,352,55,0);
         if(!esp.getModes().isSelected(EspModule.IMAGE))throw new AssertionError("Image mode could not be selected in the editor");
         frame();gui.drawScreen(0,0,0);save("editor-all-modes.png");check("editor all modes");
         Method openColor=EspEditorGui.class.getDeclaredMethod("openColor",dev.vibe.setting.ColorSetting.class);openColor.setAccessible(true);
@@ -349,12 +394,50 @@ public final class EspRenderCheck {
         float[] hsv=java.awt.Color.RGBtoHSB(esp.get2D().global.colors.get(1).getRed(),esp.get2D().global.colors.get(1).getGreen(),esp.get2D().global.colors.get(1).getBlue(),null);
         if(Math.abs(hsv[1]-.5)>.02||Math.abs(hsv[2]-.5)>.02)throw new AssertionError("Picker saturation/brightness interaction");
         GuiInput.keyTyped(gui,(char)0,org.lwjgl.input.Keyboard.KEY_ESCAPE);
+        shaderFirePreview(gui);
         profilePreviews(gui);
         chestEditor(gui);
         gui.width=460;gui.height=280;gui.initGui();GL11.glMatrixMode(GL11.GL_PROJECTION);GL11.glLoadIdentity();GL11.glOrtho(0,460,280,0,1000,3000);GL11.glMatrixMode(GL11.GL_MODELVIEW);
         gui.drawScreen(0,0,0);save("editor-small.png");
         GuiInput.keyTyped(gui,(char)0,org.lwjgl.input.Keyboard.KEY_ESCAPE);
         if(((PreviewMinecraft)mc).destination!=parent)throw new AssertionError("Editor did not return to its parent screen");
+    }
+
+    private static void shaderFirePreview(EspEditorGui gui) throws Exception {
+        esp.getModes().setValue(Collections.emptySet());
+        frame();
+        gui.drawScreen(0, 0, 0);
+        int base = cyanPreviewPixels();
+        GuiInput.mouseClicked(gui, 429, 55, 0);
+        if (!esp.getModes().isSelected(EspModule.SHADER_FIRE)) throw new AssertionError("ShaderFire mode button missed");
+        EspModule.FireSettings fire = esp.getShaderFire(0);
+        int defaultColor = fire.color.getArgb();
+        fire.color.setValue(0xFF00EAE8);
+        frame();
+        gui.drawScreen(0, 0, 0);
+        if (cyanPreviewPixels() < base + 50) throw new AssertionError("ShaderFire preview did not use the picked color");
+        GuiInput.mouseClicked(gui, 40, 515, 0);
+        frame();
+        gui.drawScreen(0, 0, 0);
+        if (cyanPreviewPixels() != base) throw new AssertionError("ShaderFire showed through the preview wall by default");
+        GuiInput.mouseClicked(gui, 40, 515, 0);
+        fire.color.setValue(defaultColor);
+        frame();
+        gui.drawScreen(0, 0, 0);
+        save("editor-shader-fire.png");
+        check("ShaderFire preview");
+    }
+
+    private static int cyanPreviewPixels() {
+        int width = 186, height = 186;
+        ByteBuffer pixels = BufferUtils.createByteBuffer(width * height * 4);
+        GL11.glReadPixels(103, H - 425, width, height, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
+        int count = 0;
+        for (int i = 0; i < pixels.capacity(); i += 4) {
+            int red = pixels.get(i) & 255, green = pixels.get(i + 1) & 255, blue = pixels.get(i + 2) & 255;
+            if (green > 100 && blue > 100 && red * 1.5F < Math.min(green, blue)) count++;
+        }
+        return count;
     }
 
     private static void chestEditor(EspEditorGui gui) throws Exception {

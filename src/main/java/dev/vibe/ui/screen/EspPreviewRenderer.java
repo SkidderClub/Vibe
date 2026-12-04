@@ -2,6 +2,7 @@ package dev.vibe.ui.screen;
 
 import dev.vibe.module.impl.visual.EspModule;
 import dev.vibe.ui.render.esp.ChamsRenderer;
+import dev.vibe.ui.render.esp.ShaderFireRenderer;
 import dev.vibe.ui.render.esp.SkeletalRenderer;
 import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.*;
@@ -32,8 +33,16 @@ final class EspPreviewRenderer extends RenderPlayer {
     }
     @Override protected boolean canRenderName(AbstractClientPlayer player){return false;}
     @Override protected void renderModel(AbstractClientPlayer player,float swing,float amount,float age,float yaw,float pitch,float scale){
-        if(!esp.getModes().isSelected("Chams")){super.renderModel(player,swing,amount,age,yaw,pitch,scale);return;}
-        bindEntityTexture(player);
-        ChamsRenderer.preview(esp,profile,occluded,team,hurt,false,()->getMainModel().render(player,swing,amount,age,yaw,pitch,scale));
+        boolean chams = esp.getModes().isSelected("Chams");
+        if (chams || ShaderFireRenderer.previewing()) {
+            bindEntityTexture(player);
+            Runnable geometry = () -> getMainModel().render(player,swing,amount,age,yaw,pitch,scale);
+            ShaderFireRenderer.capturePreview(geometry);
+            if (chams) {
+                ChamsRenderer.preview(esp,profile,occluded,team,hurt,false,geometry);
+                return;
+            }
+        }
+        super.renderModel(player,swing,amount,age,yaw,pitch,scale);
     }
 }

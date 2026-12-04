@@ -24,6 +24,7 @@ public final class ChamsRenderer {
     private static EffectProgram material;
     private static boolean shaderFailed;
     private static boolean directPreview;
+    private static boolean worldFire;
     private static int previewDepth;
     public static void beginPreview(){previewDepth++;}
     public static void endPreview(){previewDepth=Math.max(0,previewDepth-1);if(previewDepth==0)ChamsGlow.finish();}
@@ -38,14 +39,28 @@ public final class ChamsRenderer {
         Vibe vibe=Vibe.getInstance();
         EspModule esp=vibe==null||vibe.getModuleManager()==null?null:vibe.getModuleManager().getModule(EspModule.class);
         Minecraft mc=Minecraft.getMinecraft();
-        if(esp!=null&&esp.isEnabled()&&esp.getModes().isSelected("Chams")&&mc!=null&&mc.entityRenderer!=null&&mc.getFramebuffer()!=null) {
+        worldFire = esp != null && esp.isEnabled() && esp.getModes().isSelected(EspModule.SHADER_FIRE) && ShaderFireRenderer.supported();
+        boolean needsDepth = worldFire && (!esp.getShaderFire(0).throughWalls.isEnabled()
+                || !esp.getShaderFire(1).throughWalls.isEnabled() || !esp.getShaderFire(2).throughWalls.isEnabled());
+        if(esp!=null&&esp.isEnabled()&&(esp.getModes().isSelected("Chams")||needsDepth)&&mc!=null&&mc.entityRenderer!=null&&mc.getFramebuffer()!=null) {
             try {ChamsSceneDepth.capture();}
-            catch(RuntimeException|Error failure) {worldDepth--;ChamsSceneDepth.invalidate();throw failure;}
+            catch(RuntimeException|Error failure) {worldDepth--;worldFire=false;ChamsSceneDepth.invalidate();throw failure;}
         }
     }
-    public static void endWorld() { worldDepth = Math.max(0, worldDepth - 1); if(worldDepth==0){ChamsGlow.finish();ChamsSceneDepth.invalidate();dev.vibe.ui.render.HologramRenderer.endWorld();} }
+    public static void endWorld() {
+        worldDepth = Math.max(0, worldDepth - 1);
+        if (worldDepth != 0) return;
+        try {
+            ChamsGlow.finish();
+            if (worldFire) ShaderFireRenderer.finish();
+        } finally {
+            worldFire = false;
+            ChamsSceneDepth.invalidate();
+            dev.vibe.ui.render.HologramRenderer.endWorld();
+        }
+    }
 
-    private static EspModule module(Object candidate) {
+    private static EspModule module(Object candidate, String mode) {
         if (directPreview || worldDepth == 0 || !(candidate instanceof EntityLivingBase)) return null;
         Vibe vibe = Vibe.getInstance();
         Minecraft mc = Minecraft.getMinecraft();
@@ -54,7 +69,7 @@ public final class ChamsRenderer {
         EspModule esp = vibe.getModuleManager().getModule(EspModule.class);
         dev.vibe.module.impl.meme.HypixelModule hypixel = vibe.getModuleManager().getModule(dev.vibe.module.impl.meme.HypixelModule.class);
         if (hypixel != null && hypixel.suppressVisuals()) return null;
-        if (esp == null || !esp.isEnabled() || !esp.getModes().isSelected("Chams")) return null;
+        if (esp == null || !esp.isEnabled() || !esp.getModes().isSelected(mode)) return null;
         EntityLivingBase entity = (EntityLivingBase) candidate;
         if(!dev.vibe.ui.render.RewoundPlayers.showEsp(entity))return null;
         if (entity.worldObj != mc.theWorld || !entity.isEntityAlive() || entity.isDead) return null;
@@ -63,7 +78,7 @@ public final class ChamsRenderer {
         return (targets != null && targets.canVisualize(entity)) || antiInvisible(entity) != null ? esp : null;
     }
 
-    public static boolean appliesTo(Object entity) { return module(entity) != null; }
+    public static boolean appliesTo(Object entity) { return module(entity, "Chams") != null; }
 
     private static QolModule antiInvisible(EntityLivingBase entity) {
         if (!(entity instanceof EntityPlayer) || !entity.isInvisible()) return null;
@@ -93,7 +108,16 @@ public final class ChamsRenderer {
                                float yaw, float pitch, float scale, boolean armor) {
         // CustomModelRenderer's player models replace the body and do not wear vanilla armor.
         if (armor && CustomModelRenderer.hidesArmor(entity)) return;
-        EspModule esp = module(entity);
+        EspModule esp = module(entity, "Chams");
+        if (entity instanceof EntityPlayer) {
+            if (worldFire) {
+                EspModule fire = esp != null ? esp : module(entity, EspModule.SHADER_FIRE);
+                if (fire != null) captureFire(fire, (EntityPlayer) entity,
+                        () -> renderGeometry(model, entity, swing, amount, age, yaw, pitch, scale, armor));
+            } else if (armor && ShaderFireRenderer.previewing()) {
+                ShaderFireRenderer.capturePreview(() -> renderGeometry(model, entity, swing, amount, age, yaw, pitch, scale, true));
+            }
+        }
         if (esp == null) {
             renderGeometry(model, entity, swing, amount, age, yaw, pitch, scale, armor);
             return;
@@ -103,6 +127,20 @@ public final class ChamsRenderer {
         EntityLivingBase living=(EntityLivingBase)entity;
         draw(esp,armor,opacity,()->renderGeometry(model,entity,swing,amount,age,yaw,pitch,scale,armor),false,
                 esp.resolvedProfile(esp.profileFor(living)),esp.teamColor(living),living.hurtTime>0,-1,overrideColor(living));
+    }
+
+    private static void captureFire(EspModule esp, EntityPlayer player, Runnable geometry) {
+        int profile = esp.profileFor(player);
+        EspModule.FireSettings settings = esp.getShaderFire(profile);
+        Minecraft mc = Minecraft.getMinecraft();
+        Entity viewer = mc.getRenderViewEntity();
+        double range = settings.range.getDouble();
+        if (player.getDistanceSqToEntity(viewer == null ? mc.thePlayer : viewer) > range * range) return;
+        QolModule invisible = antiInvisible(player);
+        float opacity = invisible == null ? 1 : invisible.getInvisibleAlpha().getFloat() / 255F;
+        int color = ShaderFireRenderer.color(esp, settings, profile, esp.teamColor(player), player.hurtTime > 0, opacity);
+        ShaderFireRenderer.capture(esp.resolvedProfile(profile), settings, color, true, geometry);
+        GlStateManager.resetColor();
     }
 
     private static void renderGeometry(ModelBase model, Entity entity, float swing, float amount, float age,

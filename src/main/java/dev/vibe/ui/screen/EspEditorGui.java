@@ -18,6 +18,7 @@ import dev.vibe.ui.render.esp.ChamsRenderer;
 import dev.vibe.ui.render.esp.Esp2DRenderer;
 import dev.vibe.ui.render.esp.EspGradient;
 import dev.vibe.ui.render.esp.EspLayout;
+import dev.vibe.ui.render.esp.ShaderFireRenderer;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -39,6 +40,7 @@ public final class EspEditorGui extends GuiScreen {
     private static final int W=920,H=560,LIST_X=384,LIST_Y=83,LIST_W=518,LIST_BOTTOM=536;
     private static final int PLAYER_TAB_X=273,CHEST_TAB_X=386,TAB_Y=6,TAB_WIDTH=106,TAB_HEIGHT=17;
     private static final int CHEST_NEAR_X=32,CHEST_DISTANCE_Y=502,CHEST_DISTANCE_WIDTH=320;
+    private static final int MODE_X=18, MODE_STRIDE=76, MODE_WIDTH=70;
     private final EspEditorModule module;
     private final GuiScreen parent;
     private boolean returning;
@@ -116,8 +118,8 @@ public final class EspEditorGui extends GuiScreen {
                 drawChestPreview();
             }else{
                 button(esp.isEnabled()?"ESP ON":"ESP OFF",800,45,101,esp.isEnabled());
-                String[] modes={"2D","3D","Skeletal","Chams",EspModule.IMAGE};
-                for(int i=0;i<modes.length;i++)button(modes[i],18+i*91,45,82,esp.getModes().isSelected(modes[i]));
+                List<String> modes=esp.getModes().getOptions();
+                for(int i=0;i<modes.size();i++)button(modes.get(i),MODE_X+i*MODE_STRIDE,45,MODE_WIDTH,esp.getModes().isSelected(modes.get(i)));
                 String[] profiles={"Players","Friends","Targets"};
                 for(int i=0;i<3;i++)button(profiles[i],480+i*105,45,97,esp.editingProfile()==i);
                 drawPreview(partialTicks);
@@ -283,6 +285,22 @@ public final class EspEditorGui extends GuiScreen {
                 setting(image.range,"Range");setting(image.throughWalls,"Through walls");
             }
         }
+        if(esp.getModes().isSelected(EspModule.SHADER_FIRE)) {
+            header(EspModule.SHADER_FIRE,0);
+            if(!collapsed.contains(EspModule.SHADER_FIRE)) {
+                EspModule.FireSettings fire=esp.getShaderFire(esp.editingProfile());
+                setting(fire.colorMode,"Color mode");
+                setting(fire.color,fire.colorMode.is("Rainbow")?"Opacity":"Flame color");
+                setting(fire.fadeColor,"Fade color");
+                setting(fire.colorSpeed,"Color speed");
+                setting(fire.outlineWidth,"Outline width");
+                setting(fire.height,"Flame height");
+                setting(fire.speed,"Flame speed");
+                setting(fire.glow,"Glow");
+                setting(fire.range,"Range");
+                setting(fire.throughWalls,"Through walls");
+            }
+        }
         if(esp.getModes().isSelected("Chams")){
             header("Chams / Materials",0);if(!collapsed.contains("Chams / Materials")){
                 chamsRows("Visible surfaces",esp.getChams(esp.editingProfile(),true));chamsRows("Occluded surfaces",esp.getChams(esp.editingProfile(),false));
@@ -386,8 +404,8 @@ public final class EspEditorGui extends GuiScreen {
             if(hit(139,504,105,23,mx,my)){previewHurt=!previewHurt;return;}
             if(hit(250,504,105,23,mx,my)){previewArmor=!previewArmor;return;}
         }
-        String[] modes={"2D","3D","Skeletal","Chams",EspModule.IMAGE};
-        if(button==0)for(int i=0;i<modes.length;i++)if(hit(18+i*91,45,82,23,mx,my)){esp.getModes().toggle(modes[i]);scroll=0;dragged=null;return;}
+        List<String> modes=esp.getModes().getOptions();
+        if(button==0)for(int i=0;i<modes.size();i++)if(hit(MODE_X+i*MODE_STRIDE,45,MODE_WIDTH,23,mx,my)){esp.getModes().toggle(modes.get(i));scroll=0;dragged=null;return;}
         if(esp.getModes().isSelected("2D")&&!inherited()){
             int i=0;for(Element e:settings().elements){if(button==0&&hit(28+(i%3)*111,117+(i/3)*27,105,23,mx,my)){e.enabled.toggle();if(e.enabled.isEnabled())select(e);return;}i++;}
             if(selected!=null&&frame!=null&&button==0){EspLayout.Rect r=selected==settings().box?box:frame.elements.get(selected.title);
@@ -621,7 +639,12 @@ public final class EspEditorGui extends GuiScreen {
             // The entity fields above are the sole yaw input. Passing a yaw
             // here as well is what caused skins to mirror at some angles.
             ChamsRenderer.beginPreview();
-            try {previewRenderer.doRender(preview,0,0,0,0,1);}finally{ChamsRenderer.endPreview();}
+            ShaderFireRenderer.beginPreview(esp,esp.editingProfile(),PREVIEW_TEAM,previewHurt,previewOccluded);
+            try {previewRenderer.doRender(preview,0,0,0,0,1);}
+            finally {
+                try {ChamsRenderer.endPreview();}
+                finally {ShaderFireRenderer.endPreview();}
+            }
         } finally {
             manager.setRenderShadow(oldShadow);
             mc.gameSettings.entityShadows = oldEntityShadows;
