@@ -13,6 +13,8 @@ import dev.vibe.setting.NumberSetting;
 import dev.vibe.setting.StringSetting;
 import java.awt.Color;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.EntityLivingBase;
@@ -22,15 +24,24 @@ import org.lwjgl.input.Keyboard;
 /** Shared 2D appearance, 3D boxes, original pose-based skeletons and model Chams. */
 public final class EspModule extends Module {
     public static final String IMAGE = "Image";
-    public static final String SHADER_FIRE = "ShaderFire";
-    private final MultiSelectSetting modes = addSetting(new MultiSelectSetting("ESP Modes", Arrays.asList("2D", "3D", "Skeletal", "Chams", IMAGE, SHADER_FIRE), Arrays.asList("3D")));
+    public static final String SHADER_FIRE = "ShaderFire", SHADER_GLOW = "ShaderGlow", SHADER_WAVES = "ShaderWaves";
+    public enum ShaderEffect {
+        GLOW(SHADER_GLOW), WAVES(SHADER_WAVES), FIRE(SHADER_FIRE);
+
+        public static final List<ShaderEffect> DRAW_ORDER = Collections.unmodifiableList(Arrays.asList(values()));
+        public final String label;
+        ShaderEffect(String label) { this.label = label; }
+    }
+    private final MultiSelectSetting modes = addSetting(new MultiSelectSetting("ESP Modes", Arrays.asList("2D", "3D", "Skeletal", "Chams", IMAGE, SHADER_FIRE, SHADER_GLOW, SHADER_WAVES), Arrays.asList("3D")));
     private final ModeSetting editProfile=addSetting(new ModeSetting("Edit Appearance","Players","Players","Friends","Targets"));
-    private final Esp2DSettings twoD = new Esp2DSettings(setting -> addSetting(setting), () -> visibleFor(0,"2D"));
-    private final Esp2DSettings friends2D = new Esp2DSettings(setting -> addSetting(setting), () -> visibleFor(1,"2D"),"Friends ");
-    private final Esp2DSettings targets2D = new Esp2DSettings(setting -> addSetting(setting), () -> visibleFor(2,"2D"),"Targets ");
+    private final Esp2DSettings twoD = new Esp2DSettings(this::addSetting, () -> visibleFor(0,"2D"), "", () -> shaderGradientVisible(0));
+    private final Esp2DSettings friends2D = new Esp2DSettings(this::addSetting, () -> visibleFor(1,"2D"), "Friends ", () -> shaderGradientVisible(1));
+    private final Esp2DSettings targets2D = new Esp2DSettings(this::addSetting, () -> visibleFor(2,"2D"), "Targets ", () -> shaderGradientVisible(2));
     private final SkeletalSettings skeletal = new SkeletalSettings("",0), friendsSkeletal=new SkeletalSettings("Friends ",1), targetsSkeletal=new SkeletalSettings("Targets ",2);
     private final ImageSettings[] images = {new ImageSettings("", 0), new ImageSettings("Friends ", 1), new ImageSettings("Targets ", 2)};
     private final FireSettings[] fire = {new FireSettings("", 0), new FireSettings("Friends ", 1), new FireSettings("Targets ", 2)};
+    private final GlowSettings[] shaderGlow = {new GlowSettings("", 0), new GlowSettings("Friends ", 1), new GlowSettings("Targets ", 2)};
+    private final WaveSettings[] waves = {new WaveSettings("", 0), new WaveSettings("Friends ", 1), new WaveSettings("Targets ", 2)};
     private final ChamsSettings invisibleChams = new ChamsSettings("Invisible", 0xBFFF5B6E);
     private final ChamsSettings visibleChams = new ChamsSettings("Visible", 0xBF2DE2C2);
     private final ChamsSettings friendHidden=new ChamsSettings("Friends ",1,"Invisible",0xBFFF5B6E),friendVisible=new ChamsSettings("Friends ",1,"Visible",0xBF5BE8A6);
@@ -63,7 +74,7 @@ public final class EspModule extends Module {
     private final ProfileSettings friends = new ProfileSettings("Friends/Teams", 0xFF5BE8A6, () -> profileSelected(1));
     private final ProfileSettings targets = new ProfileSettings("Targets", 0xFFFF0000, () -> profileSelected(2));
 
-    public EspModule() { super("ESP", "Player boxes, skeletons, Chams, images and flame outlines", Category.VISUAL, Keyboard.KEY_P);
+    public EspModule() { super("ESP", "Player boxes, skeletons, Chams, images and shader outlines", Category.VISUAL, Keyboard.KEY_P);
         for(dev.vibe.setting.Setting<?> setting:new java.util.ArrayList<dev.vibe.setting.Setting<?>>(getSettings()))
             if(setting instanceof ColorSetting)((ColorSetting)setting).enableEntityOptions(s->addSetting(s));
     }
@@ -108,37 +119,101 @@ public final class EspModule extends Module {
     public Esp2DSettings get2D() { return twoD; }
     public ImageSettings getImage(int profile) { return images[resolvedProfile(profile)]; }
     public FireSettings getShaderFire(int profile) { return fire[resolvedProfile(profile)]; }
+    public GlowSettings getShaderGlow(int profile) { return shaderGlow[resolvedProfile(profile)]; }
+    public WaveSettings getShaderWaves(int profile) { return waves[resolvedProfile(profile)]; }
 
-    public final class FireSettings {
+    public ShaderSettings getShader(ShaderEffect effect, int profile) {
+        switch (effect) {
+            case GLOW: return getShaderGlow(profile);
+            case WAVES: return getShaderWaves(profile);
+            default: return getShaderFire(profile);
+        }
+    }
+
+    public boolean hasShaderEffects() {
+        for (ShaderEffect effect : ShaderEffect.DRAW_ORDER) if (modes.isSelected(effect.label)) return true;
+        return false;
+    }
+
+    public boolean usesShaderGradient(int profile) {
+        for (ShaderEffect effect : ShaderEffect.DRAW_ORDER) {
+            if (modes.isSelected(effect.label) && getShader(effect, profile).colorMode.is("Global Gradient")) return true;
+        }
+        return false;
+    }
+
+    private boolean shaderGradientVisible(int profile) {
+        return profileSelected(profile) && !profileDefaults(profile) && usesShaderGradient(profile);
+    }
+
+    public class ShaderSettings {
+        public final ShaderEffect effect;
         public final ModeSetting colorMode;
         public final ColorSetting color, fadeColor;
-        public final NumberSetting colorSpeed, outlineWidth, height, speed, glow, range;
+        public final NumberSetting colorSpeed, opacity, range;
         public final BooleanSetting throughWalls;
+        final java.util.function.BooleanSupplier visible;
+        final String prefix;
 
-        private FireSettings(String prefix, int profile) {
-            prefix += "ShaderFire ";
-            java.util.function.BooleanSupplier visible = () -> visibleFor(profile, SHADER_FIRE);
-            colorMode = addSetting(new ModeSetting(prefix + "Color Mode", "Static", visible, "Static", "Fade", "Rainbow"));
-            color = addSetting(new ColorSetting(prefix + "Color", 0xFFFF5722, visible));
+        private ShaderSettings(String prefix, int profile, ShaderEffect effect, int defaultColor) {
+            this.effect = effect;
+            prefix += effect.label + " ";
+            this.prefix = prefix;
+            visible = () -> visibleFor(profile, effect.label);
+            colorMode = addSetting(new ModeSetting(prefix + "Color Mode", "Static", visible, "Static", "Fade", "Rainbow", "Global Gradient"));
+            color = addSetting(new ColorSetting(prefix + "Color", defaultColor, () -> visible.getAsBoolean() && !colorMode.is("Global Gradient")));
             fadeColor = addSetting(new ColorSetting(prefix + "Fade Color", 0xFFFFC047, () -> visible.getAsBoolean() && colorMode.is("Fade")));
-            colorSpeed = addSetting(new NumberSetting(prefix + "Color Speed", .25, .05, 2, .05, () -> visible.getAsBoolean() && !colorMode.is("Static")));
-            outlineWidth = addSetting(new NumberSetting(prefix + "Outline Width", 2, .5, 6, .25, visible));
-            height = addSetting(new NumberSetting(prefix + "Flame Height", 18, 3, 32, 1, visible));
-            speed = addSetting(new NumberSetting(prefix + "Flame Speed", 1, 0, 3, .05, visible));
-            glow = addSetting(new NumberSetting(prefix + "Glow", .45, 0, 1, .05, visible));
+            colorSpeed = addSetting(new NumberSetting(prefix + "Color Speed", .25, .05, 2, .05,
+                    () -> visible.getAsBoolean() && (colorMode.is("Fade") || colorMode.is("Rainbow"))));
+            opacity = addSetting(new NumberSetting(prefix + "Opacity", 100, 0, 100, 1, visible));
             range = addSetting(new NumberSetting(prefix + "Range", 48, 4, 128, 1, visible));
             throughWalls = addSetting(new BooleanSetting(prefix + "Through Walls", false, visible));
         }
 
         public int resolveColor(int team, boolean hurt, double seconds) {
             int base = color.resolve(team, hurt);
-            if (colorMode.is("Static")) return base;
+            if (!colorMode.is("Fade") && !colorMode.is("Rainbow")) return base;
             double phase = seconds * colorSpeed.getDouble();
             if (colorMode.is("Rainbow")) {
                 return (base & 0xFF000000) | (Color.HSBtoRGB((float) (phase % 1), .85F, 1F) & 0xFFFFFF);
             }
             float blend = (float) (.5 - .5 * Math.cos(phase * 2 * Math.PI));
             return dev.vibe.ui.RenderUtils.blend(base, fadeColor.resolve(team, hurt), blend);
+        }
+    }
+
+    public final class FireSettings extends ShaderSettings {
+        public final NumberSetting outlineWidth, height, speed, glow;
+
+        private FireSettings(String prefix, int profile) {
+            super(prefix, profile, ShaderEffect.FIRE, 0xFFFF5722);
+            outlineWidth = addSetting(new NumberSetting(this.prefix + "Outline Width", 2, .5, 6, .25, visible));
+            height = addSetting(new NumberSetting(this.prefix + "Flame Height", 18, 3, 32, 1, visible));
+            speed = addSetting(new NumberSetting(this.prefix + "Flame Speed", 1, 0, 3, .05, visible));
+            glow = addSetting(new NumberSetting(this.prefix + "Glow", .45, 0, 1, .05, visible));
+        }
+    }
+
+    public final class GlowSettings extends ShaderSettings {
+        public final NumberSetting radius, strength, softness;
+
+        private GlowSettings(String prefix, int profile) {
+            super(prefix, profile, ShaderEffect.GLOW, 0xFF3CF4DD);
+            radius = addSetting(new NumberSetting(this.prefix + "Radius", 14, 3, 36, 1, visible));
+            strength = addSetting(new NumberSetting(this.prefix + "Strength", .75, .1, 2, .05, visible));
+            softness = addSetting(new NumberSetting(this.prefix + "Softness", .65, 0, 1, .05, visible));
+        }
+    }
+
+    public final class WaveSettings extends ShaderSettings {
+        public final NumberSetting reach, spacing, thickness, speed;
+
+        private WaveSettings(String prefix, int profile) {
+            super(prefix, profile, ShaderEffect.WAVES, 0xFF77AAFF);
+            reach = addSetting(new NumberSetting(this.prefix + "Wave Reach", 32, 6, 48, 1, visible));
+            spacing = addSetting(new NumberSetting(this.prefix + "Wave Spacing", 10, 4, 24, 1, visible));
+            thickness = addSetting(new NumberSetting(this.prefix + "Wave Thickness", 1.75, .5, 5, .25, visible));
+            speed = addSetting(new NumberSetting(this.prefix + "Wave Speed", 20, 0, 60, 1, visible));
         }
     }
 

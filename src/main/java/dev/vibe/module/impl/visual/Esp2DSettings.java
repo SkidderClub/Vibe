@@ -22,12 +22,16 @@ public final class Esp2DSettings {
         this(register,visible,"");
     }
     public Esp2DSettings(Consumer<Setting<?>> register, BooleanSupplier visible,String keyPrefix) {
+        this(register, visible, keyPrefix, () -> false);
+    }
+    Esp2DSettings(Consumer<Setting<?>> register, BooleanSupplier visible, String keyPrefix, BooleanSupplier shaderGradient) {
         this.register = register;
         this.visible = visible;
         this.keyPrefix=keyPrefix;
         distanceScaling = add(new NumberSetting(keyPrefix+"2D Distance Scaling", 1, 0, 1, .05, visible));
         gap = add(new NumberSetting(keyPrefix+"2D Element Gap", 3, 1, 12, .5, visible));
-        global = new Gradient(keyPrefix+"2D Global Gradient", () -> visible.getAsBoolean() && usesGlobalGradient(), this::add);
+        global = new Gradient(keyPrefix+"2D Global Gradient", () -> shaderGradient.getAsBoolean()
+                || (visible.getAsBoolean() && usesGlobalGradient()), this::add);
         text = new TextStyle(keyPrefix+"2D Default Text", () -> visible.getAsBoolean() && usesDefaultText());
         box = element("Box", Kind.BOX, "Top", true);
         healthBar = element("Health Bar", Kind.BAR, "Left", true);

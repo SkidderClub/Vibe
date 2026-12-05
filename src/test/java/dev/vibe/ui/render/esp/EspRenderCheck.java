@@ -67,7 +67,7 @@ public final class EspRenderCheck {
             set(ModuleManager.class,modules,"modules",new ArrayList<dev.vibe.module.Module>(Arrays.asList(esp,editorModule,chests)));set(Vibe.class,vibe,"moduleManager",modules);
             esp.getModes().setValue(new LinkedHashSet<String>(Arrays.asList("2D")));renderer=new Esp2DRenderer();
             cornersAndContext();textBackgrounds();textAfterBars();fontFilterRestored();distanceAnchors();subpixelOutlines();subpixelBars();scalingGallery();healthAndState();check("bars");gradientMask();check("gradient");textFonts();check("fonts");editor(editorModule);check("editor");protectedNameGlow();check("protected name");
-            inheritedTargetColor();effectTag();shaderFireDepth();hotbarDepthOverlay();chestProjection();check("ChestESP world and overlay");
+            inheritedTargetColor();effectTag();shaderFireDepth();shaderGradient();hotbarDepthOverlay();chestProjection();check("ChestESP world and overlay");
             if(GL11.glGetError()!=0)throw new AssertionError("OpenGL error after ESP checks");
             System.out.println("ESP native checks passed: Player ESP rendering, editor controls, both ChestESP previews and projected double chests.");
         } finally {buffer.destroy();}
@@ -146,7 +146,7 @@ public final class EspRenderCheck {
                 GL11.glDisable(GL11.GL_DEPTH_TEST);
                 ChamsSceneDepth.capture();
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, skin.getGlTextureId());
-                ShaderFireRenderer.capture(0, settings, 0xFFFF5722, true, () -> {
+                ShaderEspRenderer.capture(0, settings, 0xFFFF5722, null, 0, true, () -> {
                     GL11.glBegin(GL11.GL_QUADS);
                     GL11.glTexCoord2f(.5F, .5F);
                     GL11.glVertex2f(400, 180);
@@ -155,7 +155,7 @@ public final class EspRenderCheck {
                     GL11.glVertex2f(400, 340);
                     GL11.glEnd();
                 });
-                ShaderFireRenderer.finish();
+                ShaderEspRenderer.finish();
                 if (pixel(399, 280) == 0) throw new AssertionError("ShaderFire outline did not appear on the visible edge");
                 if ((pixel(480, 280) != 0) != walls) throw new AssertionError("ShaderFire did not honor terrain depth");
                 if (pixel(425, 280) != 0) throw new AssertionError("ShaderFire filled the silhouette interior");
@@ -165,6 +165,56 @@ public final class EspRenderCheck {
             }
         } finally {
             ChamsSceneDepth.invalidate();
+            skin.deleteGlTexture();
+        }
+    }
+
+    private static void shaderGradient() {
+        EspModule shaders = new EspModule();
+        dev.vibe.module.impl.visual.Esp2DSettings.Gradient gradient = shaders.get2D().global;
+        gradient.count.setValue(2D);
+        gradient.direction.setValue(0D);
+        gradient.positions.get(0).setValue(.41D);
+        gradient.positions.get(1).setValue(.59D);
+        gradient.colors.get(0).setValue(0xFFFF2020);
+        gradient.colors.get(1).setValue(0xFF2020FF);
+        shaders.getShaderWaves(0).speed.setValue(0D);
+        DynamicTexture skin = new DynamicTexture(1, 1);
+        skin.getTextureData()[0] = 0xFFFFFFFF;
+        skin.updateDynamicTexture();
+        try {
+            for (EspModule.ShaderEffect effect : EspModule.ShaderEffect.DRAW_ORDER) {
+                shaders.getModes().setValue(Collections.singleton(effect.label));
+                EspModule.ShaderSettings settings = shaders.getShader(effect, 0);
+                settings.colorMode.setValue("Global Gradient");
+                if (!gradient.count.isVisible()) throw new AssertionError(effect.label + " needs 2D enabled to edit the gradient");
+                frame();
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, skin.getGlTextureId());
+                ShaderEspRenderer.captureWorld(shaders, 0, 0, false, 1, 0, () -> {
+                    GL11.glBegin(GL11.GL_QUADS);
+                    GL11.glTexCoord2f(.5F, .5F);
+                    GL11.glVertex2f(300, 180);
+                    GL11.glVertex2f(620, 180);
+                    GL11.glVertex2f(620, 340);
+                    GL11.glVertex2f(300, 340);
+                    GL11.glEnd();
+                });
+                ShaderEspRenderer.finish();
+                int left = 0, right = 0;
+                for (int i = 1; i < 24; i++) {
+                    int l = pixel(300 - i, 280), r = pixel(619 + i, 280);
+                    left = Math.max(left, (l >> 16 & 255) - (l & 255));
+                    right = Math.max(right, (r & 255) - (r >> 16 & 255));
+                }
+                if (left < 30 || right < 30 || pixel(460, 280) != 0) {
+                    throw new AssertionError(effect.label + " did not render an exterior gradient: " + left + ", " + right);
+                }
+                if (effect == EspModule.ShaderEffect.WAVES && (pixel(292, 280) & 255) <= (pixel(296, 280) & 255) + 10) {
+                    throw new AssertionError("ShaderWaves did not separate the outward crest from the gap");
+                }
+                check(effect.label + " gradient");
+            }
+        } finally {
             skin.deleteGlTexture();
         }
     }
@@ -384,8 +434,8 @@ public final class EspRenderCheck {
         double before=esp.get2D().name.scale.getDouble();
         GuiInput.mouseClicked(gui,(int)name.right()+1,(int)name.bottom()+1,0);GuiInput.mouseClickMove(gui,(int)name.right()+28,(int)name.bottom()+12,0,100);GuiInput.mouseReleased(gui,0,0,0);
         if(esp.get2D().name.scale.getDouble()<=before)throw new AssertionError("Resize handle did not scale name");
-        GuiInput.mouseClicked(gui,109+10,45+10,0);GuiInput.mouseClicked(gui,200+10,45+10,0);GuiInput.mouseClicked(gui,291+10,45+10,0);
-        GuiInput.mouseClicked(gui,352,55,0);
+        GuiInput.mouseClicked(gui,69,55,0);GuiInput.mouseClicked(gui,116,55,0);GuiInput.mouseClicked(gui,172,55,0);
+        GuiInput.mouseClicked(gui,224,55,0);
         if(!esp.getModes().isSelected(EspModule.IMAGE))throw new AssertionError("Image mode could not be selected in the editor");
         frame();gui.drawScreen(0,0,0);save("editor-all-modes.png");check("editor all modes");
         Method openColor=EspEditorGui.class.getDeclaredMethod("openColor",dev.vibe.setting.ColorSetting.class);openColor.setAccessible(true);
@@ -408,7 +458,7 @@ public final class EspRenderCheck {
         frame();
         gui.drawScreen(0, 0, 0);
         int base = cyanPreviewPixels();
-        GuiInput.mouseClicked(gui, 429, 55, 0);
+        GuiInput.mouseClicked(gui, 285, 55, 0);
         if (!esp.getModes().isSelected(EspModule.SHADER_FIRE)) throw new AssertionError("ShaderFire mode button missed");
         EspModule.FireSettings fire = esp.getShaderFire(0);
         int defaultColor = fire.color.getArgb();
@@ -426,6 +476,15 @@ public final class EspRenderCheck {
         gui.drawScreen(0, 0, 0);
         save("editor-shader-fire.png");
         check("ShaderFire preview");
+
+        GuiInput.mouseClicked(gui, 359, 55, 0);
+        GuiInput.mouseClicked(gui, 437, 55, 0);
+        if (!esp.hasShaderEffects() || !esp.getModes().isSelected(EspModule.SHADER_GLOW)
+                || !esp.getModes().isSelected(EspModule.SHADER_WAVES)) throw new AssertionError("Shader mode buttons missed");
+        frame();
+        gui.drawScreen(0, 0, 0);
+        save("editor-esp-shaders.png");
+        check("Combined player shader modes");
     }
 
     private static int cyanPreviewPixels() {
