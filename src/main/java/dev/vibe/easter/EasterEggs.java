@@ -16,6 +16,7 @@ import net.minecraft.world.biome.BiomeGenBase;
 /** Cosmetic, client-owned seasonal effects. Nothing here launches a native program or sends a packet. */
 public final class EasterEggs {
     public static final EasterEggs INSTANCE=new EasterEggs();
+    private static final ResourceLocation CHRISTMAS_SKIN = new ResourceLocation("vibe", "textures/entity/santaclaus.png");
     private final HolidayTimeline timeline=new HolidayTimeline(new HolidayCalendar(),new Random());
     private final ClientFireworks fireworks=new ClientFireworks();
     private final HolidayRenderer renderer=new HolidayRenderer();
@@ -33,6 +34,11 @@ public final class EasterEggs {
         return halloween()&&mc.theWorld!=null&&mc.thePlayer!=null&&mc.gameSettings.thirdPersonView==0;
     }
     public boolean christmas(){return timeline.active()==Holiday.CHRISTMAS;}
+    public static ResourceLocation christmasSkin(Object player) {
+        if (!INSTANCE.christmas() || player == null) return null;
+        Minecraft mc = Minecraft.getMinecraft();
+        return mc != null && player == mc.thePlayer ? CHRISTMAS_SKIN : null;
+    }
     public void tick(){
         Minecraft mc=Minecraft.getMinecraft();long now=mono();
         if(world!=mc.theWorld){fireworks.clear();timeline.clear();pirateToken.worldChanged(mc);world=mc.theWorld;}

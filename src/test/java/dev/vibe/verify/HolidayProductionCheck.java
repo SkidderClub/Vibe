@@ -28,7 +28,8 @@ public final class HolidayProductionCheck {
     public static final class Capture implements IClassTransformer {
         static final Map<String,Integer> hooks=new HashMap<>();
         @Override public byte[] transform(String name,String mapped,byte[] bytes){
-            if(bytes!=null&&"net.minecraft.client.renderer.EntityRenderer".equals(mapped)){
+            if(bytes!=null&&("net.minecraft.client.renderer.EntityRenderer".equals(mapped)
+                    || "net.minecraft.client.entity.AbstractClientPlayer".equals(mapped))){
                 ClassNode node=new ClassNode();new ClassReader(bytes).accept(node,0);
                 for(Object entry:node.methods)for(AbstractInsnNode insn:((MethodNode)entry).instructions.toArray())
                     if(insn instanceof MethodInsnNode){MethodInsnNode call=(MethodInsnNode)insn;if(call.owner.equals("dev/vibe/easter/EasterEggs"))hooks.put(call.name,hooks.getOrDefault(call.name,0)+1);}
@@ -44,6 +45,10 @@ public final class HolidayProductionCheck {
                 for(String hook:new String[]{"rainStrength","temperature","canRain","snowBiome"})
                     if(!Capture.hooks.containsKey(hook))throw new AssertionError("Production weather hook missing: "+hook+" in "+Capture.hooks);
                 if(Boolean.getBoolean("vibe.holiday.optifine")&&!Capture.hooks.containsKey("rainOff"))throw new AssertionError("OptiFine weather-off switch was not overridden");
+                Class.forName("net.minecraft.client.entity.AbstractClientPlayer",false,loader).getDeclaredMethods();
+                if (!Integer.valueOf(2).equals(Capture.hooks.get("christmasSkin"))) {
+                    throw new AssertionError("Production Christmas skin and model hooks are missing: " + Capture.hooks);
+                }
                 Class<?> calendar=Class.forName("dev.vibe.easter.HolidayCalendar",true,loader);Object dates=calendar.newInstance();
                 if(!Boolean.TRUE.equals(calendar.getMethod("chineseNewYear",LocalDate.class).invoke(dates,LocalDate.of(2027,2,6))))throw new AssertionError("Production Chinese New Year failed");
                 Class<?> eggs=Class.forName("dev.vibe.easter.EasterEggs",true,loader);Object service=eggs.getField("INSTANCE").get(null);

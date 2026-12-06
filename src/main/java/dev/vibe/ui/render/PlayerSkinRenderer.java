@@ -1,6 +1,7 @@
 package dev.vibe.ui.render;
 
 import dev.vibe.Vibe;
+import dev.vibe.easter.EasterEggs;
 import dev.vibe.extension.PlayerSkinProvider;
 import dev.vibe.module.impl.client.NameProtectModule;
 import java.lang.reflect.Field;
@@ -29,6 +30,10 @@ public final class PlayerSkinRenderer {
         if (world != mc.theWorld) { originals.clear(); world = mc.theWorld; }
         NetworkPlayerInfo info = mc.getNetHandler().getPlayerInfo(event.entityPlayer.getUniqueID());
         if (info == null) return;
+        if (EasterEggs.christmasSkin(event.entityPlayer) != null) {
+            apply(info, null);
+            return;
+        }
         NameProtectModule protect = Vibe.getInstance().getModuleManager().getModule(NameProtectModule.class);
         ResourceLocation replacement = null;
         if (protect != null && protect.hidesOthers() && event.entityPlayer != mc.thePlayer) {

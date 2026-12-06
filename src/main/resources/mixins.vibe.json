@@ -5,6 +5,7 @@
   "package": "dev.vibe.mixin",
   "refmap": "mixins.vibe.refmap.json",
   "client": [
+    "client.entity.AbstractClientPlayerMixin",
     "client.gui.GuiChatMixin",
     "client.gui.GuiIngameForgeMixin",
     "client.gui.GuiIngameMixin",

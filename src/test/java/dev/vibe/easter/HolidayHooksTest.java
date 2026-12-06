@@ -46,6 +46,27 @@ public class HolidayHooksTest {
             EasterEggs.INSTANCE.command("off");assertFalse(EasterEggs.canRain(BiomeGenBase.desert));assertEquals(realRain,EasterEggs.rainStrength(f.world,0),0);
         }
     }
+    @Test public void christmasSkinAppliesToTheLocalPlayerAndClearsWithTheEvent() throws Exception {
+        try (PathTestFixture f = new PathTestFixture()) {
+            try {
+                EasterEggs.INSTANCE.command("off");
+                assertNull(EasterEggs.christmasSkin(f.player));
+                new CommandManager().execute(".e Christmas");
+                net.minecraft.util.ResourceLocation skin = EasterEggs.christmasSkin(f.player);
+                assertEquals(new net.minecraft.util.ResourceLocation("vibe", "textures/entity/santaclaus.png"), skin);
+                assertNull(EasterEggs.christmasSkin(f.addPlayer(2, "Other", 0, 64, 0)));
+                try (InputStream asset = getClass().getResourceAsStream("/assets/vibe/" + skin.getResourcePath())) {
+                    assertNotNull(asset);
+                    java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(asset);
+                    assertEquals(64, image.getWidth());
+                    assertEquals(64, image.getHeight());
+                }
+            } finally {
+                EasterEggs.INSTANCE.command("off");
+            }
+            assertNull(EasterEggs.christmasSkin(f.player));
+        }
+    }
     @Test public void eventRootIsHiddenAndOnlyExplicitEventArgumentsComplete()throws Exception{
         try(PathTestFixture f=new PathTestFixture()){
             CommandManager commands=new CommandManager();
