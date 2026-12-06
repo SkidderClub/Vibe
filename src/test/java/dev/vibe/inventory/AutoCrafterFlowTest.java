@@ -3,7 +3,9 @@ package dev.vibe.inventory;
 import dev.vibe.module.impl.world.AutoCrafterModule;
 import dev.vibe.path.PathTestFixture;
 import java.util.*;
+import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.inventory.GuiCrafting;
+import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.multiplayer.PlayerControllerMP;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.*;
@@ -62,6 +64,63 @@ public class AutoCrafterFlowTest {
             module.setEnabled(false);
         }
     }
+
+    @Test public void aFullLogStackCraftsWithOneResultClickInEitherGrid() throws Exception {
+        for (boolean workbench : new boolean[]{false, true}) {
+            try (AutomationFixture f = new AutomationFixture()) {
+                f.player.inventory.setInventorySlotContents(9, new ItemStack(Blocks.log2, 64, 1));
+                Controller controller = craftPlanks(f, workbench);
+                assertEquals(3, controller.times.size());
+                assertEquals(Collections.singletonList(Item.getItemFromBlock(Blocks.planks)), controller.outputs);
+                assertEquals(256, count(f, Item.getItemFromBlock(Blocks.planks)));
+                assertEquals(0, count(f, Item.getItemFromBlock(Blocks.log2)));
+                for (ItemStack stack : f.player.inventory.mainInventory) if (stack != null) assertEquals(5, stack.getMetadata());
+                assertNull(f.player.inventory.getItemStack());
+            }
+        }
+    }
+
+    @Test public void batchCraftingLeavesSurplusLogsWhenThePlanksWouldOverflow() throws Exception {
+        try (AutomationFixture f = new AutomationFixture()) {
+            for (int slot = 0; slot < 36; slot++) {
+                f.player.inventory.setInventorySlotContents(slot, new ItemStack(Blocks.cobblestone, 64));
+            }
+            f.player.inventory.setInventorySlotContents(9, new ItemStack(Blocks.log, 20));
+            f.player.inventory.setInventorySlotContents(10, new ItemStack(Blocks.planks, 52));
+
+            Controller controller = craftPlanks(f, false);
+
+            assertEquals(Collections.singletonList(Item.getItemFromBlock(Blocks.planks)), controller.outputs);
+            assertEquals(64, count(f, Item.getItemFromBlock(Blocks.planks)));
+            assertEquals(17, count(f, Item.getItemFromBlock(Blocks.log)));
+            assertNull(f.player.inventory.getItemStack());
+            assertTrue(f.player.droppedStacks.isEmpty());
+        }
+    }
+
+    private static Controller craftPlanks(AutomationFixture f, boolean workbench) throws Exception {
+        long[] now = {10000};
+        Controller controller = new Controller(f, now);
+        f.mc.playerController = controller;
+        GuiContainer screen = workbench ? new GuiCrafting(f.player.inventory, f.mc.theWorld, new BlockPos(0, 64, 0))
+                : new GuiInventory(f.player);
+        f.mc.currentScreen = screen;
+        f.player.openContainer = screen.inventorySlots;
+        AutoCrafterModule module = new AutoCrafterModule();
+        module.gear.setValue(new LinkedHashSet<>(Collections.singleton("Planks")));
+        module.startDelay.setRange(0, 0);
+        module.craftDelay.setRange(0, 0);
+        PathTestFixture.set(AutoCrafterModule.class, module, "clicks", new ContainerClickDispatcher(() -> now[0]));
+        module.setEnabled(true);
+        for (int i = 0; i < 30; i++) {
+            module.tick(now[0]);
+            now[0] += 500;
+            f.player.ticksExisted += 10;
+        }
+        module.setEnabled(false);
+        return controller;
+    }
+
     private static int count(AutomationFixture f,Item item){int n=0;for(ItemStack s:f.player.inventory.mainInventory)if(s!=null&&s.getItem()==item)n+=s.stackSize;return n;}
     private static class Controller extends PlayerControllerMP {
         final AutomationFixture fixture;final long[] now;
@@ -72,9 +131,19 @@ public class AutoCrafterFlowTest {
             if(slot==0&&mode==1){
                 // Use the real matched output; avoid Forge's global crafting-event/statistics
                 // bootstrap in a no-LaunchClassLoader unit fixture.
-                ContainerWorkbench table=(ContainerWorkbench)player.openContainer;ItemStack out=table.getSlot(0).getStack().copy();
-                outputs.add(out.getItem());assertTrue(player.inventory.addItemStackToInventory(out.copy()));
-                for(int i=0;i<9;i++)if(table.craftMatrix.getStackInSlot(i)!=null)table.craftMatrix.decrStackSize(i,1);
+                Container table = player.openContainer;
+                InventoryCrafting grid = table instanceof ContainerWorkbench ? ((ContainerWorkbench) table).craftMatrix
+                        : ((ContainerPlayer) table).craftMatrix;
+                ItemStack out = table.getSlot(0).getStack().copy();
+                outputs.add(out.getItem());
+                do {
+                    ItemStack result = table.getSlot(0).getStack().copy();
+                    assertTrue(player.inventory.addItemStackToInventory(result));
+                    assertEquals(0, result.stackSize);
+                    for (int i = 0; i < grid.getSizeInventory(); i++) {
+                        if (grid.getStackInSlot(i) != null) grid.decrStackSize(i, 1);
+                    }
+                } while (ItemStack.areItemsEqual(out, table.getSlot(0).getStack()));
                 return out;
             }
             if(button==1&&mode==0)rightPlacements++;

@@ -1,14 +1,22 @@
 package dev.vibe.inventory;
 
+import com.mojang.authlib.GameProfile;
 import dev.vibe.module.Module;
+import dev.vibe.module.impl.combat.KillAuraModule;
+import dev.vibe.module.impl.movement.MoveFixModule;
 import dev.vibe.module.impl.world.ChestStealerModule;
 import dev.vibe.module.impl.world.InventoryManagerModule;
+import dev.vibe.path.PathTestFixture;
 import dev.vibe.setting.*;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.UUID;
+import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.inventory.GuiChest;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.multiplayer.PlayerControllerMP;
+import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
@@ -16,6 +24,8 @@ import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.play.client.C0EPacketClickWindow;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraftforge.client.event.GuiOpenEvent;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -28,9 +38,54 @@ public class InventoryTimingTest {
             f.player.inventory.setInventorySlotContents(9,new ItemStack(Items.diamond_sword));f.player.inventory.setInventorySlotContents(10,new ItemStack(Items.diamond_helmet));
             module.setEnabled(true);module.tick();assertNull(f.mc.currentScreen);
             assertEquals(Items.diamond_sword,f.player.inventory.getStackInSlot(0).getItem());
+            assertFalse("A finished swap must release the background inventory", PlayerInventorySession.isBusy());
             f.player.ticksExisted++;module.tick();assertEquals(Items.diamond_helmet,f.player.inventory.armorInventory[3].getItem());assertNull(f.mc.currentScreen);
             assertEquals(2,f.queue.packets.stream().filter(p->p instanceof C0EPacketClickWindow).count());
             f.player.ticksExisted++;module.tick();assertFalse(PlayerInventorySession.isBusy());module.setEnabled(false);
+        }
+    }
+
+    @Test public void backgroundSortingYieldsWhenKillAuraAcquiresATargetAndResumesAfterward() throws Exception {
+        try (AutomationFixture f = new AutomationFixture()) {
+            InventoryManagerModule manager = new InventoryManagerModule();
+            KillAuraModule aura = new KillAuraModule();
+            f.base.modules.registerDynamic(manager);
+            f.base.modules.registerDynamic(new MoveFixModule());
+            f.base.modules.registerDynamic(aura);
+            f.base.filters.getIgnoreTeammates().setEnabled(false);
+            for (Setting<?> setting : manager.getSettings()) {
+                if (setting instanceof RangeSetting) ((RangeSetting) setting).setRange(0, 0);
+                if (setting.getRawName().equals("Mode")) ((ModeSetting) setting).setValue("Vanilla");
+            }
+            f.base.world.loadedEntityList.remove(f.base.player);
+            f.base.world.playerEntities.remove(f.base.player);
+            PathTestFixture.Player opponent = f.base.addPlayer(2, "Opponent", .5, 64, 2.5);
+            PathTestFixture.set(EntityPlayerSP.class, opponent, "mc", f.mc);
+            PathTestFixture.set(EntityPlayer.class, opponent, "gameProfile", new GameProfile(UUID.randomUUID(), opponent.getName()));
+            PathTestFixture.set(NetHandlerPlayClient.class, f.queue, "playerInfoMap", new HashMap<>());
+            opponent.setEntityBoundingBox(new AxisAlignedBB(.2, 64, 2.2, .8, 65.8, 2.8));
+            f.player.inventory.setInventorySlotContents(9, new ItemStack(Items.diamond_helmet));
+            manager.setEnabled(true);
+            aura.setEnabled(true);
+            try {
+                aura.tickStart();
+                assertSame(opponent, aura.getTarget());
+                manager.tick();
+                assertFalse(PlayerInventorySession.isBusy());
+                assertNull(f.player.inventory.armorInventory[3]);
+                assertTrue(f.queue.packets.isEmpty());
+
+                aura.tickEnd();
+                opponent.isDead = true;
+                f.player.ticksExisted++;
+                aura.tickStart();
+                manager.tick();
+                assertEquals(Items.diamond_helmet, f.player.inventory.armorInventory[3].getItem());
+                assertFalse(PlayerInventorySession.isBusy());
+            } finally {
+                aura.setEnabled(false);
+                manager.setEnabled(false);
+            }
         }
     }
     @Test public void heldStackIsPlacedAndNeverSwappedForAnotherItem() throws Exception {
@@ -48,7 +103,7 @@ public class InventoryTimingTest {
             assertEquals(Items.diamond_sword,f.player.inventory.getStackInSlot(11).getItem());
         }
     }
-    @Test public void managerParksTheOccupantBeforeTakingTheSword() throws Exception {
+    @Test public void managerSwapsBackpackStacksAndRestoresTheHotbarWithNoFreeSlots() throws Exception {
         try(AutomationFixture f=new AutomationFixture()){
             RecordingController controller=new RecordingController(f);f.mc.playerController=controller;
             InventoryManagerModule module=new InventoryManagerModule();f.base.modules.registerDynamic(module);
@@ -56,17 +111,21 @@ public class InventoryTimingTest {
             InventoryLayout layout=editor.getLayout();layout.set(9,InventoryLayout.Type.SWORD);editor.setLayout(layout);f.base.modules.registerDynamic(editor);
             for(Setting<?> s:module.getSettings()){if(s instanceof RangeSetting)((RangeSetting)s).setRange(0,0);if(s.getRawName().equals("Mode"))((ModeSetting)s).setValue("OpenInv");}
             f.mc.currentScreen=new GuiInventory(f.player);
+            for (int slot = 0; slot < 36; slot++) f.player.inventory.setInventorySlotContents(slot, new ItemStack(Items.paper, 64));
+            f.player.inventory.setInventorySlotContents(1, new ItemStack(Items.apple));
             f.player.inventory.setInventorySlotContents(9,new ItemStack(Blocks.dirt));
             f.player.inventory.setInventorySlotContents(10,new ItemStack(Items.diamond_sword));
-            module.setEnabled(true);module.tick();
-            assertEquals(1,controller.clicks.size());
-            assertArrayEquals(new int[]{9,0,0},controller.clicks.get(0));
-            assertEquals(Item.getItemFromBlock(Blocks.dirt),f.player.inventory.getItemStack().getItem());
-            f.player.ticksExisted++;module.tick();
-            assertEquals(2,controller.clicks.size());
-            assertArrayEquals(new int[]{11,0,0},controller.clicks.get(1));
-            assertNull(f.player.inventory.getItemStack());
-            assertEquals(Items.diamond_sword,f.player.inventory.getStackInSlot(10).getItem());
+            module.setEnabled(true);
+            for (int tick = 0; tick < 3; tick++) {
+                module.tick();
+                assertNull(f.player.inventory.getItemStack());
+                f.player.ticksExisted++;
+            }
+            assertEquals(3, controller.clicks.size());
+            assertEquals(Items.diamond_sword, f.player.inventory.getStackInSlot(9).getItem());
+            assertEquals(Item.getItemFromBlock(Blocks.dirt), f.player.inventory.getStackInSlot(10).getItem());
+            assertEquals(Items.apple, f.player.inventory.getStackInSlot(1).getItem());
+            assertTrue(f.player.droppedStacks.isEmpty());
             module.setEnabled(false);
         }
     }
@@ -88,13 +147,107 @@ public class InventoryTimingTest {
             f.player.ticksExisted++;module.tick();
             assertEquals(2,controller.clicks.size());
             assertArrayEquals(new int[]{0,0,1},controller.clicks.get(1));
-            chestInv.setInventorySlotContents(0,new ItemStack(Items.diamond_sword));
+            chestInv.setInventorySlotContents(1,new ItemStack(Items.diamond_pickaxe));
             for(int slot=0;slot<36;slot++)f.player.inventory.setInventorySlotContents(slot,new ItemStack(Blocks.cobblestone));
             controller.clicks.clear();f.player.ticksExisted++;module.tick();
             assertTrue(controller.clicks.isEmpty());
+            assertEquals(.5F, module.getLootHudProgress(), 0F);
             module.setEnabled(false);
         }
     }
+
+    @Test public void silentChestStealerTracksLootUsingTheLiveWindowWithNoScreen() throws Exception {
+        try (AutomationFixture f = new AutomationFixture()) {
+            ChestStealerModule module = configureChestStealer(true, false);
+            InventoryBasic chest = new InventoryBasic("Chest", true, 27);
+            GuiChest screen = new GuiChest(f.player.inventory, chest);
+            GuiOpenEvent opening = new GuiOpenEvent(screen);
+            module.onGuiOpening(opening);
+            assertNull(opening.gui);
+            assertSame(screen.inventorySlots, f.player.openContainer);
+            screen.inventorySlots.windowId = 12;
+            chest.setInventorySlotContents(0, new ItemStack(Items.paper));
+            chest.setInventorySlotContents(1, new ItemStack(Items.nether_star));
+
+            module.tick();
+            assertNull(f.mc.currentScreen);
+            assertNull(chest.getStackInSlot(0));
+            assertEquals(0F, module.getLootHudProgress(), 0F);
+
+            f.player.ticksExisted++;
+            module.tick();
+            assertNull(f.mc.currentScreen);
+            assertNull(chest.getStackInSlot(1));
+            assertEquals(.5F, module.getLootHudProgress(), 0F);
+
+            f.player.ticksExisted++;
+            module.tick();
+            assertEquals(1F, module.getLootHudProgress(), 0F);
+            assertSame("Auto Close is off, so the chest is available after looting", screen, f.mc.currentScreen);
+            assertEquals(0, f.player.closes);
+            module.setEnabled(false);
+        }
+    }
+
+    @Test public void smartChestStealerKeepsUpgradesAndSkipsGearDuplicatesAndDropBinSupplies() throws Exception {
+        try (AutomationFixture f = new AutomationFixture()) {
+            ChestStealerModule module = configureChestStealer(false, true);
+            InventoryManagerModule manager = new InventoryManagerModule();
+            f.base.modules.registerDynamic(manager);
+            for (Setting<?> setting : manager.getSettings()) {
+                if (setting.getRawName().equals("Max Food Slots")) ((NumberSetting) setting).setValue(1D);
+            }
+            dev.vibe.module.impl.client.InventoryEditorModule editor = new dev.vibe.module.impl.client.InventoryEditorModule();
+            InventoryLayout layout = editor.getLayout();
+            layout.set(40, InventoryLayout.Type.ARROW);
+            editor.setLayout(layout);
+            f.base.modules.registerDynamic(editor);
+
+            f.player.inventory.armorInventory[3] = new ItemStack(Items.iron_helmet);
+            f.player.inventory.setInventorySlotContents(9, new ItemStack(Items.diamond_sword));
+            f.player.inventory.setInventorySlotContents(10, new ItemStack(Items.apple, 64));
+            InventoryBasic chest = new InventoryBasic("Chest", true, 27);
+            GuiChest screen = new GuiChest(f.player.inventory, chest);
+            f.mc.currentScreen = screen;
+            f.player.openContainer = screen.inventorySlots;
+            screen.inventorySlots.windowId = 5;
+            chest.setInventorySlotContents(0, new ItemStack(Items.iron_helmet));
+            chest.setInventorySlotContents(1, new ItemStack(Items.iron_sword));
+            chest.setInventorySlotContents(2, new ItemStack(Items.arrow, 16));
+            chest.setInventorySlotContents(3, new ItemStack(Items.diamond_helmet));
+            chest.setInventorySlotContents(4, new ItemStack(Items.diamond_helmet));
+            chest.setInventorySlotContents(5, new ItemStack(Items.carrot, 16));
+
+            module.tick();
+            assertNull(chest.getStackInSlot(3));
+            f.player.ticksExisted++;
+            module.tick();
+            assertEquals(1F, module.getLootHudProgress(), 0F);
+            assertEquals(Items.iron_helmet, chest.getStackInSlot(0).getItem());
+            assertEquals(Items.iron_sword, chest.getStackInSlot(1).getItem());
+            assertEquals(16, chest.getStackInSlot(2).stackSize);
+            assertEquals(Items.diamond_helmet, chest.getStackInSlot(4).getItem());
+            assertEquals(16, chest.getStackInSlot(5).stackSize);
+            module.setEnabled(false);
+        }
+    }
+
+    private static ChestStealerModule configureChestStealer(boolean silent, boolean smart) {
+        ChestStealerModule module = new ChestStealerModule();
+        for (Setting<?> setting : module.getSettings()) {
+            if (setting instanceof RangeSetting) ((RangeSetting) setting).setRange(0, 0);
+            switch (setting.getRawName()) {
+                case "Silent": ((BooleanSetting) setting).setEnabled(silent); break;
+                case "Smart": ((BooleanSetting) setting).setEnabled(smart); break;
+                case "Auto Close": ((BooleanSetting) setting).setEnabled(false); break;
+                case "Selection": ((ModeSetting) setting).setValue("Left To Right"); break;
+                default: break;
+            }
+        }
+        module.setEnabled(true);
+        return module;
+    }
+
     private static final class RecordingController extends PlayerControllerMP {
         final List<int[]> clicks=new ArrayList<int[]>();
         RecordingController(AutomationFixture f){super(f.mc,f.queue);}
@@ -102,6 +255,56 @@ public class InventoryTimingTest {
             clicks.add(new int[]{slot,button,mode});return super.windowClick(window,slot,button,mode,player);
         }
     }
+
+    @Test public void pickupsFillingTheInventoryReplanTheSwapWithTheCursorStillEmpty() throws Exception {
+        try (AutomationFixture f = new AutomationFixture()) {
+            RecordingController controller = new RecordingController(f);
+            f.mc.playerController = controller;
+            InventoryManagerModule manager = new InventoryManagerModule();
+            f.base.modules.registerDynamic(manager);
+            dev.vibe.module.impl.client.InventoryEditorModule editor = new dev.vibe.module.impl.client.InventoryEditorModule();
+            InventoryLayout layout = editor.getLayout();
+            layout.set(9, InventoryLayout.Type.SWORD);
+            editor.setLayout(layout);
+            f.base.modules.registerDynamic(editor);
+            for (Setting<?> setting : manager.getSettings()) {
+                if (setting instanceof RangeSetting) ((RangeSetting) setting).setRange(0, 0);
+                if (setting.getRawName().equals("Mode")) ((ModeSetting) setting).setValue("Vanilla");
+            }
+            for (int slot = 0; slot < 36; slot++) {
+                f.player.inventory.setInventorySlotContents(slot, new ItemStack(Items.paper, 64));
+            }
+            f.player.inventory.setInventorySlotContents(1, new ItemStack(Items.apple));
+            f.player.inventory.setInventorySlotContents(9, null);
+            f.player.inventory.setInventorySlotContents(10, new ItemStack(Items.diamond_sword));
+            manager.setEnabled(true);
+            try {
+                manager.tick();
+                assertArrayEquals(new int[]{10, 1, 2}, controller.clicks.get(0));
+                assertNull(f.player.inventory.getItemStack());
+                assertFalse(PlayerInventorySession.isBusy());
+                assertNull(f.mc.currentScreen);
+
+                assertTrue(f.player.inventory.addItemStackToInventory(new ItemStack(Items.nether_star)));
+                assertEquals(Items.nether_star, f.player.inventory.getStackInSlot(9).getItem());
+                assertEquals(-1, f.player.inventory.getFirstEmptyStack());
+                for (int tick = 0; tick < 6; tick++) {
+                    f.player.ticksExisted++;
+                    manager.tick();
+                    assertNull(f.player.inventory.getItemStack());
+                    assertNull(f.mc.currentScreen);
+                    assertFalse(PlayerInventorySession.isBusy());
+                }
+                assertEquals(Items.diamond_sword, f.player.inventory.getStackInSlot(9).getItem());
+                assertEquals(Items.nether_star, f.player.inventory.getStackInSlot(10).getItem());
+                assertEquals(Items.apple, f.player.inventory.getStackInSlot(1).getItem());
+                assertTrue(f.player.droppedStacks.isEmpty());
+            } finally {
+                manager.setEnabled(false);
+            }
+        }
+    }
+
     @Test public void fullInventoryKeepsTheCarriedStackInsteadOfThrowingIt() throws Exception {
         try(AutomationFixture f=new AutomationFixture()){
             RecordingController controller=new RecordingController(f);f.mc.playerController=controller;
@@ -137,6 +340,7 @@ public class InventoryTimingTest {
             assertEquals(1,controller.clicks.size());
             assertArrayEquals(new int[]{9,0,2},controller.clicks.get(0));
             assertEquals(Items.diamond_sword,f.player.inventory.getStackInSlot(9).getItem());
+            assertFalse("The retry delay must not hold the background inventory", PlayerInventorySession.isBusy());
             module.setEnabled(false);
         }
     }

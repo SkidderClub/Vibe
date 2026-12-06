@@ -149,9 +149,8 @@ public final class EspModule extends Module {
     public class ShaderSettings {
         public final ShaderEffect effect;
         public final ModeSetting colorMode;
-        public final ColorSetting color, fadeColor;
+        public final ColorSetting color, fadeColor, behindWallsColor;
         public final NumberSetting colorSpeed, opacity, range;
-        public final BooleanSetting throughWalls;
         final java.util.function.BooleanSupplier visible;
         final String prefix;
 
@@ -167,7 +166,7 @@ public final class EspModule extends Module {
                     () -> visible.getAsBoolean() && (colorMode.is("Fade") || colorMode.is("Rainbow"))));
             opacity = addSetting(new NumberSetting(prefix + "Opacity", 100, 0, 100, 1, visible));
             range = addSetting(new NumberSetting(prefix + "Range", 48, 4, 128, 1, visible));
-            throughWalls = addSetting(new BooleanSetting(prefix + "Through Walls", false, visible));
+            behindWallsColor = addSetting(new ColorSetting(prefix + "Behind Walls Color", 0xC2B681FF, visible));
         }
 
         public int resolveColor(int team, boolean hurt, double seconds) {

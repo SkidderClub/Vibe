@@ -67,7 +67,7 @@ public final class EspRenderCheck {
             set(ModuleManager.class,modules,"modules",new ArrayList<dev.vibe.module.Module>(Arrays.asList(esp,editorModule,chests)));set(Vibe.class,vibe,"moduleManager",modules);
             esp.getModes().setValue(new LinkedHashSet<String>(Arrays.asList("2D")));renderer=new Esp2DRenderer();
             cornersAndContext();textBackgrounds();textAfterBars();fontFilterRestored();distanceAnchors();subpixelOutlines();subpixelBars();scalingGallery();healthAndState();check("bars");gradientMask();check("gradient");textFonts();check("fonts");editor(editorModule);check("editor");protectedNameGlow();check("protected name");
-            inheritedTargetColor();effectTag();shaderFireDepth();shaderGradient();hotbarDepthOverlay();chestProjection();check("ChestESP world and overlay");
+            inheritedTargetColor();effectTag();shaderOcclusion();shaderGradient();hotbarDepthOverlay();chestProjection();check("ChestESP world and overlay");
             if(GL11.glGetError()!=0)throw new AssertionError("OpenGL error after ESP checks");
             System.out.println("ESP native checks passed: Player ESP rendering, editor controls, both ChestESP previews and projected double chests.");
         } finally {buffer.destroy();}
@@ -124,43 +124,55 @@ public final class EspRenderCheck {
         }
     }
 
-    private static void shaderFireDepth() {
-        EspModule fire = new EspModule();
-        EspModule.FireSettings settings = fire.getShaderFire(0);
-        settings.glow.setValue(0D);
-        settings.speed.setValue(0D);
+    private static void shaderOcclusion() {
+        EspModule esp = new EspModule();
+        esp.getShaderFire(0).glow.setValue(0D);
+        esp.getShaderFire(0).speed.setValue(0D);
+        esp.getShaderWaves(0).speed.setValue(0D);
         DynamicTexture skin = new DynamicTexture(1, 1);
         skin.getTextureData()[0] = 0xFFFFFFFF;
         skin.updateDynamicTexture();
         try {
-            for (boolean walls : new boolean[]{false, true}) {
-                settings.throughWalls.setValue(walls);
-                frame();
-                GL11.glEnable(GL11.GL_SCISSOR_TEST);
-                GL11.glScissor(440, 0, W - 440, H);
-                GL11.glDepthMask(true);
-                GL11.glClearDepth(.2);
-                GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
-                GL11.glClearDepth(1);
-                GL11.glDisable(GL11.GL_SCISSOR_TEST);
-                GL11.glDisable(GL11.GL_DEPTH_TEST);
-                ChamsSceneDepth.capture();
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D, skin.getGlTextureId());
-                ShaderEspRenderer.capture(0, settings, 0xFFFF5722, null, 0, true, () -> {
-                    GL11.glBegin(GL11.GL_QUADS);
-                    GL11.glTexCoord2f(.5F, .5F);
-                    GL11.glVertex2f(400, 180);
-                    GL11.glVertex2f(480, 180);
-                    GL11.glVertex2f(480, 340);
-                    GL11.glVertex2f(400, 340);
-                    GL11.glEnd();
-                });
-                ShaderEspRenderer.finish();
-                if (pixel(399, 280) == 0) throw new AssertionError("ShaderFire outline did not appear on the visible edge");
-                if ((pixel(480, 280) != 0) != walls) throw new AssertionError("ShaderFire did not honor terrain depth");
-                if (pixel(425, 280) != 0) throw new AssertionError("ShaderFire filled the silhouette interior");
-                if (GL11.glIsEnabled(GL11.GL_DEPTH_TEST) || GL11.glIsEnabled(GL11.GL_SCISSOR_TEST)) {
-                    throw new AssertionError("ShaderFire leaked render state");
+            for (EspModule.ShaderEffect effect : EspModule.ShaderEffect.DRAW_ORDER) {
+                esp.getModes().setValue(Collections.singleton(effect.label));
+                EspModule.ShaderSettings settings = esp.getShader(effect, 0);
+                settings.color.setValue(0xFFFF5722);
+                for (int alpha : new int[]{0, 255}) {
+                    settings.behindWallsColor.setValue(alpha << 24 | 0x0020E0FF);
+                    frame();
+                    GL11.glEnable(GL11.GL_SCISSOR_TEST);
+                    GL11.glScissor(440, 0, W - 440, H);
+                    GL11.glDepthMask(true);
+                    GL11.glClearDepth(.2);
+                    GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+                    GL11.glClearDepth(1);
+                    GL11.glDisable(GL11.GL_SCISSOR_TEST);
+                    GL11.glDisable(GL11.GL_DEPTH_TEST);
+                    ChamsSceneDepth.capture();
+                    GL11.glBindTexture(GL11.GL_TEXTURE_2D, skin.getGlTextureId());
+                    ShaderEspRenderer.captureWorld(esp, 0, 0, false, 1, 0, () -> {
+                        GL11.glBegin(GL11.GL_QUADS);
+                        GL11.glTexCoord2f(.5F, .5F);
+                        GL11.glVertex2f(400, 180);
+                        GL11.glVertex2f(480, 180);
+                        GL11.glVertex2f(480, 340);
+                        GL11.glVertex2f(400, 340);
+                        GL11.glEnd();
+                    });
+                    ShaderEspRenderer.finish();
+                    int visible = 0, occluded = 0;
+                    for (int i = 1; i < 24; i++) {
+                        int left = pixel(400 - i, 280), right = pixel(479 + i, 280);
+                        visible = Math.max(visible, (left >> 16 & 255) - (left & 255));
+                        occluded = Math.max(occluded, (right & 255) - (right >> 16 & 255));
+                        if (alpha == 0 && right != 0) throw new AssertionError(effect.label + " ignored transparent wall color");
+                    }
+                    if (visible < 30 || alpha != 0 && occluded < 30 || pixel(425, 280) != 0) {
+                        throw new AssertionError(effect.label + " did not separate visible and occluded colors: " + visible + ", " + occluded);
+                    }
+                    if (GL11.glIsEnabled(GL11.GL_DEPTH_TEST) || GL11.glIsEnabled(GL11.GL_SCISSOR_TEST)) {
+                        throw new AssertionError(effect.label + " leaked render state");
+                    }
                 }
             }
         } finally {
@@ -462,16 +474,19 @@ public final class EspRenderCheck {
         if (!esp.getModes().isSelected(EspModule.SHADER_FIRE)) throw new AssertionError("ShaderFire mode button missed");
         EspModule.FireSettings fire = esp.getShaderFire(0);
         int defaultColor = fire.color.getArgb();
+        int defaultBehind = fire.behindWallsColor.getArgb();
         fire.color.setValue(0xFF00EAE8);
         frame();
         gui.drawScreen(0, 0, 0);
         if (cyanPreviewPixels() < base + 50) throw new AssertionError("ShaderFire preview did not use the picked color");
+        fire.color.setValue(defaultColor);
+        fire.behindWallsColor.setValue(0xFF00EAE8);
         GuiInput.mouseClicked(gui, 40, 515, 0);
         frame();
         gui.drawScreen(0, 0, 0);
-        if (cyanPreviewPixels() != base) throw new AssertionError("ShaderFire showed through the preview wall by default");
+        if (cyanPreviewPixels() < base + 50) throw new AssertionError("ShaderFire preview did not use the behind walls color");
         GuiInput.mouseClicked(gui, 40, 515, 0);
-        fire.color.setValue(defaultColor);
+        fire.behindWallsColor.setValue(defaultBehind);
         frame();
         gui.drawScreen(0, 0, 0);
         save("editor-shader-fire.png");

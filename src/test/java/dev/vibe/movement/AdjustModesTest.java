@@ -5,6 +5,8 @@ import dev.vibe.combat.CombatTimerAccess;
 import dev.vibe.module.Module;
 import dev.vibe.module.impl.combat.CriticalsModule;
 import dev.vibe.module.impl.movement.FlyModule;
+import dev.vibe.module.impl.movement.AntiAimModule;
+import dev.vibe.module.impl.movement.MoveFixModule;
 import dev.vibe.module.impl.movement.PhaseModule;
 import dev.vibe.module.impl.movement.StepModule;
 import dev.vibe.network.PacketDelayService;
@@ -569,17 +571,34 @@ public class AdjustModesTest {
     }
 
     @Test public void pearlFlightThrowsAfterTheDownwardLookAndRestoresTheCameraAndSlot() throws Exception {
-        try (RewoundModesTest.Fixture fixture = new RewoundModesTest.Fixture()) {
+        try (RewoundModesTest.Fixture fixture = new RewoundModesTest.Fixture(true, false, true)) {
             final FlyModule fly = flight();
+            final MoveFixModule fix = register(new MoveFixModule());
+            final AntiAimModule antiAim = register(new AntiAimModule());
+            antiAim.pitch.setValue("Up Headless");
+            antiAim.setEnabled(true);
             fixture.player.inventory.mainInventory[3] = new ItemStack(new ItemEnderPearl() {
                 @Override public ItemStack onItemRightClick(final ItemStack stack, final World world, final EntityPlayer player) {
+                    assertEquals(90F, player.rotationPitch, 0F);
+                    assertEquals(0F, net.minecraft.util.MathHelper.wrapAngleTo180_float(player.rotationYaw - 37F), 0F);
                     stack.stackSize--;
                     return stack;
                 }
             }, 2);
+            fixture.player.rotationYaw = 37;
             fixture.player.rotationPitch = -12;
+            fix.beginRotationTick();
+            antiAim.applyFallback();
+            assertTrue(fix.ownsRotation(antiAim.getId()));
             fly.setEnabled(true);
+            fly.prepareRewoundRotation();
+            antiAim.applyFallback();
+            assertTrue(fix.ownsRotation(fly.getId()));
+            assertEquals(90F, fix.getRotationPitch(), 0F);
+            assertEquals(-12, fixture.player.rotationPitch, 0);
             walk(fixture);
+            assertFalse(fix.ownsRotation(fly.getId()));
+            assertEquals(37F, fixture.player.rotationYaw, 0F);
             assertEquals(-12, fixture.player.rotationPitch, 0);
             assertEquals(0, fixture.player.inventory.currentItem);
             assertEquals(1, fixture.player.inventory.mainInventory[3].stackSize);
@@ -599,7 +618,16 @@ public class AdjustModesTest {
             }
 
             assertTrue(look >= 0 && slot > look && use > slot && restore > use);
+            long throwsBefore = fixture.queue.packets.stream().filter(packet -> packet instanceof C08PacketPlayerBlockPlacement).count();
+            fixture.player.ticksExisted++;
+            fix.beginRotationTick();
+            fly.prepareRewoundRotation();
+            antiAim.applyFallback();
+            assertTrue(fix.ownsRotation(antiAim.getId()));
+            walk(fixture);
+            assertEquals(throwsBefore, fixture.queue.packets.stream().filter(packet -> packet instanceof C08PacketPlayerBlockPlacement).count());
             fly.setEnabled(false);
+            antiAim.setEnabled(false);
         }
     }
 

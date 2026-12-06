@@ -1,12 +1,10 @@
 #version 120
 
 uniform sampler2D Mask;
-uniform sampler2D MaskDepth;
-uniform sampler2D SceneDepth;
+#include "ShaderEspOcclusion.glsl"
 uniform sampler2D Field;
 uniform vec2 Size;
 uniform vec2 FieldSize;
-uniform int ClipScene;
 uniform int Waves;
 uniform float Reach;
 uniform float Softness;
@@ -24,10 +22,13 @@ void main() {
     vec2 delta = (UV - seed) * Size;
     float distance = max(0.0, length(delta) - 0.5);
     if (distance > Reach) discard;
-    if (ClipScene != 0 && texture2D(MaskDepth, seed).r > texture2D(SceneDepth, UV).r + 0.000001) discard;
     vec4 color = texture2D(Mask, seed);
     if (color.a < 0.002) discard;
     vec3 tint = color.rgb / color.a;
+    if (behindWall(seed, UV)) {
+        tint = OccludedColor.rgb;
+        color.a *= OccludedColor.a;
+    }
 
     float alpha;
     float fade = 1.0 - smoothstep(Reach * 0.38, Reach, distance);

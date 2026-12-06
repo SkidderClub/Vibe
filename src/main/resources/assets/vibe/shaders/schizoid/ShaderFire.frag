@@ -2,9 +2,7 @@
 
 varying vec2 UV;
 uniform sampler2D Mask;
-uniform sampler2D MaskDepth;
-uniform sampler2D SceneDepth;
-uniform int ClipScene;
+#include "ShaderEspOcclusion.glsl"
 uniform vec2 Size;
 uniform float Width;
 uniform float Height;
@@ -96,9 +94,11 @@ void main() {
         heat = 0.05;
     }
     if (fire.a < 0.003) discard;
-    if (ClipScene != 0 && texture2D(MaskDepth, source).r > texture2D(SceneDepth, UV).r + 0.000001) discard;
-
     vec3 tint = fire.rgb / fire.a;
+    if (behindWall(source, UV)) {
+        tint = OccludedColor.rgb;
+        fire.a *= OccludedColor.a;
+    }
     float warm = smoothstep(0.0, 0.5, tint.r - tint.b);
     vec3 hotColor = mix(vec3(1.0), vec3(1.0, 0.86, 0.48), warm);
     vec3 color = mix(tint * (0.76 + 0.24 * energy), hotColor, heat * heat * 0.76);

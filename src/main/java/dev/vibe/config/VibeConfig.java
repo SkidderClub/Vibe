@@ -238,7 +238,7 @@ public final class VibeConfig {
         // Version 3 distinguishes deliberate selections from the former stock ArrayList list.
         root.addProperty("format", FORMAT_VERSION);
         root.addProperty("toggleFeedbackVersion", 1);
-        root.addProperty("hudBarVersion", 1);
+        root.addProperty("hudBarVersion", 2);
         root.addProperty("criticalsModeVersion", 1);
         root.addProperty("qolAntiCrashVersion", 1);
         if (Vibe.getInstance() != null && Vibe.getInstance().getHudManager() != null)
@@ -599,6 +599,7 @@ public final class VibeConfig {
                 }
                 if (module instanceof HudModule) {
                     if (getInt(root, "format", 1) < 3) ((HudModule) module).migrateLegacyArrayListModules();
+                    if (getInt(root, "hudBarVersion", 0) < 2) ((HudModule) module).bar.addChestStealerSource();
                     // Opt older profiles into the new widget once; saved off choices remain off.
                     if (!root.has("toggleFeedbackVersion") || !root.has("hudBarVersion")) {
                         Set<String> elements = ((HudModule) module).getHudElements().copyValue();

@@ -293,6 +293,8 @@ public final class ClientEvents {
             dev.vibe.features.FeatureHooks.rotate();
             ChestStealerModule chestStealer = Vibe.getInstance().getModuleManager().getModule(ChestStealerModule.class);
             if (chestStealer != null) chestStealer.applyRotation();
+            FlyModule flight = Vibe.getInstance().getModuleManager().getModule(FlyModule.class);
+            if (flight != null) flight.prepareRewoundRotation();
             if (moveFix != null) {
                 moveFix.tick();
                 moveFix.installInputHook();
@@ -1085,6 +1087,12 @@ public final class ClientEvents {
         if (hypixel != null && hypixel.blockEscapeMenu() && event.gui instanceof net.minecraft.client.gui.GuiIngameMenu) {
             event.setCanceled(true);
             return;
+        }
+        ChestStealerModule chestStealer = Vibe.getInstance().getModuleManager().getModule(ChestStealerModule.class);
+        if (chestStealer != null) {
+            boolean openingChest = event.gui instanceof GuiChest;
+            chestStealer.onGuiOpening(event);
+            if (openingChest && event.gui == null) dev.vibe.easter.EasterEggs.INSTANCE.chestOpened();
         }
         ScriptRuntime scripts = Vibe.getInstance().getScriptRuntime();
         if (scripts != null) scripts.gui(event.gui == null ? "" : event.gui.getClass().getSimpleName(), event.gui != null);

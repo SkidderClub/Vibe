@@ -60,16 +60,6 @@ public final class ShaderEspRenderer {
         finish();
     }
 
-    static boolean needsWorldDepth(EspModule esp) {
-        for (ShaderEffect effect : ShaderEffect.DRAW_ORDER) {
-            if (!esp.getModes().isSelected(effect.label)) continue;
-            for (int profile = 0; profile < 3; profile++) {
-                if (!esp.getShader(effect, profile).throughWalls.isEnabled()) return true;
-            }
-        }
-        return false;
-    }
-
     static void captureWorld(EspModule esp, int profile, int team, boolean hurt, float opacity, double distanceSq, Runnable model) {
         captureEffects(esp, profile, team, hurt, opacity, distanceSq, true, false, model);
     }
@@ -83,7 +73,7 @@ public final class ShaderEspRenderer {
             if (!esp.getModes().isSelected(effect.label)) continue;
             ShaderSettings settings = esp.getShader(effect, profile);
             double range = settings.range.getDouble();
-            if (distanceSq > range * range || (occluded && !settings.throughWalls.isEnabled())) continue;
+            if (distanceSq > range * range) continue;
             float alpha = opacity * settings.opacity.getFloat() / 100F;
             boolean global = settings.colorMode.is("Global Gradient");
             if (global && gradient == null) {
@@ -91,11 +81,12 @@ public final class ShaderEspRenderer {
             }
             int color = global ? 0xFFFFFFFF : settings.resolveColor(team, hurt, seconds());
             int tint = Math.round((color >>> 24) * alpha) << 24 | ((override == 0 ? color : override) & 0xFFFFFF);
-            capture(resolved, settings, tint, global ? gradient : null, override, world, model);
+            capture(resolved, settings, tint, global ? gradient : null, override, world, occluded, model);
         }
     }
 
-    static void capture(int profile, ShaderSettings settings, int color, EspGradient gradient, int override, boolean world, Runnable model) {
+    private static void capture(int profile, ShaderSettings settings, int color, EspGradient gradient, int override,
+                                boolean world, boolean occluded, Runnable model) {
         int alpha = color >>> 24;
         if (alpha == 0 || !supported() || !preparePrograms(settings.effect)) return;
         try (EffectState state = new EffectState()) {
@@ -105,7 +96,7 @@ public final class ShaderEspRenderer {
             if (width <= 0 || height <= 0) return;
             int skin = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
             Mask mask = MASKS[settings.effect.ordinal()][profile];
-            if (mask.settings != null && !mask.matches(state.destination(), x, y, width, height)) composite(mask);
+            if (mask.settings != null && !mask.matches(state.destination(), x, y, width, height, world, occluded)) composite(mask);
             if (!mask.bind(width, height)) {
                 unavailable = true;
                 for (Mask[] profiles : MASKS) for (Mask entry : profiles) entry.release();
@@ -131,12 +122,10 @@ public final class ShaderEspRenderer {
             geometryProgram.vec4("Color", (color >> 16 & 255) / 255F, (color >> 8 & 255) / 255F,
                     (color & 255) / 255F, alpha / 255F);
             bindGradient(gradient, override, width, height);
-            boolean clip = ChamsSceneDepth.bind(geometryProgram, world && !settings.throughWalls.isEnabled());
-            geometryProgram.integer("SceneSide", clip ? 1 : -1);
-            if (clip) ChamsSceneDepth.origin(geometryProgram, true);
             model.run();
             mask.settings = settings;
-            mask.clipScene = clip;
+            mask.world = world;
+            mask.occluded = occluded;
             mask.destination = state.destination();
             mask.x = x;
             mask.y = y;
@@ -185,7 +174,11 @@ public final class ShaderEspRenderer {
             program.bind();
             program.integer("Mask", 0);
             program.integer("MaskDepth", 1);
-            program.integer("ClipScene", ChamsSceneDepth.bind(program, mask.clipScene) ? 1 : 0);
+            boolean worldDepth = ChamsSceneDepth.bind(program, mask.world);
+            program.integer("OcclusionMode", mask.occluded ? 2 : worldDepth ? 1 : 0);
+            int behind = settings.behindWallsColor.getArgb();
+            program.vec4("OccludedColor", (behind >> 16 & 255) / 255F, (behind >> 8 & 255) / 255F,
+                    (behind & 255) / 255F, (behind >>> 24) / 255F);
             program.vec2("Size", mask.width, mask.height);
             if (fire) {
                 FireSettings flame = (FireSettings) settings;
@@ -334,10 +327,11 @@ public final class ShaderEspRenderer {
     private static final class Mask {
         int framebuffer, texture, depth, width, height, destination, x, y;
         ShaderSettings settings;
-        boolean clipScene;
+        boolean world, occluded;
 
-        boolean matches(int destination, int x, int y, int width, int height) {
-            return this.destination == destination && this.x == x && this.y == y && this.width == width && this.height == height;
+        boolean matches(int destination, int x, int y, int width, int height, boolean world, boolean occluded) {
+            return this.destination == destination && this.x == x && this.y == y && this.width == width && this.height == height
+                    && this.world == world && this.occluded == occluded;
         }
 
         boolean bind(int w, int h) {

@@ -13,15 +13,16 @@ import java.util.function.Function;
 
 public final class ProgressBarSettings {
     static final String FLY = "Rewound Fly", BED = "BedAura", PHASE = "Phase", CHATTER = "Chatter BlinkPhase";
+    static final String CHEST = "ChestStealer";
     public final List<Setting<?>> all = new ArrayList<>();
     final MultiSelectSetting sources;
     final ModeSetting colorMode;
     final ColorSetting fill, fade, track, outlineColor, textColor;
     final NumberSetting width, height, radius, rainbowSpeed;
-    final BooleanSetting outline, bubbles, glow, labels, bedPercentage;
+    final BooleanSetting outline, bubbles, glow, labels, bedPercentage, chestPercentage;
 
     public ProgressBarSettings(Function<Setting<?>, Setting<?>> register) {
-        List<String> options = Arrays.asList(FLY, BED, PHASE, CHATTER);
+        List<String> options = Arrays.asList(FLY, BED, PHASE, CHATTER, CHEST);
         sources = new MultiSelectSetting("Bar Sources", options, options);
         width = new NumberSetting("Bar Width", 100, 48, 260, 1);
         height = new NumberSetting("Bar Height", 4, 2, 24, 1);
@@ -37,10 +38,16 @@ public final class ProgressBarSettings {
         bubbles = new BooleanSetting("Bar Bubble Effect", false);
         labels = new BooleanSetting("Bar Source Labels", false);
         bedPercentage = new BooleanSetting("Bar BedAura Percentage", true, () -> sources.isSelected(BED));
+        chestPercentage = new BooleanSetting("Bar ChestStealer Percentage", true, () -> sources.isSelected(CHEST));
         textColor = new ColorSetting("Bar Text Color", 0xFFF0F4FF,
-                () -> labels.isEnabled() || sources.isSelected(BED) && bedPercentage.isEnabled());
+                () -> labels.isEnabled() || sources.isSelected(BED) && bedPercentage.isEnabled()
+                        || sources.isSelected(CHEST) && chestPercentage.isEnabled());
         all.addAll(Arrays.asList(sources, width, height, radius, colorMode, fill, fade, rainbowSpeed, track,
-                outline, outlineColor, glow, bubbles, labels, bedPercentage, textColor));
+                outline, outlineColor, glow, bubbles, labels, bedPercentage, chestPercentage, textColor));
         all.forEach(register::apply);
+    }
+
+    public void addChestStealerSource() {
+        if (!sources.isSelected(CHEST)) sources.toggle(CHEST);
     }
 }

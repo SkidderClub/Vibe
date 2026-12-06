@@ -2,8 +2,10 @@ package dev.vibe.movement;
 
 import dev.vibe.chat.ClientChat;
 import dev.vibe.combat.CombatTimerAccess;
+import dev.vibe.features.FeatureModule;
 import dev.vibe.inventory.HotbarSwitches;
 import dev.vibe.module.impl.movement.FlyModule;
+import dev.vibe.module.impl.movement.MoveFixModule;
 import dev.vibe.network.PacketDelayService;
 import java.lang.reflect.Field;
 import java.util.concurrent.TimeUnit;
@@ -33,7 +35,6 @@ public final class AdjustFlight {
     private long started, hoverStarted, boostUntil;
     private long damageDeadline;
     private boolean timerOwned, rotated;
-    private float originalPitch;
     private float previousTimer, lastTimer;
     private volatile boolean blinking;
 
@@ -144,9 +145,28 @@ public final class AdjustFlight {
     }
 
     public void endWalking() {
-        if (rotated && owner != null)
-            owner.rotationPitch = originalPitch;
+        MoveFixModule fix = FeatureModule.module(MoveFixModule.class);
+        if (fix != null) fix.clearFakeRotation(module.getId());
         rotated = false;
+    }
+
+    /** Reserve the downward aim before vanilla samples movement and AntiAim applies its fallback. */
+    public boolean prepareRotation() {
+        MoveFixModule fix = FeatureModule.module(MoveFixModule.class);
+        if (fix == null) return false;
+        if (owner == null || owner != mc.thePlayer || world != mc.theWorld || owner.isDead
+                || mc.currentScreen != null || mc.playerController == null || owner.isSpectator()
+                || projectileStage >= 2 || !projectileMatches(owner.inventory.getStackInSlot(projectileSlot))) {
+            fix.clearFakeRotation(module.getId());
+            return false;
+        }
+        fix.setFakeRotation(module.getId(), owner.rotationYaw, 90F);
+        return true;
+    }
+
+    private boolean projectileMatches(ItemStack stack) {
+        return stack != null && stack.stackSize > 0 && (state == State.PEARL && stack.getItem() instanceof ItemEnderPearl
+                || state == State.FIREBALL && stack.getItem() instanceof ItemFireball);
     }
 
     public void reset() {
@@ -221,10 +241,8 @@ public final class AdjustFlight {
             hoverStarted = System.currentTimeMillis();
             ClientChat.send("Fly: Getting ready to fly.");
         } else if ((state == State.PEARL || state == State.FIREBALL) && projectileStage < 2) {
-            originalPitch = mc.thePlayer.rotationPitch;
-            mc.thePlayer.rotationPitch = 90;
-            rotated = true;
-            projectileStage = 1;
+            rotated = prepareRotation();
+            if (rotated) projectileStage = 1;
         }
 
         if (module.rewoundBobbing.is("Always") || state == State.DAMAGE && module.rewoundBobbing.is("Normal only"))
@@ -235,24 +253,27 @@ public final class AdjustFlight {
         if (!rotated) return;
         try {
             if (owner != mc.thePlayer || world != mc.theWorld || !module.isEnabled()) return;
+            MoveFixModule fix = FeatureModule.module(MoveFixModule.class);
+            if (fix == null || !fix.ownsRotation(module.getId()) || fix.getRotationPitch() != 90F) return;
             final HotbarSwitches.Lease lease = HotbarSwitches.acquire(module, module.rewoundSwitching, projectileSlot, HotbarSwitches.PROJECTILE + 5);
             if (lease == null) return;
             try {
-                if (!lease.active()) return;
-                final int scope = HotbarSwitches.beginActionHook();
-                try {
-                    mc.playerController.sendUseItem(mc.thePlayer, mc.theWorld, HotbarSwitches.stack());
-                    projectileStage = 2;
-                } finally {
-                    HotbarSwitches.endActionHook(scope);
-                }
+                if (!lease.active() || !projectileMatches(lease.stack())) return;
+                fix.withActionRotation(module.getId(), () -> {
+                    final int scope = HotbarSwitches.beginActionHook();
+                    try {
+                        mc.playerController.sendUseItem(mc.thePlayer, mc.theWorld, HotbarSwitches.stack());
+                        projectileStage = 2;
+                        return true;
+                    } finally {
+                        HotbarSwitches.endActionHook(scope);
+                    }
+                });
             } finally {
                 lease.close();
             }
         } finally {
-            if (owner != null)
-                owner.rotationPitch = originalPitch;
-            rotated = false;
+            endWalking();
         }
     }
 

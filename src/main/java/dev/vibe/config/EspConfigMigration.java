@@ -16,6 +16,16 @@ final class EspConfigMigration {
         if(esp==null&&skeletal!=null) {esp=new JsonObject();esp.addProperty("id","esp");modules.add(esp);}
         if(esp==null)return;
         JsonObject settings=settings(esp);
+        for (String profile : new String[]{"", "Friends ", "Targets "}) {
+            for (String shader : new String[]{"ShaderFire", "ShaderGlow", "ShaderWaves"}) {
+                String prefix = profile + shader + " ";
+                JsonElement previous = settings.remove(prefix + "Through Walls");
+                if (previous != null && previous.isJsonPrimitive() && !previous.getAsBoolean()
+                        && !settings.has(prefix + "Behind Walls Color")) {
+                    settings.addProperty(prefix + "Behind Walls Color", "#B681FF00");
+                }
+            }
+        }
         if(!settings.has("2D Box Enabled")) {
             copy(settings,settings,"Names","2D Name Enabled");
             copy(settings,settings,"Health Bar","2D Health Bar Enabled");

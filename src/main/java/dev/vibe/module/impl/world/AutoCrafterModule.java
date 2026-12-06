@@ -30,6 +30,7 @@ public final class AutoCrafterModule extends dev.vibe.module.Module {
     private int gridSize;
     private int inventoryStart;
     private Recipe recipe;
+    private int batchSize = 1;
     private int source = -1;
     private ItemStack carried;
     private long due;
@@ -66,6 +67,7 @@ public final class AutoCrafterModule extends dev.vibe.module.Module {
             recipe = workbench ? planner.next(items, usable, selected, material.getValue())
                     : planner.nextInventoryRecipe(items, usable, selected);
             if (recipe == null) { due = now + 250; return; }
+            batchSize = 1;
         }
         ItemStack cursor = mc.thePlayer.inventory.getItemStack();
         if (!validGrid()) { abort(); return; }
@@ -77,7 +79,9 @@ public final class AutoCrafterModule extends dev.vibe.module.Module {
                 if (carried == null || !same(cursor, carried)) { abort(); return; }
                 int target = missingFor(cursor);
                 if (target >= 0) {
-                    if (click(target, 1, 0, clickDelay)) {
+                    int remaining = batchSize - gridCount(target);
+                    int button = batchSize > 1 && cursor.stackSize <= remaining ? 0 : 1;
+                    if (click(target, button, 0, clickDelay)) {
                         ItemStack after = mc.thePlayer.inventory.getItemStack();
                         if (after == null) { source = -1; carried = null; }
                         else carried = after.copy();
@@ -96,6 +100,10 @@ public final class AutoCrafterModule extends dev.vibe.module.Module {
         if (missing >= 0) {
             Ingredient wanted = recipe.grid[missing - 1]; int from = findIngredient(wanted);
             if (from < 0) { abort(); return; }
+            if (recipe.maxCrafts > 1 && gridCount(missing) == 0) {
+                batchSize = planBatch(table.getSlot(from));
+                if (batchSize == 0) { abort(); return; }
+            }
             ItemStack expected = table.getSlot(from).getStack().copy();
             if (click(from, 0, 0, clickDelay)) {
                 ItemStack after = mc.thePlayer.inventory.getItemStack();
@@ -106,10 +114,9 @@ public final class AutoCrafterModule extends dev.vibe.module.Module {
         }
         if (!recipe.matchesOutput(table.getSlot(0).getStack())) { abort(); return; }
         if (!readyResult) { readyResult = true; due = now + pick(craftDelay); return; }
-        if (!canFit(recipe.output)) return;
+        if (outputRoom(recipe.output) < batchSize * recipe.output.stackSize) return;
         if (click(0, 0, 1, recipeDelay)) {
-            // A shift-click consumes exactly the single recipe placed above. Rejected state
-            // is not replayed as another click or cleared out from underneath the server.
+            // Shift-click crafts the whole staged batch through the vanilla result slot.
             recipe = null; readyResult = false; carried = null; source = -1;
         }
     }
@@ -121,12 +128,26 @@ public final class AutoCrafterModule extends dev.vibe.module.Module {
     private boolean validGrid() {
         for (int i = 1; i <= gridSize; i++) {
             ItemStack s = table.getSlot(i).getStack(); Ingredient ingredient = recipe.grid[i - 1];
-            if (s != null && (ingredient == null || !ingredient.matches(s) || s.stackSize != 1)) return false;
+            if (s != null && (ingredient == null || !ingredient.matches(s) || s.stackSize > batchSize)) return false;
         }
         return true;
     }
-    private int missingFor(ItemStack s) { for (int i = 1; i <= gridSize; i++) if (recipe.grid[i - 1] != null && table.getSlot(i).getStack() == null && recipe.grid[i - 1].matches(s)) return i; return -1; }
-    private int firstMissing() { for (int i = 1; i <= gridSize; i++) if (recipe.grid[i - 1] != null && table.getSlot(i).getStack() == null) return i; return -1; }
+    private int missingFor(ItemStack stack) {
+        for (int i = 1; i <= gridSize; i++) {
+            Ingredient ingredient = recipe.grid[i - 1];
+            if (ingredient != null && ingredient.matches(stack) && gridCount(i) < batchSize
+                    && CursorClicks.canPlace(table.getSlot(i), stack)) return i;
+        }
+        return -1;
+    }
+    private int firstMissing() {
+        for (int i = 1; i <= gridSize; i++) if (recipe.grid[i - 1] != null && gridCount(i) < batchSize) return i;
+        return -1;
+    }
+    private int gridCount(int slot) {
+        ItemStack stack = table.getSlot(slot).getStack();
+        return stack == null ? 0 : stack.stackSize;
+    }
     private boolean emptyGrid() { for (int i = 1; i <= gridSize; i++) if (table.getSlot(i).getHasStack()) return false; return true; }
     private int findIngredient(Ingredient ingredient) {
         InventoryLayout layout = layout();
@@ -140,14 +161,24 @@ public final class AutoCrafterModule extends dev.vibe.module.Module {
         ItemStack existing = table.getSlot(slot).getStack();
         return existing == null || (same(existing, s) && existing.stackSize + s.stackSize <= Math.min(existing.getMaxStackSize(), table.getSlot(slot).getSlotStackLimit()));
     }
-    private boolean canFit(ItemStack s) {
-        int remaining = s.stackSize;
+    private int planBatch(Slot sourceSlot) {
+        ItemStack input = sourceSlot.getStack();
+        ItemStack output = recipe.output;
+        int requested = Math.min(recipe.maxCrafts, Math.min(input.stackSize, input.getMaxStackSize()));
+        int room = outputRoom(output);
+        // The source slot can store planks only when every log in it is used.
+        int freedRoom = Math.min(output.getMaxStackSize(), sourceSlot.getSlotStackLimit());
+        if (requested == input.stackSize && requested * output.stackSize <= room + freedRoom) return requested;
+        return Math.min(requested, room / output.stackSize);
+    }
+    private int outputRoom(ItemStack s) {
+        int room = 0;
         for (int i = inventoryStart; i < table.inventorySlots.size(); i++) {
             ItemStack existing = table.getSlot(i).getStack();
-            if (existing == null) remaining -= Math.min(s.getMaxStackSize(), table.getSlot(i).getSlotStackLimit());
-            else if (same(existing, s)) remaining -= Math.max(0, Math.min(existing.getMaxStackSize(), table.getSlot(i).getSlotStackLimit()) - existing.stackSize);
+            if (existing == null) room += Math.min(s.getMaxStackSize(), table.getSlot(i).getSlotStackLimit());
+            else if (same(existing, s)) room += Math.max(0, Math.min(existing.getMaxStackSize(), table.getSlot(i).getSlotStackLimit()) - existing.stackSize);
         }
-        return remaining <= 0;
+        return room;
     }
     private int emptyInventorySlot() { for (int i = inventoryStart; i < table.inventorySlots.size(); i++) if (!table.getSlot(i).getHasStack()) return i; return -1; }
     private static boolean same(ItemStack a, ItemStack b) { return a != null && b != null && ItemStack.areItemsEqual(a, b) && ItemStack.areItemStackTagsEqual(a, b); }

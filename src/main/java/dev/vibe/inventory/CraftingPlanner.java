@@ -5,7 +5,7 @@ import net.minecraft.enchantment.*;
 import net.minecraft.init.*;
 import net.minecraft.item.*;
 
-/** Pure, live-inventory crafting decisions. Each plan makes one necessary item or prerequisite. */
+/** Pure, live-inventory crafting decisions for gear, prerequisites and bulk planks. */
 public final class CraftingPlanner {
     public static final class Ingredient {
         public final Item item; public final int metadata;
@@ -16,7 +16,13 @@ public final class CraftingPlanner {
         public final String name;
         public final ItemStack output;
         public final Ingredient[] grid;
-        Recipe(String name, ItemStack output, Ingredient[] grid) { this.name = name; this.output = output; this.grid = grid; }
+        public final int maxCrafts;
+        Recipe(String name, ItemStack output, Ingredient[] grid) {
+            this(name, output, grid, 1);
+        }
+        Recipe(String name, ItemStack output, Ingredient[] grid, int maxCrafts) {
+            this.name = name; this.output = output; this.grid = grid; this.maxCrafts = maxCrafts;
+        }
         public boolean matchesOutput(ItemStack s) { return s != null && ItemStack.areItemsEqual(output, s) && s.stackSize == output.stackSize; }
     }
     private static final class Material {
@@ -52,7 +58,8 @@ public final class CraftingPlanner {
                 Ingredient stick = new Ingredient(Items.stick, -1), planks = new Ingredient(Item.getItemFromBlock(Blocks.planks), -1);
                 if (count(inventory, usable, resource) < 2) {
                     if (m.resource == planks.item) {
-                        Recipe prerequisite = planks(inventory, usable);
+                        int requiredPlanks = count(inventory, usable, stick) > 0 ? 2 : 4;
+                        Recipe prerequisite = planks(inventory, usable, 9, gear, requiredPlanks - count(inventory, usable, planks));
                         if (prerequisite != null) return prerequisite;
                     }
                     continue;
@@ -61,7 +68,7 @@ public final class CraftingPlanner {
                 int requiredPlanks = m.resource == planks.item ? 4 : 2;
                 if (count(inventory, usable, planks) >= requiredPlanks)
                     return shaped("Sticks", new ItemStack(Items.stick, 4), planks, new int[]{1,4}, null, new int[0]);
-                Recipe prerequisite = planks(inventory, usable);
+                Recipe prerequisite = planks(inventory, usable, 9, gear, requiredPlanks - count(inventory, usable, planks));
                 if (prerequisite != null) return prerequisite;
                 if (m.resource == planks.item) continue;
                 // Reserve the resources for the requested sword until its stick can be made.
@@ -94,14 +101,15 @@ public final class CraftingPlanner {
             if (count(inventory, usable, wood) >= 5) {
                 return shaped("Boat", new ItemStack(Items.boat), wood, new int[]{0, 2, 3, 4, 5}, null, new int[0]);
             }
-            return planks(inventory, usable, 9);
+            return planks(inventory, usable, 9, gear, 5 - count(inventory, usable, wood));
         }
-        return gear.contains("Planks") ? planks(inventory, usable, 9) : null;
+        return gear.contains("Planks") ? planks(inventory, usable, 9, gear, 0) : null;
     }
     public Recipe nextInventoryRecipe(ItemStack[] inventory, boolean[] usable, Set<String> gear) {
         Ingredient wood = new Ingredient(Item.getItemFromBlock(Blocks.planks), -1);
-        boolean boatNeedsWood = gear.contains("Boat") && !has(inventory, Items.boat) && count(inventory, usable, wood) < 5;
-        return gear.contains("Planks") || boatNeedsWood ? planks(inventory, usable, 4) : null;
+        int missingPlanks = 5 - count(inventory, usable, wood);
+        boolean boatNeedsWood = gear.contains("Boat") && !has(inventory, Items.boat) && missingPlanks > 0;
+        return gear.contains("Planks") || boatNeedsWood ? planks(inventory, usable, 4, gear, missingPlanks) : null;
     }
     private static boolean has(ItemStack[] inventory, Item item) {
         for (ItemStack stack : inventory) if (stack != null && stack.getItem() == item && stack.stackSize > 0) return true;
@@ -110,17 +118,15 @@ public final class CraftingPlanner {
     private static int rank(ItemArmor.ArmorMaterial material) {
         switch (material) { case DIAMOND:return 4;case IRON:return 3;case CHAIN:return 2;case GOLD:return 1;default:return 0; }
     }
-    private static Recipe planks(ItemStack[] inventory, boolean[] usable) {
-        return planks(inventory, usable, 9);
-    }
-    private static Recipe planks(ItemStack[] inventory, boolean[] usable, int gridSize) {
+    private static Recipe planks(ItemStack[] inventory, boolean[] usable, int gridSize, Set<String> gear, int missingPlanks) {
         for (int i = 0; i < inventory.length; i++) if (usable[i] && inventory[i] != null) {
             ItemStack log = inventory[i]; Item item = log.getItem();
             if (item == Item.getItemFromBlock(Blocks.log) || item == Item.getItemFromBlock(Blocks.log2)) {
                 int metadata = (log.getMetadata() & 3) + (item == Item.getItemFromBlock(Blocks.log2) ? 4 : 0);
                 Ingredient[] grid = new Ingredient[gridSize];
                 grid[gridSize == 9 ? 4 : 0] = new Ingredient(item, log.getMetadata());
-                return new Recipe("Planks", new ItemStack(Blocks.planks, 4, metadata), grid);
+                int maxCrafts = gear.contains("Planks") ? Integer.MAX_VALUE : (missingPlanks + 3) / 4;
+                return new Recipe("Planks", new ItemStack(Blocks.planks, 4, metadata), grid, maxCrafts);
             }
         }
         return null;

@@ -18,4 +18,18 @@ public class EspConfigMigrationTest {
         EspConfigMigration.migrate(modules);JsonObject s=modules.get(0).getAsJsonObject().getAsJsonObject("settings");
         assertFalse(s.get("2D Name Enabled").getAsBoolean());assertEquals(456,s.get("Skeletal Color").getAsInt());
     }
+
+    @Test public void hiddenShadersMigrateToTransparentWallColorsAndKeepExplicitColors() {
+        JsonArray modules = new JsonParser().parse("[{id:'esp',settings:{'ShaderFire Through Walls':false,"
+                + "'Friends ShaderGlow Through Walls':true,'Targets ShaderWaves Through Walls':false,"
+                + "'Targets ShaderWaves Behind Walls Color':'#00FFFFFF'}}]").getAsJsonArray();
+        EspConfigMigration.migrate(modules);
+        JsonObject settings = modules.get(0).getAsJsonObject().getAsJsonObject("settings");
+        assertEquals("#B681FF00", settings.get("ShaderFire Behind Walls Color").getAsString());
+        assertFalse(settings.has("Friends ShaderGlow Behind Walls Color"));
+        assertEquals("#00FFFFFF", settings.get("Targets ShaderWaves Behind Walls Color").getAsString());
+        assertFalse(settings.has("ShaderFire Through Walls"));
+        assertFalse(settings.has("Friends ShaderGlow Through Walls"));
+        assertFalse(settings.has("Targets ShaderWaves Through Walls"));
+    }
 }

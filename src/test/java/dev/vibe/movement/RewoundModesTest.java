@@ -336,7 +336,8 @@ public class RewoundModesTest implements Opcodes {
         final SpeedModule speed; final NoFallModule fall; final NoSlowModule slow; final KillAuraModule aura;
         Fixture() throws Exception { this(true); }
         Fixture(boolean hooked) throws Exception { this(hooked, false); }
-        Fixture(boolean hooked, boolean nativeJump) throws Exception {
+        Fixture(boolean hooked, boolean nativeJump) throws Exception { this(hooked, nativeJump, false); }
+        Fixture(boolean hooked, boolean nativeJump, boolean packetRotations) throws Exception {
             dev.vibe.camera.DroneCollisionsTest.registerBlocks();
             mc = PathTestFixture.allocate(Minecraft.class); PathTestFixture.set(Minecraft.class, null, "theMinecraft", mc);
             mc.gameSettings = new GameSettings();
@@ -344,7 +345,7 @@ public class RewoundModesTest implements Opcodes {
             PathTestFixture.set(Minecraft.class, mc, "timer", timer);
             world = PathTestFixture.allocate(FixtureWorld.class); mc.theWorld = world;
             world.loaded = true; world.underBlock = net.minecraft.init.Blocks.stone.getDefaultState(); world.obstacles = new ArrayList<>();
-            player = nativePlayer(hooked, nativeJump); mc.thePlayer = player; player.worldObj = world; player.effects = new HashMap<>();
+            player = nativePlayer(hooked, nativeJump, packetRotations); mc.thePlayer = player; player.worldObj = world; player.effects = new HashMap<>();
             health(player);
             player.movementInput = new MovementInput(); player.movementInput.moveForward = player.moveForward = 1;
             player.inventory = new InventoryPlayer(player); player.inventory.mainInventory[0] = new ItemStack(Items.iron_sword);
@@ -373,12 +374,13 @@ public class RewoundModesTest implements Opcodes {
     }
 
     /** Keep the actual transformed walking bytecode, inheriting deterministic test-only entity responses. */
-    private static Player nativePlayer(boolean hooked, boolean nativeJump) throws Exception {
+    private static Player nativePlayer(boolean hooked, boolean nativeJump, boolean packetRotations) throws Exception {
         String original = "net/minecraft/client/entity/EntityPlayerSP", name = "dev/vibe/movement/NativeRewoundPlayer";
         byte[] bytes;
         try (InputStream in = EntityPlayerSP.class.getResourceAsStream("EntityPlayerSP.class"); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192]; for (int n; (n = in.read(buffer)) != -1;) out.write(buffer, 0, n); bytes = out.toByteArray();
         }
+        if (packetRotations) bytes = new dev.vibe.core.MoveFixTransformer().transform(original.replace('/', '.'), original.replace('/', '.'), bytes);
         ClassNode node = new ClassNode(); new ClassReader(hooked ? new RewoundTransformer().transform(original.replace('/', '.'), original.replace('/', '.'), bytes) : bytes).accept(node, 0);
         node.name = name; node.superName = org.objectweb.asm.Type.getInternalName(Player.class);
         for (Iterator<?> it = node.methods.iterator(); it.hasNext();) {

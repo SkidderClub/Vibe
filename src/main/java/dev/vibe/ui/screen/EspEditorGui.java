@@ -311,6 +311,7 @@ public final class EspEditorGui extends GuiScreen {
         EspModule.ShaderSettings shader=esp.getShader(effect,esp.editingProfile());
         setting(shader.colorMode,"Color mode");
         setting(shader.color,shader.colorMode.is("Rainbow")?"Rainbow alpha":"Color");
+        setting(shader.behindWallsColor,"Behind walls color");
         setting(shader.fadeColor,"Fade color");
         setting(shader.colorSpeed,"Color speed");
         setting(shader.opacity,"Opacity");
@@ -333,7 +334,6 @@ public final class EspEditorGui extends GuiScreen {
             setting(waves.speed,"Wave speed");
         }
         setting(shader.range,"Player range");
-        setting(shader.throughWalls,"Through walls");
     }
     private void profileRows(String title,EspModule.ProfileSettings p) {
         header(title,1);if(collapsed.contains(title))return;

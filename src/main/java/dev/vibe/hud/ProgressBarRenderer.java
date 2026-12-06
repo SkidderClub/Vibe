@@ -6,6 +6,7 @@ import dev.vibe.module.impl.client.ChatterModule;
 import dev.vibe.module.impl.movement.FlyModule;
 import dev.vibe.module.impl.movement.PhaseModule;
 import dev.vibe.module.impl.world.BedAuraModule;
+import dev.vibe.module.impl.world.ChestStealerModule;
 import dev.vibe.ui.RenderUtils;
 import java.awt.Color;
 import java.util.Arrays;
@@ -15,7 +16,7 @@ import net.minecraft.client.gui.ScaledResolution;
 
 final class ProgressBarRenderer {
     private static final String[] SOURCES = {ProgressBarSettings.FLY, ProgressBarSettings.BED,
-            ProgressBarSettings.PHASE, ProgressBarSettings.CHATTER};
+            ProgressBarSettings.PHASE, ProgressBarSettings.CHATTER, ProgressBarSettings.CHEST};
     private final long started = System.nanoTime();
     private final float[] progress = new float[SOURCES.length];
 
@@ -48,7 +49,7 @@ final class ProgressBarRenderer {
             drawBar(settings, x, y, width, height, value, time);
             y += height;
             if (labelHeight > 0 && hasLabel(settings, i)) {
-                String percent = i == 1 && settings.bedPercentage.isEnabled() ? (int) (value * 100) + "%" : "";
+                String percent = hasPercentage(settings, i) ? (int) (value * 100) + "%" : "";
                 String text = settings.labels.isEnabled() ? SOURCES[i] + (percent.isEmpty() ? "" : "  " + percent) : percent;
                 if (font.getStringWidth(text) > width && !percent.isEmpty()) text = percent;
                 text = font.trimStringToWidth(text, width);
@@ -77,10 +78,18 @@ final class ProgressBarRenderer {
             ChatterModule chatter = modules.getModule(ChatterModule.class);
             if (chatter != null && chatter.isEnabled()) progress[3] = chatter.blinkPhase().hudProgress();
         }
+        if (settings.sources.isSelected(ProgressBarSettings.CHEST)) {
+            ChestStealerModule chestStealer = modules.getModule(ChestStealerModule.class);
+            if (chestStealer != null) progress[4] = chestStealer.getLootHudProgress();
+        }
     }
 
     private static boolean hasLabel(ProgressBarSettings settings, int source) {
-        return settings.labels.isEnabled() || source == 1 && settings.bedPercentage.isEnabled();
+        return settings.labels.isEnabled() || hasPercentage(settings, source);
+    }
+
+    private static boolean hasPercentage(ProgressBarSettings settings, int source) {
+        return source == 1 && settings.bedPercentage.isEnabled() || source == 4 && settings.chestPercentage.isEnabled();
     }
 
     private static void drawBar(ProgressBarSettings settings, int x, int y, int width, int height, float progress, double time) {

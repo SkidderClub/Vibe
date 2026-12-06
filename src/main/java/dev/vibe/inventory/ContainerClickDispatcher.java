@@ -5,6 +5,7 @@ import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.inventory.Container;
 import org.lwjgl.input.Mouse;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 
 /**
  * One normal PlayerController window interaction at a time.
@@ -18,8 +19,13 @@ import java.util.function.LongSupplier;
 public final class ContainerClickDispatcher {
     private final Minecraft minecraft = Minecraft.getMinecraft();
     private final LongSupplier clock;
+    private final Predicate<Container> ownsHiddenWindow;
     public ContainerClickDispatcher() { this(System::currentTimeMillis); }
-    public ContainerClickDispatcher(LongSupplier clock) { this.clock = clock; }
+    public ContainerClickDispatcher(LongSupplier clock) { this(clock, container -> false); }
+    public ContainerClickDispatcher(LongSupplier clock, Predicate<Container> ownsHiddenWindow) {
+        this.clock = clock;
+        this.ownsHiddenWindow = ownsHiddenWindow;
+    }
     private long nextAllowed;
     private int activeWindow = -1;
     private int lastDispatchTick = Integer.MIN_VALUE;
@@ -33,7 +39,8 @@ public final class ContainerClickDispatcher {
         boolean dropCarried = CursorClicks.dropsCarried(slot, button, mode, carried);
         if (container == null || minecraft.thePlayer == null || minecraft.playerController == null
                 || (!dropCarried && (slot < 0 || slot >= container.inventorySlots.size()))
-                || (!(minecraft.currentScreen instanceof GuiContainer) && !PlayerInventorySession.owns(this))
+                || (!(minecraft.currentScreen instanceof GuiContainer) && !PlayerInventorySession.owns(this)
+                    && !(minecraft.currentScreen == null && ownsHiddenWindow.test(container)))
                 || minecraft.thePlayer.openContainer != container
                 || container.windowId != minecraft.thePlayer.openContainer.windowId) {
             reset();

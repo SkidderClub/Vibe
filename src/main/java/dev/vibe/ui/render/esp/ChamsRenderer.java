@@ -40,8 +40,7 @@ public final class ChamsRenderer {
         EspModule esp=vibe==null||vibe.getModuleManager()==null?null:vibe.getModuleManager().getModule(EspModule.class);
         Minecraft mc=Minecraft.getMinecraft();
         worldShaders = esp != null && esp.isEnabled() && esp.hasShaderEffects() && ShaderEspRenderer.supported();
-        boolean needsDepth = worldShaders && ShaderEspRenderer.needsWorldDepth(esp);
-        if(esp!=null&&esp.isEnabled()&&(esp.getModes().isSelected("Chams")||needsDepth)&&mc!=null&&mc.entityRenderer!=null&&mc.getFramebuffer()!=null) {
+        if(esp!=null&&esp.isEnabled()&&(esp.getModes().isSelected("Chams")||worldShaders)&&mc!=null&&mc.entityRenderer!=null&&mc.getFramebuffer()!=null) {
             try {ChamsSceneDepth.capture();}
             catch(RuntimeException|Error failure) {worldDepth--;worldShaders=false;ChamsSceneDepth.invalidate();throw failure;}
         }

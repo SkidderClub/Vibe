@@ -2,11 +2,14 @@ package dev.vibe.module.impl.world;
 
 import dev.vibe.Vibe;
 import dev.vibe.inventory.ContainerClickDispatcher;
+import dev.vibe.inventory.CursorClicks;
 import dev.vibe.inventory.InventoryLayout;
 import dev.vibe.inventory.InventoryLayout.Type;
+import dev.vibe.inventory.PlayerInventorySession;
 import dev.vibe.module.Category;
 import dev.vibe.module.Module;
 import dev.vibe.module.impl.client.InventoryEditorModule;
+import dev.vibe.module.impl.combat.KillAuraModule;
 import dev.vibe.setting.BooleanSetting;
 import dev.vibe.setting.ModeSetting;
 import dev.vibe.setting.NumberSetting;
@@ -16,12 +19,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.init.Items;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.ContainerPlayer;
+import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemArmor;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemFood;
@@ -34,27 +39,29 @@ import org.lwjgl.input.Keyboard;
 /**
  * Inventory sorter using RavenBS-style, one-action-at-a-time container I/O.
  * A plan is recomputed from the live container and only one vanilla
- * PlayerController.windowClick is sent per delay interval. Pickup swaps are
- * never queued as raw clicks: the carried stack is checked between each of
- * their steps, so a rejected transaction cannot desynchronise the next
- * click. A held stack is only ever placed or merged: clicking an occupied
- * slot while already holding an item would take that slot's item too.
+ * PlayerController.windowClick is sent per delay interval. Sorting uses
+ * number-key swaps so a world pickup between clicks cannot strand the item
+ * being sorted on the cursor. Before each swap, both slots are checked
+ * against the expected stacks.
  * A click that does not actually move the stack is abandoned, and the next
  * attempt waits longer each time instead of repeating the failed packet.
  */
 public final class InventoryManagerModule extends Module {
+    private static final int DEFAULT_FOOD_SLOTS = 8;
+    private static final int DEFAULT_BLOCK_SLOTS = 18;
     private final ModeSetting mode = addSetting(new ModeSetting("Mode", "OpenInv", "OpenInv", "Vanilla"));
     private final RangeSetting startDelay = addSetting(new RangeSetting("Start Delay (ms)", 160.0D, 320.0D, 0.0D, 2500.0D, 10.0D));
     private final RangeSetting delay = addSetting(new RangeSetting("Sort Delay (ms)", 80.0D, 150.0D, 0.0D, 1500.0D, 5.0D));
     private final BooleanSetting dropDuplicates = addSetting(new BooleanSetting("Drop Duplicates", false));
-    private final NumberSetting maxFoodSlots = addSetting(new NumberSetting("Max Food Slots", 8.0D, 0.0D, 36.0D, 1.0D));
-    private final NumberSetting maxBlockSlots = addSetting(new NumberSetting("Max Block Slots", 18.0D, 0.0D, 36.0D, 1.0D));
+    private final NumberSetting maxFoodSlots = addSetting(new NumberSetting("Max Food Slots", DEFAULT_FOOD_SLOTS, 0.0D, 36.0D, 1.0D));
+    private final NumberSetting maxBlockSlots = addSetting(new NumberSetting("Max Block Slots", DEFAULT_BLOCK_SLOTS, 0.0D, 36.0D, 1.0D));
     private final Minecraft minecraft = Minecraft.getMinecraft();
     private final Random random = new Random();
     private final ContainerClickDispatcher clicks = new ContainerClickDispatcher();
-    private final dev.vibe.inventory.PlayerInventorySession session=new dev.vibe.inventory.PlayerInventorySession(clicks);
+    private final PlayerInventorySession session = new PlayerInventorySession(clicks);
     private long lastInterval;
     private PendingAction pendingAction;
+    private Container activeContainer;
     private long startedAt;
     private long nextAction;
     private int cursorSlot = -1;
@@ -72,8 +79,9 @@ public final class InventoryManagerModule extends Module {
     public void tick() {
         AutoCrafterModule crafter = dev.vibe.features.FeatureModule.module(AutoCrafterModule.class);
         if (crafter != null && crafter.ownsInventoryCraft()) { resetRuntime(); return; }
-        if (dev.vibe.inventory.PlayerInventorySession.isBusy()&&!session.valid()) return;
-        if (!isEnabled() || minecraft.thePlayer == null || minecraft.theWorld==null || !canManage()) {
+        if (PlayerInventorySession.isBusy() && !session.valid()) return;
+        EntityPlayerSP player = minecraft.thePlayer;
+        if (!isEnabled() || player == null || minecraft.theWorld == null || minecraft.playerController == null || !canManage()) {
             resetRuntime();
             return;
         }
@@ -81,13 +89,23 @@ public final class InventoryManagerModule extends Module {
         // the active window. This is the same live-window guard RavenBS uses
         // before every delayedClick call.
         if ((minecraft.currentScreen!=null&&!(minecraft.currentScreen instanceof GuiInventory))
-                || minecraft.thePlayer.openContainer != minecraft.thePlayer.inventoryContainer
-                || !(minecraft.thePlayer.inventoryContainer instanceof ContainerPlayer)) {
+                || player.openContainer != player.inventoryContainer
+                || !(player.inventoryContainer instanceof ContainerPlayer)) {
             resetRuntime();
             return;
         }
 
-        Container container = minecraft.thePlayer.inventoryContainer;
+        Container container = player.inventoryContainer;
+        if (container != activeContainer) {
+            resetRuntime();
+            activeContainer = container;
+        }
+        ItemStack carried = player.inventory.getItemStack();
+        if (carried == null) {
+            session.close();
+            if (pendingAction != null && pendingAction.kind == ActionKind.PLACE) pendingAction = null;
+            if (minecraft.currentScreen == null && combatHasTarget()) return;
+        }
         long now = System.currentTimeMillis();
         if (startedAt == 0L) {
             startedAt = now;
@@ -96,19 +114,9 @@ public final class InventoryManagerModule extends Module {
         if (now < nextAction) return;
 
         InventoryLayout layout = layout();
-        ItemStack carried = minecraft.thePlayer.inventory.getItemStack();
-        if (carried != null && !placing(pendingAction)) {
-            int place = findSafePlace(container, layout, carried, -1);
-            // A full inventory has no empty or matching slot. Never throw the
-            // carried stack: it may be the player's only golden apple or
-            // another important item, so wait for a slot instead.
-            if (place < 0) {
-                pendingAction = null;
-                session.close();
-                nextAction = now + pick(delay);
-                return;
-            }
-            pendingAction = PendingAction.placeHeld(place);
+        if (carried != null) {
+            int place = findSafePlace(container, layout, carried);
+            pendingAction = place < 0 ? null : PendingAction.placeHeld(place);
         } else if (pendingAction == null) {
             pendingAction = arrangeOne(container, layout);
             if (pendingAction == null) pendingAction = dropOneBinItem(container, layout);
@@ -120,15 +128,18 @@ public final class InventoryManagerModule extends Module {
             nextAction = now + pick(delay);
             return;
         }
-        if (minecraft.currentScreen == null && !session.open("Silent", minecraft.thePlayer.inventory.getItemStack() != null)) {
+        if (minecraft.currentScreen == null && !session.open("Silent", carried != null)) {
             nextAction = now + pick(delay);
             return;
         }
-        boolean sent = executePending(container, pendingAction, now);
+        boolean sent;
+        try {
+            sent = executePending(container, pendingAction, now);
+        } finally {
+            if (player.inventory.getItemStack() == null) session.close();
+        }
         if (sent || pendingAction == null) {
-            // The next step is delayed exactly like RavenBS's delayedClick;
-            // no burst of pickup, put and return clicks is emitted in one
-            // client tick. A failed click may already have scheduled a longer pause.
+            // A failed click may already have scheduled a longer pause.
             long soon = now + lastInterval;
             if (nextAction < soon) nextAction = soon;
         }
@@ -143,8 +154,13 @@ public final class InventoryManagerModule extends Module {
         return !mode.is("OpenInv") || minecraft.currentScreen instanceof GuiInventory;
     }
 
-    private InventoryLayout layout() {
-        InventoryEditorModule editor = Vibe.getInstance().getModuleManager().getModule(InventoryEditorModule.class);
+    private static boolean combatHasTarget() {
+        KillAuraModule aura = KillAuraModule.activeController();
+        return aura != null && aura.isEnabled() && aura.getTarget() != null;
+    }
+
+    static InventoryLayout layout() {
+        InventoryEditorModule editor = dev.vibe.features.FeatureModule.module(InventoryEditorModule.class);
         return editor == null ? new InventoryLayout() : editor.getLayout();
     }
 
@@ -172,22 +188,53 @@ public final class InventoryManagerModule extends Module {
             if (source < 0 || source == target) continue;
             ItemStack best = container.getSlot(source).getStack();
             if (!InventoryLayout.matches(type, existing) || score(best) > score(existing) + 0.001D) {
-                // Mode 2 is the atomic vanilla number-key swap for hotbar
-                // assignments. It avoids manufacturing a carried stack.
-                if (assignment.getKey() >= 0 && assignment.getKey() <= 8) {
-                    return PendingAction.hotbarSwap(source, assignment.getKey(), type);
-                }
                 if(existing==null&&best.getItem() instanceof ItemArmor&&target==5+((ItemArmor)best.getItem()).armorType)
-                    return new PendingAction(ActionKind.EQUIP,source,target,-1,type,null,0);
-                if (existing != null && !dev.vibe.inventory.CursorClicks.canPlace(container.getSlot(target), best)) {
-                    int park = findSafePlace(container, layout, existing, target);
-                    if (park < 0) continue;
-                    return PendingAction.pickup(target, park, classify(existing), existing);
+                    return PendingAction.equip(source, target, best);
+                PendingAction move = swapSlots(container, layout, source, target);
+                if (move != null) return move;
+                if (existing != null) {
+                    int park = findSafePlace(container, layout, existing);
+                    if (park >= 0 && !container.getSlot(park).getHasStack()) {
+                        PendingAction clear = swapSlots(container, layout, target, park);
+                        if (clear != null) return clear;
+                    }
                 }
-                return PendingAction.pickup(source, target, type, best);
             }
         }
         return null;
+    }
+
+    private PendingAction swapSlots(Container container, InventoryLayout layout, int source, int target) {
+        Slot from = container.getSlot(source);
+        Slot to = container.getSlot(target);
+        ItemStack incoming = from.getStack();
+        ItemStack displaced = to.getStack();
+        if (!accepts(from, displaced) || !accepts(to, incoming)) return null;
+        if (target >= 36) return PendingAction.swap(source, target - 36, incoming, displaced, null);
+        if (source >= 36) return PendingAction.swap(target, source - 36, displaced, incoming, null);
+
+        int buffer = -1;
+        for (int button = 0; button < 9; button++) {
+            if (minecraft.thePlayer != null && button == minecraft.thePlayer.inventory.currentItem) continue;
+            Type assignment = layout.get(button);
+            if (assignment == Type.IGNORE || assignment == Type.BARRIER
+                    || !accepts(from, container.getSlot(36 + button).getStack())) continue;
+            buffer = button;
+            if (assignment == null) break;
+        }
+        if (buffer < 0) return null;
+
+        ItemStack original = container.getSlot(36 + buffer).getStack();
+        // Move the source through an unselected hotbar slot, then restore its original contents.
+        PendingAction restore = ItemStack.areItemStacksEqual(original, displaced) ? null
+                : PendingAction.swap(source, buffer, original, displaced, null);
+        PendingAction place = PendingAction.swap(target, buffer, displaced, incoming, restore);
+        place.onConflict = PendingAction.swap(source, buffer, original, incoming, null);
+        return PendingAction.swap(source, buffer, incoming, original, place);
+    }
+
+    private static boolean accepts(Slot slot, ItemStack stack) {
+        return stack == null || slot.isItemValid(stack) && stack.stackSize <= slot.getItemStackLimit(stack);
     }
 
     private static int priority(Type type) {
@@ -259,8 +306,8 @@ public final class InventoryManagerModule extends Module {
             ItemStack stack = container.getSlot(slot).getStack();
             if (protectedFromDrop(stack)) continue;
             if (stack == null) continue;
-            if (stack.getItem() instanceof ItemFood && stack.getItem() != Items.golden_apple) food.add(slot);
-            if (stack.getItem() instanceof ItemBlock) blocks.add(slot);
+            if (countsAsFood(stack)) food.add(slot);
+            if (countsAsBlock(stack)) blocks.add(slot);
         }
         if (food.size() > maxFoodSlots.getInt()) {
             for (int i = food.size() - 1; i >= 0; i--) {
@@ -291,25 +338,20 @@ public final class InventoryManagerModule extends Module {
         long interval = pick(delay);lastInterval=interval;
         if (action.kind == ActionKind.DROP) {
             ItemStack stack = container.getSlot(action.slot).getStack();
-            // Drops keep the exact original manager decision (including
-            // Barrier and stair/slab slots) but refuse a stale action when
-            // that slot now contains another item.
-            if (protectedFromDrop(stack) || stack == null || stack.getItem() != action.expectedItem || stack.getItemDamage() != action.expectedDamage) {
+            if (protectedFromDrop(stack) || !ItemStack.areItemStacksEqual(stack, action.expectedSlot)) {
                 pendingAction = null;
                 return false;
             }
             if (!clicks.click(container, action.slot, 1, 4, interval)) return false;
             ItemStack after = container.getSlot(action.slot).getStack();
-            boolean removed = after == null || after.getItem() != action.expectedItem
-                    || after.getItemDamage() != action.expectedDamage || after.stackSize < stack.stackSize;
-            if (!removed) {
+            if (ItemStack.areItemStacksEqual(after, action.expectedSlot)) {
                 // The drop key was swallowed (drop confirmation, a rejected
                 // transaction or a lagging server). Retrying the same stack
                 // every interval is what caused the endless Q-drop loop, so
                 // leave this exact stack alone for a few seconds.
                 dropBlockedSlot = action.slot;
-                dropBlockedItem = action.expectedItem;
-                dropBlockedDamage = action.expectedDamage;
+                dropBlockedItem = action.expectedSlot.getItem();
+                dropBlockedDamage = action.expectedSlot.getItemDamage();
                 dropBlockedUntil = now + 5000L;
                 return fail(now);
             }
@@ -319,75 +361,47 @@ public final class InventoryManagerModule extends Module {
             strikes = 0;
             return true;
         }
-        if(action.kind==ActionKind.EQUIP){
-            ItemStack stack=container.getSlot(action.slot).getStack();
-            if(stack==null||!InventoryLayout.matches(action.type,stack)||container.getSlot(action.target).getHasStack()){pendingAction=null;return false;}
-            Item expected=stack.getItem(); int damage=stack.getItemDamage();
-            if(!clicks.click(container,action.slot,0,1,interval))return false;
-            ItemStack equipped=container.getSlot(action.target).getStack();
-            if(equipped==null||equipped.getItem()!=expected||equipped.getItemDamage()!=damage)return fail(now);
-            pendingAction=null;cursorSlot=action.target;cursorUntil=now+450;strikes=0;return true;
+        if (action.kind == ActionKind.EQUIP) {
+            if (!ItemStack.areItemStacksEqual(container.getSlot(action.slot).getStack(), action.expectedSlot)
+                    || container.getSlot(action.target).getHasStack()) {
+                pendingAction = null;
+                return false;
+            }
+            if (!clicks.click(container, action.slot, 0, 1, interval)) return false;
+            if (!ItemStack.areItemStacksEqual(container.getSlot(action.target).getStack(), action.expectedSlot)) return fail(now);
+            return finishClick(null, action.target, now);
         }
         if (action.kind == ActionKind.HOTBAR_SWAP) {
-            ItemStack source = container.getSlot(action.slot).getStack();
-            if (!InventoryLayout.matches(action.type, source) || action.hotbarButton < 0 || action.hotbarButton > 8) {
-                pendingAction = null;
+            Slot hovered = container.getSlot(action.slot);
+            Slot hotbar = container.getSlot(36 + action.hotbarButton);
+            if (!ItemStack.areItemStacksEqual(hovered.getStack(), action.expectedSlot)
+                    || !ItemStack.areItemStacksEqual(hotbar.getStack(), action.expectedHotbar)) {
+                pendingAction = action.onConflict;
                 return false;
             }
-            Item expected = source.getItem();
-            int damage = source.getItemDamage();
             if (!clicks.click(container, action.slot, action.hotbarButton, 2, interval)) return false;
-            ItemStack landed = minecraft.thePlayer.inventory.getStackInSlot(action.hotbarButton);
-            if (landed == null || landed.getItem() != expected || landed.getItemDamage() != damage) return fail(now);
-            cursorSlot = action.slot;
-            cursorUntil = now + 450L;
-            pendingAction = null;
-            strikes = 0;
-            return true;
+            if (!ItemStack.areItemStacksEqual(hotbar.getStack(), action.expectedSlot)
+                    || !ItemStack.areItemStacksEqual(hovered.getStack(), action.expectedHotbar)) return fail(now);
+            return finishClick(action.next, action.slot, now);
         }
 
-        // Pickup and put stay separate. The put only targets an empty slot or
-        // a matching stack with room, so it cannot take a second item.
-        if (action.phase == 0) {
-            ItemStack stack = container.getSlot(action.slot).getStack();
-            if (minecraft.thePlayer.inventory.getItemStack() != null || stack == null
-                    || stack.getItem() != action.expectedItem || stack.getItemDamage() != action.expectedDamage
-                    || (action.type != null && !InventoryLayout.matches(action.type, stack))) {
-                pendingAction = null;
-                return false;
-            }
-            Item expected = stack.getItem();
-            int damage = stack.getItemDamage();
-            if (!clicks.click(container, action.slot, 0, 0, interval)) return false;
-            ItemStack held = minecraft.thePlayer.inventory.getItemStack();
-            if (held == null || held.getItem() != expected || held.getItemDamage() != damage) return fail(now);
-            action.phase = 1;
-            cursorSlot = action.slot;
-            strikes = 0;
-        } else {
-            ItemStack held = minecraft.thePlayer.inventory.getItemStack();
-            if (held == null) {
-                pendingAction = null;
-                return false;
-            }
-            int place = action.phase == 1 && action.target >= 0 && action.target < container.inventorySlots.size()
-                    && dev.vibe.inventory.CursorClicks.canPlace(container.getSlot(action.target), held) ? action.target : -1;
-            if (place < 0) place = findSafePlace(container, layout(), held, action.slot);
-            // Keep the stack in hand rather than destroying it when no safe
-            // slot exists; the next tick places it as soon as one appears.
-            if (place < 0) { pendingAction = null; return false; }
-            Item expected = held.getItem();
-            int damage = held.getItemDamage();
-            int before = held.stackSize;
-            if (!clicks.click(container, place, 0, 0, interval)) return false;
-            ItemStack after = minecraft.thePlayer.inventory.getItemStack();
-            if (after != null && (after.getItem() != expected || after.getItemDamage() != damage || after.stackSize >= before)) return fail(now);
-            cursorSlot = place;
-            strikes = 0;
-            if (after == null) pendingAction = null;
-            else action.phase = 2;
+        ItemStack held = minecraft.thePlayer.inventory.getItemStack();
+        if (!CursorClicks.canPlace(container.getSlot(action.slot), held)) {
+            pendingAction = null;
+            return false;
         }
+        int before = held.stackSize;
+        if (!clicks.click(container, action.slot, 0, 0, interval)) return false;
+        ItemStack after = minecraft.thePlayer.inventory.getItemStack();
+        if (after != null && (!ItemStack.areItemsEqual(held, after) || after.stackSize >= before)) return fail(now);
+        return finishClick(null, action.slot, now);
+    }
+
+    private boolean finishClick(PendingAction next, int slot, long now) {
+        pendingAction = next;
+        cursorSlot = slot;
         cursorUntil = now + 450L;
+        strikes = 0;
         return true;
     }
 
@@ -400,29 +414,20 @@ public final class InventoryManagerModule extends Module {
         return false;
     }
 
-    private static boolean placing(PendingAction action) {
-        return action != null && action.kind == ActionKind.PICKUP && action.phase > 0;
-    }
-
-    /** First slot where {@code carried} can be set down without swapping. {@code avoid} is the slot just picked up. */
-    private int findSafePlace(Container container, InventoryLayout layout, ItemStack carried, int avoid) {
+    /** First slot where the cursor stack can be set down safely. */
+    private int findSafePlace(Container container, InventoryLayout layout, ItemStack carried) {
         if (carried.getItem() instanceof ItemArmor) {
             int armorSlot = 5 + ((ItemArmor) carried.getItem()).armorType;
-            if (armorSlot != avoid && armorSlot < container.inventorySlots.size() && !layout.isIgnoredContainerSlot(armorSlot)
-                    && dev.vibe.inventory.CursorClicks.canPlace(container.getSlot(armorSlot), carried)) return armorSlot;
+            if (armorSlot < container.inventorySlots.size() && !layout.isIgnoredContainerSlot(armorSlot)
+                    && CursorClicks.canPlace(container.getSlot(armorSlot), carried)) return armorSlot;
         }
         int empty = -1;
         int assignedEmpty = -1;
         int merge = -1;
-        int retreat = -1;
         for (int slot = 9; slot <= 44 && slot < container.inventorySlots.size(); slot++) {
             if (layout.isIgnoredContainerSlot(slot) || assignedType(layout, slot) == Type.BARRIER) continue;
             net.minecraft.inventory.Slot target = container.getSlot(slot);
-            if (!dev.vibe.inventory.CursorClicks.canPlace(target, carried)) continue;
-            if (slot == avoid) {
-                if (!target.getHasStack() && retreat < 0) retreat = slot;
-                continue;
-            }
+            if (!CursorClicks.canPlace(target, carried)) continue;
             if (!target.getHasStack()) {
                 if (assignedType(layout, slot) == null) {
                     if (empty < 0) empty = slot;
@@ -431,7 +436,7 @@ public final class InventoryManagerModule extends Module {
         }
         if (empty >= 0) return empty;
         if (assignedEmpty >= 0) return assignedEmpty;
-        return merge >= 0 ? merge : retreat;
+        return merge;
     }
 
     private static Type assignedType(InventoryLayout layout, int containerSlot) {
@@ -441,11 +446,13 @@ public final class InventoryManagerModule extends Module {
         return null;
     }
 
-    private boolean isUnique(Type type) {
+    private static boolean isUnique(Type type) {
         return type == Type.SWORD || type == Type.PICKAXE || type == Type.AXE || type == Type.SHOVEL || type == Type.HOE
                 || type == Type.HELMET || type == Type.CHESTPLATE || type == Type.LEGGINGS || type == Type.BOOTS||type==Type.BOW||type==Type.ROD;
     }
-    public boolean hasPendingInteraction() { return pendingAction != null; }
+    public boolean hasPendingInteraction() {
+        return pendingAction != null && (minecraft.currentScreen != null || !combatHasTarget());
+    }
     public boolean ownsDispatcher(ContainerClickDispatcher dispatcher){return clicks==dispatcher;}
     /**
      * Golden apples are PvP supplies, including renamed healing heads, so the
@@ -486,6 +493,7 @@ public final class InventoryManagerModule extends Module {
         startedAt = 0L;
         nextAction = 0L;
         pendingAction = null;
+        activeContainer = null;
         cursorSlot = -1;
         cursorUntil = 0L;
         dropBlockedSlot = -1;
@@ -516,6 +524,60 @@ public final class InventoryManagerModule extends Module {
                 || stack.getItem() instanceof ItemSword || stack.getItem() instanceof ItemTool || stack.getItem() instanceof ItemArmor;
     }
 
+    static Type lootEquipmentType(ItemStack stack) {
+        Type type = classify(stack);
+        return isUnique(type) ? type : null;
+    }
+
+    static boolean wantsChestLoot(ItemStack stack, Container inventory, InventoryLayout layout, InventoryManagerModule manager) {
+        if (!shouldKeep(stack)) return false;
+        Type equipment = lootEquipmentType(stack);
+        if (equipment != null) {
+            double quality = score(stack);
+            for (int slot = 5; slot <= 44; slot++) {
+                ItemStack owned = inventory.getSlot(slot).getStack();
+                if (InventoryLayout.matches(equipment, owned) && score(owned) >= quality) return false;
+            }
+        }
+        if (protectedFromDrop(stack)) return true;
+        if (layout.isDropType(classify(stack))) return false;
+
+        boolean food = countsAsFood(stack);
+        boolean block = countsAsBlock(stack);
+        int limit = food ? (manager == null ? DEFAULT_FOOD_SLOTS : manager.maxFoodSlots.getInt())
+                : block ? (manager == null ? DEFAULT_BLOCK_SLOTS : manager.maxBlockSlots.getInt()) : Integer.MAX_VALUE;
+        int occupied = 0;
+        int firstEmpty = -1;
+        int remaining = stack.stackSize;
+        // A chest quick-move merges into the player's inventory from the last slot first.
+        for (int slot = 44; slot >= 9; slot--) {
+            net.minecraft.inventory.Slot destination = inventory.getSlot(slot);
+            ItemStack owned = destination.getStack();
+            if (owned == null) {
+                if (firstEmpty < 0) firstEmpty = slot;
+                continue;
+            }
+            if ((food && countsAsFood(owned) || block && countsAsBlock(owned))
+                    && !layout.isIgnoredContainerSlot(slot) && !protectedFromDrop(owned)) occupied++;
+            if (remaining > 0 && CursorClicks.canPlace(destination, stack)) {
+                if (assignedType(layout, slot) == Type.BARRIER) return false;
+                remaining -= Math.min(destination.getSlotStackLimit(), owned.getMaxStackSize()) - owned.stackSize;
+            }
+        }
+        if (remaining <= 0) return true;
+        if (firstEmpty < 0) return occupied < limit;
+        Type assigned = assignedType(layout, firstEmpty);
+        return assigned != Type.BARRIER && (occupied < limit || assigned == Type.IGNORE || InventoryLayout.matches(assigned, stack));
+    }
+
+    private static boolean countsAsFood(ItemStack stack) {
+        return stack.getItem() instanceof ItemFood && stack.getItem() != Items.golden_apple;
+    }
+
+    private static boolean countsAsBlock(ItemStack stack) {
+        return stack.getItem() instanceof ItemBlock;
+    }
+
     /**
      * Smart ItemESP follows the actual inventory-editor drop-bin policy,
      * rather than the older generic chest-loot predicate. Items assigned to
@@ -533,7 +595,7 @@ public final class InventoryManagerModule extends Module {
         return type == null || !editor.getLayout().isDropType(type);
     }
 
-    private static double score(ItemStack stack) {
+    static double score(ItemStack stack) {
         if (stack == null) return Double.NEGATIVE_INFINITY;
         double result = stack.stackSize * 0.01D;
         if (stack.getItem() instanceof ItemSword) {
@@ -566,44 +628,43 @@ public final class InventoryManagerModule extends Module {
         return result - stack.getItemDamage() * 0.0001D;
     }
 
-    private enum ActionKind { DROP, HOTBAR_SWAP, PICKUP, EQUIP }
+    private enum ActionKind { DROP, HOTBAR_SWAP, PLACE, EQUIP }
 
     private static final class PendingAction {
         private final ActionKind kind;
         private final int slot;
         private final int target;
         private final int hotbarButton;
-        private final Type type;
-        private final Item expectedItem;
-        private final int expectedDamage;
-        private int phase;
+        private final ItemStack expectedSlot;
+        private final ItemStack expectedHotbar;
+        private final PendingAction next;
+        private PendingAction onConflict;
 
-        private PendingAction(ActionKind kind, int slot, int target, int hotbarButton, Type type, Item expectedItem, int expectedDamage) {
+        private PendingAction(ActionKind kind, int slot, int target, int hotbarButton,
+                ItemStack expectedSlot, ItemStack expectedHotbar, PendingAction next) {
             this.kind = kind;
             this.slot = slot;
             this.target = target;
             this.hotbarButton = hotbarButton;
-            this.type = type;
-            this.expectedItem = expectedItem;
-            this.expectedDamage = expectedDamage;
+            this.expectedSlot = expectedSlot == null ? null : expectedSlot.copy();
+            this.expectedHotbar = expectedHotbar == null ? null : expectedHotbar.copy();
+            this.next = next;
         }
 
         private static PendingAction drop(int slot, ItemStack stack) {
-            return new PendingAction(ActionKind.DROP, slot, -1, -1, null, stack.getItem(), stack.getItemDamage());
+            return new PendingAction(ActionKind.DROP, slot, -1, -1, stack, null, null);
         }
 
-        private static PendingAction hotbarSwap(int source, int button, Type type) {
-            return new PendingAction(ActionKind.HOTBAR_SWAP, source, -1, button, type, null, 0);
+        private static PendingAction swap(int slot, int button, ItemStack hovered, ItemStack hotbar, PendingAction next) {
+            return new PendingAction(ActionKind.HOTBAR_SWAP, slot, -1, button, hovered, hotbar, next);
         }
 
-        private static PendingAction pickup(int source, int target, Type type, ItemStack stack) {
-            return new PendingAction(ActionKind.PICKUP, source, target, -1, type, stack.getItem(), stack.getItemDamage());
+        private static PendingAction equip(int source, int target, ItemStack stack) {
+            return new PendingAction(ActionKind.EQUIP, source, target, -1, stack, null, null);
         }
 
         private static PendingAction placeHeld(int slot) {
-            PendingAction action = new PendingAction(ActionKind.PICKUP, slot, slot, -1, null, null, 0);
-            action.phase = 1;
-            return action;
+            return new PendingAction(ActionKind.PLACE, slot, -1, -1, null, null, null);
         }
     }
 }

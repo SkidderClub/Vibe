@@ -145,6 +145,10 @@ public final class FlyModule extends Module {
             rewound.beforeWalking();
     }
 
+    public void prepareRewoundRotation() {
+        if (isEnabled() && mode.is("Rewound")) rewound.prepareRotation();
+    }
+
     public void endRewoundWalking() {
         rewound.endWalking();
     }
