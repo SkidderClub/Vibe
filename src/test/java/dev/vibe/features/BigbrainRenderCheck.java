@@ -6,6 +6,9 @@ import dev.vibe.path.PathTestFixture;
 import dev.vibe.ui.ClientChangesRenderCheck;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.*;
+import net.minecraft.client.renderer.entity.RenderPig;
+import net.minecraft.client.renderer.entity.RenderSlime;
+import net.minecraft.entity.monster.EntitySlime;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.passive.EntityPig;
 import net.minecraft.client.renderer.GlStateManager;
@@ -36,13 +39,31 @@ public final class BigbrainRenderCheck {
             }
             big.setEnabled(true);GlStateManager.pushMatrix();GL11.glLoadIdentity();ModelBiped model=new ModelBiped();Probe head=new Probe(model);head.rotationPointY=1;head.rotationPointZ=2;model.bipedHead=head;
             BigbrainModule.renderPart(head,1,model,player);near(head.seen[0],BigbrainModule.HEAD_SCALE);near(head.seen[13]+head.rotationPointY*BigbrainModule.HEAD_SCALE,24*(1-BigbrainModule.BODY_SCALE)+BigbrainModule.BODY_SCALE);near(head.seen[14]+head.rotationPointZ*BigbrainModule.HEAD_SCALE,2*BigbrainModule.BODY_SCALE);
-            BigbrainModule.renderPart(head,1,model,pig);near(head.seen[0],1);near(head.seen[13],0);
+            ModelPig pigModel = new ModelPig();
+            Probe pigHead = new Probe(pigModel);
+            pigHead.setRotationPoint(1, 12, -6);
+            pigModel.head = pigHead;
+            GlStateManager.pushMatrix();
+            BigbrainModule.scaleMobBody(new RenderPig(mc.getRenderManager(), pigModel, .5F), pig);
+            float[] pigBody = matrix();
+            near(pigBody[0], BigbrainModule.BODY_SCALE);
+            BigbrainModule.renderMobPart(pigHead, 1, pigModel, pig, false);
+            near(pigHead.seen[0], BigbrainModule.HEAD_SCALE);
+            near(pigHead.seen[13] + pigHead.rotationPointY * pigHead.seen[5], pigHead.rotationPointY * pigBody[5]);
+            near(pigHead.seen[14] + pigHead.rotationPointZ * pigHead.seen[10], pigHead.rotationPointZ * pigBody[10]);
+            same(pigBody, matrix());
+            GlStateManager.popMatrix();
+            GlStateManager.pushMatrix();
+            BigbrainModule.scaleMobBody(new RenderSlime(mc.getRenderManager(), new ModelSlime(16), .5F),
+                    PathTestFixture.allocate(EntitySlime.class));
+            near(matrix()[0], BigbrainModule.HEAD_SCALE);
+            GlStateManager.popMatrix();
             big.setEnabled(false);BigbrainModule.renderPart(head,1,model,player);near(head.seen[0],1);near(head.seen[13],0);
             big.setEnabled(true);Probe body=new Probe(model);BigbrainModule.renderPart(body,1,model,player);near(body.seen[0],BigbrainModule.BODY_SCALE);near(body.seen[13]+24*body.seen[5],24);
             BigbrainModule.beginCape(player);float[] cape=matrix();near(cape[5],BigbrainModule.BODY_SCALE);near(cape[13]+1.5F*cape[5],1.5F);GlStateManager.popMatrix();
             save(output.resolve("bigbrain-normal-large-bobblehead.png"));if(GL11.glGetError()!=0)throw new AssertionError("Bigbrain GL state error");
         }finally{big.setEnabled(false);bobble.setEnabled(false);}
-        System.out.println("Bigbrain native skin/slim layers, grounded body, head pivots, Bobblehead, non-player exclusion and immediate disable passed.");
+        System.out.println("Bigbrain player layers, Bobblehead, animal body and head pivots, slime proportions and immediate disable passed.");
     }
     private static final class Probe extends ModelRenderer {float[] seen;Probe(ModelBase model){super(model);} @Override public void render(float scale){seen=matrix();}}
     private static float[] matrix(){FloatBuffer buffer=BufferUtils.createFloatBuffer(16);GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX,buffer);float[] result=new float[16];buffer.get(result);return result;}

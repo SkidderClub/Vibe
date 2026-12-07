@@ -922,6 +922,7 @@ public final class ClientEvents {
         dev.vibe.module.impl.meme.HypixelModule hypixel = Vibe.getInstance().getModuleManager().getModule(dev.vibe.module.impl.meme.HypixelModule.class);
         if (hypixel != null && hypixel.suppressVisuals()) return;
         fogRenderer.renderMinecraft();
+        dev.vibe.ambience.AmbienceRenderer.INSTANCE.shine(event.partialTicks);
         companionRenderer.render(event.partialTicks);
         teleportPortalRenderer.render();
         ScaffoldModule scaffoldPath=Vibe.getInstance().getModuleManager().getModule(ScaffoldModule.class);if(scaffoldPath!=null)scaffoldPath.renderNovolinePath();

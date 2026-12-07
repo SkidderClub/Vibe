@@ -56,6 +56,7 @@ public final class AmbienceRenderCheck {
             frame(true);perspective();wall();int[] blocked=read();renderer.fireflies(swarm,m.fireflies,.5F,0,0,0,1);int[] particles=read();
             for(int y=H/2-30;y<H/2+30;y++)for(int x=W/2-35;x<W/2+35;x++)check(blocked[y*W+x]==particles[y*W+x],"Fireflies rendered through a wall");
             check(difference(blocked,particles)>10,"Occlusion check hid every firefly");save(output,"ambience-fireflies-occluded.png",particles);
+            shine(renderer, m.shine, output);
             // Exercise the actual installed hooks with a live vanilla Tessellator buffer.
             m.effects.setValue(new LinkedHashSet<>(Arrays.asList(AmbienceModule.SUN,AmbienceModule.MOON,AmbienceModule.AURORA)));
             frame(true);perspective();GL11.glRotatef(-90,1,0,0);quad(false);AmbienceRenderer.drawSun(Tessellator.getInstance(),.5F);
@@ -67,8 +68,42 @@ public final class AmbienceRenderCheck {
             for(int i=0;i<10;i++)renderer.aurora(m.aurora,i*.05,1);GL11.glFinish();long started=System.nanoTime();
             for(int i=0;i<60;i++)renderer.aurora(m.aurora,i*.05,1);GL11.glFinish();
             System.out.printf(Locale.ROOT,"Polar lights: %.2f ms/frame on %s%n",(System.nanoTime()-started)/60e6,GL11.glGetString(GL11.GL_RENDERER));
-            System.out.println("Ambience pixels passed: detailed sun, moon phases, animated polar curtains, shooting star, firefly trails, wall depth and vanilla sky buffers.");
+            System.out.println("Ambience pixels passed: sun, moon phases, polar curtains, shooting star, fireflies, Shine lighting and halo, and vanilla sky buffers.");
         }finally{mc.theWorld=null;AmbienceRenderer.INSTANCE.close();}
+    }
+    private static void shine(AmbienceRenderer renderer, AmbienceSettings.Shine settings, Path output) throws Exception {
+        int center = H / 2 * W + W / 2;
+        try (ShineRenderer light = new ShineRenderer()) {
+            frame(true);
+            perspective();
+            wall();
+            int[] dark = read();
+            light.draw(new Vec3(0, 0, -1), settings);
+            int[] lit = read();
+            check((lit[center] >> 16) > (dark[center] >> 16) + 60, "Shine did not light a nearby surface");
+            check(lit[0] == dark[0], "Shine lit a pixel with no world depth");
+            save(output, "ambience-shine-light.png", lit);
+
+            frame(true);
+            perspective();
+            wall();
+            light.draw(new Vec3(0, 0, -30), settings);
+            check(Arrays.equals(dark, read()), "Shine lit a surface beyond its radius");
+        }
+        frame(true);
+        perspective();
+        int[] empty = read();
+        renderer.halo(new Vec3(0, .85, -4), settings);
+        int[] halo = read();
+        check(difference(empty, halo) > 100, "Shine halo did not render");
+        save(output, "ambience-shine-halo.png", halo);
+
+        frame(true);
+        perspective();
+        wall();
+        int[] blocked = read();
+        renderer.halo(new Vec3(0, .18, -5), settings);
+        check(Arrays.equals(blocked, read()), "Shine halo rendered through a wall");
     }
     private static void frame(boolean night)throws Exception{ClientChangesRenderCheck.frame(W,H);GL11.glDepthMask(true);GL11.glClearDepth(1);GL11.glClearColor(night?.012F:.28F,night?.022F:.48F,night?.052F:.67F,1);GL11.glClear(GL11.GL_COLOR_BUFFER_BIT|GL11.GL_DEPTH_BUFFER_BIT);}
     private static void perspective(){GL11.glMatrixMode(GL11.GL_PROJECTION);GL11.glLoadIdentity();GLU.gluPerspective(70,W/(float)H,.1F,300);GL11.glMatrixMode(GL11.GL_MODELVIEW);GL11.glLoadIdentity();}

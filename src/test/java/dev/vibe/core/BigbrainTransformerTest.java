@@ -19,6 +19,23 @@ public class BigbrainTransformerTest {
         String name="net.minecraft.client.model.ModelPlayer";MemeAnimationTransformer poses=new MemeAnimationTransformer();BigbrainTransformer scale=new BigbrainTransformer();
         for(byte[] transformed:new byte[][]{scale.transform(name,name,poses.transform(name,name,original(name))),poses.transform(name,name,scale.transform(name,name,original(name)))}){assertEquals(1,callsOwner(transformed,"dev/vibe/features/EmotePoses","before"));assertTrue(calls(transformed,null,"renderPart")>0);}
     }
+    @Test public void mobModelsAndLayersRetainNativeDrawsWithBigbrainHooks() throws Exception {
+        BigbrainTransformer transformer = new BigbrainTransformer();
+        String living = "net.minecraft.client.renderer.entity.RendererLivingEntity";
+        assertEquals(1, calls(transformer.transform(living, living, original(living)), null, "scaleMobBody"));
+        for (String model : new String[]{"Quadruped", "Wolf", "Chicken", "Rabbit", "Ocelot", "Horse", "Creeper",
+                "Spider", "Silverfish", "EnderMite", "IronGolem", "SnowMan", "Bat", "Ghast", "Blaze", "Wither",
+                "Guardian", "Dragon", "Squid", "Villager"}) {
+            String name = "net.minecraft.client.model.Model" + model;
+            byte[] changed = transformer.transform(name, name, original(name));
+            assertTrue(name, calls(changed, "render", "renderMobPart") > 0);
+            assertArrayEquals(changed, transformer.transform(name, name, changed));
+        }
+        for (String layer : new String[]{"LayerSnowmanHead", "LayerMooshroomMushroom"}) {
+            String name = "net.minecraft.client.renderer.entity.layers." + layer;
+            assertEquals(1, calls(transformer.transform(name, name, original(name)), null, "postRenderHead"));
+        }
+    }
     private static byte[] original(String name)throws Exception{try(InputStream input=BigbrainTransformerTest.class.getClassLoader().getResourceAsStream(name.replace('.','/')+".class");ByteArrayOutputStream out=new ByteArrayOutputStream()){assertNotNull(input);byte[] buffer=new byte[8192];for(int n;(n=input.read(buffer))>0;)out.write(buffer,0,n);return out.toByteArray();}}
     private static int calls(byte[] bytes,String method,String hook){return count(bytes,method,"dev/vibe/module/impl/meme/BigbrainModule",hook);}
     private static int callsOwner(byte[] bytes,String owner,String hook){return count(bytes,null,owner,hook);}

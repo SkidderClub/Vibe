@@ -60,5 +60,6 @@ public final class EffectProgram implements AutoCloseable {
     public void vec3(String name, float x, float y, float z) { GL20.glUniform3f(location(name), x, y, z); }
     public void vec4(String name, float x, float y, float z, float w) { GL20.glUniform4f(location(name), x, y, z, w); }
     public void vec4Array(String name, FloatBuffer values) { GL20.glUniform4(location(name), values); }
+    public void matrix4(String name, FloatBuffer values) { GL20.glUniformMatrix4(location(name), false, values); }
     public void close() { if (program != 0) GL20.glDeleteProgram(program); program = 0; uniforms.clear(); }
 }

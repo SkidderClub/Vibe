@@ -45,6 +45,58 @@ public class InventoryTimingTest {
         }
     }
 
+    @Test public void backgroundSortingLeavesTheChestWindowAndManualClicksAlone() throws Exception {
+        try (AutomationFixture f = new AutomationFixture()) {
+            InventoryManagerModule manager = new InventoryManagerModule();
+            f.base.modules.registerDynamic(manager);
+            for (Setting<?> setting : manager.getSettings()) {
+                if (setting instanceof RangeSetting) ((RangeSetting) setting).setRange(0, 0);
+                if (setting.getRawName().equals("Mode")) ((ModeSetting) setting).setValue("Vanilla");
+            }
+            f.player.inventory.setInventorySlotContents(9, new ItemStack(Items.diamond_helmet));
+            f.player.inventory.setInventorySlotContents(10, new ItemStack(Items.diamond_boots));
+            manager.setEnabled(true);
+            try {
+                manager.tick();
+                assertEquals(Items.diamond_helmet, f.player.inventory.armorInventory[3].getItem());
+                assertEquals("Closing window 0 can close a chest that opened while this sort was in flight", 0, f.player.closes);
+                assertEquals(1, f.queue.packets.size());
+                assertEquals(0, ((C0EPacketClickWindow) f.queue.packets.get(0)).getWindowId());
+
+                InventoryBasic contents = new InventoryBasic("Chest", true, 27);
+                contents.setInventorySlotContents(0, new ItemStack(Items.apple, 4));
+                GuiChest chest = new GuiChest(f.player.inventory, contents);
+                chest.inventorySlots.windowId = 12;
+                f.player.openContainer = chest.inventorySlots;
+                f.mc.currentScreen = chest;
+
+                f.player.ticksExisted++;
+                manager.tick();
+                assertEquals(1, f.queue.packets.size());
+                f.mc.playerController.windowClick(12, 0, 0, 0, f.player);
+                assertNull(contents.getStackInSlot(0));
+                assertEquals(4, f.player.inventory.getItemStack().stackSize);
+
+                f.player.ticksExisted++;
+                manager.tick();
+                assertEquals(2, f.queue.packets.size());
+                assertSame(chest, f.mc.currentScreen);
+                assertSame(chest.inventorySlots, f.player.openContainer);
+                f.mc.playerController.windowClick(12, 1, 0, 0, f.player);
+                assertEquals(4, contents.getStackInSlot(1).stackSize);
+                assertNull(f.player.inventory.getItemStack());
+
+                f.player.closeScreen();
+                f.player.ticksExisted++;
+                manager.tick();
+                assertEquals(Items.diamond_boots, f.player.inventory.armorInventory[0].getItem());
+                assertEquals(1, f.player.closes);
+            } finally {
+                manager.setEnabled(false);
+            }
+        }
+    }
+
     @Test public void backgroundSortingYieldsWhenKillAuraAcquiresATargetAndResumesAfterward() throws Exception {
         try (AutomationFixture f = new AutomationFixture()) {
             InventoryManagerModule manager = new InventoryManagerModule();

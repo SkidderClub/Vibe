@@ -1,9 +1,12 @@
 package dev.vibe.ui.render.esp;
 
 import dev.vibe.module.impl.visual.EspModule;
+import dev.vibe.module.impl.visual.Esp2DSettings;
 import dev.vibe.module.impl.visual.EspModule.FireSettings;
+import dev.vibe.module.impl.visual.EspModule.GlassSettings;
 import dev.vibe.module.impl.visual.EspModule.GlowSettings;
 import dev.vibe.module.impl.visual.EspModule.ShaderEffect;
+import dev.vibe.module.impl.visual.EspModule.ShaderOptions;
 import dev.vibe.module.impl.visual.EspModule.ShaderSettings;
 import dev.vibe.module.impl.visual.EspModule.WaveSettings;
 import dev.vibe.ui.effect.EffectProgram;
@@ -21,12 +24,14 @@ import org.lwjgl.opengl.GL20;
 
 /** Captures posed silhouettes and composites the selected shader effects in screen space. */
 public final class ShaderEspRenderer {
-    private static final Mask[][] MASKS = new Mask[ShaderEffect.DRAW_ORDER.size()][3];
+    static final int CHESTS = 3, ITEMS = 4;
+    private static final Mask[][] MASKS = new Mask[ShaderEffect.DRAW_ORDER.size()][5];
     private static final DistanceField FIELD = new DistanceField();
+    private static final SceneTexture GLASS_SCENE = new SceneTexture();
     private static final IntBuffer VIEWPORT = BufferUtils.createIntBuffer(16);
     private static final long START = System.nanoTime();
-    private static EffectProgram geometryProgram, fireProgram, distanceProgram, auraProgram;
-    private static boolean unavailable, fireUnavailable, fieldUnavailable;
+    private static EffectProgram geometryProgram, fireProgram, distanceProgram, auraProgram, glassProgram;
+    private static boolean unavailable, fireUnavailable, fieldUnavailable, glassUnavailable, glassSceneReady;
     private static EspModule preview;
     private static int previewProfile, previewTeam;
     private static boolean previewHurt, previewOccluded;
@@ -43,16 +48,30 @@ public final class ShaderEspRenderer {
 
     public static void beginPreview(EspModule esp, int profile, int team, boolean hurt, boolean occluded) {
         preview = supported() && esp.hasShaderEffects() ? esp : null;
+        if (preview != null && esp.getModes().isSelected(EspModule.SHADER_GLASS)) captureGlassScene();
         previewProfile = profile;
         previewTeam = team;
         previewHurt = hurt;
         previewOccluded = occluded;
     }
 
+    static void captureGlassScene() {
+        glassSceneReady = false;
+        if (!preparePrograms(ShaderEffect.GLASS)) return;
+        try (EffectState state = new EffectState()) {
+            VIEWPORT.clear();
+            GL11.glGetInteger(GL11.GL_VIEWPORT, VIEWPORT);
+            int width = VIEWPORT.get(2), height = VIEWPORT.get(3);
+            if (width <= 0 || height <= 0) return;
+            GLASS_SCENE.capture(VIEWPORT.get(0), VIEWPORT.get(1), width, height, false);
+            glassSceneReady = true;
+        }
+    }
+
     public static boolean previewing() { return preview != null; }
 
     public static void capturePreview(Runnable model) {
-        if (preview != null) captureEffects(preview, previewProfile, previewTeam, previewHurt, 1, 0, false, previewOccluded, model);
+        if (preview != null) capturePlayer(preview, previewProfile, previewTeam, previewHurt, 1, 0, false, previewOccluded, model);
     }
 
     public static void endPreview() {
@@ -61,31 +80,57 @@ public final class ShaderEspRenderer {
     }
 
     static void captureWorld(EspModule esp, int profile, int team, boolean hurt, float opacity, double distanceSq, Runnable model) {
-        captureEffects(esp, profile, team, hurt, opacity, distanceSq, true, false, model);
+        capturePlayer(esp, profile, team, hurt, opacity, distanceSq, true, false, model);
     }
 
-    private static void captureEffects(EspModule esp, int profile, int team, boolean hurt, float opacity,
-                                       double distanceSq, boolean world, boolean occluded, Runnable model) {
+    public static void previewObject(ShaderOptions options, Esp2DSettings.Gradient colors,
+                                     double distance, boolean occluded, Runnable maskModel, Runnable model) {
+        if (!supported() || !options.active()) {
+            model.run();
+            return;
+        }
+        if (options.selected(ShaderEffect.GLASS)) captureGlassScene();
+        try {
+            captureEffects(options, colors, CHESTS, 0, false, 0, 1, distance * distance, false, occluded, maskModel);
+            model.run();
+        } finally {
+            finish();
+        }
+    }
+
+    static void captureObject(ShaderOptions options, Esp2DSettings.Gradient colors, int channel, float opacity,
+                              double distanceSq, Runnable model) {
+        captureEffects(options, colors, channel, 0, false, 0, opacity, distanceSq, true, false, model);
+    }
+
+    private static void capturePlayer(EspModule esp, int profile, int team, boolean hurt, float opacity,
+                                      double distanceSq, boolean world, boolean occluded, Runnable model) {
         int resolved = esp.resolvedProfile(profile);
-        int override = esp.inheritedColorOverride(profile, team, hurt);
+        captureEffects(esp.getShaders(profile), esp.get2D(resolved).global, resolved, team, hurt,
+                esp.inheritedColorOverride(profile, team, hurt), opacity, distanceSq, world, occluded, model);
+    }
+
+    private static void captureEffects(ShaderOptions options, Esp2DSettings.Gradient colors, int channel, int team,
+                                       boolean hurt, int override, float opacity, double distanceSq,
+                                       boolean world, boolean occluded, Runnable model) {
         EspGradient gradient = null;
         for (ShaderEffect effect : ShaderEffect.DRAW_ORDER) {
-            if (!esp.getModes().isSelected(effect.label)) continue;
-            ShaderSettings settings = esp.getShader(effect, profile);
+            if (!options.selected(effect) || effect == ShaderEffect.GLASS && !glassSceneReady) continue;
+            ShaderSettings settings = options.get(effect);
             double range = settings.range.getDouble();
             if (distanceSq > range * range) continue;
             float alpha = opacity * settings.opacity.getFloat() / 100F;
             boolean global = settings.colorMode.is("Global Gradient");
             if (global && gradient == null) {
-                gradient = new EspGradient(esp.get2D(resolved).global, System.nanoTime() / 1.0e9, team, hurt);
+                gradient = new EspGradient(colors, System.nanoTime() / 1.0e9, team, hurt);
             }
             int color = global ? 0xFFFFFFFF : settings.resolveColor(team, hurt, seconds());
             int tint = Math.round((color >>> 24) * alpha) << 24 | ((override == 0 ? color : override) & 0xFFFFFF);
-            capture(resolved, settings, tint, global ? gradient : null, override, world, occluded, model);
+            capture(channel, settings, tint, global ? gradient : null, override, world, occluded, model);
         }
     }
 
-    private static void capture(int profile, ShaderSettings settings, int color, EspGradient gradient, int override,
+    private static void capture(int channel, ShaderSettings settings, int color, EspGradient gradient, int override,
                                 boolean world, boolean occluded, Runnable model) {
         int alpha = color >>> 24;
         if (alpha == 0 || !supported() || !preparePrograms(settings.effect)) return;
@@ -95,8 +140,9 @@ public final class ShaderEspRenderer {
             int x = VIEWPORT.get(0), y = VIEWPORT.get(1), width = VIEWPORT.get(2), height = VIEWPORT.get(3);
             if (width <= 0 || height <= 0) return;
             int skin = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-            Mask mask = MASKS[settings.effect.ordinal()][profile];
-            if (mask.settings != null && !mask.matches(state.destination(), x, y, width, height, world, occluded)) composite(mask);
+            Mask mask = MASKS[settings.effect.ordinal()][channel];
+            if (mask.settings != null && (mask.settings != settings
+                    || !mask.matches(state.destination(), x, y, width, height, world, occluded))) composite(mask);
             if (!mask.bind(width, height)) {
                 unavailable = true;
                 for (Mask[] profiles : MASKS) for (Mask entry : profiles) entry.release();
@@ -134,6 +180,7 @@ public final class ShaderEspRenderer {
 
     static void finish() {
         for (Mask[] profiles : MASKS) for (Mask mask : profiles) if (mask.settings != null) composite(mask);
+        glassSceneReady = false;
     }
 
     private static void bindGradient(EspGradient gradient, int override, int width, int height) {
@@ -159,7 +206,8 @@ public final class ShaderEspRenderer {
             GL11.glDisable(GL11.GL_DEPTH_TEST);
             float scale = Math.max(.65F, mask.height / 720F);
             boolean fire = settings.effect == ShaderEffect.FIRE;
-            if (!fire && !prepareDistance(mask, settings, scale)) return;
+            boolean glass = settings.effect == ShaderEffect.GLASS;
+            if (glass && !glassSceneReady || !fire && !glass && !prepareDistance(mask, settings, scale)) return;
             OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, mask.destination);
             GL11.glViewport(mask.x, mask.y, mask.width, mask.height);
             if (scissored) GL11.glEnable(GL11.GL_SCISSOR_TEST);
@@ -170,7 +218,7 @@ public final class ShaderEspRenderer {
             GL13.glActiveTexture(GL13.GL_TEXTURE1);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, mask.depth);
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
-            EffectProgram program = fire ? fireProgram : auraProgram;
+            EffectProgram program = glass ? glassProgram : fire ? fireProgram : auraProgram;
             program.bind();
             program.integer("Mask", 0);
             program.integer("MaskDepth", 1);
@@ -187,13 +235,18 @@ public final class ShaderEspRenderer {
                 program.scalar("Time", (float) (seconds() * flame.speed.getDouble()));
                 program.scalar("Glow", flame.glow.getFloat());
             } else {
-                program.vec2("FieldSize", FIELD.width, FIELD.height);
-                program.integer("Field", 3);
                 GL13.glActiveTexture(GL13.GL_TEXTURE3);
                 int previous = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
                 try {
-                    GL11.glBindTexture(GL11.GL_TEXTURE_2D, FIELD.nearest);
-                    bindAura(program, settings, scale);
+                    if (glass) {
+                        GL11.glBindTexture(GL11.GL_TEXTURE_2D, GLASS_SCENE.color);
+                        bindGlass(program, (GlassSettings) settings, scale);
+                    } else {
+                        GL11.glBindTexture(GL11.GL_TEXTURE_2D, FIELD.nearest);
+                        program.vec2("FieldSize", FIELD.width, FIELD.height);
+                        program.integer("Field", 3);
+                        bindAura(program, settings, scale);
+                    }
                     quad();
                 } finally {
                     GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous);
@@ -202,6 +255,15 @@ public final class ShaderEspRenderer {
             }
             quad();
         }
+    }
+
+    private static void bindGlass(EffectProgram program, GlassSettings glass, float scale) {
+        program.integer("Scene", 3);
+        program.scalar("Refraction", glass.refraction.getFloat() * scale);
+        program.scalar("Frost", glass.frost.getFloat());
+        program.scalar("TintStrength", glass.tint.getFloat());
+        program.scalar("RimWidth", glass.rimWidth.getFloat() * scale);
+        program.scalar("RimStrength", glass.rimStrength.getFloat());
     }
 
     private static boolean prepareDistance(Mask mask, ShaderSettings settings, float scale) {
@@ -268,16 +330,19 @@ public final class ShaderEspRenderer {
             return false;
         }
         boolean fire = effect == ShaderEffect.FIRE;
-        if (fire ? fireUnavailable : fieldUnavailable) return false;
+        boolean glass = effect == ShaderEffect.GLASS;
+        if (glass ? glassUnavailable : fire ? fireUnavailable : fieldUnavailable) return false;
         try {
             if (fire && fireProgram == null) fireProgram = new EffectProgram("ChamsHalo.vert", "ShaderFire.frag");
-            if (!fire && auraProgram == null) {
+            if (glass && glassProgram == null) glassProgram = new EffectProgram("ChamsHalo.vert", "ShaderGlass.frag");
+            if (!fire && !glass && auraProgram == null) {
                 distanceProgram = new EffectProgram("ChamsHalo.vert", "ShaderDistance.frag");
                 auraProgram = new EffectProgram("ChamsHalo.vert", "ShaderAura.frag");
             }
             return true;
         } catch (IOException failure) {
-            if (fire) fireUnavailable = true;
+            if (glass) glassUnavailable = true;
+            else if (fire) fireUnavailable = true;
             else {
                 fieldUnavailable = true;
                 if (distanceProgram != null) distanceProgram.close();

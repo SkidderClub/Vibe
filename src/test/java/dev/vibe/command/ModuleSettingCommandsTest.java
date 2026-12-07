@@ -30,6 +30,14 @@ public class ModuleSettingCommandsTest {
         assertTrue(ModuleSettingCommands.apply(module, "check blocks on").changed);
         assertTrue(module.enabled.isEnabled());
         assertFalse(ModuleSettingCommands.apply(module, "check blocks true").changed);
+        assertTrue(ModuleSettingCommands.apply(module, "Check Blocks").changed);
+        assertFalse(module.enabled.isEnabled());
+        assertTrue(ModuleSettingCommands.apply(module, "check blocks ").changed);
+        assertTrue(module.enabled.isEnabled());
+        assertFalse(ModuleSettingCommands.apply(module, "check blocks maybe").changed);
+        assertTrue(ModuleSettingCommands.apply(module, "check blocks false").changed);
+        assertFalse(module.enabled.isEnabled());
+        assertFalse(ModuleSettingCommands.apply(module, "speed").changed);
         assertFalse(ModuleSettingCommands.apply(module, "speed nope").changed);
         assertEquals(2, module.speed.getDouble(), 0);
         assertFalse(ModuleSettingCommands.apply(module, "speed 11").changed);

@@ -131,6 +131,13 @@ public final class GameplayProductionCheck {
                 "dev/vibe/ui/render/NovolineAnimations", "transform", 1);
         verifyClientHook(loader, dumps, "net.minecraft.client.renderer.entity.RenderEntityItem", null,
                 "dev/vibe/module/impl/visual/ItemPhysicsModule", "transform", 1);
+        String shaderHook = "dev/vibe/ui/render/esp/ObjectShaderEsp";
+        verifyClientHook(loader, dumps, "net.minecraft.client.renderer.entity.RenderEntityItem", null,
+                shaderHook, "captureItem", 1);
+        verifyClientHook(loader, dumps, "net.minecraft.client.renderer.tileentity.TileEntityChestRenderer", null,
+                shaderHook, "captureChest", 1);
+        verifyClientHook(loader, dumps, "net.minecraft.client.renderer.tileentity.TileEntityEnderChestRenderer", null,
+                shaderHook, "captureChest", 1);
     }
 
     private static void verifyClientHook(LaunchClassLoader loader, File dumps, String className, String methodName,

@@ -78,7 +78,17 @@ public final class FreecamProductionCheck {
                 OUTPUT.println("New feature render, glint, block debris, emote restoration and F5 routing hooks verified in production: "+BrandingObserver.featureHooks);
                 Class.forName("dev.vibe.module.impl.meme.BigbrainModule",false,loader).getDeclaredMethods();
                 for(String required:new String[]{"ModelBiped:renderPart","ModelPlayer:renderPart","ModelPlayer:renderAttachment","LayerHeldItem:postRenderArm","LayerCustomHead:postRenderHead","LayerCape:beginCape"})if(!BrandingObserver.featureHooks.contains(required))throw new AssertionError("Bigbrain production hook missing: "+required);
-                OUTPUT.println("Bigbrain player/armour parts, head/cape attachments and held items linked through production Forge/OptiFine.");
+                for (String name : new String[]{"net.minecraft.client.renderer.entity.RendererLivingEntity", "net.minecraft.client.model.ModelWolf",
+                        "net.minecraft.client.model.ModelDragon", "net.minecraft.client.renderer.entity.layers.LayerSnowmanHead"}) {
+                    Class.forName(name, false, loader).getDeclaredMethods();
+                    File file = new File(dumps, name.replace('.', '/') + ".class");
+                    new BrandingObserver().transform(name, name, java.nio.file.Files.readAllBytes(file.toPath()));
+                }
+                for (String required : new String[]{"RendererLivingEntity:scaleMobBody", "ModelWolf:renderMobPart", "ModelDragon:renderMobPart",
+                        "LayerSnowmanHead:postRenderHead"}) {
+                    if (!BrandingObserver.featureHooks.contains(required)) throw new AssertionError("Bigbrain production hook missing: " + required);
+                }
+                OUTPUT.println("Bigbrain player and mob models, armour and attachments linked through production Forge/OptiFine.");
                 for(String name:new String[]{"dev.vibe.module.impl.combat.CriticalsModule","dev.vibe.module.impl.world.AutoWaterModule","dev.vibe.module.impl.movement.TargetStrafeModule","dev.vibe.module.impl.visual.AspectRatioModule"})Class.forName(name,false,loader).getDeclaredMethods();
                 for(String required:new String[]{"PlayerControllerMP:attackHook","EntityRenderer:perspective","EntityRenderer:handPerspective","EntityRenderer:worldPerspective"})if(!BrandingObserver.featureHooks.contains(required))throw new AssertionError("Action/projection production hook missing: "+required);
                 OUTPUT.println("Criticals native attack, Auto Water, Targetstrafe and Aspect Ratio linked through production Forge/OptiFine.");
@@ -156,7 +166,10 @@ public final class FreecamProductionCheck {
         @Override public byte[] transform(String name,String mapped,byte[] bytes) {
             if(bytes==null)return null;
             boolean renderer="net.minecraft.client.renderer.EntityRenderer".equals(mapped);
-            if(!renderer&&!"net.minecraft.client.Minecraft".equals(mapped)&&!"net.minecraft.client.multiplayer.PlayerControllerMP".equals(mapped)&&!"net.minecraft.client.model.ModelBiped".equals(mapped)&&!"net.minecraft.client.model.ModelPlayer".equals(mapped)&&!"net.minecraft.client.renderer.entity.layers.LayerHeldItem".equals(mapped)&&!"net.minecraft.client.renderer.entity.layers.LayerCustomHead".equals(mapped)&&!"net.minecraft.client.renderer.entity.layers.LayerCape".equals(mapped)&&!"net.minecraft.client.renderer.entity.RenderItem".equals(mapped)&&!"net.minecraft.client.renderer.entity.layers.LayerArmorBase".equals(mapped)&&!"net.minecraft.client.particle.EffectRenderer".equals(mapped)&&!name.equals("net.minecraftforge.fml.client.SplashProgress$3"))return bytes;
+            boolean bigbrainMob = "net.minecraft.client.renderer.entity.RendererLivingEntity".equals(mapped)
+                    || "net.minecraft.client.model.ModelWolf".equals(mapped) || "net.minecraft.client.model.ModelDragon".equals(mapped)
+                    || "net.minecraft.client.renderer.entity.layers.LayerSnowmanHead".equals(mapped);
+            if(!renderer&&!bigbrainMob&&!"net.minecraft.client.Minecraft".equals(mapped)&&!"net.minecraft.client.multiplayer.PlayerControllerMP".equals(mapped)&&!"net.minecraft.client.model.ModelBiped".equals(mapped)&&!"net.minecraft.client.model.ModelPlayer".equals(mapped)&&!"net.minecraft.client.renderer.entity.layers.LayerHeldItem".equals(mapped)&&!"net.minecraft.client.renderer.entity.layers.LayerCustomHead".equals(mapped)&&!"net.minecraft.client.renderer.entity.layers.LayerCape".equals(mapped)&&!"net.minecraft.client.renderer.entity.RenderItem".equals(mapped)&&!"net.minecraft.client.renderer.entity.layers.LayerArmorBase".equals(mapped)&&!"net.minecraft.client.particle.EffectRenderer".equals(mapped)&&!name.equals("net.minecraftforge.fml.client.SplashProgress$3"))return bytes;
             org.objectweb.asm.tree.ClassNode node=new org.objectweb.asm.tree.ClassNode();new org.objectweb.asm.ClassReader(bytes).accept(node,0);
             for(Object entry:node.methods)for(org.objectweb.asm.tree.AbstractInsnNode insn:((org.objectweb.asm.tree.MethodNode)entry).instructions.toArray())
                 if(insn instanceof org.objectweb.asm.tree.MethodInsnNode){org.objectweb.asm.tree.MethodInsnNode call=(org.objectweb.asm.tree.MethodInsnNode)insn;if(call.owner.startsWith("dev/vibe/core/startup/"))hooks.add(call.name);if(renderer&&call.owner.equals("dev/vibe/module/impl/movement/FreecamModule"))cameraHooks.add(((org.objectweb.asm.tree.MethodNode)entry).name+":"+call.name);if(call.owner.equals("dev/vibe/module/impl/meme/DabModule")||call.owner.equals("dev/vibe/module/impl/meme/GirlfriendModule")&&call.name.equals("hitHook"))memeHooks.add(call.name);}

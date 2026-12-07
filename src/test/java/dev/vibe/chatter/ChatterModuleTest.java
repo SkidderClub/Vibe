@@ -1,6 +1,7 @@
 package dev.vibe.chatter;
 
 import dev.vibe.Vibe;
+import dev.vibe.command.CommandManager;
 import dev.vibe.config.VibeConfig;
 import dev.vibe.feedback.ModuleFeedback;
 import dev.vibe.feedback.ModuleNotifications;
@@ -29,7 +30,10 @@ public class ChatterModuleTest {
             PathTestFixture.set(VibeConfig.class,config,"loading",true);module.openMessageMenu.setEnabled(true);
             assertFalse(module.openMessageMenu.isEnabled());assertFalse((Boolean)field("menuRequested").get(module));
             PathTestFixture.set(VibeConfig.class,config,"loading",false);GuiChat chat=new GuiChat();f.mc.currentScreen=chat;
-            module.openMessageMenu.setEnabled(true);assertFalse(module.openMessageMenu.isEnabled());assertTrue((Boolean)field("menuRequested").get(module));
+            f.modules.registerDynamic(module);
+            assertTrue(new CommandManager().execute(".chatter Open Message Menu"));
+            assertFalse(module.openMessageMenu.isEnabled());assertTrue((Boolean)field("menuRequested").get(module));
+            assertTrue(f.player.localMessages.stream().anyMatch(message -> message.contains("Activated") && message.contains("Open Message Menu")));
             assertSame("Open after vanilla finishes Enter handling",chat,f.mc.currentScreen);assertNull(field("menuParent").get(module));
         }
     }

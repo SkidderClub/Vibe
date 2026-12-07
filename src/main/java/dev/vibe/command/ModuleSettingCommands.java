@@ -30,7 +30,7 @@ final class ModuleSettingCommands {
     static Result apply(Module module, String payload) {
         String text = payload == null ? "" : payload.trim();
         if (text.isEmpty()) {
-            return error("Usage: §b." + module.getId() + " <setting> <value>§7. Settings: §b" + settingNames(module));
+            return error("Usage: §b." + module.getId() + " <setting> [value]§7. Omit the value to toggle a boolean. Settings: §b" + settingNames(module));
         }
         String[] words = text.split("\\s+");
         Match match = findSetting(module, words);
@@ -39,16 +39,18 @@ final class ModuleSettingCommands {
             String value = join(words, match.words, words.length);
             if (setting instanceof RangeSetting) return range((RangeSetting) setting, value, module);
             if (setting instanceof MultiSelectSetting) return multi((MultiSelectSetting) setting, value, module);
-            if (value.isEmpty()) return error("§cMissing value for " + setting.getRawName() + ". Usage: §b." + module.getId() + " " + setting.getRawName() + " <value>");
             String label = module.getRawName() + " §8» §f" + setting.getRawName();
             if (setting instanceof BooleanSetting) {
                 BooleanSetting booleanSetting = (BooleanSetting) setting;
-                Boolean next = parseBoolean(value, booleanSetting.isEnabled());
+                boolean current = booleanSetting.isEnabled();
+                Boolean next = value.isEmpty() ? Boolean.valueOf(!current) : parseBoolean(value, current);
                 if (next == null) return error("§cExpected true/false, on/off, or toggle for " + setting.getRawName() + ".");
-                if (booleanSetting.isEnabled() == next.booleanValue()) return unchanged(label, next ? "enabled" : "disabled");
+                if (current == next.booleanValue()) return unchanged(label, next ? "enabled" : "disabled");
                 booleanSetting.setEnabled(next);
+                if (next && !booleanSetting.isEnabled()) return new Result(true, "§aActivated §f" + label + "§7.");
                 return changed(label, next ? "enabled" : "disabled");
             }
+            if (value.isEmpty()) return error("§cMissing value for " + setting.getRawName() + ". Usage: §b." + module.getId() + " " + setting.getRawName() + " <value>");
             if (setting instanceof NumberSetting) {
                 NumberSetting number = (NumberSetting) setting;
                 Double next = parseNumber(value);

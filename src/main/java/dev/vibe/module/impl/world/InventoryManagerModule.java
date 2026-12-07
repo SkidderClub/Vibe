@@ -128,7 +128,7 @@ public final class InventoryManagerModule extends Module {
             nextAction = now + pick(delay);
             return;
         }
-        if (minecraft.currentScreen == null && !session.open("Silent", carried != null)) {
+        if (minecraft.currentScreen == null && !session.openBackground(carried != null)) {
             nextAction = now + pick(delay);
             return;
         }

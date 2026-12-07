@@ -85,7 +85,7 @@ public final class ChestEspRenderer {
         }
     }
 
-    private static Type typeOf(Block block) {
+    static Type typeOf(Block block) {
         if (block == Blocks.chest) return Type.NORMAL;
         if (block == Blocks.trapped_chest) return Type.TRAPPED;
         if (block == Blocks.ender_chest) return Type.ENDER;
@@ -200,7 +200,7 @@ public final class ChestEspRenderer {
                 ? RenderUtils.blend(module.getNearColor().getArgb(), module.getFarColor().getArgb(), distance) : 0;
     }
 
-    private static float opacity(ChestEspModule module, float distance) {
+    static float opacity(ChestEspModule module, float distance) {
         return module.getFadeAlpha().isEnabled() ? 1 - distance : 1;
     }
 

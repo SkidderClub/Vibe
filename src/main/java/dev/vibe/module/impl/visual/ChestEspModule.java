@@ -7,7 +7,6 @@ import dev.vibe.setting.ColorSetting;
 import dev.vibe.setting.ModeSetting;
 import dev.vibe.setting.MultiSelectSetting;
 import dev.vibe.setting.NumberSetting;
-import java.util.Arrays;
 import java.util.Collections;
 import org.lwjgl.input.Keyboard;
 
@@ -21,7 +20,8 @@ public final class ChestEspModule extends Module {
     }
 
     private final MultiSelectSetting modes = addSetting(new MultiSelectSetting("Modes",
-            Arrays.asList("2D", "3D"), Collections.singletonList("3D")));
+            EspModule.ShaderEffect.modes("2D", "3D"), Collections.singletonList("3D")));
+    private final EspModule.ShaderOptions shaders = new EspModule.ShaderOptions(modes, this::addSetting);
     private final ChestStyle normal = new ChestStyle("Normal", 0xFFFFD166, 0x35FFD166);
     private final ChestStyle redstone = new ChestStyle("Redstone", 0xFFFF5B6E, 0x35FF5B6E);
     private final ChestStyle ender = new ChestStyle("Ender", 0xFFB388FF, 0x35B388FF);
@@ -38,7 +38,7 @@ public final class ChestEspModule extends Module {
     private final NumberSetting maxDistance = addSetting(new NumberSetting("Max Distance", 96.0D, 8.0D, 256.0D, 1.0D));
     private final BooleanSetting globalGradient = addSetting(new BooleanSetting("Global Gradient", false));
     private final Esp2DSettings.Gradient gradient = new Esp2DSettings.Gradient("Global Gradient",
-            globalGradient::isEnabled, this::addSetting);
+            () -> globalGradient.isEnabled() || shaders.usesGradient(), this::addSetting);
     private final BooleanSetting colorFade = addSetting(new BooleanSetting("Distance Color Fade", false,
             () -> !globalGradient.isEnabled()));
     private final ColorSetting nearColor = addSetting(new ColorSetting("Near Color", 0xFF2DE2C2,
@@ -52,6 +52,7 @@ public final class ChestEspModule extends Module {
     }
 
     public MultiSelectSetting getModes() { return modes; }
+    public EspModule.ShaderOptions getShaders() { return shaders; }
     public boolean is2D() { return modes.isSelected("2D"); }
     public boolean is3D() { return modes.isSelected("3D"); }
     public ModeSetting getBoxStyle() { return boxStyle; }

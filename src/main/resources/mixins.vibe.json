@@ -12,7 +12,9 @@
     "client.gui.GuiPlayerTabOverlayMixin",
     "client.particle.EffectRendererMixin",
     "client.renderer.ItemRendererMixin",
-    "client.renderer.entity.RenderEntityItemMixin"
+    "client.renderer.entity.RenderEntityItemMixin",
+    "client.renderer.tileentity.TileEntityChestRendererMixin",
+    "client.renderer.tileentity.TileEntityEnderChestRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

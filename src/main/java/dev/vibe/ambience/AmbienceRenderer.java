@@ -2,21 +2,26 @@ package dev.vibe.ambience;
 
 import dev.vibe.Vibe;
 import dev.vibe.module.impl.meme.HypixelModule;
+import dev.vibe.module.impl.movement.FreecamModule;
 import dev.vibe.module.impl.visual.AmbienceModule;
 import dev.vibe.ui.effect.EffectProgram;
 import dev.vibe.ui.effect.EffectState;
+import dev.vibe.ui.effect.FogRenderer;
 import java.nio.FloatBuffer;
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.util.Vec3;
 import org.apache.logging.log4j.LogManager;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.*;
 
-/** Small sky meshes and depth-tested particles; no full-screen buffers or scene copies. */
+/** Renders sky meshes, depth-tested particles and local world lighting. */
 public final class AmbienceRenderer implements AutoCloseable {
     public static final AmbienceRenderer INSTANCE=new AmbienceRenderer();
+    private final ShineRenderer shine = new ShineRenderer();
     private EffectProgram celestial,aurora,glow;
     private boolean celestialFailed,auroraFailed,glowFailed;
     private final FloatBuffer matrix=BufferUtils.createFloatBuffer(16);
@@ -136,6 +141,47 @@ public final class AmbienceRenderer implements AutoCloseable {
         Minecraft mc=Minecraft.getMinecraft();float visibility=(1-mc.theWorld.getRainStrength(partial)*.65F)*(m.fireflies.nightOnly.isEnabled()?AmbienceScene.night(mc.theWorld,partial):1);
         fireflies(m.scene.swarm,m.fireflies,partial,mc.getRenderManager().viewerPosX,mc.getRenderManager().viewerPosY,mc.getRenderManager().viewerPosZ,visibility);
     }
+    public void shine(float partial) {
+        AmbienceModule module = FogRenderer.module();
+        if (module == null || !module.isEnabled() || !module.effect(AmbienceModule.SHINE)) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        EntityPlayerSP player = mc.thePlayer;
+        if (mc.theWorld == null || player == null || !player.isEntityAlive() || player.isSpectator()) return;
+
+        RenderManager camera = mc.getRenderManager();
+        double x = player.lastTickPosX + (player.posX - player.lastTickPosX) * partial - camera.viewerPosX;
+        double y = player.lastTickPosY + (player.posY - player.lastTickPosY) * partial - camera.viewerPosY;
+        double z = player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * partial - camera.viewerPosZ;
+        shine.draw(new Vec3(x, y + player.getEyeHeight() + .10, z), module.shine);
+        if (mc.gameSettings.thirdPersonView != 0 || mc.getRenderViewEntity() != player || FreecamModule.cameraActiveHook()) {
+            double bob = Math.sin((player.ticksExisted + partial) * .075) * .035;
+            halo(new Vec3(x, y + player.getEyeHeight() + .55 + bob, z), module.shine);
+        }
+    }
+
+    void halo(Vec3 center, AmbienceSettings.Shine settings) {
+        if (!settings.halo.isEnabled() || !glowReady()) return;
+        try (EffectState state = new EffectState()) {
+            additive(true);
+            glow.bind();
+            glow.scalar("Glow", settings.haloGlow.getFloat());
+            glow.scalar("Sharpness", 34F);
+            glow.scalar("Trail", 1F);
+            double radius = settings.haloRadius.getDouble();
+            double feather = radius * .29;
+            rgba(settings.haloColor.getArgb(), .94F);
+            GL11.glBegin(GL11.GL_QUAD_STRIP);
+            for (int i = 0; i <= 64; i++) {
+                double fraction = i / 64D;
+                double angle = fraction * Math.PI * 2;
+                double x = Math.cos(angle), z = Math.sin(angle);
+                double inner = radius - feather, outer = radius + feather;
+                uvVertex(0, fraction, center.xCoord + x * inner, center.yCoord + z * inner * .16, center.zCoord + z * inner);
+                uvVertex(1, fraction, center.xCoord + x * outer, center.yCoord + z * outer * .16, center.zCoord + z * outer);
+            }
+            GL11.glEnd();
+        }
+    }
     void fireflies(FireflySwarm swarm,AmbienceSettings.Fireflies s,float partial,double x,double y,double z,float visibility){
         if(swarm.flies().isEmpty()||visibility<.001F||!glowReady())return;
         try(EffectState state=new EffectState()){
@@ -183,5 +229,5 @@ public final class AmbienceRenderer implements AutoCloseable {
     private static Vec3 times(Vec3 v,double scale){return new Vec3(v.xCoord*scale,v.yCoord*scale,v.zCoord*scale);}
     private static void rgb(EffectProgram p,String name,int c){p.vec3(name,(c>>16&255)/255F,(c>>8&255)/255F,(c&255)/255F);}
     private static void rgba(int c,float a){GL11.glColor4f((c>>16&255)/255F,(c>>8&255)/255F,(c&255)/255F,a*alpha(c));}
-    @Override public void close(){if(celestial!=null)celestial.close();if(aurora!=null)aurora.close();if(glow!=null)glow.close();celestial=aurora=glow=null;}
+    @Override public void close(){shine.close();if(celestial!=null)celestial.close();if(aurora!=null)aurora.close();if(glow!=null)glow.close();celestial=aurora=glow=null;}
 }

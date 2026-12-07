@@ -363,7 +363,7 @@ public final class CommandManager {
         say("§b.notebot <play|preview|stop|list|openFolder>§7 — play and preview local .nbs songs");
         say("§b.script <create|reload|load|list|errors|enable|disable|rename|delete|openFolder>§7 — manage local Raven scripts");
         say("§b.models <info|list|token|import|download|downloadAll|select|reload|openFolder>§7 — CustomModelRenderer models and Sketchfab downloads");
-        say("§b.<module> <setting> <value>§7 — change a module setting (names may contain spaces)");
+        say("§b.<module> <setting> [value]§7 — change a setting. Omit the value to toggle a boolean.");
         say("§b.<module> <min|max> <value>§7 — set the only range, or name the range first");
         say("§b.<module> <multi-select option>§7 — toggle an option; name its setting if ambiguous");
         say("§8Press Tab in chat for completion.");

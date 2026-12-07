@@ -8,6 +8,7 @@ import dev.vibe.ui.render.esp.BoxProjection;
 import dev.vibe.ui.render.esp.ChestEspRenderer;
 import dev.vibe.ui.render.esp.EspGradient;
 import dev.vibe.ui.render.esp.EspLayout;
+import dev.vibe.ui.render.esp.ShaderEspRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ModelChest;
 import net.minecraft.client.renderer.GlStateManager;
@@ -26,7 +27,7 @@ final class ChestEspPreview {
     private final ModelChest model = new ModelChest();
     private final BoxProjection.Camera camera = new BoxProjection.Camera();
 
-    void draw(ChestEspModule module, Type type, float distance, float yaw, int centerX, int centerY,
+    void draw(ChestEspModule module, Type type, float distance, boolean occluded, float yaw, int centerX, int centerY,
               double screenWidth, double screenHeight) {
         EspLayout.Rect projected = null;
         EspGradient gradient = ChestEspRenderer.gradient(module);
@@ -47,7 +48,10 @@ final class ChestEspPreview {
                 Minecraft.getMinecraft().getTextureManager().bindTexture(TEXTURES[type.ordinal()]);
                 GlStateManager.translate(0, 1, 1);
                 GlStateManager.scale(1, -1, -1);
-                model.renderAll();
+                if (distance <= 1 && module.getStyle(type).enabled.isEnabled()) {
+                    ShaderEspRenderer.previewObject(module.getShaders(), module.getGradient(),
+                            distance * module.getMaxDistance().getDouble(), occluded, model::renderAll, model::renderAll);
+                } else model.renderAll();
             } finally {
                 GlStateManager.popMatrix();
                 RenderHelper.disableStandardItemLighting();

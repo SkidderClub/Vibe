@@ -69,4 +69,21 @@ public final class AmbienceSettings {
             nightOnly=add(r,new BooleanSetting("Polar Lights Night Only",true,v));
         }
     }
+
+    public static final class Shine {
+        public final ColorSetting color, haloColor;
+        public final NumberSetting radius, brightness, haloRadius, haloGlow;
+        public final BooleanSetting halo;
+
+        public Shine(Consumer<Setting<?>> register, BooleanSupplier visible) {
+            color = add(register, new ColorSetting("Shine Color", 0xFFFFE6B0, visible));
+            brightness = add(register, new NumberSetting("Shine Brightness", 1.65, 0, 3, .05, visible));
+            radius = add(register, new NumberSetting("Shine Radius", 10, 2, 20, .5, visible));
+            halo = add(register, new BooleanSetting("Shine Halo", true, visible));
+            BooleanSupplier haloVisible = () -> visible.getAsBoolean() && halo.isEnabled();
+            haloColor = add(register, new ColorSetting("Shine Halo Color", 0xFFFFE2A3, haloVisible));
+            haloRadius = add(register, new NumberSetting("Shine Halo Size", .48, .25, 1, .01, haloVisible));
+            haloGlow = add(register, new NumberSetting("Shine Halo Glow", 1.25, 0, 2, .05, haloVisible));
+        }
+    }
 }

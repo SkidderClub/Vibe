@@ -19,8 +19,8 @@ import org.lwjgl.input.Keyboard;
  */
 public final class AmbienceModule extends Module {
 
-    public static final String TIME="Time",WEATHER="Weather",FOG="Fog",FIREFLIES="Fireflies",MOON="Custom Moon",SUN="Custom Sun",STARS="Shooting Stars",AURORA="Polar Lights";
-    public final MultiSelectSetting effects=addSetting(new MultiSelectSetting("Effects",Arrays.asList(TIME,WEATHER,FOG,FIREFLIES,MOON,SUN,STARS,AURORA),Arrays.asList(TIME)));
+    public static final String TIME="Time",WEATHER="Weather",FOG="Fog",FIREFLIES="Fireflies",MOON="Custom Moon",SUN="Custom Sun",STARS="Shooting Stars",AURORA="Polar Lights",SHINE="Shine";
+    public final MultiSelectSetting effects=addSetting(new MultiSelectSetting("Effects",Arrays.asList(TIME,WEATHER,FOG,FIREFLIES,MOON,SUN,STARS,AURORA,SHINE),Arrays.asList(TIME)));
 
     private final ModeSetting timeMode = addSetting(new ModeSetting("Time Mode", "Custom", () -> effect(TIME),
             "None", "Normal", "Custom", "Dawn", "Day", "Noon", "Dusk", "Night", "Midnight", "Dynamic"));
@@ -41,6 +41,7 @@ public final class AmbienceModule extends Module {
     public final AmbienceSettings.Celestial sun=new AmbienceSettings.Celestial(this::addSetting,()->effect(SUN),false);
     public final AmbienceSettings.ShootingStars stars=new AmbienceSettings.ShootingStars(this::addSetting,()->effect(STARS));
     public final AmbienceSettings.Aurora aurora=new AmbienceSettings.Aurora(this::addSetting,()->effect(AURORA));
+    public final AmbienceSettings.Shine shine = new AmbienceSettings.Shine(this::addSetting, () -> effect(SHINE));
     public final AmbienceScene scene=new AmbienceScene();
     private boolean timeApplied,weatherApplied;
 

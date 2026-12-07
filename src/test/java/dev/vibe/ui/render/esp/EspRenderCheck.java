@@ -7,6 +7,7 @@ import dev.vibe.module.impl.visual.ChestEspModule;
 import dev.vibe.module.impl.visual.Esp2DSettings;
 import dev.vibe.module.impl.visual.EspEditorModule;
 import dev.vibe.module.impl.visual.EspModule;
+import dev.vibe.module.impl.visual.ItemEspModule;
 import dev.vibe.path.PathTestFixture;
 import dev.vibe.ui.GuiRenderState;
 import dev.vibe.ui.screen.EspEditorGui;
@@ -45,6 +46,7 @@ public final class EspRenderCheck {
     private static Minecraft mc;
     private static EspModule esp;
     private static ChestEspModule chests;
+    private static ItemEspModule items;
     private static Esp2DRenderer renderer;
     private static Path output;
     private static void set(Class<?> c,Object o,String n,Object v)throws Exception{Field f=c.getDeclaredField(n);f.setAccessible(true);f.set(o,v);}
@@ -62,14 +64,14 @@ public final class EspRenderCheck {
             set(Minecraft.class,mc,"mcResourceManager",resources);mc.renderEngine=new TextureManager(resources);
             OpenGlHelper.initializeTextures();
             mc.fontRendererObj=new FontRenderer(mc.gameSettings,new ResourceLocation("textures/font/ascii.png"),mc.renderEngine,false);mc.fontRendererObj.onResourceManagerReload(resources);
-            Vibe vibe=new Vibe();set(Vibe.class,null,"instance",vibe);esp=new EspModule();EspEditorModule editorModule=new EspEditorModule();chests=new ChestEspModule();
+            Vibe vibe=new Vibe();set(Vibe.class,null,"instance",vibe);esp=new EspModule();EspEditorModule editorModule=new EspEditorModule();chests=new ChestEspModule();items=new ItemEspModule();
             ModuleManager modules=(ModuleManager)u.getMethod("allocateInstance",Class.class).invoke(unsafe,ModuleManager.class);
-            set(ModuleManager.class,modules,"modules",new ArrayList<dev.vibe.module.Module>(Arrays.asList(esp,editorModule,chests)));set(Vibe.class,vibe,"moduleManager",modules);
+            set(ModuleManager.class,modules,"modules",new ArrayList<dev.vibe.module.Module>(Arrays.asList(esp,editorModule,chests,items)));set(Vibe.class,vibe,"moduleManager",modules);
             esp.getModes().setValue(new LinkedHashSet<String>(Arrays.asList("2D")));renderer=new Esp2DRenderer();
             cornersAndContext();textBackgrounds();textAfterBars();fontFilterRestored();distanceAnchors();subpixelOutlines();subpixelBars();scalingGallery();healthAndState();check("bars");gradientMask();check("gradient");textFonts();check("fonts");editor(editorModule);check("editor");protectedNameGlow();check("protected name");
-            inheritedTargetColor();effectTag();shaderOcclusion();shaderGradient();hotbarDepthOverlay();chestProjection();check("ChestESP world and overlay");
+            inheritedTargetColor();effectTag();shaderOcclusion();shaderGradient();shaderGlass();objectShaderChannels();hotbarDepthOverlay();chestProjection();check("ChestESP world and overlay");
             if(GL11.glGetError()!=0)throw new AssertionError("OpenGL error after ESP checks");
-            System.out.println("ESP native checks passed: Player ESP rendering, editor controls, both ChestESP previews and projected double chests.");
+            System.out.println("ESP native checks passed: player, chest and item shaders, all three editor tabs and projected double chests.");
         } finally {buffer.destroy();}
     }
     private static Esp2DRenderer.Actor actor(float health,float max) {Esp2DRenderer.Actor a=new Esp2DRenderer.Actor("Player",health,max,14,12,"Service pistol",null,null,1);a.nativeItem="Pistol";return a;}
@@ -134,6 +136,7 @@ public final class EspRenderCheck {
         skin.updateDynamicTexture();
         try {
             for (EspModule.ShaderEffect effect : EspModule.ShaderEffect.DRAW_ORDER) {
+                if (effect == EspModule.ShaderEffect.GLASS) continue;
                 esp.getModes().setValue(Collections.singleton(effect.label));
                 EspModule.ShaderSettings settings = esp.getShader(effect, 0);
                 settings.color.setValue(0xFFFF5722);
@@ -196,6 +199,7 @@ public final class EspRenderCheck {
         skin.updateDynamicTexture();
         try {
             for (EspModule.ShaderEffect effect : EspModule.ShaderEffect.DRAW_ORDER) {
+                if (effect == EspModule.ShaderEffect.GLASS) continue;
                 shaders.getModes().setValue(Collections.singleton(effect.label));
                 EspModule.ShaderSettings settings = shaders.getShader(effect, 0);
                 settings.colorMode.setValue("Global Gradient");
@@ -230,6 +234,112 @@ public final class EspRenderCheck {
             skin.deleteGlTexture();
         }
     }
+    private static void shaderGlass() throws Exception {
+        EspModule shaders = new EspModule();
+        shaders.getModes().setValue(Collections.singleton(EspModule.SHADER_GLASS));
+        EspModule.GlassSettings glass = (EspModule.GlassSettings) shaders.getShader(EspModule.ShaderEffect.GLASS, 0);
+        DynamicTexture skin = new DynamicTexture(1, 1);
+        skin.getTextureData()[0] = 0xFFFFFFFF;
+        skin.updateDynamicTexture();
+        try {
+            glass.tint.setValue(0D);
+            glass.frost.setValue(0D);
+            glass.rimStrength.setValue(0D);
+            glass.refraction.setValue(14D);
+            frame();
+            Gui.drawRect(0, 0, 440, H, 0xFFFF2020);
+            Gui.drawRect(440, 0, W, H, 0xFF2020FF);
+            ShaderEspRenderer.captureGlassScene();
+            renderGlassMask(shaders, skin);
+            boolean refracted = false;
+            for (int y = 185; y < 335; y++) {
+                refracted |= (pixel(440, y) >> 16 & 255) > 85;
+            }
+            if (!refracted || (pixel(390, 280) & 0xFFFFFF) != 0xFF2020 || (pixel(440, 175) & 0xFFFFFF) != 0x2020FF) {
+                throw new AssertionError("ShaderGlass failed to refract the scene within the silhouette");
+            }
+
+            glass.tint.setValue(1D);
+            glass.color.setValue(0xFFFF3010);
+            glass.behindWallsColor.setValue(0xFF1060FF);
+            frame();
+            GL11.glEnable(GL11.GL_SCISSOR_TEST);
+            GL11.glScissor(440, 0, W - 440, H);
+            GL11.glDepthMask(true);
+            GL11.glClearDepth(.2);
+            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+            GL11.glClearDepth(1);
+            GL11.glDisable(GL11.GL_SCISSOR_TEST);
+            ChamsSceneDepth.capture();
+            ShaderEspRenderer.captureGlassScene();
+            renderGlassMask(shaders, skin);
+            int front = pixel(420, 270), behind = pixel(460, 270);
+            if ((front >> 16 & 255) < 120 || (front & 255) > 40 || (behind & 255) < 120 || (behind >> 16 & 255) > 40) {
+                throw new AssertionError("ShaderGlass did not use the wall depth to choose its tint");
+            }
+            save("shader-glass-wall-colors.png");
+        } finally {
+            ChamsSceneDepth.invalidate();
+            skin.deleteGlTexture();
+        }
+    }
+
+    private static void renderGlassMask(EspModule shaders, DynamicTexture skin) {
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, skin.getGlTextureId());
+        ShaderEspRenderer.captureWorld(shaders, 0, 0, false, 1, 0, () -> {
+            GL11.glBegin(GL11.GL_QUADS);
+            GL11.glTexCoord2f(.5F, .5F);
+            GL11.glVertex2f(400, 180);
+            GL11.glVertex2f(480, 180);
+            GL11.glVertex2f(480, 340);
+            GL11.glVertex2f(400, 340);
+            GL11.glEnd();
+        });
+        ShaderEspRenderer.finish();
+    }
+
+    private static void objectShaderChannels() {
+        ChestEspModule chest = new ChestEspModule();
+        ItemEspModule item = new ItemEspModule();
+        chest.getModes().setValue(Collections.singleton(EspModule.SHADER_GLOW));
+        item.getModes().setValue(Collections.singleton(EspModule.SHADER_GLOW));
+        chest.getShaders().get(EspModule.ShaderEffect.GLOW).color.setValue(0xFFFF2000);
+        item.getShaders().get(EspModule.ShaderEffect.GLOW).color.setValue(0xFF0055FF);
+        DynamicTexture skin = new DynamicTexture(1, 1);
+        skin.getTextureData()[0] = 0xFFFFFFFF;
+        skin.updateDynamicTexture();
+        try {
+            frame();
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, skin.getGlTextureId());
+            ShaderEspRenderer.captureObject(chest.getShaders(), chest.getGradient(), ShaderEspRenderer.CHESTS, 1, 0,
+                    () -> fixtureQuad(260));
+            ShaderEspRenderer.captureObject(item.getShaders(), item.getGradient(), ShaderEspRenderer.ITEMS, 1, 0,
+                    () -> fixtureQuad(560));
+            ShaderEspRenderer.finish();
+            int red = 0, blue = 0;
+            for (int i = 1; i < 10; i++) {
+                int left = pixel(260 - i, 270), right = pixel(560 - i, 270);
+                red = Math.max(red, (left >> 16 & 255) - (left & 255));
+                blue = Math.max(blue, (right & 255) - (right >> 16 & 255));
+            }
+            if (red < 30 || blue < 30) {
+                throw new AssertionError("Chest and item shaders mixed styles: " + red + ", " + blue);
+            }
+        } finally {
+            skin.deleteGlTexture();
+        }
+    }
+
+    private static void fixtureQuad(int x) {
+        GL11.glBegin(GL11.GL_QUADS);
+        GL11.glTexCoord2f(.5F, .5F);
+        GL11.glVertex2f(x, 180);
+        GL11.glVertex2f(x + 80, 180);
+        GL11.glVertex2f(x + 80, 340);
+        GL11.glVertex2f(x, 340);
+        GL11.glEnd();
+    }
+
     private static void inheritedTargetColor()throws Exception{
         EspModule targetEsp=new EspModule();Esp2DSettings settings=targetEsp.get2D();
         for(Esp2DSettings.Element element:settings.elements)element.enabled.setValue(false);
@@ -446,8 +556,8 @@ public final class EspRenderCheck {
         double before=esp.get2D().name.scale.getDouble();
         GuiInput.mouseClicked(gui,(int)name.right()+1,(int)name.bottom()+1,0);GuiInput.mouseClickMove(gui,(int)name.right()+28,(int)name.bottom()+12,0,100);GuiInput.mouseReleased(gui,0,0,0);
         if(esp.get2D().name.scale.getDouble()<=before)throw new AssertionError("Resize handle did not scale name");
-        GuiInput.mouseClicked(gui,69,55,0);GuiInput.mouseClicked(gui,116,55,0);GuiInput.mouseClicked(gui,172,55,0);
-        GuiInput.mouseClicked(gui,224,55,0);
+        GuiInput.mouseClicked(gui,120,55,0);GuiInput.mouseClicked(gui,190,55,0);GuiInput.mouseClicked(gui,265,55,0);
+        GuiInput.mouseClicked(gui,330,55,0);
         if(!esp.getModes().isSelected(EspModule.IMAGE))throw new AssertionError("Image mode could not be selected in the editor");
         frame();gui.drawScreen(0,0,0);save("editor-all-modes.png");check("editor all modes");
         Method openColor=EspEditorGui.class.getDeclaredMethod("openColor",dev.vibe.setting.ColorSetting.class);openColor.setAccessible(true);
@@ -459,6 +569,7 @@ public final class EspRenderCheck {
         shaderFirePreview(gui);
         profilePreviews(gui);
         chestEditor(gui);
+        itemEditor(gui);
         gui.width=460;gui.height=280;gui.initGui();GL11.glMatrixMode(GL11.GL_PROJECTION);GL11.glLoadIdentity();GL11.glOrtho(0,460,280,0,1000,3000);GL11.glMatrixMode(GL11.GL_MODELVIEW);
         gui.drawScreen(0,0,0);save("editor-small.png");
         GuiInput.keyTyped(gui,(char)0,org.lwjgl.input.Keyboard.KEY_ESCAPE);
@@ -470,7 +581,7 @@ public final class EspRenderCheck {
         frame();
         gui.drawScreen(0, 0, 0);
         int base = cyanPreviewPixels();
-        GuiInput.mouseClicked(gui, 285, 55, 0);
+        GuiInput.mouseClicked(gui, 434, 55, 0);
         if (!esp.getModes().isSelected(EspModule.SHADER_FIRE)) throw new AssertionError("ShaderFire mode button missed");
         EspModule.FireSettings fire = esp.getShaderFire(0);
         int defaultColor = fire.color.getArgb();
@@ -492,10 +603,12 @@ public final class EspRenderCheck {
         save("editor-shader-fire.png");
         check("ShaderFire preview");
 
-        GuiInput.mouseClicked(gui, 359, 55, 0);
-        GuiInput.mouseClicked(gui, 437, 55, 0);
+        GuiInput.mouseClicked(gui, 539, 55, 0);
+        GuiInput.mouseClicked(gui, 644, 55, 0);
+        GuiInput.mouseClicked(gui, 749, 55, 0);
         if (!esp.hasShaderEffects() || !esp.getModes().isSelected(EspModule.SHADER_GLOW)
-                || !esp.getModes().isSelected(EspModule.SHADER_WAVES)) throw new AssertionError("Shader mode buttons missed");
+                || !esp.getModes().isSelected(EspModule.SHADER_WAVES)
+                || !esp.getModes().isSelected(EspModule.SHADER_GLASS)) throw new AssertionError("Shader mode buttons missed");
         frame();
         gui.drawScreen(0, 0, 0);
         save("editor-esp-shaders.png");
@@ -515,7 +628,7 @@ public final class EspRenderCheck {
     }
 
     private static void chestEditor(EspEditorGui gui) throws Exception {
-        GuiInput.mouseClicked(gui, 410, 15, 0);
+        GuiInput.mouseClicked(gui, 175, 15, 0);
         if (!chests.is3D() || chests.is2D()) throw new AssertionError("ChestESP must default to 3D");
         frame(); gui.drawScreen(0, 0, 0); save("chest-esp-editor-3d.png");
         GuiInput.mouseClicked(gui, 60, 53, 0);
@@ -540,9 +653,57 @@ public final class EspRenderCheck {
         if (((dev.vibe.setting.NumberSetting) distance.get(gui)).getInt() != 256) {
             throw new AssertionError("Preview distance did not reach the configured maximum");
         }
-        GuiInput.mouseClicked(gui, 300, 15, 0);
+        ((dev.vibe.setting.NumberSetting) distance.get(gui)).setValue(14D);
+        chests.getModes().setValue(Collections.emptySet());
+        GuiInput.mouseClicked(gui, 72, 128, 0);
+        frame(); gui.drawScreen(0, 0, 0);
+        int base = cyanPreviewPixels();
+        GuiInput.mouseClicked(gui, 434, 55, 0);
+        GuiInput.mouseClicked(gui, 539, 55, 0);
+        if (!chests.getModes().isSelected(EspModule.SHADER_GLOW) || !chests.getModes().isSelected(EspModule.SHADER_FIRE)) {
+            throw new AssertionError("Chest shaders cannot be enabled together");
+        }
+        chests.getShaders().get(EspModule.ShaderEffect.FIRE).color.setValue(0xFF00EAE8);
+        EspModule.GlowSettings glow = (EspModule.GlowSettings) chests.getShaders().get(EspModule.ShaderEffect.GLOW);
+        glow.color.setValue(0xFF00EAE8);
+        glow.strength.setValue(1.5D);
+        frame(); gui.drawScreen(0, 0, 0);
+        save("chest-esp-editor-shaders.png");
+        int lit = cyanPreviewPixels();
+        if (lit < base + 50) throw new AssertionError("Chest shader preview coverage: " + base + " -> " + lit);
+        GuiInput.mouseClicked(gui, 70, 15, 0);
         frame(); gui.drawScreen(0, 0, 0);
         check("return from chest tab to Player ESP");
+    }
+
+    private static void itemEditor(EspEditorGui gui) throws Exception {
+        GuiInput.mouseClicked(gui, 292, 15, 0);
+        frame(); gui.drawScreen(0, 0, 0);
+        if (!items.is3D() || items.isEnabled()) throw new AssertionError("ItemESP box defaults changed");
+        GuiInput.mouseClicked(gui, 858, 55, 0);
+        GuiInput.mouseClicked(gui, 700, 96, 0);
+        if (!items.isEnabled() || !items.getSmart().isEnabled()) throw new AssertionError("ItemESP toggles missed");
+        GuiInput.mouseClicked(gui, 60, 55, 0);
+        GuiInput.mouseClicked(gui, 749, 55, 0);
+        EspModule.GlassSettings glass = (EspModule.GlassSettings) items.getShaders().get(EspModule.ShaderEffect.GLASS);
+        glass.tint.setValue(1D);
+        glass.color.setValue(0xFFFF3010);
+        glass.behindWallsColor.setValue(0xFF1060FF);
+        if (items.is3D() || !items.getModes().isSelected(EspModule.SHADER_GLASS)) {
+            throw new AssertionError("ItemESP cannot select a shader without boxes");
+        }
+        frame(); gui.drawScreen(0, 0, 0);
+        int front = pixel(190, 310);
+        GuiInput.mouseClicked(gui, 78, 515, 0);
+        frame(); gui.drawScreen(0, 0, 0);
+        int hidden = pixel(190, 310);
+        if ((front >> 16 & 255) < 140 || (hidden & 255) < 140 || (front & 255) >= (hidden & 255)) {
+            throw new AssertionError("Item glass preview did not use both tints: " + front + ", " + hidden);
+        }
+        save("item-esp-editor-shaders.png");
+        GuiInput.mouseClicked(gui, 78, 515, 0);
+        GuiInput.mouseClicked(gui, 70, 15, 0);
+        check("return from item tab to Player ESP");
     }
 
     private static void chestProjection() throws Exception {
@@ -603,7 +764,7 @@ public final class EspRenderCheck {
     }
     private static void profilePreviews(EspEditorGui gui)throws Exception {
         esp.getModes().setValue(new LinkedHashSet<String>(Arrays.asList("Chams")));
-        GuiInput.mouseClicked(gui,620,55,0);if(esp.editingProfile()!=1)throw new AssertionError("Friend profile tab");
+        GuiInput.mouseClicked(gui,727,15,0);if(esp.editingProfile()!=1)throw new AssertionError("Friend profile tab");
         esp.getFriendsProfile().getUsePlayerDefaults().setValue(false);
         EspModule.ChamsSettings visible=esp.getChams(1,true),hidden=esp.getChams(1,false);
         visible.getMode().setValue("Glow");visible.getColor().setValue(0xFF00FF80);hidden.getMode().setValue("Glow");hidden.getColor().setValue(0xFFFF3232);
@@ -614,7 +775,7 @@ public final class EspRenderCheck {
         GuiInput.mouseClicked(gui,260,515,0);frame();gui.drawScreen(0,0,0);save("editor-armor-hurt.png");check("armor preview");
         Field p=EspEditorGui.class.getDeclaredField("preview");p.setAccessible(true);net.minecraft.client.entity.EntityOtherPlayerMP player=(net.minecraft.client.entity.EntityOtherPlayerMP)p.get(gui);
         if(player.getCurrentArmor(3)==null||player.getHeldItem()==null)throw new AssertionError("Preview has no actual equipment");
-        GuiInput.mouseClicked(gui,725,55,0);if(esp.editingProfile()!=2||esp.getChams(2,true).getMode().is("Glow"))throw new AssertionError("Profile edits leaked to Targets");
+        GuiInput.mouseClicked(gui,840,15,0);if(esp.editingProfile()!=2||esp.getChams(2,true).getMode().is("Glow"))throw new AssertionError("Profile edits leaked to Targets");
         frame();gui.drawScreen(0,0,0);save("editor-targets-inherited.png");
         Field rowsField=EspEditorGui.class.getDeclaredField("rows");rowsField.setAccessible(true);boolean override=false,color=false;
         for(Object row:(List<?>)rowsField.get(gui)){Field setting=row.getClass().getDeclaredField("setting");setting.setAccessible(true);

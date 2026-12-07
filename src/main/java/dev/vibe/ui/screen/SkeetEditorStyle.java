@@ -6,6 +6,7 @@ import dev.vibe.ui.KawaseBlur;
 import dev.vibe.ui.RenderUtils;
 import dev.vibe.ui.render.ParticlesRenderer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
 
@@ -44,7 +45,7 @@ public final class SkeetEditorStyle {
         accentLine(left + 1, top - 4, right - 1);
         Gui.drawRect(left + 1, top + 20, right - 1, top + 21, BORDER);
         Minecraft minecraft = Minecraft.getMinecraft();
-        minecraft.fontRendererObj.drawStringWithShadow(title, left + 9, top + 4, TEXT);
+        if (!title.isEmpty()) minecraft.fontRendererObj.drawStringWithShadow(title, left + 9, top + 4, TEXT);
         if (detail != null && !detail.trim().isEmpty()) {
             int max = Math.max(0, right - left - 26 - minecraft.fontRendererObj.getStringWidth(title));
             String text = minecraft.fontRendererObj.trimStringToWidth(detail, max);
@@ -75,13 +76,14 @@ public final class SkeetEditorStyle {
 
     public static void button(int left, int top, int right, int bottom, String text, boolean active) {
         text = dev.vibe.language.LanguageManager.translate(text);
-        int fill = active ? accent(0.14F) : 0xFF202025;
-        Gui.drawRect(left, top, right, bottom, fill);
-        border(left, top, right, bottom, active ? accent(0.14F) : 0xFF35363C);
-        int color = active ? 0xFF101012 : TEXT;
-        Minecraft.getMinecraft().fontRendererObj.drawStringWithShadow(text,
-                left + (right - left - Minecraft.getMinecraft().fontRendererObj.getStringWidth(text)) / 2,
-                top + Math.max(2, (bottom - top - 8) / 2), color);
+        Gui.drawRect(left, top, right, bottom, active ? 0xFF253330 : 0xFF202025);
+        border(left, top, right, bottom, active ? 0xFF4F7067 : 0xFF35363C);
+        if (active && right - left >= 18 && bottom - top >= 10) {
+            Gui.drawRect(left + 3, top + 4, left + 5, bottom - 4, 0xFF83CBB4);
+        }
+        FontRenderer font = Minecraft.getMinecraft().fontRendererObj;
+        font.drawStringWithShadow(text, left + (right - left - font.getStringWidth(text)) / 2,
+                top + Math.max(2, (bottom - top - font.FONT_HEIGHT) / 2), active ? 0xFFF2F7F5 : TEXT);
     }
 
     public static int accent(float phase) {

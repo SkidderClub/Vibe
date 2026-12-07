@@ -5,6 +5,7 @@ import dev.vibe.module.impl.visual.EspModule;
 import dev.vibe.module.impl.movement.FreecamModule;
 import dev.vibe.module.impl.client.QolModule;
 import dev.vibe.module.impl.combat.TargetsModule;
+import dev.vibe.module.impl.meme.HypixelModule;
 import dev.vibe.setting.ColorSetting;
 import dev.vibe.ui.effect.EffectProgram;
 import dev.vibe.ui.effect.EffectState;
@@ -39,10 +40,18 @@ public final class ChamsRenderer {
         Vibe vibe=Vibe.getInstance();
         EspModule esp=vibe==null||vibe.getModuleManager()==null?null:vibe.getModuleManager().getModule(EspModule.class);
         Minecraft mc=Minecraft.getMinecraft();
-        worldShaders = esp != null && esp.isEnabled() && esp.hasShaderEffects() && ShaderEspRenderer.supported();
-        if(esp!=null&&esp.isEnabled()&&(esp.getModes().isSelected("Chams")||worldShaders)&&mc!=null&&mc.entityRenderer!=null&&mc.getFramebuffer()!=null) {
-            try {ChamsSceneDepth.capture();}
-            catch(RuntimeException|Error failure) {worldDepth--;worldShaders=false;ChamsSceneDepth.invalidate();throw failure;}
+        boolean shaderSupport = ShaderEspRenderer.supported() && !HypixelModule.visualsSuppressed();
+        worldShaders = shaderSupport && esp != null && esp.isEnabled() && esp.hasShaderEffects();
+        boolean objectShaders = shaderSupport && ObjectShaderEsp.beginWorld(vibe);
+        if((objectShaders || worldShaders || esp!=null&&esp.isEnabled()&&esp.getModes().isSelected("Chams"))
+                &&mc!=null&&mc.entityRenderer!=null&&mc.getFramebuffer()!=null) {
+            try {
+                ChamsSceneDepth.capture();
+                if (worldShaders && esp.getModes().isSelected(EspModule.SHADER_GLASS) || ObjectShaderEsp.needsGlassScene()) {
+                    ShaderEspRenderer.captureGlassScene();
+                }
+            }
+            catch(RuntimeException|Error failure) {worldDepth--;worldShaders=false;ObjectShaderEsp.endWorld();ChamsSceneDepth.invalidate();throw failure;}
         }
     }
     public static void endWorld() {
@@ -50,9 +59,10 @@ public final class ChamsRenderer {
         if (worldDepth != 0) return;
         try {
             ChamsGlow.finish();
-            if (worldShaders) ShaderEspRenderer.finish();
+            if (worldShaders || ObjectShaderEsp.active()) ShaderEspRenderer.finish();
         } finally {
             worldShaders = false;
+            ObjectShaderEsp.endWorld();
             ChamsSceneDepth.invalidate();
             dev.vibe.ui.render.HologramRenderer.endWorld();
         }
@@ -65,7 +75,7 @@ public final class ChamsRenderer {
         if (vibe == null || vibe.getModuleManager() == null || mc == null
                 || mc.theWorld == null || mc.thePlayer == null) return null;
         EspModule esp = vibe.getModuleManager().getModule(EspModule.class);
-        dev.vibe.module.impl.meme.HypixelModule hypixel = vibe.getModuleManager().getModule(dev.vibe.module.impl.meme.HypixelModule.class);
+        HypixelModule hypixel = vibe.getModuleManager().getModule(HypixelModule.class);
         if (hypixel != null && hypixel.suppressVisuals()) return null;
         if (esp == null || !esp.isEnabled() || (shaderPass ? !worldShaders : !esp.getModes().isSelected("Chams"))) return null;
         EntityLivingBase entity = (EntityLivingBase) candidate;

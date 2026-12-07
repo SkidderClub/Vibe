@@ -8,7 +8,7 @@ import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.network.play.client.C16PacketClientStatus;
 
-/** A bounded player-inventory session. Hidden mode still uses vanilla open/close notifications. */
+/** A bounded player-inventory session shared by automated container actions. */
 public final class PlayerInventorySession implements AutoCloseable {
     private static PlayerInventorySession active;
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -16,10 +16,24 @@ public final class PlayerInventorySession implements AutoCloseable {
     private EntityPlayerSP player;
     private Object world;
     private GuiScreen openedScreen;
-    private boolean spoofed;
+    private boolean background;
+    private boolean closeOnRelease;
     public PlayerInventorySession(ContainerClickDispatcher owner) { this.owner = owner; }
     public boolean open(String mode) { return open(mode, false); }
     public boolean open(String mode, boolean allowCarried) {
+        return open(mode, allowCarried, true);
+    }
+
+    /**
+     * Reserve the existing player inventory for background sorting. The
+     * 1.8.9 server applies a close-window packet to its current container,
+     * which can already be a chest before the client receives its open packet.
+     */
+    public boolean openBackground(boolean allowCarried) {
+        return open("Silent", allowCarried, false);
+    }
+
+    private boolean open(String mode, boolean allowCarried, boolean notifyServer) {
         if (active == this) return valid();
         if (active != null) { if (!active.valid()) active.close(); else return false; }
         if (mc.thePlayer == null || mc.theWorld == null || mc.thePlayer.openContainer != mc.thePlayer.inventoryContainer
@@ -30,17 +44,20 @@ public final class PlayerInventorySession implements AutoCloseable {
         if (mode.equals("Inventory Only") && !(mc.currentScreen instanceof GuiInventory)) return false;
         player = mc.thePlayer; world = mc.theWorld;
         if (!(mc.currentScreen instanceof GuiInventory)) {
-            player.sendQueue.addToSendQueue(new C16PacketClientStatus(C16PacketClientStatus.EnumState.OPEN_INVENTORY_ACHIEVEMENT));
+            if (notifyServer) {
+                player.sendQueue.addToSendQueue(new C16PacketClientStatus(C16PacketClientStatus.EnumState.OPEN_INVENTORY_ACHIEVEMENT));
+                closeOnRelease = true;
+            }
             if (mode.equals("Open Inventory")) {
                 openedScreen = new GuiInventory(player); mc.displayGuiScreen(openedScreen);
-            } else spoofed = true;
+            } else background = true;
         }
         active = this; return true;
     }
     public boolean valid() {
         return active == this && mc == Minecraft.getMinecraft() && player == mc.thePlayer && world == mc.theWorld
                 && player.openContainer == player.inventoryContainer
-                && (spoofed ? mc.currentScreen == null : mc.currentScreen instanceof GuiInventory)
+                && (background ? mc.currentScreen == null : mc.currentScreen instanceof GuiInventory)
                 && (openedScreen == null || mc.currentScreen == openedScreen);
     }
     public static boolean isBusy() {
@@ -52,9 +69,9 @@ public final class PlayerInventorySession implements AutoCloseable {
     }
     @Override public void close() {
         if (active != this) return;
-        boolean closeWindow = valid() && player.inventory.getItemStack() == null && (spoofed || openedScreen != null);
+        boolean closeWindow = closeOnRelease && valid() && player.inventory.getItemStack() == null;
         active = null;
         if (closeWindow) player.closeScreen();
-        player = null; world = null; openedScreen = null; spoofed = false;
+        player = null; world = null; openedScreen = null; background = false; closeOnRelease = false;
     }
 }

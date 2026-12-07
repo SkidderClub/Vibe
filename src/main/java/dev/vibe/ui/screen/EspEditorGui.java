@@ -9,6 +9,8 @@ import dev.vibe.module.impl.visual.Esp2DSettings.*;
 import dev.vibe.module.impl.visual.Esp2DSettings;
 import dev.vibe.module.impl.visual.EspEditorModule;
 import dev.vibe.module.impl.visual.EspModule;
+import dev.vibe.module.impl.visual.ItemEspModule;
+import dev.vibe.module.Module;
 import dev.vibe.setting.*;
 import dev.vibe.ui.GuiRenderState;
 import dev.vibe.ui.RenderUtils;
@@ -29,6 +31,7 @@ import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.init.Items;
+import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 import org.lwjgl.input.Keyboard;
@@ -38,10 +41,24 @@ import org.lwjgl.opengl.GL11;
 /** Responsive editor: controls and preview operate directly on the persisted ESP settings. */
 public final class EspEditorGui extends GuiScreen {
     private static final int W=920,H=560,LIST_X=384,LIST_Y=83,LIST_W=518,LIST_BOTTOM=536;
-    private static final int PLAYER_TAB_X=273,CHEST_TAB_X=386,TAB_Y=6,TAB_WIDTH=106,TAB_HEIGHT=17;
+    private static final int PLAYER_TAB_X=18,CHEST_TAB_X=131,ITEM_TAB_X=244,TAB_Y=6,TAB_WIDTH=106,TAB_HEIGHT=17;
     private static final int CHEST_NEAR_X=32,CHEST_DISTANCE_Y=502,CHEST_DISTANCE_WIDTH=320;
-    private static final int MODE_X=18, MODE_GAP=5;
-    private static final int[] MODE_WIDTHS={31,31,53,49,44,68,70,76};
+    private static final int OVERLAYS_X=18, OVERLAYS_W=350, SHADERS_X=384, SHADERS_W=413, MODE_Y=46, MODE_GAP=6;
+    private static final int ESP_TOGGLE_X=812, ESP_TOGGLE_W=90, PROFILE_X=560, PROFILE_STEP=114;
+    private static final String[] PROFILES={"Players", "Friends", "Targets"};
+    private enum Tab { PLAYERS, CHESTS, ITEMS }
+    private enum SampleItem {
+        SWORD("Sword"), BLOCK("Block"), PEARL("Pearl");
+        final String label;
+        SampleItem(String label) { this.label = label; }
+        ItemStack stack() {
+            switch (this) {
+                case BLOCK: return new ItemStack(Blocks.stone);
+                case PEARL: return new ItemStack(Items.ender_pearl);
+                default: return new ItemStack(Items.diamond_sword);
+            }
+        }
+    }
     private final EspEditorModule module;
     private final GuiScreen parent;
     private boolean returning;
@@ -50,10 +67,14 @@ public final class EspEditorGui extends GuiScreen {
     private final List<Row> rows=new ArrayList<Row>();
     private EspModule esp;
     private ChestEspModule chests;
-    private boolean chestTab;
+    private ItemEspModule items;
+    private Tab activeTab = Tab.PLAYERS;
     private ChestEspPreview chestPreview;
     private Type previewChest=Type.NORMAL;
     private float chestYaw=34;
+    private float itemYaw=24;
+    private SampleItem sampleItem = SampleItem.SWORD;
+    private ItemStack previewStack;
     private final NumberSetting previewDistance=new NumberSetting("Preview distance",14,0,256,1);
     private boolean initialized;
     private float uiScale=1,scroll,maxScroll,previewYaw;
@@ -68,6 +89,7 @@ public final class EspEditorGui extends GuiScreen {
     private EntityOtherPlayerMP preview;
     private String previewName="Steve";
     private boolean previewOccluded,previewHurt,previewArmor;
+    private boolean chestOccluded,itemOccluded;
     private EspPreviewRenderer previewRenderer;
     private static final int PREVIEW_TEAM=0xFF55AAFF;
     private ColorSetting activeColor;
@@ -88,7 +110,8 @@ public final class EspEditorGui extends GuiScreen {
         left=Math.round((width/uiScale-W)/2);top=Math.round((height/uiScale-H)/2);
         esp=Vibe.getInstance().getModuleManager().getModule(EspModule.class);
         chests=Vibe.getInstance().getModuleManager().getModule(ChestEspModule.class);
-        if(chests==null)chestTab=false;
+        items=Vibe.getInstance().getModuleManager().getModule(ItemEspModule.class);
+        if (activeTab == Tab.CHESTS && chests == null || activeTab == Tab.ITEMS && items == null) activeTab = Tab.PLAYERS;
         if(!initialized){for(Element e:settings().elements)collapsed.add(e.title);collapsed.add("Default text");initialized=true;}
         hex=new GuiTextField(0,fontRendererObj,left+PICK_X+14,top+PICK_Y+267,240,20);
         hex.setMaxStringLength(9);
@@ -106,28 +129,14 @@ public final class EspEditorGui extends GuiScreen {
         SkeetEditorStyle.backdrop(this,BlurModule.ESP_EDITOR,partialTicks);
         GlStateManager.pushMatrix();GlStateManager.scale(uiScale,uiScale,1);
         try {
-            SkeetEditorStyle.window(left,top+6,left+W,top+H,"VIBE / ESP EDITOR",
-                    chestTab?"Drag the chest to rotate":"Drag / resize / wheel to scale / middle-click to edit");
-            if(chests!=null){
-                tab("Player ESP",PLAYER_TAB_X,!chestTab);
-                tab("ChestESP",CHEST_TAB_X,chestTab);
-            }
-            if(chestTab){
-                button(chests.isEnabled()?"ChestESP On":"ChestESP Off",780,45,121,chests.isEnabled());
-                button("2D",18,45,82,chests.is2D());
-                button("3D",109,45,82,chests.is3D());
-                drawChestPreview();
-            }else{
-                button(esp.isEnabled()?"ESP ON":"ESP OFF",800,45,101,esp.isEnabled());
-                List<String> modes=esp.getModes().getOptions();
-                int modeX=MODE_X;
-                for(int i=0;i<modes.size();i++) {
-                    button(modes.get(i),modeX,45,MODE_WIDTHS[i],esp.getModes().isSelected(modes.get(i)));
-                    modeX+=MODE_WIDTHS[i]+MODE_GAP;
-                }
-                String[] profiles={"Players","Friends","Targets"};
-                for(int i=0;i<3;i++)button(profiles[i],480+i*105,45,97,esp.editingProfile()==i);
-                drawPreview(partialTicks);
+            SkeetEditorStyle.window(left,top+6,left+W,top+H,"","");
+            tab("Player ESP", PLAYER_TAB_X, activeTab == Tab.PLAYERS);
+            if (chests != null) tab("ChestESP", CHEST_TAB_X, activeTab == Tab.CHESTS);
+            if (items != null) tab("ItemESP", ITEM_TAB_X, activeTab == Tab.ITEMS);
+            switch (activeTab) {
+                case CHESTS: drawModeControls(chests, chests.getModes()); drawChestPreview(); break;
+                case ITEMS: drawModeControls(items, items.getModes()); drawItemPreview(); break;
+                default: drawPlayerControls(); drawPreview(partialTicks); break;
             }
             buildRows();drawRows();
             if(activeColor!=null)drawPicker();
@@ -137,6 +146,44 @@ public final class EspEditorGui extends GuiScreen {
     private void tab(String label,int x,boolean active){
         SkeetEditorStyle.button(left+x,top+TAB_Y,left+x+TAB_WIDTH,top+TAB_Y+TAB_HEIGHT,label,active);
     }
+
+    private void drawPlayerControls() {
+        for (int i = 0; i < PROFILES.length; i++) tab(PROFILES[i], PROFILE_X + i * PROFILE_STEP, esp.editingProfile() == i);
+        drawModeControls(esp, esp.getModes());
+    }
+
+    private void drawModeControls(Module module, MultiSelectSetting modes) {
+        text("Overlays", OVERLAYS_X, 34, SkeetEditorStyle.MUTED);
+        text("Shader ESP", SHADERS_X, 34, SkeetEditorStyle.MUTED);
+        modeControls(modes, false, 0, 0, false);
+        modeControls(modes, true, 0, 0, false);
+        button(module.isEnabled() ? "ESP on" : "ESP off", ESP_TOGGLE_X, MODE_Y, ESP_TOGGLE_W, module.isEnabled());
+    }
+
+    private boolean modeControls(MultiSelectSetting setting, boolean shaders, int mx, int my, boolean clicking) {
+        List<String> modes = setting.getOptions();
+        int firstShader = modes.indexOf(EspModule.SHADER_FIRE);
+        int start = shaders ? firstShader : 0;
+        int count = shaders ? modes.size() - firstShader : firstShader;
+        int x = shaders ? SHADERS_X : OVERLAYS_X;
+        int width = (shaders ? SHADERS_W : Math.min(OVERLAYS_W, count * 88)) + MODE_GAP;
+        for (int i = 0; i < count; i++) {
+            String mode = modes.get(start + i);
+            int buttonX = x + i * width / count;
+            int buttonWidth = x + (i + 1) * width / count - buttonX - MODE_GAP;
+            if (!clicking) {
+                button(shaders ? mode.substring("Shader".length()) : mode, buttonX, MODE_Y, buttonWidth,
+                        setting.isSelected(mode));
+            } else if (hit(buttonX, MODE_Y, buttonWidth, 23, mx, my)) {
+                setting.toggle(mode);
+                scroll = 0;
+                dragged = null;
+                buildRows();
+                return true;
+            }
+        }
+        return false;
+    }
     private void drawChestPreview(){
         SkeetEditorStyle.panel(left+18,top+83,left+368,top+536,"Live preview / ChestESP");
         for(Type type:Type.values())button(type.label,28+type.ordinal()*111,117,105,type==previewChest);
@@ -145,11 +192,12 @@ public final class EspEditorGui extends GuiScreen {
         scissor(18,144,350,337);
         try{
             if(chestPreview==null)chestPreview=new ChestEspPreview();
-            chestPreview.draw(chests,previewChest,ratio,chestYaw,left+193,top+319,
+            chestPreview.draw(chests,previewChest,ratio,chestOccluded,chestYaw,left+193,top+319,
                     width/(double)uiScale,height/(double)uiScale);
         }finally{GL11.glDisable(GL11.GL_SCISSOR_TEST);}
         if(!chests.getStyle(previewChest).enabled.isEnabled())text("This chest type is disabled",32,458,SkeetEditorStyle.MUTED);
         else if(ratio>1)text("Outside max distance",32,458,SkeetEditorStyle.MUTED);
+        if (chests.getShaders().active()) button(chestOccluded ? "Behind wall" : "Visible", 250, 450, 105, chestOccluded);
         text("Preview distance",CHEST_NEAR_X,485,SkeetEditorStyle.TEXT);
         String distance=previewDistance.getInt()+" / "+maxDistance+" blocks";
         text(distance,CHEST_NEAR_X+CHEST_DISTANCE_WIDTH-fontRendererObj.getStringWidth(distance),485,SkeetEditorStyle.MUTED);
@@ -159,6 +207,21 @@ public final class EspEditorGui extends GuiScreen {
         rect(CHEST_NEAR_X,CHEST_DISTANCE_Y+6,progress,2,SkeetEditorStyle.accent(0));
         rect(CHEST_NEAR_X+limit,CHEST_DISTANCE_Y+4,1,6,SkeetEditorStyle.MUTED);
         rect(CHEST_NEAR_X+progress-2,CHEST_DISTANCE_Y+3,4,8,SkeetEditorStyle.TEXT);
+    }
+
+    private void drawItemPreview() {
+        SkeetEditorStyle.panel(left+18,top+83,left+368,top+536,"Live preview / ItemESP");
+        for (SampleItem sample : SampleItem.values()) {
+            button(sample.label, 28 + sample.ordinal() * 111, 117, 105, sample == sampleItem);
+        }
+        if (previewStack == null) previewStack = sampleItem.stack();
+        scissor(18,144,350,337);
+        try {
+            ItemEspPreview.draw(items, previewStack, itemYaw, left+193, top+312, itemOccluded);
+        } finally {
+            GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        }
+        if (items.getShaders().active()) button(itemOccluded ? "Behind wall" : "Visible", 28, 504, 105, itemOccluded);
     }
     private void drawPreview(float partialTicks) {
         SkeetEditorStyle.panel(left+18,top+83,left+368,top+536,"LIVE PREVIEW / "+esp.getEditProfile().getValue());
@@ -215,7 +278,11 @@ public final class EspEditorGui extends GuiScreen {
     }
     private void buildRows() {
         rows.clear();
-        if(chestTab)buildChestRows();else buildPlayerRows();
+        switch (activeTab) {
+            case CHESTS: buildChestRows(); break;
+            case ITEMS: buildItemRows(); break;
+            default: buildPlayerRows(); break;
+        }
         float y=0;for(Row r:rows){r.y=y;y+=r.height;}
         maxScroll=Math.max(0,y-(LIST_BOTTOM-LIST_Y));scroll=Math.max(0,Math.min(scroll,maxScroll));
     }
@@ -231,7 +298,7 @@ public final class EspEditorGui extends GuiScreen {
             setting(chests.getLineWidth(),"Line width");
             setting(chests.getMaxDistance(),"Max distance");
             setting(chests.getGlobalGradient(),"Global gradient");
-            if (chests.getGlobalGradient().isEnabled()) gradient(chests.getGradient());
+            if (chests.getGlobalGradient().isEnabled() || chests.getShaders().usesGradient()) gradient(chests.getGradient());
             setting(chests.getColorFade(),"Distance color fade");
             setting(chests.getNearColor(),"Near color");
             setting(chests.getFarColor(),"Far color");
@@ -246,6 +313,26 @@ public final class EspEditorGui extends GuiScreen {
                 setting(style.outline,"Outline color");
                 setting(style.fill,"Fill color");
             }
+        }
+        objectShaderRows(chests.getShaders());
+    }
+
+    private void buildItemRows() {
+        setting(items.getSmart(), "Smart filter");
+        setting(items.getColor(), "Fill color");
+        setting(items.getOutline(), "Outline");
+        setting(items.getOutlineColor(), "Outline color");
+        setting(items.getLineWidth(), "Line width");
+        if (items.getShaders().usesGradient()) {
+            header("Global gradient", 0);
+            if (!collapsed.contains("Global gradient")) gradient(items.getGradient());
+        }
+        objectShaderRows(items.getShaders());
+    }
+
+    private void objectShaderRows(EspModule.ShaderOptions options) {
+        for (EspModule.ShaderEffect effect : EspModule.ShaderEffect.MENU_ORDER) {
+            if (options.selected(effect)) shaderRows(options.get(effect));
         }
     }
     private void buildPlayerRows() {
@@ -264,9 +351,7 @@ public final class EspEditorGui extends GuiScreen {
             header("Global gradient",0);
             if(!collapsed.contains("Global gradient"))gradient(settings().global);
         }
-        shaderRows(EspModule.ShaderEffect.FIRE);
-        shaderRows(EspModule.ShaderEffect.GLOW);
-        shaderRows(EspModule.ShaderEffect.WAVES);
+        if (!inherited()) objectShaderRows(esp.getShaders(esp.editingProfile()));
         if(esp.getModes().isSelected("2D")) {
             header("2D / Layout",0);if(!collapsed.contains("2D / Layout")) {
                 setting(settings().distanceScaling,"Distance scaling");setting(settings().gap,"Element gap");
@@ -304,11 +389,9 @@ public final class EspEditorGui extends GuiScreen {
             }
         }
     }
-    private void shaderRows(EspModule.ShaderEffect effect) {
-        if (!esp.getModes().isSelected(effect.label) || inherited()) return;
-        header(effect.label,0);
-        if (collapsed.contains(effect.label)) return;
-        EspModule.ShaderSettings shader=esp.getShader(effect,esp.editingProfile());
+    private void shaderRows(EspModule.ShaderSettings shader) {
+        header(shader.effect.label,0);
+        if (collapsed.contains(shader.effect.label)) return;
         setting(shader.colorMode,"Color mode");
         setting(shader.color,shader.colorMode.is("Rainbow")?"Rainbow alpha":"Color");
         setting(shader.behindWallsColor,"Behind walls color");
@@ -326,6 +409,13 @@ public final class EspEditorGui extends GuiScreen {
             setting(glow.radius,"Radius");
             setting(glow.strength,"Strength");
             setting(glow.softness,"Softness");
+        } else if (shader instanceof EspModule.GlassSettings) {
+            EspModule.GlassSettings glass = (EspModule.GlassSettings) shader;
+            setting(glass.refraction, "Refraction");
+            setting(glass.frost, "Frost");
+            setting(glass.tint, "Tint strength");
+            setting(glass.rimWidth, "Rim width");
+            setting(glass.rimStrength, "Rim strength");
         } else {
             EspModule.WaveSettings waves=(EspModule.WaveSettings) shader;
             setting(waves.reach,"Wave reach");
@@ -333,7 +423,7 @@ public final class EspEditorGui extends GuiScreen {
             setting(waves.thickness,"Wave thickness");
             setting(waves.speed,"Wave speed");
         }
-        setting(shader.range,"Player range");
+        setting(shader.range,"Range (blocks)");
     }
     private void profileRows(String title,EspModule.ProfileSettings p) {
         header(title,1);if(collapsed.contains(title))return;
@@ -368,7 +458,10 @@ public final class EspEditorGui extends GuiScreen {
             if(r.setting==null){rect(LIST_X+5,y+3,LIST_W-16,25,r.level==0?0xFF202023:0xFF171719);text((collapsed.contains(r.title)?"+  ":"-  ")+r.title,LIST_X+14,y+11,SkeetEditorStyle.TEXT);continue;}
             text(r.title,LIST_X+16,y+9,SkeetEditorStyle.TEXT);int x=LIST_X+259,w=232;
             Setting<?> s=r.setting;
-            if(s instanceof BooleanSetting){boolean on=((BooleanSetting)s).isEnabled();rect(x,y+6,w,17,on?SkeetEditorStyle.accent(0):SkeetEditorStyle.FIELD);text(on?"Enabled":"Disabled",x+8,y+10,0xFFFFFFFF);}
+            if(s instanceof BooleanSetting){
+                boolean on=((BooleanSetting)s).isEnabled();
+                SkeetEditorStyle.button(left+x,top+(int)y+5,left+x+w,top+(int)y+24,on?"Enabled":"Disabled",on);
+            }
             else if(s instanceof ModeSetting){rect(x,y+5,w,19,SkeetEditorStyle.FIELD);text(((ModeSetting)s).getValue()+"  >",x+8,y+10,SkeetEditorStyle.TEXT);}
             else if(s instanceof StringSetting){
                 if(editingFilename==s)filename.drawTextBox();
@@ -419,26 +512,24 @@ public final class EspEditorGui extends GuiScreen {
             finishFilename(true);
         }
         if(activeColor!=null){pickerClick(mx,my,button);return;}
-        if(button==0&&chests!=null){
-            if(hit(PLAYER_TAB_X,TAB_Y,TAB_WIDTH,TAB_HEIGHT,mx,my)){selectTab(false);return;}
-            if(hit(CHEST_TAB_X,TAB_Y,TAB_WIDTH,TAB_HEIGHT,mx,my)){selectTab(true);return;}
+        if (button == 0) {
+            if (hit(PLAYER_TAB_X,TAB_Y,TAB_WIDTH,TAB_HEIGHT,mx,my)) { selectTab(Tab.PLAYERS); return; }
+            if (chests != null && hit(CHEST_TAB_X,TAB_Y,TAB_WIDTH,TAB_HEIGHT,mx,my)) { selectTab(Tab.CHESTS); return; }
+            if (items != null && hit(ITEM_TAB_X,TAB_Y,TAB_WIDTH,TAB_HEIGHT,mx,my)) { selectTab(Tab.ITEMS); return; }
         }
-        if(chestTab){clickChestTab(mx,my,button);return;}
-        if(button==0&&hit(800,45,101,23,mx,my)){esp.toggle();return;}
+        Module selectedModule = activeTab == Tab.CHESTS ? chests : activeTab == Tab.ITEMS ? items : esp;
+        MultiSelectSetting modes = activeTab == Tab.CHESTS ? chests.getModes() : activeTab == Tab.ITEMS ? items.getModes() : esp.getModes();
+        if (button == 0) {
+            if (hit(ESP_TOGGLE_X,MODE_Y,ESP_TOGGLE_W,23,mx,my)) { selectedModule.toggle(); return; }
+            if (modeControls(modes, false, mx, my, true) || modeControls(modes, true, mx, my, true)) return;
+        }
+        if (activeTab == Tab.CHESTS) { clickChestTab(mx,my,button); return; }
+        if (activeTab == Tab.ITEMS) { clickItemTab(mx,my,button); return; }
         if(button==0){
-            String[] profiles={"Players","Friends","Targets"};
-            for(int i=0;i<3;i++)if(hit(480+i*105,45,97,23,mx,my)){esp.getEditProfile().setValue(profiles[i]);scroll=0;selected=dragged=null;frame=null;return;}
+            for(int i=0;i<PROFILES.length;i++)if(hit(PROFILE_X+i*PROFILE_STEP,TAB_Y,TAB_WIDTH,TAB_HEIGHT,mx,my)){esp.getEditProfile().setValue(PROFILES[i]);scroll=0;selected=dragged=null;frame=null;return;}
             if(hit(28,504,105,23,mx,my)){previewOccluded=!previewOccluded;return;}
             if(hit(139,504,105,23,mx,my)){previewHurt=!previewHurt;return;}
             if(hit(250,504,105,23,mx,my)){previewArmor=!previewArmor;return;}
-        }
-        List<String> modes=esp.getModes().getOptions();
-        if(button==0) {
-            int modeX=MODE_X;
-            for(int i=0;i<modes.size();i++) {
-                if(hit(modeX,45,MODE_WIDTHS[i],23,mx,my)){esp.getModes().toggle(modes.get(i));scroll=0;dragged=null;return;}
-                modeX+=MODE_WIDTHS[i]+MODE_GAP;
-            }
         }
         if(esp.getModes().isSelected("2D")&&!inherited()){
             int i=0;for(Element e:settings().elements){if(button==0&&hit(28+(i%3)*111,117+(i/3)*27,105,23,mx,my)){e.enabled.toggle();if(e.enabled.isEnabled())select(e);return;}i++;}
@@ -450,9 +541,9 @@ public final class EspEditorGui extends GuiScreen {
         if(clickRows(mx,my,button))return;
         if(button==0&&hit(18,207,350,265,mx,my)){rotating=true;lastMouseX=mx;}
     }
-    private void selectTab(boolean chest){
-        if(chestTab==chest)return;
-        chestTab=chest;
+    private void selectTab(Tab tab){
+        if (activeTab == tab) return;
+        activeTab = tab;
         slider=null;
         dragged=selected=null;
         activeStop=null;
@@ -463,17 +554,29 @@ public final class EspEditorGui extends GuiScreen {
     }
     private void clickChestTab(int mx,int my,int button){
         if(button==0){
-            if(hit(780,45,121,23,mx,my)){chests.toggle();return;}
-            if(hit(18,45,82,23,mx,my)||hit(109,45,82,23,mx,my)){
-                chests.getModes().toggle(hit(18,45,82,23,mx,my)?"2D":"3D");buildRows();return;
-            }
             for(Type type:Type.values()){
                 if(hit(28+type.ordinal()*111,117,105,23,mx,my)){previewChest=type;return;}
             }
+            if (chests.getShaders().active() && hit(250,450,105,23,mx,my)) { chestOccluded=!chestOccluded; return; }
             if(hit(CHEST_NEAR_X-4,CHEST_DISTANCE_Y,CHEST_DISTANCE_WIDTH+8,15,mx,my)){
                 slider=previewDistance;sliderX=left+CHEST_NEAR_X;sliderWidth=CHEST_DISTANCE_WIDTH;updateSlider(mx);return;
             }
             if(hit(18,144,350,337,mx,my)){rotating=true;lastMouseX=mx;return;}
+        }
+        clickRows(mx,my,button);
+    }
+
+    private void clickItemTab(int mx,int my,int button) {
+        if (button == 0) {
+            for (SampleItem sample : SampleItem.values()) {
+                if (hit(28+sample.ordinal()*111,117,105,23,mx,my)) {
+                    sampleItem = sample;
+                    previewStack = sample.stack();
+                    return;
+                }
+            }
+            if (items.getShaders().active() && hit(28,504,105,23,mx,my)) { itemOccluded=!itemOccluded; return; }
+            if (hit(18,144,350,337,mx,my)) { rotating=true; lastMouseX=mx; return; }
         }
         clickRows(mx,my,button);
     }
@@ -520,7 +623,15 @@ public final class EspEditorGui extends GuiScreen {
         mx=(int)(mx/uiScale);my=(int)(my/uiScale);
         if(activeColor!=null&&pickerPart>=0){updatePicker(mx,my);return;}
         if(slider!=null){updateSlider(mx);return;}
-        if(rotating){if(chestTab)chestYaw+=mx-lastMouseX;else previewYaw+=mx-lastMouseX;lastMouseX=mx;}
+        if (rotating) {
+            int amount = mx-lastMouseX;
+            switch (activeTab) {
+                case CHESTS: chestYaw += amount; break;
+                case ITEMS: itemYaw += amount; break;
+                default: previewYaw += amount; break;
+            }
+            lastMouseX = mx;
+        }
         if(dragged!=null){
             if(resizing){EspLayout.Rect r=dragged==settings().box?box:frame.elements.get(dragged.title);if(r!=null)dragged.scale.setValue((double)(resizeStart*Math.max(8,Math.hypot(mx-r.x,my-r.y))/resizeDistance));}
             else place(dragged,mx,my);
@@ -552,7 +663,7 @@ public final class EspEditorGui extends GuiScreen {
         super.handleMouseInput();int wheel=Mouse.getEventDWheel();if(wheel==0||activeColor!=null)return;
         finishFilename(true);
         int mx=(int)(Mouse.getEventX()*width/(float)mc.displayWidth/uiScale),my=(int)((height-Mouse.getEventY()*height/(float)mc.displayHeight-1)/uiScale);
-        Element e=chestTab?null:dragged!=null?dragged:hovered(mx,my);
+        Element e=activeTab!=Tab.PLAYERS?null:dragged!=null?dragged:hovered(mx,my);
         if(e!=null){e.scale.setValue(e.scale.getDouble()+(wheel>0?.05:-.05));selected=e;return;}
         if(hit(LIST_X,LIST_Y,LIST_W,LIST_BOTTOM-LIST_Y,mx,my)){
             scroll=Math.max(0,Math.min(maxScroll,scroll+(wheel>0?-38:38)));

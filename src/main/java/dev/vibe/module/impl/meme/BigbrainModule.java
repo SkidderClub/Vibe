@@ -4,24 +4,69 @@ import dev.vibe.features.FeatureModule;
 import dev.vibe.module.Category;
 import dev.vibe.module.Module;
 import net.minecraft.client.model.ModelBiped;
+import net.minecraft.client.model.ModelBase;
+import net.minecraft.client.model.ModelMagmaCube;
 import net.minecraft.client.model.ModelRenderer;
+import net.minecraft.client.model.ModelSlime;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.entity.RendererLivingEntity;
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.player.EntityPlayer;
 
 /** Render-only proportions; vanilla poses (including Bobblehead) remain intact. */
 public final class BigbrainModule extends Module {
     public static final float HEAD_SCALE=1.7F, BODY_SCALE=.6F;
 
-    public BigbrainModule(){super("Bigbrain","Give every player a big head and a tiny body",Category.MEME,0);}
+    public BigbrainModule(){super("Bigbrain","Give players and mobs big heads and tiny bodies",Category.MEME,0);}
 
     private static boolean active(){BigbrainModule module=FeatureModule.module(BigbrainModule.class);return module!=null&&module.isEnabled();}
 
     /** Shared by the skin, its outer layers and both native armour models. */
     public static void renderPart(Object renderer,float scale,Object model,Object entity){
         ModelRenderer part=(ModelRenderer)renderer;
+        if (entity instanceof EntityLiving) {
+            renderMobPart(part, scale, model, entity, false);
+            return;
+        }
         if(!(entity instanceof EntityPlayer)||!(model instanceof ModelBiped)||!active()){part.render(scale);return;}
         ModelBiped biped=(ModelBiped)model;
         renderScaled(part,scale,part==biped.bipedHead||part==biped.bipedHeadwear);
+    }
+
+    /** Vanilla already owns the model matrix, with its origin at the mob's feet. */
+    public static void scaleMobBody(Object renderer, Object entity) {
+        if (!(entity instanceof EntityLiving) || !active()) return;
+        ModelBase model = ((RendererLivingEntity<?>) renderer).getMainModel();
+        // Slimes and magma cubes have a face on the body itself.
+        float size = model instanceof ModelSlime || model instanceof ModelMagmaCube ? HEAD_SCALE : BODY_SCALE;
+        GlStateManager.scale(size, size, size);
+    }
+
+    public static void renderMobPart(Object renderer, float scale, Object model, Object entity, boolean rotated) {
+        ModelRenderer part = (ModelRenderer) renderer;
+        if (!(entity instanceof EntityLiving) || !active() || !BigbrainMobHeads.isHead(model, part)) {
+            draw(part, scale, rotated);
+            return;
+        }
+        GlStateManager.pushMatrix();
+        try {
+            enlargeMobHead(part, scale);
+            draw(part, scale, rotated);
+        } finally {
+            GlStateManager.popMatrix();
+        }
+    }
+
+    private static void draw(ModelRenderer part, float scale, boolean rotated) {
+        if (rotated) part.renderWithRotation(scale);
+        else part.render(scale);
+    }
+
+    private static void enlargeMobHead(ModelRenderer part, float scale) {
+        float size = HEAD_SCALE / BODY_SCALE;
+        float offset = (1F - size) * scale;
+        GlStateManager.translate(part.rotationPointX * offset, part.rotationPointY * offset, part.rotationPointZ * offset);
+        GlStateManager.scale(size, size, size);
     }
 
     /** The player-only ear model does not receive an entity parameter. */
@@ -53,7 +98,10 @@ public final class BigbrainModule extends Module {
     /** Pumpkins and skulls follow the same enlarged head as helmets and hats. */
     public static void postRenderHead(Object renderer,float scale,Object entity){
         ModelRenderer part=(ModelRenderer)renderer;
-        if(entity instanceof EntityPlayer&&active())transform(part,scale,true);
+        if (active()) {
+            if (entity instanceof EntityPlayer) transform(part, scale, true);
+            else if (entity instanceof EntityLiving) enlargeMobHead(part, scale);
+        }
         part.postRender(scale);
     }
 
