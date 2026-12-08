@@ -1,4 +1,7 @@
 package dev.vibe.hud;
+import dev.vibe.chat.ChatTranslator;
+import dev.vibe.chat.ClientChat;
+import dev.vibe.language.LanguageManager;
 import java.lang.reflect.Field;
 import java.nio.FloatBuffer;
 import java.util.*;
@@ -10,11 +13,12 @@ import net.minecraft.util.*;
 import net.minecraftforge.fml.relauncher.ReflectionHelper;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
-/** Adjust's Copy/Delete actions, retaining vanilla's styled original message and wrapped-line identities. */
+/** Chat row actions retaining vanilla's styled original message and wrapped-line identities. */
 public final class ChatActions {
     private static final Field DRAWN=ReflectionHelper.findField(GuiNewChat.class,"drawnChatLines","field_146253_i"),HISTORY=ReflectionHelper.findField(GuiNewChat.class,"chatLines","field_146252_h"),SCROLL=ReflectionHelper.findField(GuiNewChat.class,"scrollPos","field_146250_j");
     private static final Map<Object,IChatComponent> ROOTS=new WeakHashMap<>();
-    private static final ResourceLocation COPY=new ResourceLocation("vibe","textures/chat/copy.png"),REMOVE=new ResourceLocation("vibe","textures/chat/delete.png");
+    private static final ResourceLocation COPY=new ResourceLocation("vibe","textures/chat/copy.png"),REMOVE=new ResourceLocation("vibe","textures/chat/delete.png"),
+            TRANSLATE=new ResourceLocation("vibe","textures/chat/translate.png");
     private static final List<Row> CUSTOM=new ArrayList<>();
     private static final FloatBuffer MATRIX=BufferUtils.createFloatBuffer(16);
     private static float sx=1,sy=1,tx,ty;
@@ -31,12 +35,14 @@ public final class ChatActions {
         GuiNewChat chat=mc.ingameGUI.getChatGUI();List<ChatLine> lines=list(DRAWN,chat);int start=scroll(chat),height=new ScaledResolution(mc).getScaledHeight();float scale=chat.getChatScale();
         List<Row> rows=new ArrayList<>();for(int i=0;i<chat.getLineCount()&&i+start<lines.size();i++){float top=height-28-(i+1)*9*scale;rows.add(new Row(lines.get(i+start),2,top,chat.getChatWidth()+5*scale,top+9*scale,scale));}return rows;
     }
-    private static Row hovered(int mx,int my){for(Row row:rows())if(mx>=row.left&&mx<row.actionsX()+20*row.scale&&my>=row.top&&my<row.bottom)return row;return null;}
+    private static Row hovered(int mx,int my){for(Row row:rows())if(mx>=row.left&&mx<row.actionsX()+30*row.scale&&my>=row.top&&my<row.bottom)return row;return null;}
     public static List<String> draw(int mx,int my){
         Row row=hovered(mx,my);if(row==null)return Collections.emptyList();float x=row.actionsX(),size=9*row.scale;
         icon(COPY,x,row.top,size,mx,my);icon(REMOVE,x+10*row.scale,row.top,size,mx,my);
+        icon(TRANSLATE,x+20*row.scale,row.top,size,mx,my);
         if(mx>=x&&mx<x+size)return Arrays.asList("Copy message","Click: full message","Ctrl-click: this line","Alt: include formatting");
         if(mx>=x+10*row.scale&&mx<x+19*row.scale)return Arrays.asList("Remove from history","Click: full message","Ctrl-click: this line");
+        if(mx>=x+20*row.scale&&mx<x+29*row.scale)return Arrays.asList("Translate message","Text is sent to adminForge LibreTranslate");
         return Collections.emptyList();
     }
     private static void icon(ResourceLocation image,float x,float y,float size,int mx,int my){
@@ -48,7 +54,28 @@ public final class ChatActions {
         if(button!=0)return false;Row row=hovered(mx,my);if(row==null)return false;float x=row.actionsX(),size=9*row.scale;
         boolean keys=org.lwjgl.input.Keyboard.isCreated();
         if(mx>=x&&mx<x+size){GuiScreen.setClipboardString(copy(row.line,keys&&GuiScreen.isCtrlKeyDown(),keys&&GuiScreen.isAltKeyDown()));return true;}
-        if(mx>=x+10*row.scale&&mx<x+19*row.scale){remove(Minecraft.getMinecraft().ingameGUI.getChatGUI(),row.line,keys&&GuiScreen.isCtrlKeyDown());return true;}return false;
+        if(mx>=x+10*row.scale&&mx<x+19*row.scale){remove(Minecraft.getMinecraft().ingameGUI.getChatGUI(),row.line,keys&&GuiScreen.isCtrlKeyDown());return true;}
+        if(mx>=x+20*row.scale&&mx<x+29*row.scale){translate(row.line);return true;}
+        return false;
+    }
+
+    private static void translate(ChatLine line) {
+        Minecraft mc = Minecraft.getMinecraft();
+        EntityPlayer player = mc.thePlayer;
+        Object world = mc.theWorld;
+        if (player == null) return;
+        String language = LanguageManager.selectedLanguage();
+        ChatTranslator.translate(copy(line, false, false), language).whenComplete((result, error) -> mc.addScheduledTask(() -> {
+            if (player != mc.thePlayer || world != mc.theWorld) return;
+            if (error != null) {
+                ClientChat.send(LanguageManager.translate(ChatTranslator.failureMessage(error)));
+                return;
+            }
+            String text = EnumChatFormatting.getTextWithoutFormattingCodes(result).replaceAll("[\\s\\p{Cntrl}]+", " ").trim();
+            IChatComponent message = new ChatComponentText(LanguageManager.translate("Translation") + "  ");
+            message.appendSibling(new ChatComponentText(text).setChatStyle(new ChatStyle().setColor(EnumChatFormatting.WHITE)));
+            ClientChat.send(message);
+        }));
     }
     public static String copy(ChatLine line,boolean single,boolean formatting){IChatComponent message=single?line.getChatComponent():root(line);return formatting?message.getFormattedText():EnumChatFormatting.getTextWithoutFormattingCodes(message.getUnformattedText());}
     private static IChatComponent root(ChatLine line){IChatComponent root=ROOTS.get(line);return root==null?line.getChatComponent():root;}
@@ -60,6 +87,6 @@ public final class ChatActions {
     private static final class Row{
         final ChatLine line;final float left,top,right,bottom,scale;
         Row(ChatLine l,float x,float y,float r,float b,float s){line=l;left=x;top=y;right=r;bottom=b;scale=s;}
-        float actionsX(){return Math.min(right+2,new ScaledResolution(Minecraft.getMinecraft()).getScaledWidth()-20*scale-2);}
+        float actionsX(){return Math.min(right+2,new ScaledResolution(Minecraft.getMinecraft()).getScaledWidth()-30*scale-2);}
     }
 }

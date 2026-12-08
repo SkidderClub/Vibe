@@ -34,7 +34,8 @@ public class ChatCompletionTest {
         FontRenderer font = PathTestFixture.allocate(PlainFont.class); f.mc.fontRendererObj = font;
         ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {
             @Override protected synchronized Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-                if (!name.equals("net.minecraft.client.gui.GuiChat") && !name.equals("dev.vibe.command.VibeChatGui")) return super.loadClass(name, resolve);
+                if (!name.equals("net.minecraft.client.gui.GuiChat") && !name.equals("dev.vibe.command.VibeChatGui")
+                        && !name.equals("dev.vibe.command.ChatTranslationControls")) return super.loadClass(name, resolve);
                 Class<?> type = findLoadedClass(name);
                 if (type == null) try {
                     byte[] bytes = resource(name);

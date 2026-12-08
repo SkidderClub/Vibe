@@ -1,6 +1,7 @@
 package dev.vibe.ui;
 import dev.vibe.Vibe;
 import dev.vibe.hud.*;
+import dev.vibe.identity.ClientIdentity;
 import dev.vibe.module.Module;
 import dev.vibe.module.ModuleManager;
 import dev.vibe.module.Category;
@@ -67,6 +68,9 @@ public final class AdjustRenderCheck {
     }
     private static void chatActions(Minecraft mc,HudModule hud,Path out)throws Exception{
         HudManager manager=new HudManager(out.resolve("adjust-chat-layout").toFile());PathTestFixture.set(Vibe.class,Vibe.getInstance(),"hudManager",manager);
+        ClientIdentity previousIdentity=Vibe.getInstance().getIdentity();
+        ClientIdentity identity=new ClientIdentity(out.resolve("adjust-chat-profile").toFile());
+        PathTestFixture.set(Vibe.class,Vibe.getInstance(),"identity",identity);
         mc.thePlayer=PathTestFixture.allocate(NovolineRenderCheck.PosePlayer.class);mc.theWorld=PathTestFixture.allocate(net.minecraft.client.multiplayer.WorldClient.class);mc.ingameGUI=PathTestFixture.allocate(GuiIngame.class);
         GuiNewChat chat=new GuiNewChat(mc);PathTestFixture.set(GuiIngame.class,mc.ingameGUI,"persistantChatGUI",chat);hud.setEnabled(true);
         dev.vibe.command.VibeChatGui screen=new dev.vibe.command.VibeChatGui();
@@ -81,8 +85,18 @@ public final class AdjustRenderCheck {
                 Field rows=ChatActions.class.getDeclaredField("CUSTOM");rows.setAccessible(true);List<?> values=(List<?>)rows.get(null);if(values.isEmpty())throw new AssertionError("Scaled custom chat did not publish action geometry");Object row=values.get(0);Method action=row.getClass().getDeclaredMethod("actionsX");action.setAccessible(true);x=(Float)action.invoke(row);y=((Float)read(row,"top")+(Float)read(row,"bottom"))/2;s=(Float)read(row,"scale");
             }else{x=chat.getChatWidth()+5*s+2;y=res.getScaledHeight()-28-9*s/2;}
             if(ChatActions.draw((int)(x+s),(int)y).isEmpty())throw new AssertionError("Copy button not reachable: custom="+custom+", GUI scale="+scale);
+            if(!ChatActions.draw((int)(x+24*s),(int)y).contains("Translate message"))throw new AssertionError("Translate button not reachable: custom="+custom+", GUI scale="+scale);
+            int right=res.getScaledWidth();
+            boolean previous=identity.isOutgoingChatTranslated();
+            GuiInput.mouseClicked(screen,right-130,12,0);
+            if(previous==identity.isOutgoingChatTranslated())throw new AssertionError("Outgoing translation toggle did not respond");
+            GuiInput.mouseClicked(screen,right-30,12,0);
+            screen.drawScreen(right-30,35,0);
+            if(GL11.glGetError()!=0)throw new AssertionError("Translation controls leaked GL state");
+            GuiInput.mouseClicked(screen,right-30,12,0);
             GuiInput.mouseClicked(screen,(int)(x+11*s),(int)y,0);if(!drawn.isEmpty())throw new AssertionError("Remove click did not consume native/custom chat action");
         }
+        PathTestFixture.set(Vibe.class,Vibe.getInstance(),"identity",previousIdentity);
         mc.gameSettings.guiScale=1;mc.currentScreen=null;mc.theWorld=null;mc.thePlayer=null;
     }
     private static void draw(GuiScreen gui,int x,int y)throws Exception{ClientChangesRenderCheck.frame(1280,720);gui.drawScreen(x,y,1);if(GL11.glGetError()!=0)throw new AssertionError("Adjust GL state error");}
