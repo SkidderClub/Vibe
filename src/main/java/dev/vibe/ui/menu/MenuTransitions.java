@@ -22,7 +22,7 @@ public final class MenuTransitions {
         public Rect(float x,float y,float width,float height){this.x=x;this.y=y;this.width=width;this.height=height;}
         public Rect mix(Rect target,float amount){return new Rect(x+(target.x-x)*amount,y+(target.y-y)*amount,width+(target.width-width)*amount,height+(target.height-height)*amount);}
     }
-    private static boolean menu(GuiScreen screen){return screen instanceof GuiMainMenu||screen instanceof ServerBrowserGui||screen instanceof AccountManagerGui||screen instanceof MenuThemesGui||screen instanceof WorldBrowserGui||screen instanceof LanguagePickerGui||screen instanceof LicensesGui;}
+    private static boolean menu(GuiScreen screen){return screen instanceof GuiMainMenu||screen instanceof ServerBrowserGui||screen instanceof AccountManagerGui||screen instanceof MenuThemesGui||screen instanceof WorldBrowserGui||screen instanceof LanguagePickerGui||screen instanceof LicensesGui||screen instanceof AprilColorQuizGui;}
     public static void open(GuiScreen source,GuiScreen target){
         destination=null;
         Minecraft mc=Minecraft.getMinecraft();

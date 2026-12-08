@@ -50,6 +50,7 @@ public final class GlassMenusRenderCheck {
         require(MenuThemes.current()==MenuPalette.OCEAN,"Fresh profiles must default to Ocean");
         shaders.select("liquid-lava.frag");MainMenuShaderManager restored=new MainMenuShaderManager();restored.getPresets();require(restored.getSelected().equals("liquid-lava.frag"),"An explicit shader selection was overwritten by the new default");
         shaders.select("prestige.frag");shaders.setEnabled(true);
+        aprilQuiz(shaders);
         frame(960,540);seedHead(mc.getSession().getProfile().getId(),"VibePreview");for(Account account:entries)seedHead(account.getUuid(),account.getName());
         ServerList saved=new ServerList(mc);
         for(String[] item:new String[][]{{"Vibe survival","survival.example.net"},{"Practice","pvp.example.net"},{"Creative","build.example.net"}}){
@@ -104,6 +105,43 @@ public final class GlassMenusRenderCheck {
         statusChips(shaders);colors(shaders);clippingAndFallback(shaders);fontScales();scaledMenus(events,shaders,accounts);inputsAndThemes(shaders);newMenus(events,shaders);LavaLampRenderCheck.verify(mc,output);
         require(shaders.getLastError().isEmpty(),"Lava shader failed: "+shaders.getLastError());
         System.out.println("Glass menus passed: real screens and controls, GUI scales 1–4 with pixel-measured type centering, six in-panel palettes, local lava motion, clipping, fallback and reversible 220 ms window resizing.");
+    }
+    private static void aprilQuiz(MainMenuShaderManager shaders) throws Exception {
+        int w = 960, h = 540;
+        GuiScreen main = PathTestFixture.allocate(GuiMainMenu.class);
+        AprilColorQuizGui quiz = new AprilColorQuizGui(main, shaders);
+        setup(quiz, w, h);
+        String[] glyphs = {"12", "8", "29", "5", "", "42", "", "", "", ""};
+        for (int i = 0; i < glyphs.length; i++) {
+            AprilColorPlates.Plate plate = AprilColorPlates.get(i);
+            require(glyphs[i].equals(plate.number), "Wrong glyph on question " + (i + 1));
+            List<String> choices = Arrays.asList(plate.choices);
+            require(new HashSet<>(choices).size() == 4, "Duplicate answers");
+            require(plate.number.isEmpty() ? plate.foreground == null : choices.contains(plate.number),
+                    "Question has the wrong answer set");
+            frame(w, h);
+            quiz.drawScreen(-1, -1, 0);
+            require(!MenuGlass.active() && GL11.glGetError() == GL11.GL_NO_ERROR, "Quiz leaked shader state");
+            if (i == 0 || i == 3 || i == 4 || i == 9) save("april-quiz-" + (i + 1) + ".png");
+            if (i == 2) {
+                setup(quiz, 320, 240);
+                frame(320, 240);
+                quiz.drawScreen(-1, -1, 0);
+                save("april-quiz-compact.png");
+                setup(quiz, w, h);
+            }
+            GuiButton answer = button(quiz, i % choices.size());
+            require(answer.displayString.equals(choices.get(i % choices.size())), "Resize reset the quiz");
+            require(answer.mousePressed(mc, answer.xPosition + 1, answer.yPosition + 1), "Quiz answer has no hitbox");
+            quiz.keyTyped('\0', org.lwjgl.input.Keyboard.KEY_ESCAPE);
+            require(get(mc.getClass(), mc, "destination") == null, "Escape bypassed the startup quiz");
+            quiz.actionPerformed(answer);
+            require(get(mc.getClass(), mc, "destination") == (i == glyphs.length - 1 ? main : null),
+                    "Quiz returned to the wrong screen");
+        }
+        quiz.onGuiClosed();
+        set(mc.getClass(), mc, "destination", null);
+        System.out.println("April quiz passed: ten plates, all choices advance, compact sizing and no Esc bypass.");
     }
     private static void statusChips(MainMenuShaderManager shaders) throws Exception {
         Class<?> badge=Class.forName("dev.vibe.ui.server.ServerStatusBadge"),kind=Class.forName("dev.vibe.ui.server.ServerStatusBadge$Kind");

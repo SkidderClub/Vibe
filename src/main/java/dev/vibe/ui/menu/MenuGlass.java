@@ -37,6 +37,7 @@ public final class MenuGlass {
     }
     /** ClickGUI uses the same material regardless of the selected out-of-world menu style. */
     public static void beginLavalamp(GuiScreen owner,int width,int height){begin(owner,null,width,height,true);}
+    static void beginLavalamp(GuiScreen owner,MainMenuShaderManager shaders,int width,int height){begin(owner,shaders,width,height,true);}
     private static void begin(GuiScreen owner,MainMenuShaderManager shaders,int width,int height,boolean workspace){
         MenuThemes.frame();
         workspacePalette=workspace?MenuThemes.lavaPalette():null;

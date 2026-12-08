@@ -25,9 +25,12 @@ public final class HolidayCalendar {
         if(month==10&&day==31)result=Holiday.HALLOWEEN;
         else if(month==12&&(day==24||day==25))result=Holiday.CHRISTMAS;
         else if(month==12&&day==31||month==1&&day==1||chineseNewYear(date))result=Holiday.NEWYEAR;
-        else if(month==4&&day==1)result=Holiday.APRIL;
+        else if(isAprilFools(date))result=Holiday.APRIL;
         else result=Holiday.NONE;
         return result;
+    }
+    public static boolean isAprilFools(LocalDate date) {
+        return date.getMonthValue() == 4 && date.getDayOfMonth() == 1;
     }
     public boolean chineseNewYear(LocalDate date) {
         if(date.getMonthValue()>2)return false;

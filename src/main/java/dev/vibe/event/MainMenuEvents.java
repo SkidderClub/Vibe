@@ -1,7 +1,9 @@
 package dev.vibe.event;
 
 import dev.vibe.Vibe;
+import dev.vibe.easter.HolidayCalendar;
 import dev.vibe.launcher.LauncherBridge;
+import dev.vibe.ui.menu.AprilColorQuizGui;
 import dev.vibe.ui.menu.GamertagSetupGui;
 import dev.vibe.ui.account.AccountManagerGui;
 import dev.vibe.ui.menu.MainMenuShaderManager;
@@ -19,6 +21,7 @@ import static dev.vibe.ui.menu.MainMenuPresentation.LICENSES_BUTTON_ID;
 import java.awt.Desktop;
 import java.lang.reflect.Field;
 import java.net.URI;
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -43,6 +46,7 @@ public final class MainMenuEvents {
     private final MainMenuShaderManager shaders = new MainMenuShaderManager();
     private Field buttonListField;
     private MainMenuPresentation presentation;
+    private boolean firstTitle = true;
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onGlassMenuOpen(GuiOpenEvent event) {
@@ -78,6 +82,10 @@ public final class MainMenuEvents {
             mc.gameSettings.guiScale = 2; // Normal
             mc.gameSettings.saveOptions();
         }
+        if (startupQuiz(LocalDate.now())) {
+            event.gui = new AprilColorQuizGui(event.gui, shaders);
+            return;
+        }
         if (!Vibe.getInstance().getIdentity().isConfigured()) {
             event.gui = new GamertagSetupGui(shaders, Vibe.getInstance().getIdentity());
         } else if (LauncherBridge.consumeAccountsRequest(mc.mcDataDir)) {
@@ -92,6 +100,12 @@ public final class MainMenuEvents {
             event.gui = new dev.vibe.ui.game.Gta8Gui(Vibe.getInstance().getModuleManager()
                     .getModule(dev.vibe.module.impl.meme.Gta8Module.class));
         }
+    }
+
+    boolean startupQuiz(LocalDate date) {
+        if (!firstTitle) return false;
+        firstTitle = false;
+        return HolidayCalendar.isAprilFools(date);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
