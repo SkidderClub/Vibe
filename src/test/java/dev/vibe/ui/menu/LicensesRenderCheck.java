@@ -106,6 +106,11 @@ public final class LicensesRenderCheck {
                 welcome.setWorldAndResolution(mc, size[0], size[1]);
                 assertButtons(buttons(welcome), size[0], size[1]);
                 render(welcome, output.resolve("welcome-" + size[0] + ".png"));
+                Field lastGlassScreen = MenuTransitions.class.getDeclaredField("lastScreen");
+                lastGlassScreen.setAccessible(true);
+                if (lastGlassScreen.get(null) != welcome || MenuGlass.active()) {
+                    throw new AssertionError("The welcome screen did not composite its Lavalamp window");
+                }
                 welcome.onGuiClosed();
                 for (LicenseDocuments.Page page : LicenseDocuments.Page.values()) {
                     gui.actionPerformed(find(gui, 10 + page.ordinal()));

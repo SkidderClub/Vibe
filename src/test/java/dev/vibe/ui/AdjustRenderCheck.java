@@ -21,6 +21,7 @@ import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.*;
 import org.lwjgl.BufferUtils;
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
 /** Real fonts, item geometry, clipping, input targets and native block poses. */
@@ -86,6 +87,7 @@ public final class AdjustRenderCheck {
             }else{x=chat.getChatWidth()+5*s+2;y=res.getScaledHeight()-28-9*s/2;}
             if(ChatActions.draw((int)(x+s),(int)y).isEmpty())throw new AssertionError("Copy button not reachable: custom="+custom+", GUI scale="+scale);
             if(!ChatActions.draw((int)(x+24*s),(int)y).contains("Translate message"))throw new AssertionError("Translate button not reachable: custom="+custom+", GUI scale="+scale);
+            assertImeInput(screen);
             int right=res.getScaledWidth();
             boolean previous=identity.isOutgoingChatTranslated();
             GuiInput.mouseClicked(screen,right-130,12,0);
@@ -98,6 +100,33 @@ public final class AdjustRenderCheck {
         }
         PathTestFixture.set(Vibe.class,Vibe.getInstance(),"identity",previousIdentity);
         mc.gameSettings.guiScale=1;mc.currentScreen=null;mc.theWorld=null;mc.thePlayer=null;
+    }
+
+    private static void assertImeInput(GuiChat screen) throws Exception {
+        Field inputField = GuiChat.class.getDeclaredField("inputField");
+        inputField.setAccessible(true);
+        GuiTextField input = (GuiTextField) inputField.get(screen);
+        input.setText(" /msg Alex ");
+        input.setCursorPositionEnd();
+        Field currentEvent = Keyboard.class.getDeclaredField("current_event");
+        currentEvent.setAccessible(true);
+        Object event = currentEvent.get(null);
+        Class<?> eventType = event.getClass();
+        try {
+            // WindowsKeyboard queues committed IME characters with KEY_NONE and state=false.
+            PathTestFixture.set(eventType, event, "key", Keyboard.KEY_NONE);
+            PathTestFixture.set(eventType, event, "state", false);
+            for (char character : "\u4f60\u597d".toCharArray()) {
+                PathTestFixture.set(eventType, event, "character", (int)character);
+                screen.handleKeyboardInput();
+            }
+            if (!input.getText().equals(" /msg Alex \u4f60\u597d")) {
+                throw new AssertionError("Chat lost committed IME text");
+            }
+        } finally {
+            PathTestFixture.set(eventType, event, "character", 0);
+            input.setText("");
+        }
     }
     private static void draw(GuiScreen gui,int x,int y)throws Exception{ClientChangesRenderCheck.frame(1280,720);gui.drawScreen(x,y,1);if(GL11.glGetError()!=0)throw new AssertionError("Adjust GL state error");}
     private static Object find(Object workspace,String kind,Module module,Setting<?> setting,int part)throws Exception{for(Object hit:(List<?>)read(workspace,"hits"))if(read(hit,"kind").toString().equals(kind)&&(module==null||read(hit,"module")==module)&&(setting==null||read(hit,"setting")==setting)&&(part<0||(Integer)read(hit,"part")==part))return hit;throw new AssertionError("Missing Adjust "+kind+" control");}

@@ -18,7 +18,7 @@ public final class GamertagSetupGui extends GuiScreen {
     private final ClientIdentity identity;
     private GuiTextField gamertag;
     private List<String> description;
-    private int left, top, panelWidth, panelHeight, descriptionTop, shaderTop, fieldTop, fieldHeight, languageTop;
+    private int left, top, panelWidth, panelHeight, descriptionTop, labelTop, fieldTop, fieldHeight, languageTop;
     private String error = "";
 
     public GamertagSetupGui(MainMenuShaderManager shaders, ClientIdentity identity) {
@@ -34,11 +34,11 @@ public final class GamertagSetupGui extends GuiScreen {
         panelWidth = Math.min(360, width - 24);
         left = (width - panelWidth) / 2;
         int innerWidth = panelWidth - 32;
-        description = fontRendererObj.listFormattedStringToWidth(
+        description = MenuFont.SMALL.wrap(
                 LanguageManager.translate("Choose the local gamertag Vibe will display."), innerWidth);
         descriptionTop = compact ? 32 : 41;
-        shaderTop = descriptionTop + description.size() * 10 + (compact ? 3 : 6);
-        fieldTop = shaderTop + (compact ? 14 : 20);
+        labelTop = descriptionTop + description.size() * 11 + (compact ? 4 : 7);
+        fieldTop = labelTop + (compact ? 14 : 19);
         fieldHeight = compact ? 25 : 29;
         int actionsTop = fieldTop + fieldHeight + (compact ? 18 : 22);
         int buttonHeight = compact ? 24 : 28;
@@ -47,7 +47,8 @@ public final class GamertagSetupGui extends GuiScreen {
         panelHeight = flagsTop + 28 + (compact ? 12 : 16);
         top = (height - panelHeight) / 2;
         buttonList.clear();
-        gamertag = new GuiTextField(0, fontRendererObj, left + 27, top + fieldTop + (fieldHeight - 8) / 2, innerWidth - 22, 14);
+        gamertag = new GuiTextField(0, fontRendererObj, left + 27, top + fieldTop + (fieldHeight - fontRendererObj.FONT_HEIGHT) / 2,
+                innerWidth - 22, fontRendererObj.FONT_HEIGHT);
         gamertag.setEnableBackgroundDrawing(false);
         gamertag.setTextColor(AccountScreenStyle.TEXT);
         gamertag.setMaxStringLength(16);
@@ -89,22 +90,32 @@ public final class GamertagSetupGui extends GuiScreen {
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         shaders.draw(width, height);
         GuiRenderState.prepare(false);
-        drawRect(0, 0, width, height, 0x85000000);
-        AccountScreenStyle.window(left, top, panelWidth, panelHeight);
-        AccountScreenStyle.title(AccountScreenStyle.fit(dev.vibe.language.LanguageManager.translate("WELCOME TO VIBE"), (panelWidth - 32) * 2 / 3), left + 16, top + (height < 280 ? 12 : 17));
-        for (int index = 0; index < description.size(); index++) {
-            AccountScreenStyle.rawText(description.get(index), left + 16, top + descriptionTop + index * 10, AccountScreenStyle.MUTED);
+        MenuGlass.beginLavalamp(this, shaders, width, height);
+        try {
+            AccountScreenStyle.window(left, top, panelWidth, panelHeight);
+            String title = MenuFont.TITLE.fit(LanguageManager.translate("Welcome to Vibe"), panelWidth - 32);
+            AccountScreenStyle.depthTitle(title, left + 16, top + (height < 280 ? 12 : 17));
+            for (int index = 0; index < description.size(); index++) {
+                drawCaption(description.get(index), top + descriptionTop + index * 11);
+            }
+            drawCaption(LanguageManager.translate("Gamertag"), top + labelTop);
+            AccountScreenStyle.panel(left + 16, top + fieldTop, panelWidth - 32, fieldHeight, AccountScreenStyle.SURFACE,
+                    gamertag.isFocused() ? AccountScreenStyle.ACCENT : AccountScreenStyle.BORDER);
+            gamertag.drawTextBox();
+            drawCaption(LanguageManager.translate("Language"), top + languageTop);
+            if (!error.isEmpty()) {
+                MenuFont.SMALL.draw(MenuFont.SMALL.fit(LanguageManager.translate(error), panelWidth - 32),
+                        left + 16, top + fieldTop + fieldHeight + 5, AccountScreenStyle.ERROR);
+            }
+            super.drawScreen(mouseX, mouseY, partialTicks);
+        } finally {
+            MenuGlass.end();
         }
-        AccountScreenStyle.rawText(AccountScreenStyle.fitRaw(LanguageManager.translate("Active shader") + ": " + shaders.getSelected(), panelWidth - 32),
-                left + 16, top + shaderTop, AccountScreenStyle.ACCENT);
-        AccountScreenStyle.panel(left + 16, top + fieldTop, panelWidth - 32, fieldHeight, AccountScreenStyle.SURFACE,
-                gamertag.isFocused() ? AccountScreenStyle.ACCENT : AccountScreenStyle.BORDER);
-        gamertag.drawTextBox();
-        AccountScreenStyle.text(dev.vibe.language.LanguageManager.translate("Language"), left + 16, top + languageTop, AccountScreenStyle.MUTED);
-        if (!error.isEmpty()) {
-            AccountScreenStyle.text(AccountScreenStyle.fit(error, panelWidth - 32), left + 16, top + fieldTop + fieldHeight + 5, AccountScreenStyle.ERROR);
-        }
-        super.drawScreen(mouseX, mouseY, partialTicks);
+    }
+
+    private void drawCaption(String text, int y) {
+        MenuFont.SMALL.draw(text, left + 16, y + 1, 0xB0000000);
+        MenuFont.SMALL.draw(text, left + 16, y, AccountScreenStyle.TEXT);
     }
 
     @Override
@@ -132,6 +143,9 @@ public final class GamertagSetupGui extends GuiScreen {
     }
 
     private static final class LanguageFlagButton extends GuiButton {
+        private float hover;
+        private long updatedAt = System.nanoTime();
+
         private LanguageFlagButton(int id, int x, int y, int width, int height) {
             super(id, x, y, width, height, "");
         }
@@ -139,14 +153,18 @@ public final class GamertagSetupGui extends GuiScreen {
         @Override public void drawButton(net.minecraft.client.Minecraft minecraft, int mouseX, int mouseY) {
             if (!visible) return;
             hovered = mouseX >= xPosition && mouseY >= yPosition && mouseX < xPosition + width && mouseY < yPosition + height;
+            long now = System.nanoTime();
+            float delta = Math.min(.05F, (now - updatedAt) / 1e9F);
+            updatedAt = now;
+            hover += ((hovered ? 1 : 0) - hover) * (1 - (float)Math.exp(-20 * delta));
             String language = LanguageManager.selectedLanguage();
-            AccountScreenStyle.panel(xPosition, yPosition, width, height,
+            AccountScreenStyle.buttonPanel(xPosition, yPosition, width, height,
                     hovered ? AccountScreenStyle.HOVER : AccountScreenStyle.TINT,
-                    hovered ? AccountScreenStyle.ACCENT : AccountScreenStyle.BORDER);
+                    hovered ? AccountScreenStyle.ACCENT : AccountScreenStyle.BORDER, hover, mouseX, mouseY);
             LanguageFlags.draw(language, xPosition + 9, yPosition + 6);
             String label = AccountScreenStyle.fitRaw(LanguageManager.displayName(language), width - 58);
-            AccountScreenStyle.rawText(label, xPosition + 40, yPosition + 10, AccountScreenStyle.TEXT);
-            AccountScreenStyle.rawText(dev.vibe.language.LanguageManager.translate("›"), xPosition + width - 15, yPosition + 10, AccountScreenStyle.MUTED);
+            MenuFont.BODY.middle(label, xPosition + 40, yPosition, height, AccountScreenStyle.TEXT);
+            MenuFont.BODY.middle("›", xPosition + width - 15, yPosition, height, AccountScreenStyle.MUTED);
         }
     }
 }

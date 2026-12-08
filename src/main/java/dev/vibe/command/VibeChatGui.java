@@ -16,12 +16,25 @@ import net.minecraft.util.EnumChatFormatting;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
-/** Replaces vanilla chat only to keep dot commands local and offer Tab completion. */
+/** Keeps Minecraft's chat controls while adding Vibe commands and translation. */
 public final class VibeChatGui extends GuiChat {
     private String[] localResponse;
     private final ChatTranslationControls translationControls = new ChatTranslationControls();
     private CompletableFuture<String> translation;
     private String translationStatus = "";
+
+    @Override
+    public void handleKeyboardInput() throws IOException {
+        char character = Keyboard.getEventCharacter();
+        // LWJGL emits committed IME text without a corresponding key press.
+        // Vanilla only dispatches key-down events, so consume these characters here.
+        if (!Keyboard.getEventKeyState() && Keyboard.getEventKey() == Keyboard.KEY_NONE
+                && ChatAllowedCharacters.isAllowedCharacter(character)) {
+            keyTyped(character, Keyboard.KEY_NONE);
+            return;
+        }
+        super.handleKeyboardInput();
+    }
 
     @Override
     protected void keyTyped(char character, int key) throws IOException {
