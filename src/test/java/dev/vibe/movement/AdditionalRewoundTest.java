@@ -150,8 +150,12 @@ public class AdditionalRewoundTest {
             for(int i=0;i<22;i++)flags.tick();f.player.ticksExisted=100;
             flags.observe(new S08PacketPlayerPosLook(f.player.posX,f.player.posY,f.player.posZ,0,0,Collections.emptySet()));
             assertFalse(movement.isEnabled());assertTrue(movement.isConfiguredEnabled());assertEquals(1,movement.stopped);assertTrue(client.isEnabled());
-            for(int tick=100;tick<104;tick++){f.player.ticksExisted=tick;flags.maintainPause();assertFalse(movement.isEnabled());}
+            for(int tick=100;tick<104;tick++){
+                f.player.ticksExisted=tick;flags.maintainPause();assertFalse(movement.isEnabled());
+                assertEquals((104-tick)/4F,flags.movementPauseProgress(),0);
+            }
             f.player.ticksExisted=104;flags.maintainPause();assertTrue(movement.isEnabled());assertEquals(2,movement.started);
+            assertEquals(-1F,flags.movementPauseProgress(),0);
             flags.observe(new S08PacketPlayerPosLook(f.player.posX,f.player.posY,f.player.posZ,0,0,Collections.emptySet()));movement.setEnabled(false);
             f.player.ticksExisted=108;flags.maintainPause();assertFalse(movement.isEnabled());assertFalse(movement.isConfiguredEnabled());
             flags.setEnabled(false);client.setEnabled(false);

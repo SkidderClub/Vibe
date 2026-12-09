@@ -153,6 +153,7 @@ public final class ModuleManager {
         register(new FastPlaceModule());
         register(new ScaffoldModule());
         register(new BlockInModule());
+        register(new BedDefenderModule());
         register(new InventoryManagerModule());
         register(new AutoBuffModule());
         register(new AutoRespawnModule());

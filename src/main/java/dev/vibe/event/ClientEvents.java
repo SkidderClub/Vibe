@@ -1089,6 +1089,8 @@ public final class ClientEvents {
             event.setCanceled(true);
             return;
         }
+        InventoryManagerModule inventoryManager = Vibe.getInstance().getModuleManager().getModule(InventoryManagerModule.class);
+        if (inventoryManager != null) inventoryManager.onGuiOpening(event.gui);
         ChestStealerModule chestStealer = Vibe.getInstance().getModuleManager().getModule(ChestStealerModule.class);
         if (chestStealer != null) {
             boolean openingChest = event.gui instanceof GuiChest;

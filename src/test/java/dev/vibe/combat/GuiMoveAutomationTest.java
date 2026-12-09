@@ -39,6 +39,44 @@ public class GuiMoveAutomationTest {
         }
     }
 
+    @Test public void lavalampSearchKeepsTypingIsolatedWhileAuraQueuesItsNativeAttack() throws Exception {
+        try (ProjectileFixture f = new ProjectileFixture()) {
+            GuiMoveModule gui = new GuiMoveModule();
+            ProbeAura aura = new ProbeAura(f.player("Enemy", .5, 64, 2.5));
+            MoveFixModule moveFix = new MoveFixModule();
+            dev.vibe.module.impl.client.ClickGuiModule clickGui = new dev.vibe.module.impl.client.ClickGuiModule();
+            f.base.modules.registerDynamic(gui);
+            f.base.modules.registerDynamic(aura);
+            f.base.modules.registerDynamic(moveFix);
+            f.base.modules.registerDynamic(clickGui);
+            clickGui.getTheme().setValue("Lavalamp");
+            dev.vibe.ui.clickgui.VibeClickGui screen = new dev.vibe.ui.clickgui.VibeClickGui();
+            f.base.mc.currentScreen = screen;
+            java.lang.reflect.Field workspace = screen.getClass().getDeclaredField("lavalamp");
+            workspace.setAccessible(true);
+            Object lava = workspace.get(screen);
+            dev.vibe.ui.menu.MenuTextField search = new dev.vibe.ui.menu.MenuTextField(0, null, 0, 0, 100, 20);
+            search.setFocused(true);
+            PathTestFixture.set(lava.getClass(), lava, "search", search);
+            gui.setEnabled(true);
+            gui.allowAutoWalk.setEnabled(true);
+            aura.setEnabled(true);
+            assertFalse(GuiMoveModule.allowsKillaura());
+            gui.allowKillaura.setEnabled(true);
+            assertFalse(gui.allows(screen));
+            assertFalse(GuiMoveModule.allowsAutoWalk());
+            aura.tickStart();
+            assertNotNull(aura.getTarget());
+            assertTrue(moveFix.ownsRotation(aura.getId()));
+            assertTrue(KillAuraModule.allowInputHook(false));
+            KillAuraModule.prepareInputHook();
+            assertTrue(f.base.mc.gameSettings.keyBindAttack.isPressed());
+            aura.tickEnd();
+            PathTestFixture.set(lava.getClass(), lava, "binding", aura);
+            assertFalse(GuiMoveModule.allowsKillaura());
+        }
+    }
+
     @Test public void nativeGuiInputOnlyDispatchesAttacksQueuedByAura() throws Exception {
         try (ProjectileFixture f = new ProjectileFixture()) {
             GuiMoveModule gui = new GuiMoveModule();

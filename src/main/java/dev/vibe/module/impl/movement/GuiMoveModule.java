@@ -29,11 +29,15 @@ public final class GuiMoveModule extends dev.vibe.module.Module {
         if(screen instanceof GuiChest)return screens.isSelected("Chests");
         return screen.getClass().getName().startsWith("net.minecraft.client.gui.")&&screens.isSelected("Other Vanilla GUIs");
     }
-    /** All GUI automation shares the selected-screen, typing and window-focus guards. */
+    /** Searching modules keeps the movement keys for text while opted-in combat can continue. */
     private static boolean automationAllowed(boolean aura){
         Minecraft mc=Minecraft.getMinecraft();GuiMoveModule module=dev.vibe.features.FeatureModule.module(GuiMoveModule.class);
         if(mc==null||module==null||!module.isEnabled()||!windowActive(mc))return false;
         if(mc.currentScreen instanceof GuiChat)return aura&&module.allowCombatInChat.isEnabled();
+        if (aura && mc.currentScreen instanceof dev.vibe.ui.clickgui.VibeClickGui) {
+            return module.allowKillaura.isEnabled() && module.screens.isSelected("ClickGUI")
+                    && !((dev.vibe.ui.clickgui.VibeClickGui)mc.currentScreen).blocksCombatInput();
+        }
         return (aura?module.allowKillaura:module.allowAutoWalk).isEnabled()&&module.allows(mc.currentScreen);
     }
     private static boolean windowActive(Minecraft mc){return mc.displayWidth<=0||mc.displayHeight<=0||!Display.isCreated()||Display.isActive();}

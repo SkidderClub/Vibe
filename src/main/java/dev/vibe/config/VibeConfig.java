@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import dev.vibe.Vibe;
+import dev.vibe.module.impl.client.ChatterModule;
 import dev.vibe.module.impl.client.HudModule;
 import dev.vibe.module.impl.client.NameProtectModule;
 import dev.vibe.module.impl.combat.CriticalsModule;
@@ -102,9 +103,10 @@ public final class VibeConfig {
             } finally {
                 reader.close();
             }
-            if (!rootElement.isJsonObject() || !apply(rootElement.getAsJsonObject(), manager, withKeybinds, withVisuals)) return false;
+            if (!rootElement.isJsonObject() || !apply(rootElement.getAsJsonObject(), manager, withKeybinds, withVisuals, true)) return false;
             activeName = safeName;
             rememberActiveName();
+            saveSession(manager);
             if (Vibe.getInstance() != null && Vibe.getInstance().getStatistics() != null) Vibe.getInstance().getStatistics().recordConfigLoad();
             return true;
         } catch (Exception ignored) {
@@ -128,7 +130,7 @@ public final class VibeConfig {
         try {
             JsonObject root = readObject(sessionFile);
             if (getInt(root, "sessionVersion", 0) != 1 || !root.has("modules") || !root.get("modules").isJsonArray()) return false;
-            if (!apply(root, manager, true, true)) return false;
+            if (!apply(root, manager, true, true, true)) return false;
             String profile = getString(root, "profile", activeName);
             activeName = profile.startsWith("online/") ? profile : normalizeName(profile);
             if (activeName == null) activeName = DEFAULT_PROFILE;
@@ -175,10 +177,11 @@ public final class VibeConfig {
         }
     }
 
-    /** Applies a downloaded profile without creating or overwriting any local file. */
+    /** Applies a downloaded profile without writing a named copy to the local config list. */
     public boolean loadOnline(String name, JsonObject root, ModuleManager manager, boolean withKeybinds, boolean withVisuals) {
-        if (!OnlineConfigService.isProfile(root) || !apply(root, manager, withKeybinds, withVisuals)) return false;
+        if (!OnlineConfigService.isProfile(root) || !apply(root, manager, withKeybinds, withVisuals, false)) return false;
         activeName = "online/" + name;
+        saveSession(manager);
         if (Vibe.getInstance() != null && Vibe.getInstance().getStatistics() != null)
             Vibe.getInstance().getStatistics().recordConfigLoad();
         return true;
@@ -223,6 +226,7 @@ public final class VibeConfig {
             replaceFile(temporary, output);
             activeName = safeName;
             rememberActiveName();
+            saveSession(manager);
             if (created && Vibe.getInstance() != null && Vibe.getInstance().getStatistics() != null) Vibe.getInstance().getStatistics().recordConfigCreated();
             return true;
         } catch (IOException ignored) {
@@ -238,12 +242,13 @@ public final class VibeConfig {
         // Version 3 distinguishes deliberate selections from the former stock ArrayList list.
         root.addProperty("format", FORMAT_VERSION);
         root.addProperty("toggleFeedbackVersion", 1);
-        root.addProperty("hudBarVersion", 2);
+        root.addProperty("hudBarVersion", 3);
         root.addProperty("criticalsModeVersion", 1);
         root.addProperty("qolAntiCrashVersion", 1);
         if (Vibe.getInstance() != null && Vibe.getInstance().getHudManager() != null)
             root.add("hud", Vibe.getInstance().getHudManager().toJson());
         JsonArray modules = new JsonArray();
+        JsonArray previousModules = getArray(previous, "modules");
         for (Module module : manager.getModules()) {
             JsonObject data = new JsonObject();
             data.addProperty("id", module.getId());
@@ -254,6 +259,20 @@ public final class VibeConfig {
                 settings.add(setting.getRawName(), writeSetting(setting));
             }
             data.add("settings", settings);
+            if (module instanceof ChatterModule) {
+                try {
+                    data.addProperty("localRules", ((ChatterModule)module).engine().snapshotProfile());
+                } catch (IOException | RuntimeException unavailable) {
+                    for (JsonElement entry : previousModules) {
+                        if (!entry.isJsonObject()) continue;
+                        JsonObject old = entry.getAsJsonObject();
+                        if (module.getId().equalsIgnoreCase(getString(old, "id", "")) && old.has("localRules")) {
+                            data.add("localRules", old.get("localRules"));
+                            break;
+                        }
+                    }
+                }
+            }
             modules.add(data);
         }
         // Removing an optional extension must not erase its settings/keybinds from the profile.
@@ -523,12 +542,12 @@ public final class VibeConfig {
 
     /** Applies the supplied first-run values without creating a config file. */
     private void loadCompiledDefaults(ModuleManager manager) {
-        apply(DefaultModuleProfile.read(), manager, true, true);
+        apply(DefaultModuleProfile.read(), manager, true, true, false);
         activeName = DEFAULT_PROFILE;
     }
 
     /** Shared reader for saved profiles and the compiled first-run profile. */
-    private boolean apply(JsonObject root, ModuleManager manager, boolean withKeybinds, boolean withVisuals) {
+    private boolean apply(JsonObject root, ModuleManager manager, boolean withKeybinds, boolean withVisuals, boolean local) {
         if (root == null || manager == null) return false;
         // Suppress editor/action callbacks while applying settings. Loading a
         // profile never writes its contents back to disk.
@@ -600,6 +619,7 @@ public final class VibeConfig {
                 if (module instanceof HudModule) {
                     if (getInt(root, "format", 1) < 3) ((HudModule) module).migrateLegacyArrayListModules();
                     if (getInt(root, "hudBarVersion", 0) < 2) ((HudModule) module).bar.addChestStealerSource();
+                    if (getInt(root, "hudBarVersion", 0) < 3) ((HudModule) module).bar.addFlagDetectorSource();
                     // Opt older profiles into the new widget once; saved off choices remain off.
                     if (!root.has("toggleFeedbackVersion") || !root.has("hudBarVersion")) {
                         Set<String> elements = ((HudModule) module).getHudElements().copyValue();
@@ -615,6 +635,15 @@ public final class VibeConfig {
                     if (!root.has("qolAntiCrashVersion")) selected.add(dev.vibe.module.impl.client.QolModule.ANTI_CRASH);
                     if (getBoolean(settings, "Drop confirm", false)) selected.add(dev.vibe.module.impl.client.QolModule.DROP_CONFIRM);
                     features.setValue(selected);
+                }
+                if (local && module instanceof ChatterModule && data.has("localRules") && data.get("localRules").isJsonPrimitive()) {
+                    ChatterModule chatter = (ChatterModule)module;
+                    try {
+                        chatter.engine().restoreProfile(data.get("localRules").getAsString());
+                        chatter.clear();
+                    } catch (IOException unavailable) {
+                        org.apache.logging.log4j.LogManager.getLogger("Vibe").warn("Keeping the current Chatter rules because the profile's local rules could not be read.");
+                    }
                 }
                 if (data.has("enabled")) module.setEnabled(getBoolean(data, "enabled", module.isConfiguredEnabled()));
             }

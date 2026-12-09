@@ -20,6 +20,8 @@ import java.util.Map;
 import java.util.Random;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.enchantment.EnchantmentHelper;
@@ -71,29 +73,24 @@ public final class InventoryManagerModule extends Module {
     private int dropBlockedDamage;
     private long dropBlockedUntil;
     private int strikes;
+    private EntityPlayerSP awaitingWindowPlayer;
+    private Object awaitingWindowWorld;
+    private long awaitingWindowUntil;
 
     public InventoryManagerModule() {
         super("Inventory Manager", "Sort tools, armour and supplies into the Inventory Editor layout", Category.WORLD, Keyboard.KEY_NONE);
     }
 
     public void tick() {
+        EntityPlayerSP player = minecraft.thePlayer;
+        if (!isEnabled() || player == null || minecraft.theWorld == null || minecraft.playerController == null
+                || !canManage() || awaitingWindow(player)) {
+            resetRuntime();
+            return;
+        }
         AutoCrafterModule crafter = dev.vibe.features.FeatureModule.module(AutoCrafterModule.class);
         if (crafter != null && crafter.ownsInventoryCraft()) { resetRuntime(); return; }
         if (PlayerInventorySession.isBusy() && !session.valid()) return;
-        EntityPlayerSP player = minecraft.thePlayer;
-        if (!isEnabled() || player == null || minecraft.theWorld == null || minecraft.playerController == null || !canManage()) {
-            resetRuntime();
-            return;
-        }
-        // Never issue a player-inventory click while another container owns
-        // the active window. This is the same live-window guard RavenBS uses
-        // before every delayedClick call.
-        if ((minecraft.currentScreen!=null&&!(minecraft.currentScreen instanceof GuiInventory))
-                || player.openContainer != player.inventoryContainer
-                || !(player.inventoryContainer instanceof ContainerPlayer)) {
-            resetRuntime();
-            return;
-        }
 
         Container container = player.inventoryContainer;
         if (container != activeContainer) {
@@ -147,11 +144,48 @@ public final class InventoryManagerModule extends Module {
 
     @Override
     protected void onDisable() {
+        clearWindowWait();
         resetRuntime();
     }
 
     private boolean canManage() {
-        return !mode.is("OpenInv") || minecraft.currentScreen instanceof GuiInventory;
+        EntityPlayerSP player = minecraft.thePlayer;
+        return player != null && player.inventoryContainer instanceof ContainerPlayer
+                && player.openContainer == player.inventoryContainer
+                && (minecraft.currentScreen instanceof GuiInventory
+                    || minecraft.currentScreen == null && !mode.is("OpenInv"));
+    }
+
+    public static void beforeUseInput() {
+        InventoryManagerModule manager = dev.vibe.features.FeatureModule.module(InventoryManagerModule.class);
+        if (manager == null || !manager.isEnabled() || !manager.canManage()
+                || manager.minecraft.currentScreen != null) return;
+        // The server can switch to a chest before the corresponding open-window packet reaches us.
+        // Stop sending window-0 clicks during that transition, including taps released between ticks.
+        manager.awaitingWindowPlayer = manager.minecraft.thePlayer;
+        manager.awaitingWindowWorld = manager.minecraft.theWorld;
+        manager.awaitingWindowUntil = System.nanoTime() + 500_000_000L;
+        manager.resetRuntime();
+    }
+
+    private boolean awaitingWindow(EntityPlayerSP player) {
+        boolean pending = player == awaitingWindowPlayer && minecraft.theWorld == awaitingWindowWorld
+                && System.nanoTime() < awaitingWindowUntil;
+        if (!pending) clearWindowWait();
+        return minecraft.currentScreen == null && (pending || RavenBlockAccess.isBindDown(minecraft.gameSettings.keyBindUseItem));
+    }
+
+    public void onGuiOpening(GuiScreen screen) {
+        if (screen instanceof GuiContainer && !(screen instanceof GuiInventory)) {
+            clearWindowWait();
+            resetRuntime();
+        }
+    }
+
+    private void clearWindowWait() {
+        awaitingWindowPlayer = null;
+        awaitingWindowWorld = null;
+        awaitingWindowUntil = 0;
     }
 
     private static boolean combatHasTarget() {
@@ -451,7 +485,8 @@ public final class InventoryManagerModule extends Module {
                 || type == Type.HELMET || type == Type.CHESTPLATE || type == Type.LEGGINGS || type == Type.BOOTS||type==Type.BOW||type==Type.ROD;
     }
     public boolean hasPendingInteraction() {
-        return pendingAction != null && (minecraft.currentScreen != null || !combatHasTarget());
+        return pendingAction != null && canManage() && !awaitingWindow(minecraft.thePlayer)
+                && (minecraft.currentScreen != null || !combatHasTarget());
     }
     public boolean ownsDispatcher(ContainerClickDispatcher dispatcher){return clicks==dispatcher;}
     /**

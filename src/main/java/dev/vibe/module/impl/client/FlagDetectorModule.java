@@ -18,7 +18,7 @@ public final class FlagDetectorModule extends Module {
     public final NumberSetting ticks=addSetting(new NumberSetting("Ticks",20,1,200,1,stopMovement::isEnabled));
     private final Set<Module> paused=Collections.newSetFromMap(new IdentityHashMap<Module,Boolean>());
     private Object pausePlayer,pauseWorld;
-    private int resumeTick;
+    private int resumeTick, pauseDuration;
 
     public FlagDetectorModule() { super("Flag Detector", "Reports nearby S08 position corrections", Category.CLIENT, Keyboard.KEY_NONE); }
 
@@ -28,11 +28,23 @@ public final class FlagDetectorModule extends Module {
         if (world != null) stableTicks++;
     }
     public void maintainPause(){
-        if(!isEnabled()||!stopMovement.isEnabled()||minecraft.thePlayer==null||minecraft.theWorld!=pauseWorld||minecraft.thePlayer!=pausePlayer||minecraft.thePlayer.ticksExisted>=resumeTick){release();return;}
+        if (remainingPauseTicks() <= 0) { release(); return; }
         for(Module module:dev.vibe.Vibe.getInstance().getModuleManager().getModules())
             if((module.getCategory()==Category.MOVEMENT||module instanceof dev.vibe.module.impl.world.ScaffoldModule)&&paused.add(module))module.suspend(true);
     }
-    private void release(){for(Module module:paused)module.suspend(false);paused.clear();pausePlayer=pauseWorld=null;resumeTick=0;}
+    private int remainingPauseTicks() {
+        return isEnabled() && stopMovement.isEnabled() && minecraft.thePlayer != null
+                && minecraft.thePlayer == pausePlayer && minecraft.theWorld == pauseWorld
+                ? Math.max(0, resumeTick - minecraft.thePlayer.ticksExisted) : 0;
+    }
+
+    /** The same clock and world guard used to resume suspended movement. */
+    public float movementPauseProgress() {
+        int remaining = remainingPauseTicks();
+        return remaining > 0 && pauseDuration > 0 ? Math.min(1F, remaining / (float)pauseDuration) : -1F;
+    }
+
+    private void release(){for(Module module:paused)module.suspend(false);paused.clear();pausePlayer=pauseWorld=null;resumeTick=pauseDuration=0;}
     @Override protected void onDisable(){release();}
 
     /** Runs on the client thread after the inbound packet is observed. */
@@ -51,7 +63,9 @@ public final class FlagDetectorModule extends Module {
         flags++;
         if(stopMovement.isEnabled()){
             pausePlayer=minecraft.thePlayer;pauseWorld=minecraft.theWorld;
-            resumeTick=minecraft.thePlayer.ticksExisted+ticks.getInt();maintainPause();
+            pauseDuration = ticks.getInt();
+            resumeTick = minecraft.thePlayer.ticksExisted + pauseDuration;
+            maintainPause();
         }
         dev.vibe.chat.ClientChat.send("§fFlag detected: §b" + flags);
     }

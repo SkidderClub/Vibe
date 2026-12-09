@@ -1,5 +1,6 @@
 package dev.vibe.ui.screen;
 
+import dev.vibe.Vibe;
 import dev.vibe.chatter.*;
 import dev.vibe.chatter.ChatterData.*;
 import dev.vibe.module.impl.client.ChatterModule;
@@ -189,7 +190,18 @@ public final class ChatterGui extends GuiScreen {
         Generation v=editedGeneration(),s=engine.data().generation;return v.length!=s.length||v.lettersLength!=s.lettersLength||v.digitsLength!=s.digitsLength||v.lower!=s.lower||v.upper!=s.upper||v.digits!=s.digits||v.symbols!=s.symbols||v.excludeAmbiguous!=s.excludeAmbiguous||perServer!=engine.data().perServer;
     }catch(IllegalArgumentException failure){return true;}}
     private boolean clean(){if(!dirty())return true;say("Save or Discard your changes first.",true);return false;}
-    private boolean persist(){try{engine.save();say("Saved locally.",false);return true;}catch(IOException|IllegalArgumentException failure){say(failure.getMessage(),true);return false;}}
+    private boolean persist(){
+        try {
+            engine.save();
+            Vibe vibe = Vibe.getInstance();
+            if (vibe != null && vibe.getConfig() != null) vibe.getConfig().saveSession(vibe.getModuleManager());
+            say("Saved locally.", false);
+            return true;
+        } catch (IOException | IllegalArgumentException failure) {
+            say(failure.getMessage(), true);
+            return false;
+        }
+    }
     private void saveRule(){if(!engine.available())return;try{Rule value=editedRule();value.validate();List<Rule> values=engine.data().rules;Rule old=savedRule();int index=old==null?values.size():values.indexOf(old);if(old==null&&values.size()>=64)throw new IllegalArgumentException("You can save up to 64 rules.");if(old==null)values.add(value);else values.set(index,value);if(!persist()){if(old==null)values.remove(value);else values.set(index,old);return;}draft=value.copy();}catch(IllegalArgumentException failure){say(failure.getMessage(),true);}}
     private void deleteRule(){Rule saved=savedRule();if(saved==null){discard();return;}if(!confirmation.equals(saved.id)){confirmation=saved.id;say("Click Confirm delete to remove this rule.",false);return;}int i=engine.data().rules.indexOf(saved);engine.data().rules.remove(saved);if(!persist()){engine.data().rules.add(i,saved);return;}draft=engine.data().rules.isEmpty()?new Rule():engine.data().rules.get(0).copy();fillRule();confirmation="";}
     private void savePassword(){if(!engine.available())return;try{Password value=new Password(text("name").trim(),ChatterEngine.normalizeServer(text("server")),text("password"));value.validate();List<Password> values=engine.data().passwords;Password old=null;for(Password p:values){if(p.key().equals(passwordKey))old=p;else if(p.key().equals(value.key()))throw new IllegalArgumentException("That username and server already have a password.");}int i=old==null?values.size():values.indexOf(old);if(old==null&&values.size()>=1000)throw new IllegalArgumentException("Password limit reached.");if(old==null)values.add(value);else values.set(i,value);if(!persist()){if(old==null)values.remove(value);else values.set(i,old);return;}password=value.copy();passwordKey=value.key();fillPassword();}catch(IllegalArgumentException failure){say(failure.getMessage(),true);}}

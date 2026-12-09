@@ -326,6 +326,7 @@ final class LavalampWorkspace {
         if(search!=null&&search.isFocused()&&key==Keyboard.KEY_ESCAPE){search.setText("");search.setFocused(false);return true;}
         return search!=null&&search.textboxKeyTyped(character,key);
     }
+    boolean editingSettingOrBind() { return editing != null || binding != null; }
     void tick(){if(search!=null)search.updateCursorCounter();if(editor!=null)editor.updateCursorCounter();}
     void close(){remember();commit();release(0);binding=null;hoveredModule=null;moduleHover=0;last=System.nanoTime();if(search!=null)search.setFocused(false);}
     private static String keyName(int key){String name=key==0?null:Keyboard.getKeyName(key);return name==null?"Unbound":name;}

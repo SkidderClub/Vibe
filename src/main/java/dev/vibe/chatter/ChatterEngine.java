@@ -1,5 +1,6 @@
 package dev.vibe.chatter;
 
+import com.google.gson.Gson;
 import dev.vibe.chatter.ChatterData.*;
 import java.io.IOException;
 import java.security.SecureRandom;
@@ -7,6 +8,7 @@ import java.util.*;
 
 /** Main-thread chat automation; delays never run network actions on a timer thread. */
 public final class ChatterEngine {
+    private static final Gson PROFILE_JSON = new Gson();
     public interface Connection {
         Object identity(); String name(); String server();
         void message(String value); void leave();
@@ -25,6 +27,7 @@ public final class ChatterEngine {
     private final Set<String> completed=new HashSet<>();
     private final Map<String,Long> lastMatch=new HashMap<>();
     private String lastSent="";private long lastSentAt;
+    private String lastProfileJson, sealedProfile;
     public ChatterEngine(ChatterStore store) {
         this.store=store;
         try {data=store.load();}catch(IOException error){data=ChatterData.defaults();available=false;status=error.getMessage();}
@@ -34,6 +37,40 @@ public final class ChatterEngine {
     public String status(){return status;}
     public int pending(){return pending.size();}
     public void save() throws IOException {if(!available)throw new IOException(status);store.save(data);pending.clear();status="Saved locally";}
+
+    /** Rules can contain literal text. Keep them protected even in a shareable config file. */
+    public String snapshotProfile() throws IOException {
+        if (!available) throw new IOException(status);
+        ChatterData configuration = new ChatterData();
+        configuration.rules = data.rules;
+        configuration.generation = data.generation;
+        configuration.perServer = data.perServer;
+        configuration.validate();
+        String json = PROFILE_JSON.toJson(configuration);
+        if (!json.equals(lastProfileJson)) {
+            sealedProfile = store.sealProfile(json);
+            lastProfileJson = json;
+        }
+        return sealedProfile;
+    }
+
+    public void restoreProfile(String sealed) throws IOException {
+        if (!available) throw new IOException(status);
+        try {
+            String json = store.openProfile(sealed);
+            ChatterData configuration = PROFILE_JSON.fromJson(json, ChatterData.class);
+            configuration.validate();
+            if (!configuration.passwords.isEmpty()) throw new IllegalArgumentException("Invalid Chatter profile");
+            configuration.passwords = data.passwords;
+            data = configuration;
+            lastProfileJson = json;
+            sealedProfile = sealed;
+            cancel();
+            status = "Profile loaded";
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid Chatter profile.");
+        }
+    }
     public void cancel(){pending.clear();completed.clear();lastMatch.clear();connection=null;name=server=lastSent="";}
     private boolean bind(Connection context) {
         if(context==null||context.identity()==null){cancel();return false;}

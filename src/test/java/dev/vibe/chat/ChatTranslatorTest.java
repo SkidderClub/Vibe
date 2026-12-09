@@ -1,13 +1,14 @@
 package dev.vibe.chat;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.URL;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
@@ -17,15 +18,20 @@ public class ChatTranslatorTest {
     @Test
     public void postsPlainTextWithAutomaticDetectionAndReadsUnicode() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        AtomicReference<JsonObject> request = new AtomicReference<>();
+        AtomicReference<Map<String, String>> request = new AtomicReference<>();
         AtomicReference<String> method = new AtomicReference<>();
         server.createContext("/translate", exchange -> {
             try (InputStream in = exchange.getRequestBody(); ByteArrayOutputStream body = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[256];
                 for (int count; (count = in.read(buffer)) != -1; ) body.write(buffer, 0, count);
-                request.set(new JsonParser().parse(body.toString("UTF-8")).getAsJsonObject());
+                Map<String, String> form = new HashMap<>();
+                for (String pair : body.toString("UTF-8").split("&")) {
+                    String[] entry = pair.split("=", 2);
+                    form.put(entry[0], URLDecoder.decode(entry[1], "UTF-8"));
+                }
+                request.set(form);
                 method.set(exchange.getRequestMethod());
-                byte[] response = "{\"translatedText\":\"\u4f60\u597d\",\"detectedLanguage\":{\"language\":\"en\"}}"
+                byte[] response = "[[[\"\u4f60\u597d\",\"Hello\"],[\"\u3002\",\".\"]],null,\"en\"]"
                         .getBytes(StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(200, response.length);
                 exchange.getResponseBody().write(response);
@@ -36,12 +42,12 @@ public class ChatTranslatorTest {
         server.start();
         try {
             URL endpoint = new URL("http://127.0.0.1:" + server.getAddress().getPort() + "/translate");
-            assertEquals("\u4f60\u597d", ChatTranslator.request(endpoint, "Hello & good morning!", "zh-Hans"));
+            assertEquals("\u4f60\u597d\u3002", ChatTranslator.request(endpoint, "Hello & good morning!", "zh-CN"));
             assertEquals("POST", method.get());
-            assertEquals("auto", request.get().get("source").getAsString());
-            assertEquals("zh-Hans", request.get().get("target").getAsString());
-            assertEquals("text", request.get().get("format").getAsString());
-            assertEquals("Hello & good morning!", request.get().get("q").getAsString());
+            assertEquals("auto", request.get().get("sl"));
+            assertEquals("zh-CN", request.get().get("tl"));
+            assertEquals("t", request.get().get("dt"));
+            assertEquals("Hello & good morning!", request.get().get("q"));
         } finally {
             server.stop(0);
         }

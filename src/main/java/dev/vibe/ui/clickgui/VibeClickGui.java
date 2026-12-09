@@ -1517,6 +1517,10 @@ public final class VibeClickGui extends GuiScreen {
         return dev.vibe.input.GuiInputFocus.typing(isAdjustTheme()?adjust:isLavalampTheme()?lavalamp:isBreezeTheme()?breeze:isNeverLoseTheme()?neverLose:isXanaxTheme()?xanax:this);
     }
 
+    public boolean blocksCombatInput() {
+        return isLavalampTheme() ? lavalamp.editingSettingOrBind() : isTypingForMovement();
+    }
+
     private boolean isNeverLoseTheme() {
         ClickGuiModule clickGui = Vibe.getInstance().getModuleManager().getModule(ClickGuiModule.class);
         return clickGui != null && clickGui.getTheme().is("NeverLose");

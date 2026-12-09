@@ -177,6 +177,7 @@ public final class MoveFixTransformer implements net.minecraft.launchwrapper.ICl
                 super.visitMethodInsn(Opcodes.INVOKESTATIC, "dev/vibe/inventory/HotbarSwitches", "beginInputHook", "()V", false);
                 super.visitMethodInsn(Opcodes.INVOKESTATIC, AURA_HOOK, "prepareInputHook", "()V", false);
                 super.visitMethodInsn(Opcodes.INVOKESTATIC, BED_AURA_HOOK, "prepareInputHook", "()V", false);
+                super.visitMethodInsn(Opcodes.INVOKESTATIC, "dev/vibe/module/impl/world/BedDefenderModule", "prepareInputHook", "()V", false);
                 super.visitMethodInsn(Opcodes.INVOKESTATIC, "dev/vibe/module/impl/movement/AntiAFKModule", "prepareClickHook", "()V", false);
                 prepared = true;
             }

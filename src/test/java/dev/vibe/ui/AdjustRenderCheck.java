@@ -22,6 +22,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.*;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
 /** Real fonts, item geometry, clipping, input targets and native block poses. */
@@ -89,17 +90,37 @@ public final class AdjustRenderCheck {
             if(!ChatActions.draw((int)(x+24*s),(int)y).contains("Translate message"))throw new AssertionError("Translate button not reachable: custom="+custom+", GUI scale="+scale);
             assertImeInput(screen);
             int right=res.getScaledWidth();
+            int controlY=res.getScaledHeight()-42;
+            int firstLanguageY=res.getScaledHeight()-191;
             boolean previous=identity.isOutgoingChatTranslated();
-            GuiInput.mouseClicked(screen,right-130,12,0);
+            mousePress(mc,screen,right-200,controlY);
             if(previous==identity.isOutgoingChatTranslated())throw new AssertionError("Outgoing translation toggle did not respond");
-            GuiInput.mouseClicked(screen,right-30,12,0);
-            screen.drawScreen(right-30,35,0);
+            String language=identity.getOutgoingChatLanguage().equals("Japanese")?"Spanish":"Japanese";
+            mousePress(mc,screen,right-30,controlY);
+            for(char letter:language.toCharArray())GuiInput.keyTyped(screen,letter,Keyboard.KEY_NONE);
+            screen.drawScreen(right-30,firstLanguageY,0);
             if(GL11.glGetError()!=0)throw new AssertionError("Translation controls leaked GL state");
-            GuiInput.mouseClicked(screen,right-30,12,0);
+            mousePress(mc,screen,right-30,firstLanguageY);
+            if(!language.equals(identity.getOutgoingChatLanguage()))throw new AssertionError("Outgoing language selection did not respond");
             GuiInput.mouseClicked(screen,(int)(x+11*s),(int)y,0);if(!drawn.isEmpty())throw new AssertionError("Remove click did not consume native/custom chat action");
         }
         PathTestFixture.set(Vibe.class,Vibe.getInstance(),"identity",previousIdentity);
         mc.gameSettings.guiScale=1;mc.currentScreen=null;mc.theWorld=null;mc.thePlayer=null;
+    }
+
+    private static void mousePress(Minecraft mc, GuiChat screen, int x, int y) throws Exception {
+        PathTestFixture.set(Mouse.class, null, "event_x", x * mc.displayWidth / screen.width);
+        PathTestFixture.set(Mouse.class, null, "event_y", mc.displayHeight - 1 - y * mc.displayHeight / screen.height);
+        PathTestFixture.set(Mouse.class, null, "eventButton", 0);
+        try {
+            PathTestFixture.set(Mouse.class, null, "eventState", true);
+            screen.handleMouseInput();
+            PathTestFixture.set(Mouse.class, null, "eventState", false);
+            screen.handleMouseInput();
+        } finally {
+            PathTestFixture.set(Mouse.class, null, "eventButton", -1);
+            PathTestFixture.set(Mouse.class, null, "eventState", false);
+        }
     }
 
     private static void assertImeInput(GuiChat screen) throws Exception {

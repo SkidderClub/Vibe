@@ -3,6 +3,7 @@ package dev.vibe.hud;
 import dev.vibe.Vibe;
 import dev.vibe.module.ModuleManager;
 import dev.vibe.module.impl.client.ChatterModule;
+import dev.vibe.module.impl.client.FlagDetectorModule;
 import dev.vibe.module.impl.movement.FlyModule;
 import dev.vibe.module.impl.movement.PhaseModule;
 import dev.vibe.module.impl.world.BedAuraModule;
@@ -16,7 +17,7 @@ import net.minecraft.client.gui.ScaledResolution;
 
 final class ProgressBarRenderer {
     private static final String[] SOURCES = {ProgressBarSettings.FLY, ProgressBarSettings.BED,
-            ProgressBarSettings.PHASE, ProgressBarSettings.CHATTER, ProgressBarSettings.CHEST};
+            ProgressBarSettings.PHASE, ProgressBarSettings.CHATTER, ProgressBarSettings.CHEST, ProgressBarSettings.FLAG};
     private final long started = System.nanoTime();
     private final float[] progress = new float[SOURCES.length];
 
@@ -81,6 +82,10 @@ final class ProgressBarRenderer {
         if (settings.sources.isSelected(ProgressBarSettings.CHEST)) {
             ChestStealerModule chestStealer = modules.getModule(ChestStealerModule.class);
             if (chestStealer != null) progress[4] = chestStealer.getLootHudProgress();
+        }
+        if (settings.sources.isSelected(ProgressBarSettings.FLAG)) {
+            FlagDetectorModule flags = modules.getModule(FlagDetectorModule.class);
+            if (flags != null) progress[5] = flags.movementPauseProgress();
         }
     }
 

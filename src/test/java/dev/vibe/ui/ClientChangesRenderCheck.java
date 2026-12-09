@@ -43,6 +43,7 @@ import net.minecraft.client.settings.GameSettings;
 import net.minecraft.client.shader.Framebuffer;
 import net.minecraft.util.ResourceLocation;
 import org.lwjgl.BufferUtils;
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.*;
 
 /** Offscreen checks for scaled input, clipped player lists, game pieces and impact shapes. */
@@ -89,6 +90,10 @@ public final class ClientChangesRenderCheck {
             ModuleManager modules = instance(ModuleManager.class);
             set(ModuleManager.class,modules,"modules",new ArrayList<Module>()); set(Vibe.class,vibe,"moduleManager",modules);
             if(args.length>0&&args[0].equals("adjust")){AdjustRenderCheck.verify(mc,modules,OUTPUT);return;}
+            if (args.length > 0 && args[0].equals("bed-defense")) {
+                bedDefenseEditor(resources);
+                return;
+            }
             if(args.length>0&&args[0].equals("novoline")){NovolineRenderCheck.verify(mc,modules,OUTPUT);return;}
             if(args.length>0&&args[0].equals("diablo")){DiabloRenderCheck.verify(mc,modules,OUTPUT);return;}
             if(args.length>0&&args[0].equals("new-features")){dev.vibe.features.NewFeaturesRenderCheck.verify(mc,modules,OUTPUT);return;}
@@ -704,6 +709,142 @@ public final class ClientChangesRenderCheck {
         GL11.glMatrixMode(GL11.GL_PROJECTION); GL11.glLoadIdentity(); GL11.glOrtho(0,width,height,0,-1000,1000);
         GL11.glMatrixMode(GL11.GL_MODELVIEW); GL11.glLoadIdentity(); GuiRenderState.prepare(false);
     }
+
+    @SuppressWarnings("unchecked")
+    private static void bedDefenseEditor(SimpleReloadableResourceManager resources) throws Exception {
+        dev.vibe.camera.DroneCollisionsTest.registerBlocks();
+        dev.vibe.ui.render.esp.EspRenderCheck.installItemRenderer(mc);
+        set(Minecraft.class, mc, "mcSoundHandler", instance(dev.vibe.combat.BedAuraPacketsTest.NoopSound.class));
+        net.minecraft.client.renderer.texture.TextureMap atlas = new net.minecraft.client.renderer.texture.TextureMap("textures");
+        List<ResourceLocation> textures = new ArrayList<>();
+        for (String name : new String[] {"stone", "bed_feet_top", "bed_feet_side", "bed_feet_end",
+                "bed_head_top", "bed_head_side", "bed_head_end"}) textures.add(new ResourceLocation("blocks/" + name));
+        for (dev.vibe.features.BedDefenseLayout.Material material : dev.vibe.features.BedDefenseLayout.Material.values()) {
+            textures.add(new ResourceLocation(material.texture));
+        }
+        textures.add(new ResourceLocation("items/bucket_water"));
+        Map<String, net.minecraft.client.renderer.texture.TextureAtlasSprite> sprites =
+                (Map<String, net.minecraft.client.renderer.texture.TextureAtlasSprite>)get(atlas.getClass(), atlas, "mapUploadedSprites");
+        // Upload the real vanilla images without starting Forge's splash screen in this fixture.
+        BufferedImage pixels = new BufferedImage(256, 16, BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics graphics = pixels.getGraphics();
+        try {
+            for (int i = 0; i < textures.size(); i++) {
+                ResourceLocation name = textures.get(i);
+                try (java.io.InputStream input = resources.getResource(new ResourceLocation(name.getResourceDomain(),
+                        "textures/" + name.getResourcePath() + ".png")).getInputStream()) {
+                    BufferedImage image = ImageIO.read(input);
+                    graphics.drawImage(image, i * 16, 0, (i + 1) * 16, 16, 0, 0, 16, 16, null);
+                }
+                net.minecraft.client.renderer.texture.TextureAtlasSprite sprite =
+                        new net.minecraft.client.renderer.texture.TextureAtlasSprite(name.toString()) { };
+                sprite.setIconWidth(16);
+                sprite.setIconHeight(16);
+                sprite.initSprite(256, 16, i * 16, 0, false);
+                sprites.put(name.toString(), sprite);
+            }
+        } finally {
+            graphics.dispose();
+        }
+        net.minecraft.client.renderer.texture.TextureUtil.uploadTextureImage(atlas.getGlTextureId(), pixels);
+        set(Minecraft.class, mc, "textureMapBlocks", atlas);
+        dev.vibe.module.impl.world.BedDefenderModule module = new dev.vibe.module.impl.world.BedDefenderModule();
+        dev.vibe.ui.menu.BedDefenseLayoutGui editor = new dev.vibe.ui.menu.BedDefenseLayoutGui(module, null);
+        mc.displayWidth = 640;
+        mc.displayHeight = 360;
+        editor.setWorldAndResolution(mc, 640, 360);
+        render(editor, "bed-defense-layout.png");
+
+        int x = (int)get(editor.getClass(), editor, "innerX");
+        int w = (int)get(editor.getClass(), editor, "innerWidth");
+        int y = (int)get(editor.getClass(), editor, "previewY");
+        int h = (int)get(editor.getClass(), editor, "previewHeight");
+        int options = (int)get(editor.getClass(), editor, "optionsY");
+        GuiInput.mouseClicked(editor, x + w * 5 / 8, options + 7, 0);
+        GuiInput.mouseClicked(editor, x + w * 7 / 8, options + 7, 0);
+        set(editor.getClass(), editor, "yaw", 0D);
+        set(editor.getClass(), editor, "pitch", Math.PI / 2);
+        double scale = Math.min(w / 11.5, (h - 16) / 8.5);
+        int cellX = (int)Math.round(x + w * .5 + 2 * scale);
+        int cellY = (int)Math.round(y + (h - 14) * .56 - scale * .5);
+        GuiInput.mouseClicked(editor, cellX, cellY, 1);
+        Map<?, ?> draft = (Map<?, ?>)get(editor.getClass(), editor, "draft");
+        if (draft.size() != 12 || !draft.containsKey(new net.minecraft.util.BlockPos(-2, 0, 1))) {
+            throw new AssertionError("Right click failed to add four mirrored blocks");
+        }
+        GuiInput.mouseClicked(editor, cellX, cellY, 0);
+        if (draft.size() != 8) throw new AssertionError("Left click failed to remove mirrored blocks");
+
+        cellX = (int)Math.round(x + w * .5 + scale);
+        GuiInput.mouseClicked(editor, cellX, cellY, 1);
+        if (!draft.containsKey(new net.minecraft.util.BlockPos(1, 1, 0)) || draft.size() != 12) {
+            throw new AssertionError("Right click failed to stack mirrored blocks");
+        }
+        GuiInput.mouseClicked(editor, x + w * 3 / 8, options + 7, 0);
+        for (char letter : "Tall wool".toCharArray()) GuiInput.keyTyped(editor, letter, Keyboard.KEY_NONE);
+        GuiInput.keyTyped(editor, '\r', Keyboard.KEY_RETURN);
+        if (!module.savedPresetNames().contains("Tall wool")) throw new AssertionError("Save preset did not store the draft");
+        GuiInput.mouseClicked(editor, x + w / 8, options + 7, 0);
+        GuiInput.mouseClicked(editor, x + 20, y + 10 + 4 * 17, 0);
+        Map<?, ?> butterfly = (Map<?, ?>)get(editor.getClass(), editor, "draft");
+        if (!butterfly.equals(module.readLayout("Butterfly"))) throw new AssertionError("Butterfly preset did not load");
+        render(editor, "bed-defense-butterfly.png");
+        GuiInput.mouseClicked(editor, x + w / 8, options + 7, 0);
+        GuiInput.mouseClicked(editor, x + 20, y + 10, 0);
+        if (!draft.equals(get(editor.getClass(), editor, "draft"))) throw new AssertionError("Saved preset did not round-trip");
+        editor.onGuiClosed();
+
+        module.applyLayout("Water", Collections.emptyMap());
+        mc.displayWidth = 320;
+        mc.displayHeight = 240;
+        editor = new dev.vibe.ui.menu.BedDefenseLayoutGui(module, null);
+        editor.setWorldAndResolution(mc, 320, 240);
+        render(editor, "bed-defense-water-compact.png");
+        editor.onGuiClosed();
+        bedDefenseWorldPreview();
+        System.out.println("Bed defense editor icons, stacked placement, mirrors, named presets, and world preview depth passed.");
+    }
+
+    private static void bedDefenseWorldPreview() throws Exception {
+        net.minecraft.client.renderer.entity.RenderManager camera = instance(net.minecraft.client.renderer.entity.RenderManager.class);
+        set(Minecraft.class, mc, "renderManager", camera);
+        camera.viewerPosX = .5;
+        camera.viewerPosY = .5;
+        camera.viewerPosZ = 5;
+        dev.vibe.combat.ProjectileFixture.TestWorld world = instance(dev.vibe.combat.ProjectileFixture.TestWorld.class);
+        world.blocks = new HashMap<>();
+        world.loaded = true;
+        Map<net.minecraft.util.BlockPos, dev.vibe.features.BedDefenseLayout.Material> layout = Collections.singletonMap(
+                new net.minecraft.util.BlockPos(0, 0, 1), dev.vibe.features.BedDefenseLayout.Material.WOOL);
+        frame(320, 240);
+        GL11.glMatrixMode(GL11.GL_PROJECTION);
+        GL11.glLoadIdentity();
+        GL11.glOrtho(-1, 2, -1, 2, .1, 10);
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glDepthMask(true);
+        GL11.glClearColor(0, 0, 1, 1);
+        GL11.glClear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
+        dev.vibe.ui.render.BedDefensePreview.world(mc, world, net.minecraft.util.BlockPos.ORIGIN, net.minecraft.util.EnumFacing.SOUTH, layout);
+        int x = 320 / 3, y = 240 / 3;
+        ByteBuffer pixel = BufferUtils.createByteBuffer(4);
+        GL11.glReadPixels(x, y, 1, 1, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixel);
+        int red = pixel.get(0) & 255, blue = pixel.get(2) & 255;
+        if (red < 45 || red > 128 || blue <= red + 90 || !GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK)) {
+            throw new AssertionError("World defense preview did not blend over the scene or restore depth state");
+        }
+        GL11.glEnable(GL11.GL_SCISSOR_TEST);
+        GL11.glScissor(x, y, 1, 1);
+        GL11.glClearDepth(.2);
+        GL11.glClear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
+        GL11.glClearDepth(1);
+        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        dev.vibe.ui.render.BedDefensePreview.world(mc, world, net.minecraft.util.BlockPos.ORIGIN, net.minecraft.util.EnumFacing.SOUTH, layout);
+        GL11.glReadPixels(x, y, 1, 1, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixel);
+        if ((pixel.get(0) & 255) != 0 || (pixel.get(2) & 255) != 255 || GL11.glGetError() != GL11.GL_NO_ERROR) {
+            throw new AssertionError("World defense preview drew through existing scene depth");
+        }
+    }
+
     private static void render(GuiScreen gui,String file) throws Exception {
         frame(mc.displayWidth,mc.displayHeight); gui.drawScreen(-1,-1,0);
         if (GL11.glIsEnabled(GL11.GL_SCISSOR_TEST)) throw new AssertionError("GUI leaked clipping state");

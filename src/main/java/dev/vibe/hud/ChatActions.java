@@ -42,7 +42,7 @@ public final class ChatActions {
         icon(TRANSLATE,x+20*row.scale,row.top,size,mx,my);
         if(mx>=x&&mx<x+size)return Arrays.asList("Copy message","Click: full message","Ctrl-click: this line","Alt: include formatting");
         if(mx>=x+10*row.scale&&mx<x+19*row.scale)return Arrays.asList("Remove from history","Click: full message","Ctrl-click: this line");
-        if(mx>=x+20*row.scale&&mx<x+29*row.scale)return Arrays.asList("Translate message","Text is sent to adminForge LibreTranslate");
+        if(mx>=x+20*row.scale&&mx<x+29*row.scale)return Arrays.asList("Translate message","Text is sent to Google Translate");
         return Collections.emptyList();
     }
     private static void icon(ResourceLocation image,float x,float y,float size,int mx,int my){

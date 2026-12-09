@@ -3,7 +3,9 @@ package dev.vibe.command;
 import dev.vibe.Vibe;
 import dev.vibe.chat.ChatTranslator;
 import dev.vibe.identity.ClientIdentity;
+import dev.vibe.ui.menu.MenuGlass;
 import java.io.IOException;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.GuiChat;
@@ -22,6 +24,20 @@ public final class VibeChatGui extends GuiChat {
     private final ChatTranslationControls translationControls = new ChatTranslationControls();
     private CompletableFuture<String> translation;
     private String translationStatus = "";
+    private boolean translationPressed;
+
+    @Override
+    public void initGui() {
+        super.initGui();
+        translationControls.init(fontRendererObj, width, height);
+        translationPressed = false;
+    }
+
+    @Override
+    public void updateScreen() {
+        super.updateScreen();
+        translationControls.tick();
+    }
 
     @Override
     public void handleKeyboardInput() throws IOException {
@@ -40,6 +56,13 @@ public final class VibeChatGui extends GuiChat {
     protected void keyTyped(char character, int key) throws IOException {
         String draft = inputField.getText();
         ClientIdentity identity = identity();
+        if (identity != null) {
+            String target = identity.getOutgoingChatLanguage();
+            if (translationControls.keyTyped(identity, character, key)) {
+                if (!target.equals(identity.getOutgoingChatLanguage())) invalidateTranslation();
+                return;
+            }
+        }
         if ((key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER)
                 && identity != null && identity.isOutgoingChatTranslated() && translatable(draft)) {
             if (translation == null && mc.thePlayer != null) translateAndSend(draft, identity);
@@ -165,7 +188,7 @@ public final class VibeChatGui extends GuiChat {
             if(hovered instanceof net.minecraft.util.IChatComponent)handleComponentHover((net.minecraft.util.IChatComponent)hovered,mouseX,mouseY);
         }else super.drawScreen(mouseX, mouseY, partialTicks);
         ClientIdentity identity = identity();
-        if (identity == null || !translationControls.hovered(width, height, mouseX, mouseY)) {
+        if (identity == null || !translationControls.hovered(mouseX, mouseY)) {
             java.util.List<String> actionHelp = dev.vibe.hud.ChatActions.draw(mouseX, mouseY);
             if (!actionHelp.isEmpty()) drawHoveringText(actionHelp, mouseX, mouseY);
         }
@@ -176,33 +199,53 @@ public final class VibeChatGui extends GuiChat {
             }
         }
         if (identity != null) {
-            java.util.List<String> help = translationControls.draw(fontRendererObj, identity, width, height, mouseX, mouseY);
-            translationControls.drawStatus(fontRendererObj, width, translationStatus, translation != null);
+            MenuGlass.beginLavalamp(this, width, height);
+            List<String> help;
+            try {
+                help = translationControls.draw(identity, mouseX, mouseY);
+                translationControls.drawStatus(translationStatus, translation != null);
+            } finally {
+                MenuGlass.endOverlay();
+            }
             if (!help.isEmpty()) drawHoveringText(help, mouseX, mouseY);
         }
     }
     @Override protected void mouseClicked(int mouseX,int mouseY,int button) throws IOException {
-        ClientIdentity identity = identity();
-        if (identity != null) {
-            boolean enabled = identity.isOutgoingChatTranslated();
-            String language = identity.getOutgoingChatLanguage();
-            if (translationControls.click(identity, width, height, mouseX, mouseY, button)) {
-                if (enabled != identity.isOutgoingChatTranslated() || !language.equals(identity.getOutgoingChatLanguage())) {
-                    invalidateTranslation();
-                }
-                return;
-            }
-        }
+        if (clickTranslationControl(mouseX, mouseY, button)) return;
         if(dev.vibe.hud.ChatActions.click(mouseX,mouseY,button))return;
         super.mouseClicked(mouseX,mouseY,button);
     }
 
+    private boolean clickTranslationControl(int mouseX, int mouseY, int button) {
+        ClientIdentity identity = identity();
+        if (identity == null) return false;
+        boolean enabled = identity.isOutgoingChatTranslated();
+        String language = identity.getOutgoingChatLanguage();
+        if (!translationControls.click(identity, mouseX, mouseY, button)) return false;
+        if (enabled != identity.isOutgoingChatTranslated() || !language.equals(identity.getOutgoingChatLanguage())) {
+            invalidateTranslation();
+        }
+        return true;
+    }
+
     @Override
     public void handleMouseInput() throws IOException {
+        int mouseX = Mouse.getEventX() * width / mc.displayWidth;
+        int mouseY = height - Mouse.getEventY() * height / mc.displayHeight - 1;
+        int button = Mouse.getEventButton();
+        if (button == 0) {
+            if (Mouse.getEventButtonState() && clickTranslationControl(mouseX, mouseY, button)) {
+                translationPressed = true;
+                return;
+            }
+            if (!Mouse.getEventButtonState() && translationPressed) {
+                translationPressed = false;
+                return;
+            }
+        }
         int wheel = Mouse.getEventDWheel();
         if (wheel != 0 && identity() != null
-                && translationControls.scroll(width, height, Mouse.getEventX() * width / mc.displayWidth,
-                height - Mouse.getEventY() * height / mc.displayHeight - 1, wheel)) return;
+                && translationControls.scroll(mouseX, mouseY, wheel)) return;
         super.handleMouseInput();
     }
 }

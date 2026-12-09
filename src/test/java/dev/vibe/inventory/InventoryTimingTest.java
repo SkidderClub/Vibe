@@ -63,10 +63,16 @@ public class InventoryTimingTest {
                 assertEquals(1, f.queue.packets.size());
                 assertEquals(0, ((C0EPacketClickWindow) f.queue.packets.get(0)).getWindowId());
 
+                InventoryManagerModule.beforeUseInput();
+                f.player.ticksExisted++;
+                manager.tick();
+                assertEquals("Do not sort window 0 while the server is opening the chest", 1, f.queue.packets.size());
+
                 InventoryBasic contents = new InventoryBasic("Chest", true, 27);
                 contents.setInventorySlotContents(0, new ItemStack(Items.apple, 4));
                 GuiChest chest = new GuiChest(f.player.inventory, contents);
                 chest.inventorySlots.windowId = 12;
+                manager.onGuiOpening(chest);
                 f.player.openContainer = chest.inventorySlots;
                 f.mc.currentScreen = chest;
 

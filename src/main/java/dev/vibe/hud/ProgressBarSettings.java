@@ -13,7 +13,7 @@ import java.util.function.Function;
 
 public final class ProgressBarSettings {
     static final String FLY = "Rewound Fly", BED = "BedAura", PHASE = "Phase", CHATTER = "Chatter BlinkPhase";
-    static final String CHEST = "ChestStealer";
+    static final String CHEST = "ChestStealer", FLAG = "Flag Detector";
     public final List<Setting<?>> all = new ArrayList<>();
     final MultiSelectSetting sources;
     final ModeSetting colorMode;
@@ -22,7 +22,7 @@ public final class ProgressBarSettings {
     final BooleanSetting outline, bubbles, glow, labels, bedPercentage, chestPercentage;
 
     public ProgressBarSettings(Function<Setting<?>, Setting<?>> register) {
-        List<String> options = Arrays.asList(FLY, BED, PHASE, CHATTER, CHEST);
+        List<String> options = Arrays.asList(FLY, BED, PHASE, CHATTER, CHEST, FLAG);
         sources = new MultiSelectSetting("Bar Sources", options, options);
         width = new NumberSetting("Bar Width", 100, 48, 260, 1);
         height = new NumberSetting("Bar Height", 4, 2, 24, 1);
@@ -49,5 +49,9 @@ public final class ProgressBarSettings {
 
     public void addChestStealerSource() {
         if (!sources.isSelected(CHEST)) sources.toggle(CHEST);
+    }
+
+    public void addFlagDetectorSource() {
+        if (!sources.isSelected(FLAG)) sources.toggle(FLAG);
     }
 }

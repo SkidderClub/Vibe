@@ -362,3 +362,5 @@ registerRenderCheck('verifyDiabloRendering', 'dev.vibe.ui.ClientChangesRenderChe
 registerRenderCheck('verifyNovolineRendering', 'dev.vibe.ui.ClientChangesRenderCheck', 'novoline-check', 'Checks supplied Novoline designs, fonts and all blocking pose transforms.', false) { args 'novoline' }
 
 registerRenderCheck('verifyAdjustRendering', 'dev.vibe.ui.ClientChangesRenderCheck', 'adjust-check', 'Checks Adjust controls, compact HUD, item rendering and sword transforms.', false) { args 'adjust' }
+registerRenderCheck('verifyBedDefenseRendering', 'dev.vibe.ui.ClientChangesRenderCheck', 'bed-defense-check',
+        'Checks the bed layout editor at normal and compact GUI sizes.', false) { args 'bed-defense' }

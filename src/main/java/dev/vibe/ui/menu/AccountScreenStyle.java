@@ -91,7 +91,7 @@ public final class AccountScreenStyle {
         private boolean centeredSubtitle;
         public Button centeredContent(){centeredSubtitle=true;return this;}
         private final String subtitle;
-        private final boolean primary;
+        private boolean primary;
         private final boolean danger;
         private float hover;
         private float pointerX=.5F,pointerY=.5F;
@@ -102,6 +102,10 @@ public final class AccountScreenStyle {
             this.subtitle = subtitle;
             this.primary = primary;
             this.danger = danger;
+        }
+
+        public void setPrimary(boolean primary) {
+            this.primary = primary;
         }
 
         @Override public void drawButton(Minecraft mc, int mouseX, int mouseY) {

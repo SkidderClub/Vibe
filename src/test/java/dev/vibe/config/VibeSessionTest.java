@@ -111,6 +111,53 @@ public class VibeSessionTest {
         config = config(); assertTrue(config.restoreSession(f.modules)); assertEquals(0, values.opened); assertFalse(values.action.isEnabled());
     }
 
+    @Test public void explicitProfileSwitchImmediatelyReplacesThePreviousSessionIncludingHiddenEditorData() throws Exception {
+        config.restoreSession(f.modules);
+        JsonObject editor = new JsonObject();
+        editor.addProperty("layout", "saved editor state");
+        values.editor.setValue(editor);
+        assertTrue(config.save("editor", f.modules));
+        values.editor.setValue(new JsonObject());
+        assertTrue(config.save("empty", f.modules));
+        assertTrue(config.load("editor", f.modules, true, true));
+
+        f.modules.unregisterDynamic(values);
+        values = register();
+        config = config();
+        assertTrue(config.restoreSession(f.modules));
+        assertEquals("editor", config.getActiveName());
+        assertEquals("saved editor state", values.editor.getValue().get("layout").getAsString());
+    }
+
+    @Test public void chatterRulesFollowLocalProfilesAndSessionWhilePasswordsFollowTheAccountVault() throws Exception {
+        PathTestFixture.set(net.minecraft.client.Minecraft.class, f.mc, "mcDataDir", temporary.newFolder("game"));
+        dev.vibe.module.impl.client.ChatterModule chatter = new dev.vibe.module.impl.client.ChatterModule();
+        f.modules.registerDynamic(chatter);
+        dev.vibe.chatter.ChatterEngine engine = chatter.engine();
+        engine.data().rules.get(0).message = "/register literal-sensitive-value";
+        engine.data().generation.length = 25;
+        engine.data().passwords.add(new dev.vibe.chatter.ChatterData.Password("Tester", "", "private-account-password"));
+        engine.save();
+        config.restoreSession(f.modules);
+        assertTrue(config.save("chatter-a", f.modules));
+        String profile = new String(Files.readAllBytes(new File(config.getDirectory(), "chatter-a.json").toPath()), StandardCharsets.UTF_8);
+        assertFalse(profile.contains("literal-sensitive-value"));
+        assertFalse(profile.contains("private-account-password"));
+        engine.data().rules.get(0).message = "second rule";
+        engine.data().passwords.get(0).value = "updated-password";
+        engine.save();
+        assertTrue(config.saveSession(f.modules));
+        config = config();
+        assertTrue(config.load("chatter-a", f.modules, true, true));
+        assertEquals("/register literal-sensitive-value", engine.data().rules.get(0).message);
+        assertEquals(25, engine.data().generation.length);
+        assertEquals("updated-password", engine.data().passwords.get(0).value);
+        assertTrue(config.restoreSession(f.modules));
+        assertEquals("second rule", engine.data().rules.get(0).message);
+        assertTrue(config.loadOnline("test", OnlineConfigService.parseProfile(profile), f.modules, true, true));
+        assertEquals("second rule", engine.data().rules.get(0).message);
+    }
+
     private Values register() { Values module = new Values(); f.modules.registerDynamic(module); return module; }
     private VibeConfig config() throws Exception {
         VibeConfig result = new VibeConfig(folder); PathTestFixture.set(Vibe.class, f.vibe, "config", result); return result;
@@ -125,6 +172,7 @@ public class VibeSessionTest {
         final MultiSelectSetting multi = addSetting(new MultiSelectSetting("Multi", Arrays.asList("One", "Two"), Collections.singletonList("One")));
         final StringSetting text = addSetting(new StringSetting("Text", "default"));
         final BooleanSetting action = addSetting(new BooleanSetting("Editor", false));
+        final JsonSetting editor = addSetting(new JsonSetting("Editor Data"));
         int opened;
         Values() { super("Session values", "Session fixture", Category.MEME, 0); }
         @Override public String getId() { return "session-values"; }

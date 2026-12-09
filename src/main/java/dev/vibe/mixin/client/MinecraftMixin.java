@@ -107,6 +107,7 @@ public abstract class MinecraftMixin {
         HotbarSwitches.beginInputHook();
         KillAuraModule.prepareInputHook();
         BedAuraModule.prepareInputHook();
+        dev.vibe.module.impl.world.BedDefenderModule.prepareInputHook();
         AntiAFKModule.prepareClickHook();
     }
 
@@ -200,6 +201,7 @@ public abstract class MinecraftMixin {
     private void vibe$auraRightClick(CallbackInfo ci) {
         if (FlyModule.blockClickHook(FreecamModule.cameraActiveHook()) || KillAuraModule.hypixelRightClickHook()
                 || MoveFixModule.cancelStaleBlockClick()) ci.cancel();
+        else dev.vibe.module.impl.world.InventoryManagerModule.beforeUseInput();
     }
 
     // ---------------------------------------------------------------- WorldLoad
