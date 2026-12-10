@@ -10,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
@@ -49,11 +50,11 @@ public final class EspRenderer {
     public void submit(LevelSubmitContext context) {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null || client.player == null) return;
-        Esp players = VibeFabric.MODULES.players, containers = VibeFabric.MODULES.chests;
-        if (!players.module.active() && !containers.module.active()) return;
+        Esp players = VibeFabric.MODULES.players, containers = VibeFabric.MODULES.chests, items = VibeFabric.MODULES.items;
+        if (!players.module.active() && !containers.module.active() && !items.module.active()) return;
         Vec3 origin = client.gameRenderer.mainCamera().position();
         try (var collector = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
-            if (players.module.active()) {
+            if (players.module.active() && !players.hasShader()) {
                 GizmoStyle style = style(players);
                 float partial = context.levelState().cameraRenderState.cameraEntityPartialTicks;
                 for (var player : client.level.players()) {
@@ -63,7 +64,14 @@ public final class EspRenderer {
                     draw(player.getBoundingBox().move(offset), players, style);
                 }
             }
-            if (containers.module.active() && level == client.level) {
+            if (items.module.active() && !items.hasShader()) {
+                GizmoStyle style = style(items);
+                for (var entity : client.level.entitiesForRendering()) {
+                    if (entity instanceof ItemEntity && entity.isAlive() && entity.position().distanceToSqr(origin) <= square(items.range.number()))
+                        draw(entity.getBoundingBox(), items, style);
+                }
+            }
+            if (containers.module.active() && !containers.hasShader() && level == client.level) {
                 GizmoStyle style = style(containers);
                 for (BlockPos pos : chests) {
                     if (Vec3.atCenterOf(pos).distanceToSqr(origin) > square(containers.range.number())) continue;

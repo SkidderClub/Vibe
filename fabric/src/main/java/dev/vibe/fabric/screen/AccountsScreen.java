@@ -20,7 +20,7 @@ import net.minecraft.network.chat.Component;
 public final class AccountsScreen extends Screen {
     private final Screen parent;
     private final List<Glass.Control> rows = new ArrayList<>();
-    private static final Glass.Theme THEME = Glass.Theme.LAVALAMP;
+    private final Glass.Theme theme = MenuBackdrops.theme();
     private static final ExecutorService SIGN_IN = Executors.newVirtualThreadPerTaskExecutor();
     private Future<?> loginTask;
     private int loginGeneration;
@@ -192,7 +192,7 @@ public final class AccountsScreen extends Screen {
     private int visibleRows() { return Math.max(1, (h - 149) / 21); }
 
     private Glass.Control button(int x, int y, int width, String label, boolean primary, Runnable action) {
-        return addRenderableWidget(new Glass.Control(THEME, x, y, width, 19, label, primary, action));
+        return addRenderableWidget(new Glass.Control(theme, x, y, width, 19, label, primary, action));
     }
 
     @Override public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
@@ -205,9 +205,13 @@ public final class AccountsScreen extends Screen {
         return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
     }
 
+    @Override public void extractBackground(GuiGraphicsExtractor graphics) {
+        if (MenuBackdrops.panorama()) extractPanorama(graphics); else MenuBackdrops.draw(graphics);
+    }
+
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
-        Glass.panel(graphics, THEME, x, y, w, h);
-        if (name != null) Glass.field(graphics, THEME, x + 12, y + 50, w - 149, 19, name.isFocused());
+        Glass.panel(graphics, theme, x, y, w, h);
+        if (name != null) Glass.field(graphics, theme, x + 12, y + 50, w - 149, 19, name.isFocused());
         Glass.text(graphics, font, "Alt Manager", x + 12, y + 15, Glass.TEXT);
         Glass.text(graphics, font, "Active · " + minecraft.getUser().getName(), x + 12, y + 33, Glass.MUTED);
         if (deviceCode != null) Glass.text(graphics, font, "Code  " + deviceCode.userCode, x + 12, y + 110, Glass.TEXT);

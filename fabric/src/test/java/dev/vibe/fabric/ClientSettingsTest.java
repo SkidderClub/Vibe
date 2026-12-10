@@ -12,7 +12,7 @@ public class ClientSettingsTest {
 
     @Test public void restoresOnlyRegisteredSettingsWithValidatedValues() throws Exception {
         var directory = temporary.getRoot().toPath();
-        var store = new ClientSettings(directory);
+        var store = new ClientSettings(directory, new dev.vibe.fabric.screen.HudLayout());
         var modules = new Modules();
         modules.theme.set("Skeet");
         modules.players.module.enabled().set("On");

@@ -10,8 +10,19 @@ import java.util.function.UnaryOperator;
 public final class Modules {
     public static final List<String> CATEGORIES = List.of("Combat", "Visual", "Movement", "World", "Meme", "Client", "Scripts");
 
-    public final Option theme = Option.choice("Theme", "Lavalamp", "Lavalamp", "Vibe", "Skeet", "Wurst");
-    public final Module clickGui = new Module("ClickGUI", "Client", "Select the ClickGUI theme.", null, List.of(theme));
+    public final Option menuBackground = Option.choice("Background", "Prestige", "Prestige", "Blue Fog", "Galaxy",
+            "Purple Water", "Retrowave", "Liquid Lava", "Bubbles", "Panorama");
+    public final Option menuStyle = Option.choice("Style", "Lavalamp", "Lavalamp", "Minimalistic", "Skeet");
+    public final Option menuColor = Option.choice("Accent", "Automatic", "Automatic", "Ozean", "Lavender", "Mint", "Rose", "Amber", "Graphite");
+    public final Option menuColorMode = Option.choice("Color", "Solid", "Solid", "Fade", "Rainbow");
+    public final List<Option> menu = List.of(menuBackground, menuStyle, menuColor, menuColorMode);
+
+    public final Option theme = Option.choice("Theme", "Lavalamp", "Lavalamp", "Vibe", "Skeet", "Wurst",
+            "Futuristic", "NeverLose", "Augustus", "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Diablo", "Adjust", "Fan");
+    public final Option moduleSorting = Option.choice("Module Sorting", "Normal", "Normal", "Alphabetic");
+    public final Option breezePalette = Option.choice("Breeze Theme", "Default", "Default", "Fancy", "Silence",
+            "Flarial", "Leaf", "Pink", "Quantum", "Hello Kitty").when(() -> theme.value().equals("Breeze"));
+    public final Module clickGui = new Module("ClickGUI", "Client", "Select the ClickGUI theme.", null, List.of(theme, moduleSorting, breezePalette));
     public final Option correction = Option.choice("Correct Movement", "Silent", "Silent", "Direct", "Off");
     public final Option smoothReturn = Option.toggle("Smooth Back Rotate", true);
     public final Option returnSpeed = Option.number("Return Speed", 45, 5, 180, 5);
@@ -19,13 +30,15 @@ public final class Modules {
             true, correction, smoothReturn, returnSpeed);
     public final Esp players = new Esp("ESP", "Highlights nearby players.", "Cyan");
     public final Esp chests = new Esp("ChestESP", "Highlights nearby chests and ender chests.", "Gold");
+    public final Esp items = new Esp("ItemESP", "Highlights nearby dropped items.", "Violet");
     public final Module noBob = toggle("NoBob", "Visual", "Disables walking camera bob.", false);
     public final Module noHurtCam = toggle("NoHurtCam", "Visual", "Disables hurt camera tilt.", false);
     public final Option lightStrength = Option.number("Strength", 100, 10, 100, 10);
     public final Module fullbright = toggle("FullBright", "Visual", "Brightens the world through the native lightmap.", false, lightStrength);
-    public final List<Module> all = List.of(players.module, chests.module, noBob, noHurtCam, fullbright, moveFix, clickGui);
+    public final List<Module> all = List.of(players.module, chests.module, items.module, noBob, noHurtCam, fullbright, moveFix, clickGui);
 
     public void visitSettings(Consumer<SettingRef> visitor) {
+        for (Option option : menu) visitor.accept(new SettingRef("menu." + key(option.label()), option));
         for (Module module : all) {
             if (module.enabled() != null) visitor.accept(new SettingRef(module.key() + ".enabled", module.enabled()));
             for (Option option : module.options()) {
@@ -57,11 +70,25 @@ public final class Modules {
         public final Option style = Option.choice("Style", "Outline", "Outline", "Fill", "Both");
         public final Option color;
         public final Option throughWalls = Option.toggle("Through Walls", false);
+        public final Option fire = Option.toggle("ShaderFire", false);
+        public final Option glow = Option.toggle("ShaderGlow", false);
+        public final Option waves = Option.toggle("ShaderWaves", false);
+        public final Option glass = Option.toggle("ShaderGlass", false);
+        public final Option shaderColors = Option.choice("Shader Color Mode", "Static", "Static", "Fade", "Rainbow", "Global Gradient").when(this::hasShader);
+        public final Option occludedColor = Option.choice("Behind Wall Color", "Violet", "Cyan", "Gold", "Red", "Violet", "White").when(this::hasShader);
+        public final Option shaderStrength = Option.number("Shader Strength", 70, 10, 100, 10).when(this::hasShader);
         public final Module module;
 
         private Esp(String name, String description, String defaultColor) {
             color = Option.choice("Color", defaultColor, "Cyan", "Gold", "Red", "Violet", "White", "Rainbow");
-            module = toggle(name, "Visual", description, false, range, style, color, throughWalls);
+            module = toggle(name, "Visual", description, false, range, style, color, throughWalls,
+                    fire, glow, waves, glass, shaderColors, occludedColor, shaderStrength);
+        }
+
+        public boolean hasShader() { return mask() != 0; }
+
+        public int mask() {
+            return (fire.on() ? 1 : 0) | (glow.on() ? 2 : 0) | (waves.on() ? 4 : 0) | (glass.on() ? 8 : 0);
         }
     }
 
@@ -71,6 +98,7 @@ public final class Modules {
         private final List<String> choices;
         private final int step;
         private volatile String value;
+        private java.util.function.BooleanSupplier visible = () -> true;
 
         private Option(String label, String value, UnaryOperator<String> normalize, List<String> choices, int step) {
             this.label = label;
@@ -98,6 +126,9 @@ public final class Modules {
 
         public String label() { return label; }
         public String value() { return value; }
+        public List<String> choices() { return choices; }
+        public boolean visible() { return visible.getAsBoolean(); }
+        public Option when(java.util.function.BooleanSupplier condition) { visible = condition; return this; }
         public boolean on() { return "On".equals(value); }
         public int number() { return Integer.parseInt(value); }
         public boolean numeric() { return step != 0; }

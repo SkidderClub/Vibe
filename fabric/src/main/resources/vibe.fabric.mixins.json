@@ -4,8 +4,13 @@
   "package": "dev.vibe.fabric.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "ChestOutlineMixin",
+    "EntityOutlineMixin",
     "GameRendererMixin",
+    "ShaderEspLevelMixin",
     "GuiMixin",
+    "MultiplayerParent",
+    "MenuButtonMixin",
     "LightmapMixin",
     "LocalPlayerMixin",
     "MainMixin"

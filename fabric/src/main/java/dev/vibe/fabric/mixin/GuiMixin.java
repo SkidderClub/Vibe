@@ -21,6 +21,10 @@ abstract class GuiMixin {
         if ((screen == null && minecraft.level == null) || (screen != null && screen.getClass() == TitleScreen.class)) {
             return new VibeHome();
         }
+        if (screen != null && screen.getClass() == net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen.class) {
+            Screen parent = ((MultiplayerParent) screen).vibe$parent();
+            if (parent instanceof VibeHome) return new dev.vibe.fabric.screen.VibeMultiplayer(parent);
+        }
         return screen;
     }
 }

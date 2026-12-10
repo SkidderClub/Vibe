@@ -1,0 +1,23 @@
+{
+  "targets": { "vibe:esp_swap": {} },
+  "passes": [
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "vibe:post/esp",
+      "inputs": [
+        { "sampler_name": "In", "target": "minecraft:entity_outline" },
+        { "sampler_name": "Scene", "target": "minecraft:main", "bilinear": true }
+      ],
+      "output": "vibe:esp_swap"
+    },
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "minecraft:post/blit",
+      "inputs": [{ "sampler_name": "In", "target": "vibe:esp_swap" }],
+      "output": "minecraft:entity_outline",
+      "uniforms": {
+        "BlitConfig": [{ "name": "ColorModulate", "type": "vec4", "value": [1.0, 1.0, 1.0, 1.0] }]
+      }
+    }
+  ]
+}
