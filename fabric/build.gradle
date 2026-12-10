@@ -43,6 +43,12 @@ sourceSets.main.java {
     include 'dev/vibe/combat/RotationMath.java'
     include 'dev/vibe/ui/menu/MenuPalette.java'
     include 'dev/vibe/ui/menu/AprilColorPlates.java'
+    include 'dev/vibe/ui/menu/LanguageFlagArt.java'
+    include 'dev/vibe/identity/ClientIdentity.java'
+    include 'dev/vibe/language/LanguageManager.java'
+    include 'dev/vibe/chat/ChatTranslator.java'
+    include 'dev/vibe/setting/Setting.java', 'dev/vibe/setting/NumberSetting.java'
+    include 'dev/vibe/setting/RangeSetting.java', 'dev/vibe/setting/MultiSelectSetting.java'
     include 'dev/vibe/ui/clickgui/BreezePalette.java'
     include 'dev/vibe/feedback/ModuleNotifications.java'
     include 'dev/vibe/input/ClickStats.java'
@@ -82,6 +88,7 @@ processResources {
     filesMatching('fabric.mod.json') { expand(version: project.version) }
     from('../src/main/resources') {
         include 'assets/vibe/branding/ghost-static.png'
+        include 'assets/vibe/lang/*.lang'
     }
     from('../src/main/resources/assets/vibe/novoline/pixel.png') { into 'assets/vibe/textures/font'; rename { 'novoline.png' } }
     from('../src/main/resources') { include 'assets/vibe/targethud/thunderhack/thud.png', 'assets/vibe/media/**' }

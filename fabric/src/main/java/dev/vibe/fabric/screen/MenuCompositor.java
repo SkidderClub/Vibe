@@ -64,7 +64,7 @@ public final class MenuCompositor {
     static boolean supports(Screen screen) {
         return screen instanceof VibeHome || screen instanceof VibeMultiplayer || screen instanceof AccountsScreen
                 || screen instanceof VibeWorlds || screen instanceof VibeLanguages || screen instanceof MenuThemeScreen
-                || screen instanceof MenuDocumentScreen || screen instanceof ToolScreen || screen instanceof AprilColorQuiz
+                || screen instanceof MenuDocumentScreen || screen instanceof ToolScreen || screen instanceof AprilColorQuiz || screen instanceof GamertagSetup
                 || screen instanceof ClickGui click && click.lavaGlass() || screen instanceof HudEditor;
     }
 

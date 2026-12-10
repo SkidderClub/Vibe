@@ -33,6 +33,8 @@ public final class VibeFabric implements ClientModInitializer {
     public static final Logger LOGGER = LoggerFactory.getLogger("Vibe");
     public static final Modules MODULES = new Modules();
     public static final Path DIRECTORY = FabricLoader.getInstance().getConfigDir().resolve("vibe");
+    public static final dev.vibe.identity.ClientIdentity IDENTITY = new dev.vibe.identity.ClientIdentity(
+            FabricLoader.getInstance().getGameDir().toFile());
     public static final FriendRoster FRIENDS = new FriendRoster(DIRECTORY);
     public static final HudLayout HUD = new HudLayout();
     private static final ClientSettings CONFIG = new ClientSettings(DIRECTORY, HUD);
@@ -66,6 +68,9 @@ public final class VibeFabric implements ClientModInitializer {
 
     @Override public void onInitializeClient() {
         CONFIG.load(MODULES);
+        MODULES.interfaceLanguage.set(IDENTITY.getLanguage());
+        MODULES.interfaceLanguage.onChange(IDENTITY::setLanguage);
+        dev.vibe.language.LanguageManager.bind(MODULES.interfaceLanguage::value);
         FRIENDS.load();
         for (var module : MODULES.all) if (module.enabled() != null) {
             module.enabled().onChange(value -> {

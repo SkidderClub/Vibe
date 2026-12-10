@@ -81,6 +81,10 @@ public final class Vibe {
         statistics.recordLaunch();
         config = new VibeConfig(event.getModConfigurationDirectory());
         identity = new ClientIdentity(minecraft.mcDataDir);
+        dev.vibe.language.LanguageManager.bind(() -> {
+            LanguageModule selected = moduleManager == null ? null : moduleManager.getModule(LanguageModule.class);
+            return selected == null ? identity.getLanguage() : selected.getLanguage().getValue();
+        });
         friendManager = new FriendManager(event.getModConfigurationDirectory());
         targetManager = new TargetManager(event.getModConfigurationDirectory());
         hudManager = new HudManager(event.getModConfigurationDirectory());

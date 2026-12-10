@@ -24,6 +24,15 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
         if (!loader.isModLoaded("sodium") || !loader.isModLoaded("iris"))
             throw new AssertionError("The Fabric runtime must load Sodium and Iris");
+        context.waitForScreen(dev.vibe.fabric.screen.GamertagSetup.class);
+        click(context, "Continue");
+        context.waitForScreen(dev.vibe.fabric.screen.GamertagSetup.class);
+        context.runOnClient(client -> client.gui.screen().children().stream()
+                .filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow().setValue("VibePreview"));
+        context.waitTicks(6);
+        context.takeScreenshot("vibe-gamertag-setup");
+        click(context, "Continue");
         context.waitForScreen(VibeHome.class);
         context.waitTicks(6);
         context.takeScreenshot("vibe-home");

@@ -30,7 +30,7 @@ public final class AprilColorQuiz extends Screen {
     }
 
     public static Screen title() {
-        var home = new VibeHome();
+        Screen home = dev.vibe.fabric.VibeFabric.IDENTITY.isConfigured() ? new VibeHome() : new GamertagSetup();
         if (shown || !MonthDay.from(LocalDate.now()).equals(MonthDay.of(4, 1))) return home;
         shown = true;
         return new AprilColorQuiz(home);

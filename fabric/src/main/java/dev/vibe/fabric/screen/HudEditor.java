@@ -267,7 +267,7 @@ public final class HudEditor extends Screen {
     private void drawSlider(GuiGraphicsExtractor g, Slider s) {
         int w = s.right - s.left;
         if (w < 3) return;
-        int begun = Math.round(w * (s.option.number() - s.option.minimum()) / (float)Math.max(1, s.option.maximum() - s.option.minimum()));
+        int begun = (int)Math.round(w * (s.option.number() - s.option.minimum()) / Math.max(1, s.option.maximum() - s.option.minimum()));
         int accent = MenuBackdrops.accent();
         Glass.round(g, s.left, s.y - 1, w, 3, 1, 0x9d293d4b);
         if (begun > 0) Glass.round(g, s.left, s.y - 1, begun, 3, 1, accent);

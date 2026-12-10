@@ -1,7 +1,5 @@
 package dev.vibe.language;
 
-import dev.vibe.Vibe;
-import dev.vibe.module.impl.client.LanguageModule;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -435,12 +433,13 @@ public final class LanguageManager {
     }
 
     public static String selectedLanguage() {
-        if (Vibe.getInstance() == null) return "English";
-        if (Vibe.getInstance().getModuleManager() == null) {
-            return Vibe.getInstance().getIdentity() == null ? "English" : normalizeLanguage(Vibe.getInstance().getIdentity().getLanguage());
-        }
-        LanguageModule module = Vibe.getInstance().getModuleManager().getModule(LanguageModule.class);
-        return module == null ? "English" : normalizeLanguage(module.getLanguage().getValue());
+        return normalizeLanguage(languageSource.get());
+    }
+
+    private static volatile java.util.function.Supplier<String> languageSource = () -> "English";
+
+    public static void bind(java.util.function.Supplier<String> source) {
+        languageSource = java.util.Objects.requireNonNull(source);
     }
 
     /**

@@ -58,6 +58,7 @@ public final class ClickGui extends Screen {
     private Option expanded;
     private Module bindCapture;
     private Gauge draggingGauge;
+    private java.util.function.DoubleConsumer gaugeDrag;
     private ColorPicker picker;
     private int colorDrag;
 
@@ -539,9 +540,9 @@ public final class ClickGui extends Screen {
             if (option != expanded) continue;
             for (String value : option.choices()) {
                 if (area.row(y, step - 1)) control(CHOICE, value, "", area.x + 5, y, area.w - 10, step - 2,
-                        value.equals(option.value()), false, "", () -> {
-                            option.set(value);
-                            expanded = null;
+                        option.selected(value), false, "", () -> {
+                            option.toggle(value);
+                            if (!option.multi()) expanded = null;
                             saved();
                         });
                 y += step;
@@ -553,7 +554,15 @@ public final class ClickGui extends Screen {
     private void setting(Option option, int x, int y, int w, int h, boolean narrow) {
         var face = !narrow && design.layout == Layout.LAVALAMP ? SMALL : COMPACT;
         int controlW = Math.min(102, Math.max(32, w / 2));
-        if (option.color()) {
+        if (option.editableText()) {
+            label(face, option.label(), x + 1, y, w - controlW - 4, h, design.text);
+            var edit = new EditBox(font, x + w - controlW, y + Math.max(0, (h - 14) / 2), controlW, 14,
+                    Component.literal(option.label()));
+            edit.setMaxLength(180);
+            edit.setValue(option.value());
+            edit.setResponder(option::set);
+            addRenderableWidget(edit);
+        } else if (option.color()) {
             label(face, option.label(), x + 1, y, w - 31, h, design.text);
             var swatch = control(SWATCH, option.label(), "", x + w - 28, y + 1, 28, h - 2,
                     false, false, "", () -> picker = new ColorPicker(option,
@@ -562,11 +571,12 @@ public final class ClickGui extends Screen {
             swatch.swatch = option;
         } else if (option.numeric()) {
             int trackLeft = narrow ? x : x + Math.max(40, w * 43 / 100);
-            int trackRight = x + w - 24;
+            int valueWidth = option.ranged() ? Math.max(42, (int)Math.ceil(COMPACT.width(option.display())) + 4) : 25;
+            int trackRight = x + w - valueWidth;
             int trackY = y + (narrow ? h - 2 : h / 2);
-            if (trackRight - trackLeft >= 6) gauges.add(new Gauge(option, trackLeft, trackRight, trackY, narrow ? 5 : h / 2));
-            label(face, option.label(), x + 1, y - (narrow ? 2 : 0), narrow ? w - 26 : trackLeft - x - 5, h, design.text);
-            label(COMPACT, option.value(), x + w - 23, y, 22, h, design.muted);
+            if (trackRight - trackLeft >= 6) gauges.add(new Gauge(option, trackLeft, trackRight, trackY, narrow ? 5 : h / 2,
+                    y, h, valueWidth));
+            label(face, option.label(), x + 1, y - (narrow ? 2 : 0), narrow ? w - valueWidth : trackLeft - x - 5, h, design.text);
         } else if (option.choices().equals(List.of("Off", "On"))) {
             int toggleW = narrow ? 13 : 31, toggleH = narrow ? Math.min(11, h - 1) : 15;
             label(face, option.label(), x + 1, y, w - toggleW - 4, h, design.text);
@@ -576,7 +586,7 @@ public final class ClickGui extends Screen {
             toggle.setTooltip(Tooltip.create(Component.literal(option.label())));
         } else {
             label(face, option.label(), x + 1, y, w - controlW - 4, h, design.text);
-            control(CHOICE, option.value(), "", x + w - controlW, y + 1, controlW, h - 2, option == expanded, false, "", () -> {
+            control(CHOICE, option.display(), "", x + w - controlW, y + 1, controlW, h - 2, option == expanded, false, "", () -> {
                 if (option == modules.theme) showThemes();
                 else { expanded = expanded == option ? null : option; rebuildWidgets(); }
             });
@@ -745,17 +755,24 @@ public final class ClickGui extends Screen {
 
     private void paintGauge(GuiGraphicsExtractor g, Gauge gauge) {
         int w = gauge.right - gauge.left;
-        float value = (gauge.option.number() - gauge.option.minimum()) / (float)Math.max(1, gauge.option.maximum() - gauge.option.minimum());
-        int marker = Math.round(w * value);
+        double span = gauge.option.maximum() - gauge.option.minimum();
+        int lower = gauge.option.ranged() ? (int)Math.round(w * (gauge.option.lower() - gauge.option.minimum()) / span) : 0;
+        int upper = (int)Math.round(w * (gauge.option.upper() - gauge.option.minimum()) / span);
         boolean rounded = design.layout == Layout.LAVALAMP || design.layout == Layout.NEVERLOSE || design.layout == Layout.BREEZE;
         if (rounded) {
             Glass.round(g, gauge.left, gauge.y - 2, w, 4, 2, 0xff18252d);
-            if (marker > 0) Glass.round(g, gauge.left, gauge.y - 2, marker, 4, 2, design.accent);
-            Glass.round(g, gauge.left + marker - 3, gauge.y - 3, 6, 6, 3, 0xffeef3ff);
+            if (upper > lower) Glass.round(g, gauge.left + lower, gauge.y - 2, upper - lower, 4, 2, design.accent);
+            Glass.round(g, gauge.left + upper - 3, gauge.y - 3, 6, 6, 3, 0xffeef3ff);
+            if (gauge.option.ranged()) Glass.round(g, gauge.left + lower - 3, gauge.y - 3, 6, 6, 3, 0xffeef3ff);
         } else {
             fill(g, gauge.left, gauge.y - 2, w, 4, 0xff282830);
-            fill(g, gauge.left, gauge.y - 2, marker, 4, design.accent);
+            fill(g, gauge.left + lower, gauge.y - 2, upper - lower, 4, design.accent);
+            if (gauge.option.ranged()) {
+                fill(g, gauge.left + lower - 1, gauge.y - 3, 2, 6, 0xffeef3ff);
+                fill(g, gauge.left + upper - 1, gauge.y - 3, 2, 6, 0xffeef3ff);
+            }
         }
+        left(g, COMPACT, gauge.option.display(), gauge.right + 4, gauge.rowY, gauge.valueWidth - 4, gauge.rowHeight, design.muted);
     }
 
     @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
@@ -790,7 +807,9 @@ public final class ClickGui extends Screen {
         if (!choosingTheme && event.buttonInfo().isLeftMouse()) {
             for (Gauge gauge : gauges) if (mx >= gauge.left - 4 && mx <= gauge.right + 4 && Math.abs(my - gauge.y) <= gauge.hotHeight) {
                 draggingGauge = gauge;
-                gauge.sample(mx);
+                double ratio = gauge.ratio(mx);
+                gaugeDrag = gauge.option.beginSlide(ratio);
+                gaugeDrag.accept(ratio);
                 return true;
             }
             if (design.layout == Layout.DROPDOWN) {
@@ -828,7 +847,7 @@ public final class ClickGui extends Screen {
             return true;
         }
         if (draggingGauge != null) {
-            draggingGauge.sample(event.x());
+            gaugeDrag.accept(draggingGauge.ratio(event.x()));
             return true;
         }
         if (draggingPanel != null) {
@@ -859,6 +878,7 @@ public final class ClickGui extends Screen {
         }
         if (draggingGauge != null) {
             draggingGauge = null;
+            gaugeDrag = null;
             saved();
             return true;
         }
@@ -887,7 +907,7 @@ public final class ClickGui extends Screen {
         return super.keyPressed(event);
     }
 
-    @Override public void onClose() { minecraft.gui.setScreen(parent); }
+    @Override public void onClose() { VibeFabric.saveSettings(); minecraft.gui.setScreen(parent); }
     @Override public boolean isPauseScreen() { return false; }
     boolean lavaGlass() { return design != null && design.layout == Layout.LAVALAMP; }
 
@@ -950,8 +970,8 @@ public final class ClickGui extends Screen {
 
     private record Offset(int x, int y) { }
     private record Caption(LegacyMenuFont font, String text, int x, int y, int w, int h, int color) { }
-    private record Gauge(Option option, int left, int right, int y, int hotHeight) {
-        void sample(double x) { option.slide((x - left) / (right - left)); }
+    private record Gauge(Option option, int left, int right, int y, int hotHeight, int rowY, int rowHeight, int valueWidth) {
+        double ratio(double x) { return (x - left) / (right - left); }
     }
 
     private static final class ColorPicker {
