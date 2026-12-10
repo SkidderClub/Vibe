@@ -1,7 +1,6 @@
 package dev.vibe.fabric.screen;
 
 import dev.vibe.ui.server.ServerBrowserLayout;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -43,8 +42,8 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
             }
         }
         serverSelectionList.updateSizeAndPosition(layout.listW, layout.listH, layout.listX, layout.listY);
-        allEntries = List.copyOf(serverSelectionList.children());
-        filteredEntries = allEntries;
+        allEntries = serverRows(serverSelectionList.children());
+        filteredEntries = List.of();
         int searchY = layout.listY - 30;
         search = new EditBox(font, layout.listX + 27, searchY + 7, layout.listW - 44, 13, Component.literal("Search servers"));
         search.setBordered(false);
@@ -75,16 +74,16 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
 
     @Override public void tick() {
         super.tick();
-        var current = List.copyOf(serverSelectionList.children());
+        var current = serverSelectionList.children();
         if (!current.equals(filteredEntries)) {
-            if (query.isBlank()) allEntries = current;
-            else {
-                var merged = new ArrayList<>(allEntries.stream().filter(ServerSelectionList.OnlineServerEntry.class::isInstance).toList());
-                current.stream().filter(entry -> !(entry instanceof ServerSelectionList.OnlineServerEntry)).forEach(merged::add);
-                allEntries = List.copyOf(merged);
-            }
+            allEntries = serverRows(current);
             filter();
         }
+    }
+
+    private static List<ServerSelectionList.Entry> serverRows(List<ServerSelectionList.Entry> entries) {
+        return entries.stream().filter(entry -> entry instanceof ServerSelectionList.OnlineServerEntry
+                || entry instanceof ServerSelectionList.NetworkServerEntry).toList();
     }
 
     @Override public void removed() {
@@ -106,8 +105,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         if (query.isEmpty() && !search.isFocused()) {
             LegacyMenuFont.BODY.draw(graphics, "Search servers", layout.listX + 28, searchY + 7, Glass.MUTED);
         }
-        if (filteredEntries.stream().noneMatch(entry -> entry instanceof ServerSelectionList.OnlineServerEntry)
-                && (!query.isBlank() || filteredEntries.size() <= 1)) {
+        if (filteredEntries.isEmpty()) {
             LegacyMenuFont.BODY.draw(graphics, query.isBlank() ? "Your next world starts here" : "No matching servers",
                     layout.listX + 20, layout.listY + 18, Glass.TEXT);
             LegacyMenuFont.SMALL.draw(graphics, query.isBlank() ? "Add a server or join by address below." : "Try a different name or address.",

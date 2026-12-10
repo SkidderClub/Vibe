@@ -1,7 +1,11 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
-#include <minecraft:globals.glsl>
-layout(location = 0) in vec4 vertexColor;
+layout(std140) uniform Backdrop {
+    vec4 TargetSizeTime;
+    vec4 DisplaySize;
+    vec4 Accent;
+};
+vec2 screenCoord() { return gl_FragCoord.xy * DisplaySize.xy / TargetSizeTime.xy; }
 layout(location = 0) out vec4 vibeColor;
 float time;
 vec2 resolution;
@@ -61,7 +65,7 @@ float field(in vec3 p) {
 
 
 void legacyMain() {
-    vec2 uv2 = 2. * gl_FragCoord.xy / vec2(512) - 1.;
+    vec2 uv2 = 2. * screenCoord() / vec2(512) - 1.;
     vec2 uvs = uv2 * vec2(512)  / 512.;
 
     float time2 = time;
@@ -182,9 +186,9 @@ void legacyMain() {
     vibeColor = forCol2 + vec4(backCol2, 1.0);
 }
 void main() {
-    time = GameTime * 1200.0;
-    resolution = max(ScreenSize, vec2(1.0));
-    themeAccent = vertexColor.rgb;
+    time = TargetSizeTime.z;
+    resolution = max(DisplaySize.xy, vec2(1.0));
+    themeAccent = Accent.rgb;
     themeBackground = vec3(.022, .033, .057);
     legacyMain();
 }

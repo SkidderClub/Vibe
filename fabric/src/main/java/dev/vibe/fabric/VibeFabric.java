@@ -43,12 +43,26 @@ public final class VibeFabric implements ClientModInitializer {
     public static final WorldDecorations DECORATIONS = new WorldDecorations();
     public static final FabricModels MODELS = new FabricModels();
     private static java.util.List<KeyMapping> keys = java.util.List.of();
+    private static final java.util.Map<Modules.Module, KeyMapping> moduleKeys = new java.util.LinkedHashMap<>();
     private static KeyMapping freeLookKey;
 
     public static boolean freeLookKeyDown() { return freeLookKey != null && freeLookKey.isDown(); }
     public static boolean freeLookUnbound() { return freeLookKey == null || freeLookKey.isUnbound(); }
 
     public static java.util.List<KeyMapping> keybinds() { return keys; }
+
+    public static String moduleKeyLabel(Modules.Module module) {
+        var binding = moduleKeys.get(module);
+        return binding == null || binding.isUnbound() ? "Unbound" : binding.getTranslatedKeyMessage().getString();
+    }
+
+    public static void setModuleKey(Modules.Module module, InputConstants.Key key) {
+        var binding = moduleKeys.get(module);
+        if (binding == null) return;
+        binding.setKey(key);
+        KeyMapping.resetMapping();
+        Minecraft.getInstance().options.save();
+    }
 
     @Override public void onInitializeClient() {
         CONFIG.load(MODULES);
@@ -67,6 +81,9 @@ public final class VibeFabric implements ClientModInitializer {
                 new KeyMapping("key.vibe.bookmark", InputConstants.UNKNOWN.getValue(), category));
         freeLookKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.vibe.free_look", InputConstants.UNKNOWN.getValue(), category));
         keys = java.util.List.of(clickGui, hudEditor, bookmark, freeLookKey);
+        var moduleCategory = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("vibe", "modules"));
+        for (var module : MODULES.all) if (module.enabled() != null) moduleKeys.put(module,
+                KeyMappingHelper.registerKeyMapping(new KeyMapping(module.name(), InputConstants.UNKNOWN.getValue(), moduleCategory)));
         ClientLifecycleEvents.CLIENT_STOPPING.register(HUD::stopMedia);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> MODELS.close());
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
@@ -86,6 +103,14 @@ public final class VibeFabric implements ClientModInitializer {
             MODELS.tick(client);
 
             HUD.tick(client);
+            if (client.gui.screen() == null) {
+                boolean changed = false;
+                for (var entry : moduleKeys.entrySet()) while (entry.getValue().consumeClick()) {
+                    entry.getKey().enabled().adjust(1);
+                    changed = true;
+                }
+                if (changed) saveSettings();
+            }
             while (bookmark.consumeClick()) HUD.bookmark();
             while (hudEditor.consumeClick()) {
                 if (client.gui.screen() instanceof HudEditor editor) editor.onClose();

@@ -1,10 +1,10 @@
 # Vibe 0.0.8 for Fabric
 
-The Fabric port targets Minecraft 26.4 and Java 25. On the Fabric branch, double-click the repository's `run.bat` to launch it. The script starts the Fabric development instance in `fabric/run`. You can set `VIBE_FABRIC_JAVA_HOME` to the path to your Java 25 JDK.
+The Fabric port targets Minecraft 26.4 and Java 25. On the Fabric branch, double-click the repository's `run.bat` to launch it. Gradle loads Sodium 0.9.4 and Iris 1.12.4 in the Fabric development instance in `fabric/run`. You can set `VIBE_FABRIC_JAVA_HOME` to the path to your Java 25 JDK.
 
 ## Controls
 
-- **Right Shift** opens ClickGUI. Its theme selector shows the 1.8.9 theme names with Fabric layouts, palettes, search and settings.
+- **Right Shift** opens ClickGUI. The theme selector switches between Legacy's category panels, card layouts, and dedicated workspaces. In Lavalamp, left-click a module to toggle it or right-click to open its settings. Middle-click a module to set its keybind.
 - **H** opens the HUD editor. Drag a widget to move it, and drag its lower-right handle to resize it. The inspector controls visibility, scale and theme.
 - **Custom Chat**, **Custom Hotbar**, **Custom Health**, and **Custom Tab** style Minecraft's own overlays. Custom Chat has separate width and height controls and preserves clickable text. Custom Tab can open while held or toggle on keypress.
 - **Target HUD** shows recently attacked players and offers the Legacy theme list. **Scoreboard** styles the active sidebar, and **Notifications** stacks module and gameplay notices.

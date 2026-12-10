@@ -7,12 +7,18 @@ version = '0.0.8'
 
 repositories {
     mavenCentral()
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
 }
 
 dependencies {
     minecraft 'com.mojang:minecraft:26.4'
     implementation 'net.fabricmc:fabric-loader:0.20.1'
     implementation 'net.fabricmc.fabric-api:fabric-api:0.169.3+26.4'
+    runtimeOnly 'maven.modrinth:AANobbMI:Q5eO2uNw' // Sodium 0.9.4 for Minecraft 26.4
+    runtimeOnly 'maven.modrinth:YL57xq9U:ZPKMScvh' // Iris 1.12.4, built for Sodium 0.9.4
 
     // The existing authentication implementation also supports cookie exports on Legacy.
     implementation 'org.apache.httpcomponents:httpclient:4.5.14'
@@ -37,6 +43,7 @@ sourceSets.main.java {
     include 'dev/vibe/combat/RotationMath.java'
     include 'dev/vibe/ui/menu/MenuPalette.java'
     include 'dev/vibe/ui/menu/AprilColorPlates.java'
+    include 'dev/vibe/ui/clickgui/BreezePalette.java'
     include 'dev/vibe/feedback/ModuleNotifications.java'
     include 'dev/vibe/input/ClickStats.java'
     include 'dev/vibe/media/MediaTrack.java', 'dev/vibe/media/AudioSpectrum.java', 'dev/vibe/media/WindowsMediaBridge.java'
@@ -78,6 +85,9 @@ processResources {
     }
     from('../src/main/resources/assets/vibe/novoline/pixel.png') { into 'assets/vibe/textures/font'; rename { 'novoline.png' } }
     from('../src/main/resources') { include 'assets/vibe/targethud/thunderhack/thud.png', 'assets/vibe/media/**' }
+    from('../src/main/resources') {
+        include 'assets/vibe/novoline/*.ttf', 'assets/vibe/diablo/*.ttf', 'assets/vibe/adjust/*.ttf', 'assets/vibe/adjust/*.otf'
+    }
     from('../src/main/resources/assets/vibe/scaffold/nunito-semibold.ttf') { into 'assets/vibe/font' }
 }
 

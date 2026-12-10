@@ -22,6 +22,8 @@ import net.minecraft.resources.Identifier;
 final class LegacyMenuFont {
     static final LegacyMenuFont BODY = new LegacyMenuFont(Font.PLAIN, 12);
     static final LegacyMenuFont SMALL = new LegacyMenuFont(Font.PLAIN, 10);
+    static final LegacyMenuFont COMPACT = new LegacyMenuFont(Font.PLAIN, 9);
+    static final LegacyMenuFont BOLD = new LegacyMenuFont(Font.BOLD, 12);
     static final LegacyMenuFont TITLE = new LegacyMenuFont(Font.BOLD, 18);
     private static final FontRenderContext CONTEXT = new FontRenderContext(null, true, true);
     private final Font font;
@@ -30,8 +32,21 @@ final class LegacyMenuFont {
     private static long nextTexture;
 
     private LegacyMenuFont(int style, int size) {
-        this.font = new Font("Segoe UI", style, size);
+        this(new Font("Segoe UI", style, size), size);
+    }
+
+    private LegacyMenuFont(Font font, int size) {
+        this.font = font;
         this.size = size;
+    }
+
+    static LegacyMenuFont asset(String path, int size) {
+        try (var stream = LegacyMenuFont.class.getResourceAsStream("/assets/vibe/" + path)) {
+            if (stream != null) return new LegacyMenuFont(Font.createFont(Font.TRUETYPE_FONT, stream), size);
+        } catch (java.io.IOException | java.awt.FontFormatException error) {
+            dev.vibe.fabric.VibeFabric.LOGGER.warn("Could not load GUI font {}", path, error);
+        }
+        return new LegacyMenuFont(Font.PLAIN, size);
     }
 
     private static int scale() { return Math.max(1, (int)Minecraft.getInstance().getWindow().getGuiScale()); }
@@ -65,15 +80,33 @@ final class LegacyMenuFont {
 
     void draw(GuiGraphicsExtractor graphics, String value, float x, float y, int color) {
         if (value.isBlank()) return;
-        int scale = scale();
-        Label label = label(value, scale);
+        int guiScale = scale();
+        float projectedScale = (float)Math.hypot(graphics.pose().m00(), graphics.pose().m01());
+        int rasterScale = Math.clamp(Math.round(guiScale * Math.max(1f, projectedScale)), 1, 12);
+        Label label = label(value, rasterScale);
         if (label.texture == null) label.upload();
         var pose = graphics.pose().pushMatrix();
-        pose.translate((Math.round((x + label.bearing) * scale) - 2f) / scale,
-                (Math.round(y * scale) - 2f) / scale).scale(1f / scale);
+        pose.translate(x + label.bearing - 2f / rasterScale, y - 2f / rasterScale).scale(1f / rasterScale);
         graphics.blit(GuiPipeline.TEXTURED, label.texture, 0, 0, 0, 0, label.pixelWidth, label.pixelHeight,
                 label.pixelWidth, label.pixelHeight, color);
         pose.popMatrix();
+    }
+
+    void scroll(GuiGraphicsExtractor graphics, String value, int x, int y, int w, int h, int color, boolean center) {
+        if (w < 1 || value.isBlank()) return;
+        float overflow = width(value) - w;
+        if (overflow <= 0) {
+            if (center) centered(graphics, value, x, y, w, h, color);
+            else draw(graphics, value, x, y + (h - height(value)) / 2, color);
+            return;
+        }
+        double travel = overflow / 24;
+        double phase = (System.nanoTime() % 86_400_000_000_000L) / 1e9 % (travel * 2 + 2);
+        double offset = phase < 1 ? 0 : phase < travel + 1 ? (phase - 1) * 24
+                : phase < travel + 2 ? overflow : overflow - (phase - travel - 2) * 24;
+        graphics.enableScissor(x, y, x + w, y + h);
+        try { draw(graphics, value, x - (float)offset, y + (h - height(value)) / 2, color); }
+        finally { graphics.disableScissor(); }
     }
 
     private Label label(String text, int scale) {

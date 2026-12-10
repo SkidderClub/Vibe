@@ -30,15 +30,6 @@ final class Glass {
         LIQUIDGLASS(0xb11e3747, 0xb4223e50, 0xff8ad9f8, 8),
         MINIMALISTIC(0xde171d26, 0xea27313c, 0xffc7d7e4, 4);
 
-        boolean dropdown() {
-            return switch (this) {
-                case WURST, PACKETV3, NOVOLINE, SUIZIDEX, DIABLO, FAN, FUTURISTIC -> true;
-                default -> false;
-            };
-        }
-
-        boolean sidebar() { return this == SKEET || this == NEVERLOSE || this == BREEZE || this == ADJUST; }
-
         final int canvas, control, accent, radius;
         Theme(int canvas, int control, int accent, int radius) {
             this.canvas = canvas;
@@ -60,15 +51,7 @@ final class Glass {
     static int activeAccent(Theme theme) {
         if (theme == Theme.LAVALAMP) return MenuBackdrops.accent();
         if (theme != Theme.BREEZE) return theme.accent;
-        return switch (dev.vibe.fabric.VibeFabric.MODULES.breezePalette.value()) {
-            case "Fancy" -> 0xffc488ff;
-            case "Silence" -> 0xffaeb7c6;
-            case "Flarial" -> 0xff4cc3ff;
-            case "Leaf" -> 0xff9ad56d;
-            case "Pink", "Hello Kitty" -> 0xffff7eac;
-            case "Quantum" -> 0xff776aff;
-            default -> theme.accent;
-        };
+        return dev.vibe.ui.clickgui.BreezePalette.from(dev.vibe.fabric.VibeFabric.MODULES.breezePalette.value()).accent;
     }
 
     static void buttonFace(GuiGraphicsExtractor graphics, Font font, Theme theme, int x, int y, int width, int height,
@@ -78,7 +61,7 @@ final class Glass {
             LegacyMenuPaint.glass(graphics, x, y, width, height, base,
                     false, active ? Math.max(primary ? .28f : 0f, hover) : 0f);
             int color = active ? 0xfff2f3f5 : MUTED;
-            String value = LegacyMenuFont.BODY.fit(label, width - 14 - inset);
+            String value = LegacyMenuFont.BODY.fit(label, width - Math.min(14, width / 4) - inset);
             if (detail.isEmpty()) LegacyMenuFont.BODY.centered(graphics, value, x, y, width, height, color);
             else {
                 String subtitle = LegacyMenuFont.SMALL.fit(detail, width - 24 - inset);
@@ -174,6 +157,7 @@ final class Glass {
         private String detail = "";
         private int inset;
         private String title;
+        private LegacyMenuFont compactFace;
         private long previousFrame = System.nanoTime();
 
         Control(Theme theme, int x, int y, int width, int height, String label, boolean emphasis, Runnable action) {
@@ -184,6 +168,7 @@ final class Glass {
         }
 
         Control title(String title) { this.title = title; return this; }
+        Control font(LegacyMenuFont font) { compactFace = font; return this; }
 
         void shown(boolean shown) { visible = shown; }
         Control detail(String detail, int inset) { this.detail = detail; this.inset = inset; return this; }
@@ -195,8 +180,13 @@ final class Glass {
             float frame = Math.min(.05f, (now - previousFrame) / 1e9f);
             previousFrame = now;
             hover += ((active && (isHovered() || isFocused()) ? 1 : 0) - hover) * (float)(1 - Math.exp(-frame * 22));
-            buttonFace(graphics, Minecraft.getInstance().font, theme, getX(), getY(), width, height,
-                    title == null ? getMessage().getString() : title, detail, inset, hover, emphasis, active);
+            String label = title == null ? getMessage().getString() : title;
+            if (compactFace != null && theme == Theme.LAVALAMP && detail.isEmpty()) {
+                LegacyMenuPaint.glass(graphics, getX(), getY(), width, height, activeAccent(theme), false,
+                        active ? Math.max(emphasis ? .28f : 0f, hover) : 0f);
+                compactFace.centered(graphics, compactFace.fit(label, width - 5), getX(), getY(), width, height, active ? TEXT : MUTED);
+            } else buttonFace(graphics, Minecraft.getInstance().font, theme, getX(), getY(), width, height,
+                    label, detail, inset, hover, emphasis, active);
         }
 
         @Override protected void updateWidgetNarration(NarrationElementOutput output) { defaultButtonNarrationText(output); }

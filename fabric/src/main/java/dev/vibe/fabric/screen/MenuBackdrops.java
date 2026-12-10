@@ -1,21 +1,36 @@
 package dev.vibe.fabric.screen;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.buffers.Std140Builder;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.UniformType;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.mixin.GuiBlitAccess;
 import dev.vibe.ui.menu.MenuPalette;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
-import net.minecraft.client.renderer.BindGroupLayouts;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.resources.Identifier;
+import org.lwjgl.system.MemoryStack;
 
 /** 1.8.9 menu presets rendered through Minecraft's backend-independent GUI pipeline. */
 public final class MenuBackdrops {
+    private static final BindGroupLayout PARAMS = BindGroupLayout.builder().withUniform("Backdrop", UniformType.UNIFORM_BUFFER).build();
     private static final Map<String, Preset> PRESETS = presets();
+    private static final long ORIGIN = System.nanoTime();
+    private static TextureTarget scene;
+    private static Preset lastPreset;
+    private static long lastFrame;
 
     private MenuBackdrops() { }
 
@@ -32,19 +47,16 @@ public final class MenuBackdrops {
     }
 
     private static void add(Map<String, Preset> presets, String label, String id, MenuPalette palette) {
-        GuiPipeline pipeline = GuiPipeline.of(() -> RenderPipeline.builder()
+        RenderPipeline pipeline = RenderPipeline.builder()
                 .withLocation(Identifier.fromNamespaceAndPath("vibe", "menu/" + id))
-                .withVertexShader("core/gui")
+                .withVertexShader("core/screentriangle")
                 .withFragmentShader(Identifier.fromNamespaceAndPath("vibe", "menu/" + id))
                 .withColorTargetState(ColorTargetState.DEFAULT)
-                .withBindGroupLayout(BindGroupLayouts.PROJECTION)
-                .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-                .withBindGroupLayout(BindGroupLayouts.GLOBALS)
+                .withBindGroupLayout(PARAMS)
                 .withCull(false)
-                .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
-                .withPrimitiveTopology(PrimitiveTopology.QUADS)
-                .build());
-        presets.put(label, new Preset(pipeline, palette));
+                .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+                .build();
+        presets.put(label, new Preset(pipeline, palette, id.equals("prestige")));
     }
 
     static Glass.Theme theme() { return Glass.Theme.from(VibeFabric.MODULES.menuStyle.value()); }
@@ -74,8 +86,49 @@ public final class MenuBackdrops {
             graphics.fillGradient(0, 0, graphics.guiWidth(), graphics.guiHeight(), top, bottom);
             return false;
         }
-        graphics.fill(preset.pipeline(), 0, 0, graphics.guiWidth(), graphics.guiHeight(), accent());
+        var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        int bufferWidth = Math.max(1, Math.min(target.width / 4, preset.expensive() ? 320 : 540));
+        int bufferHeight = Math.max(1, Math.round((float)target.height * bufferWidth / target.width));
+        if (scene == null || scene.width != bufferWidth || scene.height != bufferHeight) {
+            close();
+            scene = new TextureTarget("Vibe menu backdrop", bufferWidth, bufferHeight, target.getColorTexture().getFormat(), null);
+        }
+        long now = System.nanoTime();
+        if (lastPreset != preset || now - lastFrame >= 33_333_333L) {
+            updateScene(preset, target.width, target.height, now);
+            lastPreset = preset;
+            lastFrame = now;
+        }
+        ((GuiBlitAccess)graphics).vibe$blit(GuiPipeline.TEXTURED, scene.getColorTextureView(),
+                RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR), 0, 0,
+                graphics.guiWidth(), graphics.guiHeight(), 0, 1, 1, 0, 0xffffffff);
         return true;
+    }
+
+    private static void updateScene(Preset preset, int displayWidth, int displayHeight, long now) {
+        var device = RenderSystem.getDevice();
+        var encoder = device.createCommandEncoder();
+        int accent = accent();
+        try (var stack = MemoryStack.stackPush()) {
+            var data = Std140Builder.onStack(stack, 48)
+                    .putVec4(scene.width, scene.height, (now - ORIGIN) / 1e9f, 0)
+                    .putVec4(displayWidth, displayHeight, 0, 0)
+                    .putVec4((accent >>> 16 & 255) / 255f, (accent >>> 8 & 255) / 255f, (accent & 255) / 255f, 1).get();
+            var uniform = encoder.transientMemory().uploadGpu(data, device.getDeviceInfo().limits().minUniformOffsetAlignment(),
+                    GpuBuffer.USAGE_UNIFORM);
+            try (var pass = encoder.createRenderPass(() -> "Vibe menu backdrop", RenderPassLayouts.COLOR_ONLY,
+                    scene.getColorTextureView(), new com.mojang.renderpearl.api.textures.GpuTextureView[0])) {
+                pass.setPipeline(RenderSystem.getCompiledPipeline(preset.pipeline(), pass.activeSubpass()));
+                pass.setUniform("Backdrop", uniform);
+                pass.draw(3, 1, 0, 0);
+            }
+        }
+    }
+
+    public static void close() {
+        if (scene != null) scene.destroyBuffers();
+        scene = null;
+        lastPreset = null;
     }
 
     static boolean panorama() {
@@ -97,5 +150,5 @@ public final class MenuBackdrops {
         return true;
     }
 
-    private record Preset(GuiPipeline pipeline, MenuPalette palette) { }
+    private record Preset(RenderPipeline pipeline, MenuPalette palette, boolean expensive) { }
 }

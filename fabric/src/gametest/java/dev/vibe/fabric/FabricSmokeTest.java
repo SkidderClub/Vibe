@@ -21,9 +21,13 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 
 public final class FabricSmokeTest implements FabricClientGameTest {
     @Override public void runTest(ClientGameTestContext context) {
+        var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
+        if (!loader.isModLoaded("sodium") || !loader.isModLoaded("iris"))
+            throw new AssertionError("The Fabric runtime must load Sodium and Iris");
         context.waitForScreen(VibeHome.class);
         context.waitTicks(6);
         context.takeScreenshot("vibe-home");
+        context.runOnClient(client -> VibeFabric.LOGGER.info("Title-screen sample: {} FPS", client.getFps()));
         context.runOnClient(client -> client.gui.setScreen(new dev.vibe.fabric.screen.AprilColorQuiz(client.gui.screen())));
         context.waitTicks(6);
         context.takeScreenshot("vibe-april-quiz");
@@ -60,6 +64,8 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             servers.load();
             servers.add(new net.minecraft.client.multiplayer.ServerData("Vibe Local Preview", "127.0.0.1:9",
                     net.minecraft.client.multiplayer.ServerData.Type.OTHER), false);
+            for (int i = 0; i < 6; i++) servers.add(new net.minecraft.client.multiplayer.ServerData("Test server " + i,
+                    "127.0.0.1:" + (10 + i), net.minecraft.client.multiplayer.ServerData.Type.OTHER), false);
             servers.save();
         });
         click(context, "Multiplayer");
@@ -79,18 +85,37 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             search.setValue("local preview");
             if (list.children().size() != 1) throw new AssertionError("Search did not restore the matching server");
             search.setValue("");
+            var rows = list.children();
+            if (rows.size() != 7 || rows.getFirst().getY() < list.getY() || rows.getFirst().getX() < list.getX())
+                throw new AssertionError("Saved server rows are not positioned inside the list");
+            for (int i = 1; i < rows.size(); i++)
+                if (rows.get(i).getY() - rows.get(i - 1).getY() != screen.rowStep())
+                    throw new AssertionError("Server row spacing at " + i);
         });
         context.runOnClient(client -> client.gui.screen().onClose());
         context.waitForScreen(VibeHome.class);
         context.runOnClient(client -> client.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_RSHIFT, 0, 0, false)));
         context.waitForScreen(ClickGui.class);
+        context.waitTicks(7);
+        context.takeScreenshot("vibe-clickgui-lavalamp");
+        context.runOnClient(client -> {
+            var screen = client.gui.screen();
+            var row = screen.children().stream().filter(AbstractButton.class::isInstance)
+                    .map(AbstractButton.class::cast).filter(button -> button.getMessage().getString().equals("ChestESP")).findFirst().orElseThrow();
+            if (!screen.mouseClicked(new MouseButtonEvent(row.getX() + 8, row.getY() + 5, new MouseButtonInfo(3, 0)), false))
+                throw new AssertionError("Lavalamp right-click did not select module settings");
+            if (VibeFabric.MODULES.chests.module.active() || screen.children().stream().noneMatch(
+                    child -> child instanceof AbstractButton button && button.getMessage().getString().equals("Disabled")))
+                throw new AssertionError("Selecting Lavalamp settings unexpectedly toggled the module");
+        });
         for (String choice : VibeFabric.MODULES.theme.choices()) {
             String current = VibeFabric.MODULES.theme.value();
             if (choice.equals(current)) continue;
             click(context, current);
             click(context, choice);
             if (!choice.equals(VibeFabric.MODULES.theme.value())) throw new AssertionError("ClickGUI theme: " + choice);
-            context.waitTicks(2);
+            context.waitTicks(7);
+            context.takeScreenshot("vibe-clickgui-" + choice.toLowerCase(java.util.Locale.ROOT));
         }
         context.takeScreenshot("vibe-clickgui");
         click(context, "Tools");
@@ -134,23 +159,22 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitForScreen(HudEditor.class);
         for (String widget : java.util.List.of("Custom Chat", "Custom Hotbar", "Custom Health", "Custom Tab",
                 "Target HUD", "Scoreboard", "Notifications", "Custom GUIs")) {
-            click(context, widget);
+            chooseHudElement(context, widget);
             click(context, "Off");
         }
-        click(context, "Target HUD");
+        chooseHudElement(context, "Target HUD");
         click(context, "Novoline");
         click(context, "Diablo");
         click(context, "Diablo");
         click(context, "Novoline");
-        context.runOnClient(client -> client.gui.screen().mouseScrolled(25, 110, 0, -2));
-        click(context, "Radar");
+        chooseHudElement(context, "Radar");
         click(context, "Off");
         click(context, "Mode · Radar");
-        click(context, "Kill Feed");
+        chooseHudElement(context, "Kill Feed");
         click(context, "Off");
-        context.runOnClient(client -> client.gui.screen().mouseScrolled(25, 110, 0, 3));
-        click(context, "Custom Hotbar");
+        chooseHudElement(context, "Custom Hotbar");
         click(context, "+");
+        context.waitTicks(7);
         context.takeScreenshot("vibe-hud-editor");
         click(context, "Done");
         context.runOnClient(client -> client.gui.screen().onClose());
@@ -349,6 +373,20 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             click(context, "Back to death screen");
         }
     }
+    private static void chooseHudElement(ClientGameTestContext context, String label) {
+        context.runOnClient(client -> {
+            var screen = client.gui.screen();
+            screen.mouseScrolled(30, 95, 0, 1);
+            for (int i = 0; i < 20; i++) screen.mouseScrolled(30, 95, 0, 1);
+            for (int i = 0; i < 20; i++) {
+                if (screen.children().stream().anyMatch(widget -> widget instanceof AbstractButton button
+                        && button.getMessage().getString().equals(label))) return;
+                screen.mouseScrolled(30, 95, 0, -1);
+            }
+        });
+        click(context, label);
+    }
+
     private static void click(ClientGameTestContext context, String label) {
         context.runOnClient(client -> {
             var screen = client.gui.screen();

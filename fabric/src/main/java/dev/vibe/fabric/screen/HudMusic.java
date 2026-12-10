@@ -100,14 +100,14 @@ final class HudMusic {
             }
             x = 47;
         }
-        graphics.text(client.font, Glass.fit(client.font, track.title, w - x - 6), x, 7, Glass.TEXT, false);
+        HudTypography.fit(graphics, track.title, x, 7, w - x - 6, Glass.TEXT);
         String subtitle = track.artist.isEmpty() ? track.status : track.artist;
-        graphics.text(client.font, Glass.fit(client.font, subtitle, w - x - 6), x, 20, Glass.MUTED, false);
+        HudTypography.fit(graphics, subtitle, x, 20, w - x - 6, Glass.MUTED);
         if (progress.on() && track.durationMs > 0) {
             long position = track.position();
             String time = String.format(Locale.ROOT, "%d:%02d", position / 60000, position / 1000 % 60);
-            graphics.text(client.font, time, x, 33, Glass.MUTED, false);
-            int start = x + client.font.width(time) + 6, end = w - 7;
+            HudTypography.draw(graphics, time, x, 33, Glass.MUTED);
+            int start = x + HudTypography.width(time) + 6, end = w - 7;
             graphics.fill(start, 36, end, 38, 0x64577583);
             if (end > start) graphics.fill(start, 36, start + (int)((end - start) * position / track.durationMs), 38, 0xff7de2ce);
         } else if (spectrum.on()) {

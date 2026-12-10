@@ -14,7 +14,7 @@ abstract class ServerBrowserRowsMixin {
     @Inject(method = "getRowWidth", at = @At("HEAD"), cancellable = true)
     private void vibe$legacyRowWidth(CallbackInfoReturnable<Integer> cir) {
         if (Minecraft.getInstance().gui.screen() instanceof VibeMultiplayer) {
-            cir.setReturnValue(((AbstractWidget)(Object)this).getWidth() - 12);
+            cir.setReturnValue(Math.max(1, ((AbstractWidget)(Object)this).getWidth() - 20));
         }
     }
 }

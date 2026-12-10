@@ -133,7 +133,7 @@ final class HudInstruments {
             if (barColors.value().equals("Fade") && h >= 4 && fill > 4)
                 graphics.fillGradient(2, 1, fill - 2, h - 1, color, 0xffad80ff);
         }
-        if (barPercent.on()) graphics.centeredText(client.font, Math.round(progress * 100) + "%", w / 2, h + 2, Glass.TEXT);
+        if (barPercent.on()) HudTypography.center(graphics, Math.round(progress * 100) + "%", 0, h + 1, w, 9, Glass.TEXT);
     }
 
     private void drawCandle(GuiGraphicsExtractor graphics, boolean preview) {
@@ -172,10 +172,10 @@ final class HudInstruments {
         for (var key : keys) {
             String name = net.minecraft.network.chat.Component.translatable(key.getName()).getString();
             String binding = key.getTranslatedKeyMessage().getString();
-            int right = width - client.font.width(binding) - 8;
+            int right = width - HudTypography.width(binding) - 8;
             Glass.round(graphics, right - 4, y - 2, width - right, 12, 3, 0x517289a0);
-            graphics.text(client.font, binding, right, y, Glass.TEXT, false);
-            graphics.text(client.font, Glass.fit(client.font, name, right - 12), 6, y, Glass.MUTED, false);
+            HudTypography.draw(graphics, binding, right, y, Glass.TEXT);
+            HudTypography.fit(graphics, name, 6, y, right - 12, Glass.MUTED);
             y += 16;
         }
     }

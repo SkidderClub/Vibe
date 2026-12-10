@@ -235,10 +235,14 @@ public final class VisualModules {
     }
 
     public static Option color(String initial) {
-        return Option.choice("Color", initial, "Cyan", "Mint", "Amber", "Rose", "Violet", "White");
+        return Option.color("Color", initial, "Cyan", "Mint", "Amber", "Rose", "Violet", "White");
     }
 
     public static int tint(String name) {
+        if (name.length() == 7 && name.charAt(0) == '#') {
+            try { return 0xff000000 | Integer.parseInt(name.substring(1), 16); }
+            catch (NumberFormatException ignored) { }
+        }
         return switch (name) {
             case "Mint" -> 0xff74eec7;
             case "Amber" -> 0xffffce72;

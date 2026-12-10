@@ -258,18 +258,19 @@ public final class HudLayout {
 
         private void single(GuiGraphicsExtractor graphics, Minecraft client, String message) {
             panel(graphics, 0, 0, width, height);
-            graphics.text(client.font, Glass.fit(client.font, message, width - 10), 5, 5, Glass.TEXT, false);
+            HudTypography.fit(graphics, message, 5, 5, width - 10, Glass.TEXT);
         }
 
         private void arrayList(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
-            var names = VibeFabric.MODULES.all.stream().filter(module -> module.active()).map(module -> module.name()).toList();
+            var names = VibeFabric.MODULES.all.stream().filter(module -> module.active() && VibeFabric.MODULES.arrayVisible(module))
+                    .map(module -> module.name()).toList();
             if (names.isEmpty() && preview) names = List.of("MoveFix", "ESP", "FullBright");
             for (int i = 0; i < Math.min(7, names.size()); i++) {
                 String name = names.get(i);
-                int rowWidth = Math.min(width, client.font.width(Glass.label(name)) + 15);
+                int rowWidth = Math.min(width, HudTypography.width(name) + 15);
                 int x = width - rowWidth, y = 13 * i;
                 panel(graphics, x, y, rowWidth, 13);
-                Glass.text(graphics, client.font, name, x + 5, y + 2, Glass.TEXT);
+                HudTypography.fit(graphics, name, x + 5, y + 3, rowWidth - 10, Glass.TEXT);
             }
         }
 
@@ -291,8 +292,7 @@ public final class HudLayout {
         private void key(GuiGraphicsExtractor g, Minecraft client, int x, int y, int w, net.minecraft.client.KeyMapping key, String label) {
             panel(g, x, y, w, 17);
             if (key.isDown()) g.fill(x + 2, y + 1, x + w - 2, y + 16, 0x8570baff);
-            var text = Glass.fit(client.font, label, w - 5);
-            g.text(client.font, text, x + (w - client.font.width(text)) / 2, y + 4, Glass.TEXT, false);
+            HudTypography.center(g, label, x, y, w, 17, Glass.TEXT);
         }
 
         private void effects(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
@@ -312,9 +312,9 @@ public final class HudLayout {
         private void effect(GuiGraphicsExtractor graphics, Minecraft client, int y, String name, int seconds, int color) {
             panel(graphics, 0, y, width, 16);
             String duration = seconds < 0 ? "∞" : String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
-            int timer = client.font.width(Glass.label(duration));
-            graphics.text(client.font, Glass.fit(client.font, name, width - timer - 14), 5, y + 4, 0xff000000 | color, false);
-            Glass.text(graphics, client.font, duration, width - timer - 5, y + 4, Glass.TEXT);
+            int timer = HudTypography.width(duration);
+            HudTypography.fit(graphics, name, 5, y + 4, width - timer - 14, 0xff000000 | color);
+            HudTypography.draw(graphics, duration, width - timer - 5, y + 4, Glass.TEXT);
         }
 
         private void inventory(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
@@ -347,15 +347,15 @@ public final class HudLayout {
             panel(graphics, 0, 0, width, height);
             if (!sample.isEmpty()) graphics.item(sample, 5, 3);
             int color = count < 10 ? 0xffff7e84 : count < 24 ? 0xffffd681 : Glass.TEXT;
-            graphics.text(client.font, count + " blocks", sample.isEmpty() ? 6 : 25, 7, color, false);
+            HudTypography.draw(graphics, count + " blocks", sample.isEmpty() ? 6 : 25, 7, color);
         }
 
         private void speed(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
             panel(graphics, 0, 0, width, height);
             HudLayout layout = VibeFabric.HUD;
             float latest = layout.speedHistory[Math.floorMod(layout.speedCursor - 1, layout.speedHistory.length)];
-            graphics.text(client.font, String.format(Locale.ROOT, "%.1f blocks/s", preview && latest == 0 ? 5.6 : latest),
-                    5, 4, Glass.TEXT, false);
+            HudTypography.draw(graphics, String.format(Locale.ROOT, "%.1f blocks/s", preview && latest == 0 ? 5.6 : latest),
+                    5, 4, Glass.TEXT);
             int accent = style.value().equals("None") ? Glass.TEXT : Glass.activeAccent(Glass.Theme.from(style.value()));
             for (int i = 0; i < layout.speedHistory.length; i++) {
                 float value = layout.speedHistory[(layout.speedCursor + i) % layout.speedHistory.length];

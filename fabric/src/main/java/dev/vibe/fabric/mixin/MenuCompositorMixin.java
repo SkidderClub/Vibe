@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import dev.vibe.fabric.screen.MenuCompositor;
+import dev.vibe.fabric.screen.MenuBackdrops;
 import java.util.List;
 import java.util.function.Supplier;
 import net.minecraft.client.gui.render.GuiRenderer;
@@ -47,5 +48,8 @@ abstract class MenuCompositorMixin {
     private void vibe$endMenuFrame(CallbackInfo ci) { MenuCompositor.finishFrame(); }
 
     @Inject(method = "close", at = @At("HEAD"))
-    private void vibe$disposeMenuTargets(CallbackInfo ci) { MenuCompositor.close(); }
+    private void vibe$disposeMenuTargets(CallbackInfo ci) {
+        MenuCompositor.close();
+        MenuBackdrops.close();
+    }
 }

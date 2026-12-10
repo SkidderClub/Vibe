@@ -17,12 +17,33 @@ public final class Modules {
     public final Option menuColorMode = Option.choice("Color", "Solid", "Solid", "Fade", "Rainbow");
     public final List<Option> menu = List.of(menuBackground, menuStyle, menuColor, menuColorMode);
 
-    public final Option theme = Option.choice("Theme", "Lavalamp", "Lavalamp", "Vibe", "Skeet", "Wurst",
+    public final Option theme = Option.choice("Theme", "Lavalamp", "Lavalamp", "Skeet", "Wurst",
             "Futuristic", "NeverLose", "Augustus", "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Diablo", "Adjust", "Fan");
     public final Option moduleSorting = Option.choice("Module Sorting", "Normal", "Normal", "Alphabetic");
     public final Option breezePalette = Option.choice("Breeze Theme", "Default", "Default", "Fancy", "Silence",
             "Flarial", "Leaf", "Pink", "Quantum", "Hello Kitty").when(() -> theme.value().equals("Breeze"));
-    public final Module clickGui = new Module("ClickGUI", "Client", "Select the ClickGUI theme.", null, List.of(theme, moduleSorting, breezePalette));
+    public final Option novolineColor = Option.color("Novoline Color", "#8A76FA").when(() -> theme.value().equals("Novoline"));
+    public final Option suizideDark = Option.toggle("SuizideX Dark Mode", false).when(() -> theme.value().equals("SuizideX"));
+    public final Option suizideColor = Option.color("SuizideX Color", "#FF5038").when(() -> theme.value().equals("SuizideX"));
+    public final Option suizideFade = Option.color("SuizideX Fade Color", "#E91476").when(() -> theme.value().equals("SuizideX"));
+    public final Option packetMode = Option.choice("Packet Color Mode", "Fade", "Fade", "Static", "Rainbow").when(() -> theme.value().equals("PacketV3"));
+    public final Option packetColor = Option.color("Packet Color", "#00B9DF").when(() -> packetMode.visible() && !packetMode.value().equals("Rainbow"));
+    public final Option packetFade = Option.color("Packet Fade Color", "#4149CE").when(() -> packetMode.visible() && packetMode.value().equals("Fade"));
+    public final Option hiddenArray = Option.text("Hidden Array List Modules", "").when(() -> false);
+    public final Module clickGui = new Module("ClickGUI", "Client", "Select the ClickGUI theme.", null,
+            List.of(theme, moduleSorting, breezePalette, novolineColor, suizideDark, suizideColor, suizideFade,
+                    packetMode, packetColor, packetFade, hiddenArray));
+
+    public boolean arrayVisible(Module module) {
+        return !List.of(hiddenArray.value().split(",")).contains(module.key());
+    }
+
+    public void toggleArrayVisibility(Module module) {
+        var hidden = new java.util.LinkedHashSet<>(List.of(hiddenArray.value().split(",")));
+        hidden.remove("");
+        if (!hidden.remove(module.key())) hidden.add(module.key());
+        hiddenArray.set(String.join(",", hidden));
+    }
     public final Option correction = Option.choice("Correct Movement", "Silent", "Silent", "Direct", "Off");
     public final Option smoothReturn = Option.toggle("Smooth Back Rotate", true);
     public final Option returnSpeed = Option.number("Return Speed", 45, 5, 180, 5);
@@ -101,6 +122,8 @@ public final class Modules {
         private final UnaryOperator<String> normalize;
         private final List<String> choices;
         private final int step;
+        private int minimum, maximum;
+        private boolean color;
         private volatile String value;
         private java.util.function.Consumer<String> afterChange;
         private java.util.function.BooleanSupplier visible = () -> true;
@@ -122,15 +145,26 @@ public final class Modules {
             return new Option(label, initial, value -> value.length() > 8192 ? initial : value, List.of(), 0);
         }
 
+        public static Option color(String label, String initial, String... presets) {
+            var choices = List.of(presets);
+            var option = new Option(label, initial, value -> choices.contains(value) || value.matches("#[0-9A-Fa-f]{6}")
+                    ? value : initial, choices, 0);
+            option.color = true;
+            return option;
+        }
+
         public static Option toggle(String label, boolean initial) {
             return choice(label, initial ? "On" : "Off", "Off", "On");
         }
 
         public static Option number(String label, int initial, int min, int max, int step) {
-            return new Option(label, Integer.toString(initial), value -> {
+            var option = new Option(label, Integer.toString(initial), value -> {
                 try { return Integer.toString(Math.clamp(Integer.parseInt(value), min, max)); }
                 catch (NumberFormatException ignored) { return Integer.toString(initial); }
             }, List.of(), step);
+            option.minimum = min;
+            option.maximum = max;
+            return option;
         }
 
         public String label() { return label; }
@@ -141,6 +175,16 @@ public final class Modules {
         public boolean on() { return "On".equals(value); }
         public int number() { return Integer.parseInt(value); }
         public boolean numeric() { return step != 0; }
+        public boolean text() { return step == 0 && choices.isEmpty() && !color; }
+        public boolean color() { return color; }
+        public int minimum() { return minimum; }
+        public int maximum() { return maximum; }
+
+        public void slide(double ratio) {
+            if (!numeric()) return;
+            double value = Math.clamp(ratio, 0, 1) * (maximum - minimum);
+            set(Integer.toString(minimum + (int)(Math.round(value / step) * step)));
+        }
         public void onChange(java.util.function.Consumer<String> listener) { afterChange = listener; }
 
         public void set(String value) {
@@ -152,7 +196,7 @@ public final class Modules {
 
         public void adjust(int direction) {
             if (numeric()) set(Integer.toString(number() + step * direction));
-            else set(choices.get(Math.floorMod(choices.indexOf(value) + direction, choices.size())));
+            else if (!choices.isEmpty()) set(choices.get(Math.floorMod(choices.indexOf(value) + direction, choices.size())));
         }
     }
 }

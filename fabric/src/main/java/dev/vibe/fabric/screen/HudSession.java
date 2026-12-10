@@ -245,8 +245,7 @@ final class HudSession {
             right -= 16;
             if (a > .3f) graphics.item(event.weapon, right, y + 1);
         }
-        graphics.text(client.font, Glass.fit(client.font, event.description(), right - x), x, y + 5,
-                HudPrimitives.alpha(Glass.TEXT, a), false);
+        HudTypography.fit(graphics, event.description(), x, y + 5, right - x, HudPrimitives.alpha(Glass.TEXT, a));
     }
 
     private void drawTimeline(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
@@ -261,11 +260,11 @@ final class HudSession {
         for (int i = 0; i < count; i++) {
             Event event = source.get(i);
             String age = elapsed(time - event.time);
-            int y = 5 + i * 12, right = w - client.font.width(age) - 5;
+            int y = 5 + i * 12, right = w - HudTypography.width(age) - 5;
             int color = event.kind == Kind.KILL ? 0xff89ddb6 : event.kind == Kind.DEATH ? 0xffebadb3 : 0xff8ad9f8;
             graphics.fill(6, y + 2, 9, y + 6, color);
-            graphics.text(client.font, Glass.fit(client.font, event.description(), right - 16), 13, y, Glass.TEXT, false);
-            graphics.text(client.font, age, right, y, Glass.MUTED, false);
+            HudTypography.fit(graphics, event.description(), 13, y, right - 16, Glass.TEXT);
+            HudTypography.draw(graphics, age, right, y, Glass.MUTED);
         }
     }
 
@@ -273,9 +272,9 @@ final class HudSession {
         if (!preview && !connected) return;
         int w = session.baseWidth();
         HudPrimitives.surface(graphics, session, 0, 0, w, session.baseHeight());
-        graphics.text(client.font, "Time", 6, 8, Glass.MUTED, false);
-        graphics.text(client.font, "Kills", 6, 23, Glass.MUTED, false);
-        graphics.text(client.font, "Deaths", 6, 38, Glass.MUTED, false);
+        HudTypography.draw(graphics, "Time", 6, 8, Glass.MUTED);
+        HudTypography.draw(graphics, "Kills", 6, 23, Glass.MUTED);
+        HudTypography.draw(graphics, "Deaths", 6, 38, Glass.MUTED);
         right(graphics, client.font, w, 8, preview ? "14:28" : elapsed(now() - started));
         right(graphics, client.font, w, 23, Integer.toString(preview ? 6 : confirmedKills));
         right(graphics, client.font, w, 38, Integer.toString(preview ? 2 : deaths));
@@ -299,7 +298,7 @@ final class HudSession {
         var profile = player == null ? client.getGameProfile() : player.getGameProfile();
         PlayerFaceExtractor.extractRenderState(graphics, ResolvableProfile.createResolved(profile), 4, y + 3, 18);
         String meters = distance + "m";
-        graphics.text(client.font, Glass.fit(client.font, name, w - client.font.width(meters) - 34), 27, y + 4, Glass.TEXT, false);
+        HudTypography.fit(graphics, name, 27, y + 4, w - HudTypography.width(meters) - 34, Glass.TEXT);
         right(graphics, client.font, w, y + 4, meters);
         graphics.fill(27, y + 17, w - 6, y + 19, 0x695a7283);
         int end = 27 + Math.round((w - 33) * Math.clamp(hp, 0f, 1f));
@@ -307,7 +306,7 @@ final class HudSession {
     }
 
     private static void right(GuiGraphicsExtractor graphics, Font font, int width, int y, String text) {
-        graphics.text(font, text, width - font.width(text) - 6, y, Glass.TEXT, false);
+        HudTypography.draw(graphics, text, width - HudTypography.width(text) - 6, y, Glass.TEXT);
     }
 
     private static String elapsed(long ms) {

@@ -1,23 +1,37 @@
 package dev.vibe.fabric.screen;
 
+import static dev.vibe.fabric.screen.ClickThemeDesign.fill;
+import static dev.vibe.fabric.screen.ClickThemeDesign.left;
+import static dev.vibe.fabric.screen.LegacyMenuFont.*;
+
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.screen.HudLayout.Element;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
+/** Legacy HUD elements, live canvas, inspector, and status strip. */
 public final class HudEditor extends Screen {
-    private final Screen parent;
     private static final Glass.Theme THEME = Glass.Theme.LAVALAMP;
+    private static final int PANEL_PAD = 14, LABEL = 15, IDENTITY = 34, CONTROL = 42;
+    private final Screen parent;
     private final HudLayout hud = VibeFabric.HUD;
+    private final List<SettingDraw> draws = new ArrayList<>();
+    private final List<Slider> sliders = new ArrayList<>();
     private Element selected = hud.elements.getFirst();
     private Element dragging;
-    private int x, y, heightAvailable, previewLeft, previewWidth, inspector;
+    private Slider activeSlider;
+    private Area window, elements, stage, canvas, inspector, scaleCard, themeCard, footer;
     private double startMouseX, startMouseY;
-    private boolean resizing, themesOpen;
-    private int firstRow, visibleRows, settingsScroll;
-    private int startX, startY, startScale;
+    private float previewScale;
+    private boolean themesOpen;
+    private int rowSize, listScroll, settingsScroll, themesScroll, listRoom, settingsLimit, themesLimit;
+    private int startX, startY, startScale, startWidth, startHeight, resizeAxis;
+    private int guideX = -1, guideY = -1;
 
     public HudEditor(Screen parent) {
         super(Component.literal("HUD Editor"));
@@ -25,68 +39,128 @@ public final class HudEditor extends Screen {
     }
 
     @Override protected void init() {
-        x = 8;
-        y = 8;
-        heightAvailable = height - 16;
-        int leftWidth = width < 450 ? 91 : 118;
-        int rightWidth = width < 450 ? 96 : 129;
-        previewLeft = x + leftWidth + 6;
-        inspector = width - rightWidth - x;
-        previewWidth = inspector - previewLeft - 6;
-        int rowY = y + 26;
-        visibleRows = Math.max(1, (heightAvailable - 33) / 20);
-        firstRow = Math.clamp(firstRow, 0, Math.max(0, hud.elements.size() - visibleRows));
-        for (int i = firstRow; i < Math.min(hud.elements.size(), firstRow + visibleRows); i++) {
+        draws.clear();
+        sliders.clear();
+        layout();
+        button(window.right() - 63, window.y + 10, 48, 23, "Done", "Close", false, this::onClose);
+        listRoom = Math.max(1, elements.h / rowSize);
+        listScroll = Math.clamp(listScroll, 0, Math.max(0, hud.elements.size() - listRoom));
+        for (int i = listScroll; i < Math.min(hud.elements.size(), listScroll + listRoom); i++) {
             Element element = hud.elements.get(i);
-            control(x + 6, rowY, leftWidth - 12, element.name, element == selected, () -> choose(element));
-            rowY += 20;
+            int y = elements.y + (i - listScroll) * rowSize;
+            int w = elements.w - 6, h = rowSize - 4;
+            button(elements.x, y, w - 24, h, element.name, element.name, element == selected, () -> choose(element));
+            button(elements.x + w - 23, y, 23, h, "Toggle " + element.name, element.enabled() ? "●" : "○",
+                    element.enabled(), () -> {
+                        selected = element;
+                        selected.shown.adjust(1);
+                        changed();
+                    });
         }
-        control(inspector + 6, y + 45, rightWidth - 12, selected.shown.value(),
-                selected.shown.on(), () -> { selected.shown.adjust(1); changed(); });
-        control(inspector + 6, y + 87, rightWidth - 12, selected.style.value(), themesOpen,
-                () -> { themesOpen = !themesOpen; settingsScroll = 0; rebuildWidgets(); });
-        if (themesOpen) {
-            int themeY = y + 109;
-            for (String style : selected.style.choices().stream().skip(settingsScroll).toList()) {
-                if (themeY + 18 > height - 35) break;
-                control(inspector + 6, themeY, rightWidth - 12, style, style.equals(selected.style.value()), () -> {
-                    selected.style.set(style);
-                    themesOpen = false;
-                    settingsScroll = 0;
-                    changed();
-                });
-                themeY += 19;
-            }
+        int tag = Math.min(50, inspector.w / 2);
+        button(inspector.right() - tag - 7, inspector.y + 8, tag, 18, selected.shown.value(),
+                selected.enabled() ? "Visible" : "Hidden", selected.enabled(), () -> { selected.shown.adjust(1); changed(); });
+        if (selected != hud.containers.element) {
+            button(scaleCard.x + 7, scaleCard.bottom() - 15, 13, 12, "−", "−", false, () -> scale(-1));
+            button(scaleCard.right() - 20, scaleCard.bottom() - 15, 13, 12, "+", "+", false, () -> scale(1));
+            sliders.add(new Slider(selected.scale, scaleCard.x + 27, scaleCard.right() - 27, scaleCard.bottom() - 9));
         }
-        int half = (rightWidth - 16) / 2;
-        if (!themesOpen && selected != hud.containers.element) control(inspector + 6, y + 130, half, "−", false, () -> { selected.scale.adjust(-1); changed(); });
-        if (!themesOpen && selected != hud.containers.element) control(inspector + 10 + half, y + 130, rightWidth - 16 - half, "+", false,
-                () -> { selected.scale.adjust(1); changed(); });
-        if (!themesOpen) {
-            int optionY = y + 152;
-            for (var option : hud.options(selected).stream().filter(dev.vibe.fabric.module.Modules.Option::visible).skip(settingsScroll).toList()) {
-                if (optionY + 18 > height - 35) break;
-                if (option.numeric()) {
-                    int top = optionY;
-                    control(inspector + 6, top, 18, "−", false, () -> { option.adjust(-1); changed(); });
-                    control(width - x - 24, top, 18, "+", false, () -> { option.adjust(1); changed(); });
-                } else {
-                    String label = option.choices().contains("On") ? option.label() : option.label() + " · " + option.value();
-                    control(inspector + 6, optionY, rightWidth - 12, label, option.on(),
-                            () -> { option.adjust(1); changed(); });
-                }
-                optionY += 19;
-            }
-        }
-        control(inspector + 6, height - 34, rightWidth - 12, "Done", true, this::onClose);
+        button(themeCard.x + 8, themeCard.bottom() - 19, themeCard.w - 16, 16, selected.style.value(), selected.style.value(),
+                themesOpen, () -> { themesOpen = !themesOpen; themesScroll = 0; rebuildWidgets(); });
+        if (themesOpen) addThemes();
+        else addOptions();
     }
 
-    private void control(int x, int y, int w, String label, boolean primary, Runnable action) {
-        var control = addRenderableWidget(new Glass.Control(THEME, x, y, w, 18, label, primary, action));
-        if (LegacyMenuFont.BODY.width(label) > w - 14) {
-            control.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(label)));
+    private void layout() {
+        int w = Math.min(1200, width - 16), h = Math.min(700, height - 16);
+        boolean compact = w < 600 || h < 330;
+        window = new Area((width - w) / 2, (height - h) / 2, w, h);
+        int innerLeft = window.x + PANEL_PAD, innerWidth = w - 2 * PANEL_PAD;
+        int labelTop = window.y + (compact ? 44 : 60), areaTop = labelTop + LABEL;
+        int statusHeight = compact ? 22 : 27;
+        footer = new Area(innerLeft, window.bottom() - statusHeight - 10, innerWidth, statusHeight);
+        int contentBottom = footer.y - (compact ? 8 : 10);
+        rowSize = (compact ? 22 : 26) + 4;
+        int gap = compact ? 8 : 12;
+        int listWidth = Math.clamp(Math.round(innerWidth * .19f), compact ? 102 : 116, 170);
+        int inspectorWidth = Math.clamp(Math.round(innerWidth * .28f), compact ? 133 : 168, 250);
+        int missing = 80 - (innerWidth - listWidth - inspectorWidth - 2 * gap);
+        if (missing > 0) {
+            listWidth = Math.max(70, listWidth - missing / 3);
+            inspectorWidth = Math.max(100, inspectorWidth - (missing - missing / 3));
+        }
+        elements = new Area(innerLeft, areaTop, listWidth, contentBottom - areaTop);
+        inspector = new Area(innerLeft + innerWidth - inspectorWidth, areaTop, inspectorWidth, contentBottom - areaTop);
+        int stageX = elements.right() + gap, stageWidth = Math.max(14, inspector.x - gap - stageX);
+        boolean controlsUnderStage = stageWidth >= 300;
+        int stageBottom = controlsUnderStage ? contentBottom - CONTROL - 8 : contentBottom;
+        stage = new Area(stageX, areaTop, stageWidth, Math.max(12, stageBottom - areaTop));
+        previewScale = Math.max(.02f, Math.min(Math.max(8, stage.w - 16) / (float)width, Math.max(8, stage.h - 16) / (float)height));
+        int previewW = Math.round(width * previewScale), previewH = Math.round(height * previewScale);
+        canvas = new Area(stage.x + (stage.w - previewW) / 2, stage.y + (stage.h - previewH) / 2, previewW, previewH);
+        if (controlsUnderStage) {
+            int half = (stage.w - 4) / 2;
+            scaleCard = new Area(stage.x, stage.bottom() + 8, half, CONTROL);
+            themeCard = new Area(stage.x + half + 4, scaleCard.y, stage.w - half - 4, CONTROL);
+        } else {
+            // At small GUI scales, share the compact inspector controls across one row.
+            int half = (inspector.w - 4) / 2;
+            scaleCard = new Area(inspector.x, inspector.y + IDENTITY + 4, half, 34);
+            themeCard = new Area(inspector.x + half + 4, scaleCard.y, inspector.w - half - 4, 34);
         }
     }
+
+    private void addThemes() {
+        int top = inspector.y + IDENTITY + 4;
+        if (scaleCard.y > inspector.y && scaleCard.right() <= inspector.right() && scaleCard.x == inspector.x) top = themeCard.bottom() + 4;
+        int room = Math.max(1, (inspector.bottom() - top) / 18), total = selected.style.choices().size();
+        int cells = inspector.w >= 150 ? 2 : 1;
+        themesLimit = Math.max(0, (total + cells - 1) / cells - room);
+        themesScroll = Math.clamp(themesScroll, 0, themesLimit);
+        int cell = (inspector.w - 3 * (cells - 1)) / cells;
+        for (int i = themesScroll * cells; i < Math.min(total, (themesScroll + room) * cells); i++) {
+            String name = selected.style.choices().get(i);
+            int x = inspector.x + i % cells * (cell + 3);
+            int y = top + (i / cells - themesScroll) * 18;
+            button(x, y, cell, 16, name, name, name.equals(selected.style.value()), () -> {
+                selected.style.set(name);
+                themesOpen = false;
+                changed();
+            });
+        }
+    }
+
+    private void addOptions() {
+        int top = inspector.y + IDENTITY + 4;
+        if (scaleCard.x == inspector.x) top = themeCard.bottom() + 4;
+        var options = hud.options(selected).stream().filter(Option::visible).toList();
+        int height = options.stream().mapToInt(option -> option.numeric() ? 28 : 22).sum();
+        settingsLimit = Math.max(0, height - (inspector.bottom() - top));
+        settingsScroll = Math.clamp(settingsScroll, 0, settingsLimit);
+        int y = top - settingsScroll;
+        for (Option option : options) {
+            int step = option.numeric() ? 28 : 22;
+            if (y >= top && y + step <= inspector.bottom()) {
+                draws.add(new SettingDraw(option, y, step - 3));
+                if (option.numeric()) sliders.add(new Slider(option, inspector.x + 9, inspector.right() - 11, y + 20));
+                else {
+                    String text = option.choices().equals(List.of("Off", "On"))
+                            ? option.label() : option.label() + " · " + option.value();
+                    button(inspector.x, y, inspector.w - 4, step - 3, text, text, option.on(),
+                            () -> { option.adjust(1); changed(); });
+                }
+            }
+            y += step;
+        }
+    }
+
+    private void button(int x, int y, int w, int h, String label, String title, boolean active, Runnable action) {
+        var face = w <= 92 ? COMPACT : SMALL;
+        var control = addRenderableWidget(new Glass.Control(THEME, x, y, w, h, label, active, action)).title(title).font(face);
+        if (face.width(title) > w - 5) control.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(title)));
+    }
+
+    private void scale(int direction) { selected.scale.adjust(direction); changed(); }
 
     private void changed() {
         hud.updateBounds();
@@ -95,122 +169,231 @@ public final class HudEditor extends Screen {
         rebuildWidgets();
     }
 
-    private void choose(Element draw) {
-        if (selected != draw) {
+    private void choose(Element element) {
+        if (selected != element) {
             themesOpen = false;
             settingsScroll = 0;
         }
-        selected = draw;
-        int index = hud.elements.indexOf(draw);
-        if (index < firstRow) firstRow = index;
-        if (index >= firstRow + visibleRows) firstRow = index - visibleRows + 1;
+        selected = element;
+        int index = hud.elements.indexOf(element);
+        if (index < listScroll) listScroll = index;
+        if (index >= listScroll + listRoom) listScroll = index - listRoom + 1;
         rebuildWidgets();
     }
 
-    @Override public void extractBackground(GuiGraphicsExtractor g) {
-        if (minecraft.level == null) MenuBackdrops.draw(g);
-        else g.fill(0, 0, width, height, 0x55080c15);
+    @Override public void extractBackground(GuiGraphicsExtractor graphics) {
+        if (minecraft.level == null) MenuBackdrops.draw(graphics);
+        else graphics.fill(0, 0, width, height, 0x66000000);
     }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g) {
-        Glass.panel(g, THEME, x, y, previewLeft - x - 6, heightAvailable);
-        Glass.panel(g, THEME, inspector, y, width - x - inspector, heightAvailable);
-        g.fill(previewLeft, y, previewLeft + previewWidth, height - y, 0x36050b17);
-        g.enableScissor(previewLeft, y, previewLeft + previewWidth, height - y);
-        for (Element element : hud.elements) {
-            if (element == selected || (element.shown.on() && element != hud.containers.element)) element.draw(g, left(element), top(element), true, ratio());
+    @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
+        Glass.panel(graphics, THEME, window.x, window.y, window.w, window.h);
+        TITLE.draw(graphics, "HUD editor", elements.x, window.y + 12, Glass.TEXT);
+        SMALL.draw(graphics, "Arrange your in-game overlay", elements.x, window.y + 32, Glass.MUTED);
+        columnTitle(graphics, elements, "HUD elements");
+        columnTitle(graphics, stage, "Live preview");
+        columnTitle(graphics, inspector, "Inspector");
+        int count = (int)hud.elements.stream().filter(Element::enabled).count();
+        String countLabel = elements.w >= 125 ? count + " visible" : Integer.toString(count);
+        int countWidth = (int)Math.ceil(COMPACT.width(countLabel)) + 2;
+        if (elements.w - countWidth > SMALL.width("HUD elements") + 6)
+            left(graphics, COMPACT, countLabel, elements.right() - countWidth, elements.y - LABEL, countWidth, LABEL - 1, Glass.MUTED);
+        if (stage.w >= 116) left(graphics, COMPACT, width + " × " + height, stage.right() - 51, stage.y - LABEL,
+                49, LABEL - 1, Glass.MUTED);
+        preview(graphics);
+        surface(graphics, new Area(inspector.x, inspector.y, inspector.w, IDENTITY));
+        int identityText = inspector.w - Math.min(50, inspector.w / 2) - 18;
+        left(graphics, inspector.w < 150 ? COMPACT : SMALL, selected.name, inspector.x + 8, inspector.y + 2, identityText, 15, Glass.TEXT);
+        String coordinates = "X " + selected.x(width) + "   Y " + selected.y(height);
+        left(graphics, COMPACT, coordinates, inspector.x + 8, inspector.y + 17, identityText, 14, Glass.MUTED);
+        surface(graphics, scaleCard);
+        surface(graphics, themeCard);
+        if (selected == hud.containers.element) left(graphics, COMPACT, "Fixed layout", scaleCard.x + 6, scaleCard.y + 4,
+                scaleCard.w - 12, scaleCard.h - 8, Glass.MUTED);
+        else left(graphics, COMPACT, "Scale " + selected.scale.number() + "%", scaleCard.x + 8, scaleCard.y + 1,
+                scaleCard.w - 16, 15, Glass.TEXT);
+        left(graphics, COMPACT, "Theme", themeCard.x + 8, themeCard.y, themeCard.w - 16, 14, Glass.TEXT);
+        for (SettingDraw draw : draws) if (draw.option.numeric()) {
+            surface(graphics, new Area(inspector.x, draw.y, inspector.w - 4, draw.height));
+            left(graphics, COMPACT, draw.option.label(), inspector.x + 8, draw.y, inspector.w - 45, 17, Glass.TEXT);
+            left(graphics, COMPACT, draw.option.value(), inspector.right() - 34, draw.y, 27, 17, Glass.MUTED);
         }
-        int left = left(selected), top = top(selected);
-        int right = left + previewWidth(selected), bottom = top + previewHeight(selected);
-        int accent = Glass.activeAccent(THEME);
-        g.fill(left, top, right, top + 1, accent);
-        g.fill(left, bottom - 1, right, bottom, accent);
-        g.fill(left, top, left + 1, bottom, accent);
-        g.fill(right - 1, top, right, bottom, accent);
-        g.fill(right - 5, bottom - 5, right, bottom, accent);
-        g.disableScissor();
-        Glass.text(g, font, "HUD Editor", x + 6, y + 9, Glass.TEXT);
-        Glass.text(g, font, selected.name, inspector + 6, y + 9, Glass.TEXT);
-        Glass.text(g, font, "Visibility", inspector + 6, y + 32, Glass.MUTED);
-        Glass.text(g, font, "Theme", inspector + 6, y + 74, Glass.MUTED);
-        if (!themesOpen && selected != hud.containers.element) Glass.text(g, font, "Scale " + selected.scale.number() + "%", inspector + 6, y + 117, Glass.MUTED);
-        if (!themesOpen) {
-            int optionY = y + 157;
-            for (var option : hud.options(selected).stream().filter(dev.vibe.fabric.module.Modules.Option::visible).skip(settingsScroll).toList()) {
-                if (optionY + 13 > height - 35) break;
-                if (option.numeric()) g.centeredText(font, option.label() + " " + option.value(),
-                        (inspector + width - x) / 2, optionY, Glass.TEXT);
-                optionY += 19;
+        for (Slider slider : sliders) drawSlider(graphics, slider);
+        surface(graphics, footer);
+        int accent = MenuBackdrops.accent();
+        Glass.round(graphics, footer.x + 8, footer.y + footer.h / 2 - 2, 4, 4, 2, accent);
+        left(graphics, SMALL, "Drag elements · Esc to save and return", footer.x + 19, footer.y, footer.w - 26, footer.h, Glass.MUTED);
+        scrollbar(graphics, elements, listScroll, hud.elements.size() - listRoom);
+        super.extractRenderState(graphics);
+    }
+
+    private void columnTitle(GuiGraphicsExtractor g, Area column, String title) {
+        left(g, SMALL, title, column.x + 1, column.y - LABEL, column.w - 2, LABEL - 1, Glass.TEXT);
+    }
+
+    private static void surface(GuiGraphicsExtractor g, Area area) {
+        Glass.field(g, THEME, area.x, area.y, area.w, area.h, false);
+    }
+
+    private void preview(GuiGraphicsExtractor g) {
+        surface(g, stage);
+        Glass.round(g, canvas.x - 1, canvas.y - 1, canvas.w + 2, canvas.h + 2, 4, 0x95607989);
+        Glass.round(g, canvas.x, canvas.y, canvas.w, canvas.h, 3, 0xe50a131d);
+        g.enableScissor(canvas.x, canvas.y, canvas.right(), canvas.bottom());
+        try {
+            int accent = MenuBackdrops.accent();
+            int midX = canvas.x + canvas.w / 2, midY = canvas.y + canvas.h / 2;
+            fill(g, midX, canvas.y, 1, canvas.h, ClickThemeDesign.alpha(accent, 47));
+            fill(g, canvas.x, midY, canvas.w, 1, ClickThemeDesign.alpha(accent, 47));
+            for (Element element : hud.elements) {
+                if (element == selected || (element.enabled() && element != hud.containers.element))
+                    element.draw(g, elementLeft(element), elementTop(element), true, previewScale);
             }
-        }
-        super.extractRenderState(g);
+            if (guideX >= 0) fill(g, canvas.x + Math.round(guideX * previewScale), canvas.y, 1, canvas.h, accent);
+            if (guideY >= 0) fill(g, canvas.x, canvas.y + Math.round(guideY * previewScale), canvas.w, 1, accent);
+            Area bounds = bounds(selected);
+            fill(g, bounds.x, bounds.y, bounds.w, 1, accent);
+            fill(g, bounds.x, bounds.bottom() - 1, bounds.w, 1, accent);
+            fill(g, bounds.x, bounds.y, 1, bounds.h, accent);
+            fill(g, bounds.right() - 1, bounds.y, 1, bounds.h, accent);
+            if (selected != hud.containers.element) Glass.round(g, bounds.right() - 3, bounds.bottom() - 3, 6, 6, 3, accent);
+            if (selected == hud.chat) {
+                Glass.round(g, bounds.right() - 2, bounds.y + bounds.h / 2 - 4, 4, 8, 2, accent);
+                Glass.round(g, bounds.x + bounds.w / 2 - 4, bounds.bottom() - 2, 8, 4, 2, accent);
+            }
+        } finally { g.disableScissor(); }
     }
 
-    private float ratio() { return Math.min(previewWidth / (float)width, heightAvailable / (float)height); }
-    private int previewWidth(Element element) { return Math.max(1, Math.round(element.width() * ratio())); }
-    private int previewHeight(Element element) { return Math.max(1, Math.round(element.height() * ratio())); }
-    private int left(Element element) {
-        return previewLeft + Math.round((previewWidth - width * ratio()) / 2 + element.x(width) * ratio());
-    }
-    private int top(Element element) {
-        return y + Math.round((heightAvailable - height * ratio()) / 2 + element.y(height) * ratio());
+    private void drawSlider(GuiGraphicsExtractor g, Slider s) {
+        int w = s.right - s.left;
+        if (w < 3) return;
+        int begun = Math.round(w * (s.option.number() - s.option.minimum()) / (float)Math.max(1, s.option.maximum() - s.option.minimum()));
+        int accent = MenuBackdrops.accent();
+        Glass.round(g, s.left, s.y - 1, w, 3, 1, 0x9d293d4b);
+        if (begun > 0) Glass.round(g, s.left, s.y - 1, begun, 3, 1, accent);
+        Glass.round(g, s.left + begun - 3, s.y - 3, 6, 6, 3, Glass.TEXT);
     }
 
-    @Override public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        if (mouseX >= x && mouseX < previewLeft && Math.abs(vertical) > 0) {
-            firstRow = Math.clamp(firstRow - (int)Math.signum(vertical) * 2, 0, Math.max(0, hud.elements.size() - visibleRows));
-            rebuildWidgets();
-            return true;
-        }
-        if (mouseX >= inspector && mouseX < width - x && Math.abs(vertical) > 0) {
-            int size = themesOpen ? selected.style.choices().size() : (int)hud.options(selected).stream().filter(dev.vibe.fabric.module.Modules.Option::visible).count();
-            int start = y + (themesOpen ? 109 : 152);
-            int visible = Math.max(1, (height - 35 - start + 1) / 19);
-            settingsScroll = Math.clamp(settingsScroll - (int)Math.signum(vertical), 0, Math.max(0, size - visible));
-            rebuildWidgets();
-            return true;
-        }
-        return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
+    private void scrollbar(GuiGraphicsExtractor g, Area a, int value, int maximum) {
+        if (maximum < 1) return;
+        int thumb = Math.max(12, a.h * listRoom / hud.elements.size());
+        int top = a.y + Math.round((a.h - thumb) * value / (float)maximum);
+        fill(g, a.right() - 3, a.y, 2, a.h, 0x40203343);
+        fill(g, a.right() - 3, top, 2, thumb, MenuBackdrops.accent());
+    }
+
+    private int elementLeft(Element element) { return canvas.x + Math.round(element.x(width) * previewScale); }
+    private int elementTop(Element element) { return canvas.y + Math.round(element.y(height) * previewScale); }
+
+    private Area bounds(Element element) {
+        return new Area(elementLeft(element), elementTop(element), Math.max(1, Math.round(element.width() * previewScale)),
+                Math.max(1, Math.round(element.height() * previewScale)));
+    }
+
+    @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        int direction = (int)Math.signum(vertical);
+        if (elements.has(x, y)) {
+            listScroll = Math.clamp(listScroll - direction * 2, 0, Math.max(0, hud.elements.size() - listRoom));
+        } else if (inspector.has(x, y)) {
+            if (themesOpen) themesScroll = Math.clamp(themesScroll - direction, 0, themesLimit);
+            else settingsScroll = Math.clamp(settingsScroll - direction * 24, 0, settingsLimit);
+        } else return super.mouseScrolled(x, y, horizontal, vertical);
+        rebuildWidgets();
+        return true;
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.buttonInfo().isLeftMouse() && event.x() >= previewLeft && event.x() < inspector - 6) {
-            var elements = hud.elements.reversed();
-            for (Element element : elements) {
-                if (element == hud.containers.element || (!element.shown.on() && selected != element)) continue;
-                int left = left(element), top = top(element);
-                int right = left + previewWidth(element), bottom = top + previewHeight(element);
-                if (event.x() < left || event.x() >= right || event.y() < top || event.y() >= bottom) continue;
-                dragging = element;
-                resizing = selected == element && event.x() >= right - 5 && event.y() >= bottom - 5;
-                startMouseX = event.x();
-                startMouseY = event.y();
-                startX = element.x(width);
-                startY = element.y(height);
-                startScale = element.scale.number();
-                choose(element);
+        double x = event.x(), y = event.y();
+        if (event.buttonInfo().isLeftMouse()) {
+            for (Slider slider : sliders) if (x >= slider.left - 3 && x <= slider.right + 3 && Math.abs(y - slider.y) <= 5) {
+                activeSlider = slider;
+                slider.sample(x);
+                hud.updateBounds();
                 return true;
+            }
+            if (canvas.has(x, y)) {
+                Area a = bounds(selected);
+                if (selected != hud.containers.element) {
+                    if (Math.abs(x - a.right()) <= 5 && Math.abs(y - a.bottom()) <= 5) return beginDrag(selected, x, y, 3);
+                    if (selected == hud.chat) {
+                        if (Math.abs(x - a.right()) <= 5 && Math.abs(y - (a.y + a.h / 2)) <= 6) return beginDrag(selected, x, y, 1);
+                        if (Math.abs(x - (a.x + a.w / 2)) <= 6 && Math.abs(y - a.bottom()) <= 5) return beginDrag(selected, x, y, 2);
+                    }
+                }
+                for (Element element : hud.elements.reversed()) {
+                    if (element != hud.containers.element && (element == selected || element.enabled()) && bounds(element).has(x, y))
+                        return beginDrag(element, x, y, 0);
+                }
             }
         }
         return super.mouseClicked(event, doubleClick);
     }
 
+    private boolean beginDrag(Element element, double x, double y, int axis) {
+        dragging = element;
+        resizeAxis = axis;
+        startMouseX = x;
+        startMouseY = y;
+        startX = element.x(width);
+        startY = element.y(height);
+        startScale = element.scale.number();
+        startWidth = hud.chatWidth.number();
+        startHeight = hud.chatHeight.number();
+        choose(element);
+        return true;
+    }
+
     @Override public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        if (activeSlider != null) {
+            activeSlider.sample(event.x());
+            hud.updateBounds();
+            return true;
+        }
         if (dragging == null) return super.mouseDragged(event, deltaX, deltaY);
-        double dx = (event.x() - startMouseX) / ratio(), dy = (event.y() - startMouseY) / ratio();
-        if (resizing) {
-            double w = dragging.baseWidth(), h = dragging.baseHeight();
-            int scale = startScale + (int)Math.round(100 * (dx * w + dy * h) / (w * w + h * h));
-            dragging.scale.set(Integer.toString(scale));
-        } else {
-            dragging.moveTo(startX + (int)Math.round(dx), startY + (int)Math.round(dy), width, height);
+        double dx = (event.x() - startMouseX) / previewScale, dy = (event.y() - startMouseY) / previewScale;
+        switch (resizeAxis) {
+            case 1 -> hud.chatWidth.set(Integer.toString(startWidth + (int)Math.round(dx / dragging.scale())));
+            case 2 -> hud.chatHeight.set(Integer.toString(startHeight + (int)Math.round(dy / dragging.scale())));
+            case 3 -> {
+                double w = dragging.baseWidth(), h = dragging.baseHeight();
+                dragging.scale.set(Integer.toString(startScale + (int)Math.round(100 * (dx * w + dy * h) / (w * w + h * h))));
+            }
+            default -> moveElement(startX + (int)Math.round(dx), startY + (int)Math.round(dy));
+        }
+        if (resizeAxis != 0) {
+            hud.updateBounds();
+            dragging.moveTo(startX, startY, width, height);
         }
         return true;
     }
 
+    private void moveElement(int x, int y) {
+        guideX = nearestGuide(x, dragging.width(), width);
+        guideY = nearestGuide(y, dragging.height(), height);
+        dragging.moveTo(snapped(x, dragging.width(), guideX), snapped(y, dragging.height(), guideY), width, height);
+    }
+
+    private static int nearestGuide(int position, int size, int viewport) {
+        int target = -1, error = 6;
+        for (int guide : new int[]{0, viewport / 2, viewport}) for (int edge : new int[]{position, position + size / 2, position + size}) {
+            if (Math.abs(guide - edge) >= error) continue;
+            error = Math.abs(guide - edge);
+            target = guide;
+        }
+        return target;
+    }
+
+    private static int snapped(int position, int size, int guide) {
+        if (guide < 0) return position;
+        int offset = Math.clamp(Math.round((guide - position) / (float)Math.max(1, size) * 2), 0, 2);
+        return guide - size * offset / 2;
+    }
+
     @Override public boolean mouseReleased(MouseButtonEvent event) {
-        if (dragging == null) return super.mouseReleased(event);
+        if (dragging == null && activeSlider == null) return super.mouseReleased(event);
         dragging = null;
+        activeSlider = null;
+        guideX = guideY = -1;
         changed();
         return true;
     }
@@ -221,4 +404,14 @@ public final class HudEditor extends Screen {
     }
 
     @Override public boolean isPauseScreen() { return false; }
+
+    private record SettingDraw(Option option, int y, int height) { }
+    private record Slider(Option option, int left, int right, int y) {
+        void sample(double x) { if (right > left) option.slide((x - left) / (right - left)); }
+    }
+    private record Area(int x, int y, int w, int h) {
+        int right() { return x + w; }
+        int bottom() { return y + h; }
+        boolean has(double px, double py) { return px >= x && px < right() && py >= y && py < bottom(); }
+    }
 }

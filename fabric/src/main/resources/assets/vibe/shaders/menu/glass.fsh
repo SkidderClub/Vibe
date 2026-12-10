@@ -65,6 +65,8 @@ void main() {
             float arrival = smoothstep(.76, 1., travel);
             vec2 center = vec2((.09 + n * .117 + sin(travel * 4.4 + seed * 6.28) * (.018 + .018 * seed)) * size.x / size.y,
                     .105 - r * .8 + travel * (.82 + r * 2.85));
+            // Outside the wax halo, there is no visible contribution from this bubble.
+            if (any(greaterThan(abs(p - center), vec2(r * 1.65 + .13)))) continue;
             vec2 stretch = vec2(.87 + .065 * sin(age * 1.15 + seed * 6.28) + .26 * arrival,
                     1.16 - .08 * sin(age * 1.15 + seed * 6.28) - .34 * arrival);
             float angle = .23 * sin(age * .71 + seed * 6.28);

@@ -175,7 +175,7 @@ final class HudExtras {
         else if (element == health) {
             surface(graphics, health, 0, 0, health.baseWidth(), health.baseHeight());
             String value = client.player == null ? "18 HP" : String.format(Locale.ROOT, "%.0f HP", client.player.getHealth());
-            graphics.centeredText(client.font, value, health.baseWidth() / 2, 5, Glass.TEXT);
+            HudTypography.center(graphics, value, 0, 0, health.baseWidth(), health.baseHeight(), Glass.TEXT);
         }
     }
 
@@ -225,7 +225,7 @@ final class HudExtras {
             var label = Component.literal(name).withStyle(style -> style.withFont(NOVOLINE_FONT));
             graphics.text(font, Language.getInstance().getVisualOrder(font.substrByWidth(label, track)),
                     start, top + 6, alpha(0xffffff, opacity), true);
-        } else graphics.text(font, Glass.fit(font, name, track), start, top + 6, alpha(0xffffff, opacity), true);
+        } else HudTypography.fit(graphics, name, start, top + 6, track, alpha(0xffffff, opacity));
         int y = top + (novoline ? 18 : 24), h = novoline ? 11 : 5;
         graphics.fill(start, y, start + track, y + h, alpha(0x22303e, .82f * opacity));
         int filled = Math.round(track * ratio);
@@ -236,10 +236,10 @@ final class HudExtras {
                 : String.format(Locale.ROOT, "%.0f HP", hp);
         if (novoline) graphics.centeredText(font, Component.literal(value).withStyle(style -> style.withFont(NOVOLINE_FONT)),
                 start + track / 2, y + 1, alpha(0xffffff, opacity));
-        else graphics.text(font, value, start, top + 30, alpha(0xf4f5fa, opacity), false);
+        else HudTypography.draw(graphics, value, start, top + 30, alpha(0xf4f5fa, opacity));
         if (targetPing.on() && ping >= 0 && !novoline) {
             String latency = ping + " ms";
-            graphics.text(font, latency, x + width - font.width(latency) - 6, top + 30, alpha(0xc0cfe8, opacity), false);
+            HudTypography.draw(graphics, latency, x + width - HudTypography.width(latency) - 6, top + 30, alpha(0xc0cfe8, opacity));
         }
     }
 
@@ -321,21 +321,19 @@ final class HudExtras {
         int center = y + h / 2 - 1;
         if (notificationIcons.on()) {
             Glass.round(graphics, x + 7, center - 8, 16, 16, 8, alpha(accent, .20f * opacity));
-            graphics.centeredText(font, detail.isEmpty() ? enabled ? "+" : "−" : "i", x + 15, center - 4, alpha(accent, opacity));
+            HudTypography.center(graphics, detail.isEmpty() ? enabled ? "+" : "−" : "i", x + 7, center - 8, 16, 16, alpha(accent, opacity));
         }
         int textLeft = x + (notificationIcons.on() ? 29 : 9);
         int textRight = x + w - 7;
         if (notificationState.on() && detail.isEmpty()) {
             String state = enabled ? "On" : "Off";
-            int pill = font.width(state) + 10;
+            int pill = HudTypography.width(state) + 10;
             Glass.round(graphics, textRight - pill, center - 7, pill, 14, 6, alpha(accent, .18f * opacity));
-            graphics.centeredText(font, state, textRight - pill / 2, center - 4, alpha(accent, opacity));
+            HudTypography.center(graphics, state, textRight - pill, center - 7, pill, 14, alpha(accent, opacity));
             textRight -= pill + 5;
         }
-        graphics.text(font, Glass.fit(font, name, textRight - textLeft), textLeft,
-                center - (detail.isEmpty() ? 4 : 9), alpha(0xf0f3f8, opacity), false);
-        if (!detail.isEmpty()) graphics.text(font, Glass.fit(font, detail, textRight - textLeft),
-                textLeft, center + 2, alpha(0xb9cadd, opacity), false);
+        HudTypography.fit(graphics, name, textLeft, center - (detail.isEmpty() ? 4 : 9), textRight - textLeft, alpha(0xf0f3f8, opacity));
+        if (!detail.isEmpty()) HudTypography.fit(graphics, detail, textLeft, center + 2, textRight - textLeft, alpha(0xb9cadd, opacity));
         if (notificationProgress.on()) {
             int remaining = Math.round((w - 22) * progress);
             graphics.fill(x + 11, y + h - 5, x + w - 11, y + h - 4, alpha(0xffffff, .10f * opacity));
@@ -347,7 +345,7 @@ final class HudExtras {
         surface(graphics, network, 0, 0, network.baseWidth(), network.baseHeight());
         int latest = pings[Math.floorMod(pingCursor - 1, pings.length)];
         String text = preview ? "Ping  42 ms" : latest < 0 ? "Ping  —" : "Ping  " + latest + " ms";
-        graphics.text(client.font, text, 6, 5, Glass.TEXT, false);
+        HudTypography.draw(graphics, text, 6, 5, Glass.TEXT);
         for (int i = 0; i < pings.length; i++) {
             int sample = preview ? (int)(38 + 12 * Math.sin(i * .6)) : pings[(pingCursor + i) % pings.length];
             if (sample < 0) continue;
@@ -362,8 +360,8 @@ final class HudExtras {
         int width = element.baseWidth(), height = element.baseHeight();
         surface(graphics, element, 0, 0, width, height);
         String attack = "L " + left, use = "R " + right;
-        graphics.centeredText(font, attack, width / 4, 5, LEFT_CLICK_INK);
-        graphics.centeredText(font, use, width * 3 / 4, 5, RIGHT_CLICK_INK);
+        HudTypography.center(graphics, attack, 0, 2, width / 2, 13, LEFT_CLICK_INK);
+        HudTypography.center(graphics, use, width / 2, 2, width / 2, 13, RIGHT_CLICK_INK);
         if (element != cpsGraph) return;
         int maximum = 12;
         for (int i = 0; i < CLICK_SAMPLES; i++) maximum = Math.max(maximum, Math.max(leftClicks[i], rightClicks[i]));
