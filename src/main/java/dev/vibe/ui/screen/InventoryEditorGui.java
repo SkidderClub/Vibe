@@ -42,7 +42,7 @@ public final class InventoryEditorGui extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         SkeetEditorStyle.backdrop(this, BlurModule.INVENTORY_EDITOR, partialTicks);
-        SkeetEditorStyle.window(left, top, left + PANEL_WIDTH - 4, top + PANEL_HEIGHT - 4, "Inventory editor", "drag category • right click clears");
+        SkeetEditorStyle.window(left, top, left + PANEL_WIDTH - 4, top + PANEL_HEIGHT - 4, "Inventory editor", "drag category - right click clears");
         String help = "Drag a category into a slot • right click clears • barrier keeps it free";
         fontRendererObj.drawStringWithShadow(help, left + 10, top + 27, SkeetEditorStyle.MUTED);
 
