@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Random;
 
 /** Original color-dot plates with the same dot layout rules on every question. */
-final class AprilColorPlates {
+public final class AprilColorPlates {
     private static final int SIZE = 384;
     private static final double CENTER = SIZE / 2.0, RADIUS = 180;
     private static final int[] SAGE = {0x66754C, 0x7B8A57, 0x989956, 0xB3A567, 0xC4BD84};
@@ -43,10 +43,11 @@ final class AprilColorPlates {
 
     private AprilColorPlates() { }
 
-    static int count() { return QUIZ.length; }
+    public static int count() { return QUIZ.length; }
+    public static String[] choices(int index) { return get(index).choices.clone(); }
     static Plate get(int index) { return QUIZ[index]; }
 
-    static BufferedImage render(int index) {
+    public static BufferedImage render(int index) {
         Plate plate = get(index);
         Shape glyph = plate.number.isEmpty() ? null : glyph(plate.number);
         Random random = new Random(0x71B3F9L + index * 2053L);

@@ -30,9 +30,17 @@ public final class HudLayout {
     final Option smoothChat = Option.toggle("Animate chat", true);
     final Option smoothTab = Option.toggle("Animate tab", true);
     private final HudExtras extras = new HudExtras();
+    final HudRadar radar = new HudRadar();
+    final HudSession dashboard = new HudSession();
+    final HudInstruments instruments = new HudInstruments();
+    final HudMusic music = new HudMusic();
+    final HudIsland island = new HudIsland();
+    final ThemedContainers containers = new ThemedContainers();
     public final List<Element> elements = List.of(chat, hotbar, health, tab,
             extras.target, extras.scoreboard, extras.notifications,
+            containers.element, radar.element, dashboard.killFeed, dashboard.timeline, dashboard.session, dashboard.stalker,
             extras.network, extras.health, extras.cps, extras.cpsGraph,
+            instruments.bar, instruments.candle, instruments.bindList, instruments.countdown, music.element, island.element,
             new Element("Watermark", 9, 9, 115, 18, true),
             new Element("Array List", 205, 9, 94, 92, false),
             new Element("Coordinates", 9, 35, 128, 18, false),
@@ -46,11 +54,16 @@ public final class HudLayout {
             new Element("Motion Graph", 10, 100, 112, 43, false)
     );
 
+    public HudLayout() { updateBounds(); }
+
     public void render(GuiGraphicsExtractor graphics) {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.gui.screen() instanceof HudEditor) return;
         for (Element element : elements) {
-            if (element != chat && element != hotbar && element != health && element != tab && element != extras.scoreboard && element.shown.on()) element.draw(graphics, element.x(graphics.guiWidth()), element.y(graphics.guiHeight()), false, 1);
+            if (!element.enabled() || element == chat || element == hotbar || element == health || element == tab
+                    || element == extras.scoreboard || element == containers.element) continue;
+            if (element == extras.target && island.target() || element == extras.notifications && island.notifications()) continue;
+            element.draw(graphics, element.x(graphics.guiWidth()), element.y(graphics.guiHeight()), false, 1);
         }
     }
 
@@ -84,7 +97,14 @@ public final class HudLayout {
     List<Option> options(Element element) {
         if (element == chat) return List.of(chatWidth, chatHeight, chatHistory, smoothChat);
         if (element == tab) return List.of(tabToggle, smoothTab);
-        return extras.options(element);
+        if (element == containers.element) return containers.options();
+        if (element == radar.element) return radar.options();
+        if (element == island.element) return island.options();
+        if (element == music.element) return music.options();
+        var choices = extras.options(element);
+        if (!choices.isEmpty()) return choices;
+        choices = dashboard.options(element);
+        return choices.isEmpty() ? instruments.options(element) : choices;
     }
 
     public Element scoreboard() { return extras.scoreboard; }
@@ -92,7 +112,14 @@ public final class HudLayout {
         extras.drawScoreboard(graphics, client, objective);
     }
     public void recordAttack(Minecraft client, net.minecraft.world.entity.player.Player target) { extras.attack(client, target); }
-    public void notifyToggle(String module, boolean enabled) { extras.toggled(module, enabled); }
+    public void gameMessage(Minecraft client, net.minecraft.network.chat.Component text) { dashboard.message(client, text); }
+    public void bookmark() { dashboard.bookmark(); }
+    public void profile(String name) { dashboard.profile(name); }
+    public boolean recentTarget(net.minecraft.world.entity.player.Player player) { return extras.recent(player); }
+    public void notifyToggle(String module, boolean enabled) { extras.toggled(module, enabled, island.notifications()); }
+    public void notice(String id, String title, String detail) { extras.notice(id, title, detail, island.notifications()); }
+    public boolean islandTab() { return island.tab(); }
+    public void stopMedia(Minecraft client) { music.stop(client); }
 
     private final float[] speedHistory = new float[50];
     private int speedCursor;
@@ -100,7 +127,11 @@ public final class HudLayout {
     private net.minecraft.world.phys.Vec3 lastPosition;
 
     public void tick(Minecraft client) {
-        extras.tick(client);
+        dashboard.tick(client);
+        extras.tick(client, dashboard);
+        radar.tick(client);
+        instruments.tick(client);
+        music.tick(client);
         if (client.level != world) {
             world = client.level;
             lastPosition = null;
@@ -119,6 +150,8 @@ public final class HudLayout {
         chat.width = chatWidth.number();
         chat.height = chatHeight.number();
         extras.updateBounds();
+        dashboard.updateBounds();
+        instruments.updateBounds();
     }
 
     private static int integer(String value, int fallback) {
@@ -201,8 +234,16 @@ public final class HudLayout {
                     case "Inventory" -> inventory(graphics, client, preview);
                     case "Block Counter" -> blocks(graphics, client, preview);
                     case "Motion Graph" -> speed(graphics, client, preview);
+                    case "Dynamic Island" -> VibeFabric.HUD.island.draw(graphics, client, VibeFabric.HUD.extras, VibeFabric.HUD, preview);
+                    case "Music" -> VibeFabric.HUD.music.draw(graphics, client, preview);
+                    case "Radar" -> VibeFabric.HUD.radar.draw(graphics, client, preview);
+                    case "Kill Feed", "Session Timeline", "Session Info", "Stalker" -> VibeFabric.HUD.dashboard.draw(graphics, client, this, preview);
+                    case "Custom GUIs" -> VibeFabric.HUD.containers.preview(graphics, client);
                     case "Custom Chat", "Custom Hotbar", "Custom Health", "Custom Tab" -> HudOverlays.preview(graphics, client, this);
-                    default -> VibeFabric.HUD.extras.render(graphics, client, this, preview);
+                    default -> {
+                        if (!VibeFabric.HUD.instruments.draw(graphics, client, this, preview))
+                            VibeFabric.HUD.extras.render(graphics, client, this, preview);
+                    }
                 }
             } finally { graphics.pose().popMatrix(); }
         }

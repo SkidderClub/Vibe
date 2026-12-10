@@ -18,7 +18,7 @@ public final class ShaderEsp {
 
     public static boolean active() {
         var registry = VibeFabric.MODULES;
-        return enabled(registry.players) || enabled(registry.chests) || enabled(registry.items);
+        return enabled(registry.players) || enabled(registry.chests) || enabled(registry.items) || registry.visuals.itemGlow.active() && registry.visuals.itemGlowDropped.on();
     }
 
     private static boolean enabled(Esp settings) { return settings.module.active() && settings.hasShader(); }
@@ -30,7 +30,20 @@ public final class ShaderEsp {
         if (entity instanceof Player) settings = VibeFabric.MODULES.players;
         else if (entity instanceof ItemEntity) settings = VibeFabric.MODULES.items;
         else return 0;
-        return mask(settings, entity.getBoundingBox().getCenter(), null);
+        int configured = mask(settings, entity.getBoundingBox().getCenter(), null);
+        var visual = VibeFabric.MODULES.visuals;
+        if (configured != 0 || !(entity instanceof ItemEntity) || !visual.itemGlow.active() || !visual.itemGlowDropped.on() || client.player == null)
+            return configured;
+        int range = visual.itemGlowRange.number();
+        if (entity.distanceToSqr(client.player) > range * range) return 0;
+        var eye = client.gameRenderer.mainCamera().position();
+        var hit = client.level.clip(new ClipContext(eye, entity.getBoundingBox().getCenter(), ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, client.getCameraEntity()));
+        if (hit.getType() != HitResult.Type.MISS) return 0;
+        int strength = visual.itemGlowStrength.number();
+        if (visual.itemGlowPulse.on()) strength = Math.max(10, (int)(strength * (.8 + .2 * Math.sin(System.nanoTime() / 560_000_000.0))));
+        int color = palette(visual.itemGlowColor.value());
+        return encode(2, color == 5 ? 2 : 0, color, strength);
     }
 
     public static int chestMask(net.minecraft.core.BlockPos pos) {

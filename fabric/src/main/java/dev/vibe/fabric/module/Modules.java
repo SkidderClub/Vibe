@@ -35,7 +35,11 @@ public final class Modules {
     public final Module noHurtCam = toggle("NoHurtCam", "Visual", "Disables hurt camera tilt.", false);
     public final Option lightStrength = Option.number("Strength", 100, 10, 100, 10);
     public final Module fullbright = toggle("FullBright", "Visual", "Brightens the world through the native lightmap.", false, lightStrength);
-    public final List<Module> all = List.of(players.module, chests.module, items.module, noBob, noHurtCam, fullbright, moveFix, clickGui);
+    public final VisualModules visuals = new VisualModules();
+    public final Module espEditor = new Module("ESP Editor", "Visual", "Edit Player ESP, ChestESP and ItemESP.", null, List.of());
+    public final List<Module> all = java.util.stream.Stream.concat(
+            java.util.stream.Stream.of(espEditor, players.module, chests.module, items.module, noBob, noHurtCam, fullbright),
+            java.util.stream.Stream.concat(visuals.all.stream(), java.util.stream.Stream.of(moveFix, clickGui))).toList();
 
     public void visitSettings(Consumer<SettingRef> visitor) {
         for (Option option : menu) visitor.accept(new SettingRef("menu." + key(option.label()), option));
@@ -112,6 +116,10 @@ public final class Modules {
         public static Option choice(String label, String initial, String... values) {
             List<String> choices = List.of(values);
             return new Option(label, initial, value -> choices.contains(value) ? value : initial, choices, 0);
+        }
+
+        public static Option text(String label, String initial) {
+            return new Option(label, initial, value -> value.length() > 8192 ? initial : value, List.of(), 0);
         }
 
         public static Option toggle(String label, boolean initial) {

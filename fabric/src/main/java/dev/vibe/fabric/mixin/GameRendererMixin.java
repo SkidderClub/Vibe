@@ -1,6 +1,10 @@
 package dev.vibe.fabric.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import dev.vibe.fabric.VibeFabric;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -11,6 +15,33 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(GameRenderer.class)
 abstract class GameRendererMixin {
+    @org.spongepowered.asm.mixin.Unique
+    private final dev.vibe.fabric.render.WorldPostEffects vibe$worldEffects = new dev.vibe.fabric.render.WorldPostEffects();
+
+    @Inject(method = "shouldRenderBlockOutline", at = @At("HEAD"), cancellable = true)
+    private void vibe$blockOutline(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> ci) {
+        if (VibeFabric.MODULES.visuals.blockOverlay.module.active()) ci.setReturnValue(false);
+    }
+
+    @Inject(method = "renderLevel", at = @At("HEAD"))
+    private void vibe$beginChunkFrame(CallbackInfo ci) { dev.vibe.fabric.render.ChunkMotion.frame(); }
+
+    @Inject(method = "renderLevel", at = @At("RETURN"))
+    private void vibe$worldEffects(CallbackInfo ci) {
+        vibe$worldEffects.draw(((GameRenderer)(Object)this).mainRenderTarget());
+    }
+
+    @Inject(method = "close", at = @At("HEAD"))
+    private void vibe$closeWorldEffects(CallbackInfo ci) { vibe$worldEffects.close(); }
+
+    @WrapOperation(method = "render3dHud", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GameRenderer;renderItemInHand(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lcom/mojang/renderpearl/api/textures/GpuTextureView;)V"))
+    private void vibe$glowHand(GameRenderer renderer, CameraRenderState camera, PlayerRenderState player,
+                               GpuTextureView depth, Operation<Void> draw) {
+        draw.call(renderer, camera, player, depth);
+        dev.vibe.fabric.render.HeldGlow.draw(renderer.mainRenderTarget(), depth, camera);
+    }
+
     @Inject(method = "bobView", at = @At("HEAD"), cancellable = true)
     private void vibe$noBob(CameraRenderState camera, PoseStack pose, CallbackInfo callback) {
         if (VibeFabric.MODULES.noBob.active()) callback.cancel();

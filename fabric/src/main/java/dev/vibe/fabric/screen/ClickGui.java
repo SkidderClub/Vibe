@@ -63,6 +63,8 @@ public final class ClickGui extends Screen {
         });
         if (w >= 340) control(x + w - 206, y + 8, 76, "HUD Editor", false,
                 () -> minecraft.gui.setScreen(new HudEditor(this)));
+        if (w >= 355) control(x + w - 260, y + 8, 48, "Tools", false,
+                () -> minecraft.gui.setScreen(new ToolScreen.Index(this)));
         search = new EditBox(font, x + 15, y + 13, searchWidth() - 12, 12, Component.literal("Search modules"));
         search.setBordered(false);
         search.setHint(Glass.label("Search modules"));
@@ -82,7 +84,7 @@ public final class ClickGui extends Screen {
         refresh();
     }
 
-    private int searchWidth() { return Math.min(175, w - (w >= 340 ? 221 : 138)); }
+    private int searchWidth() { return Math.min(175, w - (w >= 355 ? 275 : w >= 340 ? 221 : 138)); }
 
     private void refresh() {
         for (Glass.Control widget : dynamic) removeWidget(widget);
@@ -166,6 +168,10 @@ public final class ClickGui extends Screen {
     }
 
     private void selectModule(Module module) {
+        if (module == modules.espEditor) {
+            minecraft.gui.setScreen(new ToolScreen.Esp(this));
+            return;
+        }
         selectModuleState(module);
         refresh();
     }
@@ -187,6 +193,15 @@ public final class ClickGui extends Screen {
 
     private void refreshSettings() {
         if (selected == null) return;
+        Screen tool = null;
+        if (selected == modules.visuals.blocks) tool = new ToolScreen.Blocks(this);
+        else if (selected == modules.visuals.customModels) tool = new ToolScreen.Models(this);
+        else if (selected == modules.visuals.freecam) tool = new ToolScreen.Rig(this);
+        if (tool != null) {
+            Screen destination = tool;
+            addDynamic(settingsX + settingsWidth - 68, settingsTop - 1, 68, "Open editor", false,
+                    () -> minecraft.gui.setScreen(destination));
+        }
         List<Option> options = new ArrayList<>();
         if (selected.enabled() != null) options.add(selected.enabled());
         selected.options().stream().filter(Option::visible).forEach(options::add);

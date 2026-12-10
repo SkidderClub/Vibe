@@ -32,7 +32,8 @@ final class HudExtras {
     private static final int LEFT_CLICK_INK = 0xff55dafa;
     private static final int RIGHT_CLICK_INK = 0xffc591fa;
     final Element target = new Element("Target HUD", -1, 68, 148, 40, false,
-            "Novoline", "Novoline", "Vibe", "Skeet", "LiquidGlass", "Lavalamp");
+            "Novoline", "Novoline", "Diablo", "Adjust", "Tenacity", "Zeroday", "Rise", "LiquidGlass", "Lavalamp",
+            "ThunderHack", "NurikZapen", "NurikZapen Mini", "CelkaPasta", "LiquidBounce", "Vibe", "Skeet");
     final Element scoreboard = new Element("Scoreboard", -2, -2, 140, 110, false);
     final Element notifications = new Element("Notifications", 8, -1, 126, 32, false,
             "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Novoline");
@@ -47,6 +48,10 @@ final class HudExtras {
     private final Option smoothHealth = Option.toggle("Smooth health", true);
     private final Option targetPing = Option.toggle("Show ping", true);
     private final Option targetAbsorption = Option.toggle("Show absorption", true);
+    private final Option targetColors = Option.toggle("Original theme colors", true);
+    private final Option targetThunderArt = Option.toggle("ThunderHack image", true).when(() -> target.theme().equals("ThunderHack"));
+    private final Option targetPercent = Option.toggle("Health percent", false);
+    private final Option targetTint = Option.toggle("Damage tint", true);
     private final Option sidebarPoints = Option.toggle("Show scores", true);
     private final Option sidebarHeader = Option.toggle("Show title", true);
     private final Option sidebarRows = Option.number("Rows", 15, 3, 15, 1);
@@ -71,7 +76,8 @@ final class HudExtras {
     HudExtras() { java.util.Arrays.fill(pings, -1); }
 
     List<Option> options(Element element) {
-        if (element == target) return List.of(linger, targetLimit, targetWidth, smoothHealth, targetPing, targetAbsorption);
+        if (element == target) return List.of(linger, targetLimit, targetWidth, smoothHealth, targetPing,
+                targetAbsorption, targetColors, targetThunderArt, targetPercent, targetTint);
         if (element == scoreboard) return List.of(sidebarPoints, sidebarHeader, sidebarRows);
         if (element == notifications) return List.of(duration, notificationLimit, notificationWidth, notificationHeight,
                 notificationGap, animateNotifications, notificationIcons, notificationState, notificationProgress);
@@ -79,11 +85,12 @@ final class HudExtras {
     }
 
     void updateBounds() {
-        target.setSize(targetWidth.number(), 40);
+        int width = Math.round(TargetThemes.baseWidth(target.theme()) * targetWidth.number() / 148f);
+        target.setSize(width, TargetThemes.height(target.theme(), width));
         notifications.setSize(notificationWidth.number(), notificationHeight.number());
     }
 
-    void tick(Minecraft client) {
+    void tick(Minecraft client, HudSession journal) {
         if (world != client.level) {
             attacks.clear();
             queue.clear();
@@ -94,8 +101,11 @@ final class HudExtras {
             world = client.level;
         }
         long now = millis();
-        attacks.values().removeIf(target -> !target.player.isAlive() || target.player.isRemoved()
-                || now - target.hit > linger.number() * 1000L + 220);
+        attacks.values().removeIf(card -> {
+            boolean dead = card.player.isDeadOrDying();
+            if (dead) journal.observed(client, card.player, card.weapon);
+            return dead || card.player.isRemoved() || now - card.hit > Math.max(3000, linger.number() * 1000L + 220);
+        });
         if (client.player != null && cpsGraph.enabled()) {
             leftClicks[clickCursor] = ClickStats.leftCps();
             rightClicks[clickCursor] = ClickStats.rightCps();
@@ -109,19 +119,45 @@ final class HudExtras {
     }
 
     void attack(Minecraft client, Player hit) {
-        if (!target.enabled() || client.player == null || hit == client.player || hit.level() != client.level
+        if (client.player == null || hit == client.player || hit.level() != client.level
                 || !hit.isAlive() || hit.isSpectator()) return;
-        if (world != client.level) tick(client);
+        if (world != client.level) {
+            attacks.clear();
+            world = client.level;
+        }
         long now = millis();
         TrackedTarget last = attacks.remove(hit.getUUID());
         if (last == null || last.player != hit) last = new TrackedTarget(hit, now);
         last.hit = now;
+        last.weapon = client.player.getMainHandItem().copy();
         attacks.put(hit.getUUID(), last);
         while (attacks.size() > 16) attacks.pollFirstEntry();
     }
 
-    void toggled(String name, boolean enabled) {
-        if (!notifications.enabled()) return;
+    boolean recent(Player player) { return attacks.containsKey(player.getUUID()); }
+
+    ModuleNotifications.Entry latestNotification(long now) {
+        var active = queue.active(now);
+        return active.isEmpty() ? null : active.getLast();
+    }
+
+    TargetThemes.Data latestTarget(Minecraft client) {
+        if (client.player == null || attacks.isEmpty()) return null;
+        var latest = attacks.lastEntry().getValue();
+        if (!latest.player.isAlive() || millis() - latest.hit >= linger.number() * 1000L) return null;
+        var info = client.player.connection.getPlayerInfo(latest.player.getUUID());
+        return TargetThemes.Data.of(client, latest.player, latest.display, info == null ? -1 : info.getLatency(), targetAbsorption.on());
+    }
+
+    void notice(String id, String title, String body, boolean island) {
+        if (!notifications.enabled() && !island) return;
+        long now = millis();
+        queue.configure(notificationLimit.number(), duration.number(), now);
+        queue.addMessage(id, title, body, now);
+    }
+
+    void toggled(String name, boolean enabled, boolean island) {
+        if (!notifications.enabled() && !island) return;
         long now = millis();
         queue.configure(notificationLimit.number(), duration.number(), now);
         queue.add(name, name, enabled, now);
@@ -146,9 +182,7 @@ final class HudExtras {
     private void drawTargets(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
         int width = target.baseWidth();
         if (preview) {
-            Player player = client.player;
-            var profile = player == null ? client.getGameProfile() : player.getGameProfile();
-            drawTarget(graphics, client.font, profile, "VibePreview", 16, 20, 3, 0, 42, .8f, 0, 1, width);
+            drawTarget(graphics, client.font, TargetThemes.Data.of(client, null, .8f, 42, targetAbsorption.on()), 0, 1, width);
             return;
         }
         long now = millis();
@@ -163,21 +197,25 @@ final class HudExtras {
             float visibility = 1 - MenuCompositor.smooth((now - card.hit - linger.number() * 1000L) / 220f);
             if (visibility <= 0) continue;
             var info = client.player.connection.getPlayerInfo(player.getUUID());
-            float health = player.getHealth(), max = player.getMaxHealth();
-            drawTarget(graphics, client.font, player.getGameProfile(), player.getName().getString(), health, max,
-                    player.getAbsorptionAmount(), player.hurtTime, info == null ? -1 : info.getLatency(),
-                    card.display, slot++ * 46, visibility, width);
+            var data = TargetThemes.Data.of(client, player, card.display,
+                    targetPing.on() && info != null ? info.getLatency() : -1, targetAbsorption.on());
+            drawTarget(graphics, client.font, data, slot++ * (target.baseHeight() + 6), visibility, width);
         }
     }
 
-    private void drawTarget(GuiGraphicsExtractor graphics, Font font, com.mojang.authlib.GameProfile profile, String name,
-                            float hp, float max, float absorption, int hurt, int ping, float ratio, int top, float opacity, int width) {
-        boolean novoline = target.theme().equals("Novoline");
+    private void drawTarget(GuiGraphicsExtractor graphics, Font font, TargetThemes.Data data, int top, float opacity, int width) {
         int x = Math.round((1 - opacity) * 7);
+        if (TargetThemes.draw(graphics, font, target.theme(), data, x, top, width, opacity,
+                targetColors.on(), targetThunderArt.on(), targetPercent.on(), targetTint.on())) return;
+        boolean novoline = target.theme().equals("Novoline");
+        var profile = data.profile();
+        String name = data.name();
+        float hp = data.hp(), max = data.max(), absorption = data.absorption(), ratio = data.ratio();
+        int hurt = targetTint.on() ? data.hurt() : 0, ping = data.ping();
         if (novoline) {
             graphics.fill(x, top, x + width, top + 40, alpha(0x1d1d1d, opacity));
             graphics.fill(x + 1, top + 2, x + width - 1, top + 38, alpha(0x282828, opacity));
-        } else surface(graphics, target, x, top, width, 40);
+        } else surface(graphics, target, x, top, width, target.baseHeight());
         if (opacity > .3f) PlayerFaceExtractor.extractRenderState(graphics, ResolvableProfile.createResolved(profile),
                 x + (novoline ? 2 : 5), top + (novoline ? 2 : 5), novoline ? 35 : 30);
         if (hurt > 0) graphics.fill(x + 5, top + 5, x + 35, top + 35, Math.min(95, hurt * 8) << 24 | 0xfe2e4e);
@@ -244,7 +282,7 @@ final class HudExtras {
 
     private void drawNotifications(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
         if (preview) {
-            notification(graphics, client.font, "FullBright", true, 0, 0, 1, .73f);
+            notification(graphics, client.font, "FullBright", "", true, 0, 0, 1, .73f);
             return;
         }
         long now = millis();
@@ -261,12 +299,12 @@ final class HudExtras {
             int offset = Math.round((upward ? -1 : 1) * stride * slot);
             int cardTop = top + Math.round(offset * notifications.scale());
             if (cardTop >= 0 && cardTop + height <= graphics.guiHeight()) {
-                notification(graphics, client.font, entry.name, entry.enabled, slide, offset, amount, entry.remaining(now));
+                notification(graphics, client.font, entry.name, entry.detail, entry.enabled, slide, offset, amount, entry.remaining(now));
             }
         }
     }
 
-    private void notification(GuiGraphicsExtractor graphics, Font font, String name, boolean enabled, int x, int y,
+    private void notification(GuiGraphicsExtractor graphics, Font font, String name, String detail, boolean enabled, int x, int y,
                               float opacity, float progress) {
         if (opacity <= 0) return;
         int w = notifications.baseWidth(), h = notifications.baseHeight();
@@ -283,19 +321,21 @@ final class HudExtras {
         int center = y + h / 2 - 1;
         if (notificationIcons.on()) {
             Glass.round(graphics, x + 7, center - 8, 16, 16, 8, alpha(accent, .20f * opacity));
-            graphics.centeredText(font, enabled ? "+" : "−", x + 15, center - 4, alpha(accent, opacity));
+            graphics.centeredText(font, detail.isEmpty() ? enabled ? "+" : "−" : "i", x + 15, center - 4, alpha(accent, opacity));
         }
         int textLeft = x + (notificationIcons.on() ? 29 : 9);
         int textRight = x + w - 7;
-        if (notificationState.on()) {
+        if (notificationState.on() && detail.isEmpty()) {
             String state = enabled ? "On" : "Off";
             int pill = font.width(state) + 10;
             Glass.round(graphics, textRight - pill, center - 7, pill, 14, 6, alpha(accent, .18f * opacity));
             graphics.centeredText(font, state, textRight - pill / 2, center - 4, alpha(accent, opacity));
             textRight -= pill + 5;
         }
-        graphics.text(font, Glass.fit(font, name, textRight - textLeft), textLeft, center - 4,
-                alpha(0xf0f3f8, opacity), false);
+        graphics.text(font, Glass.fit(font, name, textRight - textLeft), textLeft,
+                center - (detail.isEmpty() ? 4 : 9), alpha(0xf0f3f8, opacity), false);
+        if (!detail.isEmpty()) graphics.text(font, Glass.fit(font, detail, textRight - textLeft),
+                textLeft, center + 2, alpha(0xb9cadd, opacity), false);
         if (notificationProgress.on()) {
             int remaining = Math.round((w - 22) * progress);
             graphics.fill(x + 11, y + h - 5, x + w - 11, y + h - 4, alpha(0xffffff, .10f * opacity));
@@ -356,6 +396,7 @@ final class HudExtras {
         final Player player;
         long hit, lastFrame;
         float display;
+        net.minecraft.world.item.ItemStack weapon = net.minecraft.world.item.ItemStack.EMPTY;
         TrackedTarget(Player player, long now) {
             this.player = player;
             hit = lastFrame = now;

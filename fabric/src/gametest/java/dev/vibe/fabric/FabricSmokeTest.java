@@ -24,6 +24,12 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitForScreen(VibeHome.class);
         context.waitTicks(6);
         context.takeScreenshot("vibe-home");
+        context.runOnClient(client -> client.gui.setScreen(new dev.vibe.fabric.screen.AprilColorQuiz(client.gui.screen())));
+        context.waitTicks(6);
+        context.takeScreenshot("vibe-april-quiz");
+        for (int i = 0; i < 10; i++) context.runOnClient(client ->
+                client.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_1, 0, 0, false)));
+        context.waitForScreen(VibeHome.class);
         click(context, "Alt Manager");
         context.waitForScreen(AccountsScreen.class);
         click(context, "Random offline");
@@ -87,13 +93,62 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             context.waitTicks(2);
         }
         context.takeScreenshot("vibe-clickgui");
+        click(context, "Tools");
+        click(context, "ESP Editor");
+        click(context, "Chests");
+        context.waitTicks(2);
+        context.takeScreenshot("vibe-esp-editor");
+        click(context, "Back");
+        click(context, "Block ESP Editor");
+        context.waitTicks(2);
+        context.takeScreenshot("vibe-block-editor");
+        click(context, "Back");
+        click(context, "Config Profiles");
+        context.runOnClient(client -> {
+            var input = client.gui.screen().children().stream()
+                    .filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                    .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
+            input.setValue("Smoke profile");
+        });
+        click(context, "Save current");
+        click(context, "Load");
+        click(context, "Back");
+        click(context, "Friend Editor");
+        context.runOnClient(client -> {
+            var inputs = client.gui.screen().children().stream()
+                    .filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                    .map(net.minecraft.client.gui.components.EditBox.class::cast).toList();
+            inputs.get(0).setValue("VibePreview");
+            inputs.get(1).setValue("PreviewFriend");
+        });
+        click(context, "Add");
+        if (!"PreviewFriend".equals(VibeFabric.FRIENDS.find("vibepreview").alias()))
+            throw new AssertionError("Friend alias was not added to the roster");
+        context.waitTicks(6);
+        context.takeScreenshot("vibe-friend-editor");
+        click(context, "Remove");
+        if (VibeFabric.FRIENDS.find("VibePreview") != null) throw new AssertionError("Friend was not removed");
+        click(context, "Back");
+        click(context, "Back");
         click(context, "HUD Editor");
         context.waitForScreen(HudEditor.class);
         for (String widget : java.util.List.of("Custom Chat", "Custom Hotbar", "Custom Health", "Custom Tab",
-                "Target HUD", "Scoreboard", "Notifications")) {
+                "Target HUD", "Scoreboard", "Notifications", "Custom GUIs")) {
             click(context, widget);
             click(context, "Off");
         }
+        click(context, "Target HUD");
+        click(context, "Novoline");
+        click(context, "Diablo");
+        click(context, "Diablo");
+        click(context, "Novoline");
+        context.runOnClient(client -> client.gui.screen().mouseScrolled(25, 110, 0, -2));
+        click(context, "Radar");
+        click(context, "Off");
+        click(context, "Mode · Radar");
+        click(context, "Kill Feed");
+        click(context, "Off");
+        context.runOnClient(client -> client.gui.screen().mouseScrolled(25, 110, 0, 3));
         click(context, "Custom Hotbar");
         click(context, "+");
         context.takeScreenshot("vibe-hud-editor");
@@ -140,6 +195,28 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             });
             context.waitTicks(6);
             context.takeScreenshot("vibe-target-score-notifications");
+            session.getServer().runCommand("tellraw @p {\"translate\":\"death.attack.player\",\"with\":[\"Player0\",\"VibePreview\"]}");
+            context.waitTicks(12);
+            context.takeScreenshot("vibe-radar-kill-feed");
+            session.getServer().runCommand("effect give @p minecraft:speed 120 0 true");
+            context.runOnClient(client -> client.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(client.player)));
+            context.waitForScreen(net.minecraft.client.gui.screens.inventory.InventoryScreen.class);
+            context.waitTicks(5);
+            context.takeScreenshot("vibe-themed-inventory");
+            context.runOnClient(client -> client.gui.screen().onClose());
+            for (String theme : java.util.List.of("Adjust", "Diablo", "Tenacity", "Rise", "Zeroday", "ThunderHack", "NurikZapen",
+                    "NurikZapen Mini", "CelkaPasta", "LiquidBounce", "Novoline", "LiquidGlass", "Lavalamp")) {
+                context.runOnClient(client -> {
+                    var config = new java.util.Properties();
+                    config.setProperty("hud.target_hud.theme", theme);
+                    VibeFabric.HUD.load(config);
+                    var target = client.level.getEntity(264000);
+                    if (target instanceof RemotePlayer player) VibeFabric.HUD.recordAttack(client, player);
+                });
+                context.waitTicks(2);
+                if (theme.equals("LiquidBounce") || theme.equals("Zeroday"))
+                    context.takeScreenshot("vibe-target-" + theme.toLowerCase(java.util.Locale.ROOT));
+            }
             context.runOnClient(client -> {
                 client.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal("Vibe custom chat preview")
                         .withStyle(style -> style.withClickEvent(new net.minecraft.network.chat.ClickEvent.SuggestCommand("/help"))));
@@ -176,6 +253,66 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             });
             context.waitTicks(20);
             context.takeScreenshot("vibe-world-shader-esp");
+            var modelFolder = dev.vibe.fabric.render.FabricModels.folder(true);
+            var avatarFolder = dev.vibe.fabric.render.FabricModels.folder(false);
+            try {
+                java.nio.file.Files.createDirectories(modelFolder);
+                java.nio.file.Files.createDirectories(avatarFolder);
+                java.nio.file.Files.writeString(modelFolder.resolve("Preview.obj"), """
+                        v 0 0 0
+                        v .3 0 0
+                        v 0 2 0
+                        v 0 .4 .1
+                        f 1 2 4
+                        f 1 4 3
+                        f 4 2 3
+                        f 1 3 2
+                        """);
+                java.nio.file.Files.copy(modelFolder.resolve("Preview.obj"), avatarFolder.resolve("Preview.obj"));
+            } catch (java.io.IOException error) { throw new AssertionError(error); }
+            context.runOnClient(client -> {
+                var visual = VibeFabric.MODULES.visuals;
+                visual.customModels.enabled().set("On");
+                visual.swordFile.set("Preview.obj");
+                visual.avatarFile.set("Preview.obj");
+                visual.modelOtherPlayers.set("On");
+                VibeFabric.MODULES.players.module.enabled().set("Off");
+                visual.itemGlow.enabled().set("On");
+                visual.cosmetics.enabled().set("On");
+                visual.fireflies.set("On");
+                visual.crosshair.enabled().set("On");
+                visual.collision.module.enabled().set("On");
+                visual.movementPredictor.enabled().set("On");
+                visual.tntEsp.enabled().set("On");
+                visual.fakePlayer.enabled().set("On");
+                visual.saturation.enabled().set("On");
+                visual.motionBlur.enabled().set("On");
+                visual.itemPhysics.enabled().set("On");
+                visual.glint.enabled().set("On");
+                visual.chunkAnimation.enabled().set("On");
+                visual.animations.enabled().set("On");
+                visual.ambience.enabled().set("On");
+                visual.customSun.set("On");
+                visual.fog.set("On");
+                client.options.keyUse.setDown(true);
+            });
+            session.getServer().runCommand("execute at @p run summon minecraft:tnt ~ ~ ~5 {fuse:140}");
+            context.waitTicks(25);
+            context.waitFor(client -> VibeFabric.MODELS.status(true).contains("triangles")
+                    && VibeFabric.MODELS.status(false).contains("triangles"), 100);
+            context.takeScreenshot("vibe-world-visuals");
+            context.runOnClient(client -> {
+                client.options.keyUse.setDown(false);
+                VibeFabric.MODULES.visuals.freecam.enabled().set("On");
+                client.options.keyUp.setDown(true);
+            });
+            context.waitTicks(7);
+            context.runOnClient(client -> {
+                if (client.gameRenderer.mainCamera().position().distanceToSqr(client.player.getEyePosition()) < 2)
+                    throw new AssertionError("The detached camera did not move independently");
+                client.options.keyUp.setDown(false);
+                VibeFabric.MODULES.visuals.freecam.enabled().set("Off");
+            });
             context.runOnClient(client -> {
                 var outline = client.getShaderManager().getPostChain(dev.vibe.fabric.render.ShaderEsp.CHAIN,
                         java.util.Set.of(net.minecraft.client.renderer.LevelTargetBundle.MAIN_TARGET_ID,
@@ -191,7 +328,25 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 if (dev.vibe.input.ClickStats.leftCps() != 1 || dev.vibe.input.ClickStats.rightCps() != 1) {
                     throw new AssertionError("Native click statistics did not count both mouse buttons");
                 }
+                client.gui.setScreen(new net.minecraft.client.gui.screens.PauseScreen(true));
             });
+            click(context, "Vibe Tools");
+            click(context, "Camera Rig");
+            click(context, "Capture pose");
+            if (dev.vibe.fabric.render.CameraRoute.saved().size() != 1) throw new AssertionError("Camera pose was not saved");
+            click(context, "Back");
+            click(context, "Back");
+            context.runOnClient(client -> client.gui.screen().onClose());
+            session.getServer().runCommand("kill @p");
+            context.waitForScreen(net.minecraft.client.gui.screens.DeathScreen.class);
+            click(context, "Explore");
+            context.waitTicks(5);
+            context.runOnClient(client -> {
+                if (!(client.gui.screen() instanceof dev.vibe.fabric.screen.WorldTools.DeathReview) || !VibeFabric.CAMERA.flying())
+                    throw new AssertionError("Death explorer did not detach the camera");
+            });
+            context.takeScreenshot("vibe-death-explorer");
+            click(context, "Back to death screen");
         }
     }
     private static void click(ClientGameTestContext context, String label) {

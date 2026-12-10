@@ -59,19 +59,20 @@ public final class HudEditor extends Screen {
             }
         }
         int half = (rightWidth - 16) / 2;
-        if (!themesOpen) control(inspector + 6, y + 130, half, "−", false, () -> { selected.scale.adjust(-1); changed(); });
-        if (!themesOpen) control(inspector + 10 + half, y + 130, rightWidth - 16 - half, "+", false,
+        if (!themesOpen && selected != hud.containers.element) control(inspector + 6, y + 130, half, "−", false, () -> { selected.scale.adjust(-1); changed(); });
+        if (!themesOpen && selected != hud.containers.element) control(inspector + 10 + half, y + 130, rightWidth - 16 - half, "+", false,
                 () -> { selected.scale.adjust(1); changed(); });
         if (!themesOpen) {
             int optionY = y + 152;
-            for (var option : hud.options(selected).stream().skip(settingsScroll).toList()) {
+            for (var option : hud.options(selected).stream().filter(dev.vibe.fabric.module.Modules.Option::visible).skip(settingsScroll).toList()) {
                 if (optionY + 18 > height - 35) break;
                 if (option.numeric()) {
                     int top = optionY;
                     control(inspector + 6, top, 18, "−", false, () -> { option.adjust(-1); changed(); });
                     control(width - x - 24, top, 18, "+", false, () -> { option.adjust(1); changed(); });
                 } else {
-                    control(inspector + 6, optionY, rightWidth - 12, option.label(), option.on(),
+                    String label = option.choices().contains("On") ? option.label() : option.label() + " · " + option.value();
+                    control(inspector + 6, optionY, rightWidth - 12, label, option.on(),
                             () -> { option.adjust(1); changed(); });
                 }
                 optionY += 19;
@@ -117,7 +118,7 @@ public final class HudEditor extends Screen {
         g.fill(previewLeft, y, previewLeft + previewWidth, height - y, 0x36050b17);
         g.enableScissor(previewLeft, y, previewLeft + previewWidth, height - y);
         for (Element element : hud.elements) {
-            if (element.shown.on() || element == selected) element.draw(g, left(element), top(element), true, ratio());
+            if (element == selected || (element.shown.on() && element != hud.containers.element)) element.draw(g, left(element), top(element), true, ratio());
         }
         int left = left(selected), top = top(selected);
         int right = left + previewWidth(selected), bottom = top + previewHeight(selected);
@@ -132,10 +133,10 @@ public final class HudEditor extends Screen {
         Glass.text(g, font, selected.name, inspector + 6, y + 9, Glass.TEXT);
         Glass.text(g, font, "Visibility", inspector + 6, y + 32, Glass.MUTED);
         Glass.text(g, font, "Theme", inspector + 6, y + 74, Glass.MUTED);
-        if (!themesOpen) Glass.text(g, font, "Scale " + selected.scale.number() + "%", inspector + 6, y + 117, Glass.MUTED);
+        if (!themesOpen && selected != hud.containers.element) Glass.text(g, font, "Scale " + selected.scale.number() + "%", inspector + 6, y + 117, Glass.MUTED);
         if (!themesOpen) {
             int optionY = y + 157;
-            for (var option : hud.options(selected).stream().skip(settingsScroll).toList()) {
+            for (var option : hud.options(selected).stream().filter(dev.vibe.fabric.module.Modules.Option::visible).skip(settingsScroll).toList()) {
                 if (optionY + 13 > height - 35) break;
                 if (option.numeric()) g.centeredText(font, option.label() + " " + option.value(),
                         (inspector + width - x) / 2, optionY, Glass.TEXT);
@@ -162,7 +163,7 @@ public final class HudEditor extends Screen {
             return true;
         }
         if (mouseX >= inspector && mouseX < width - x && Math.abs(vertical) > 0) {
-            int size = themesOpen ? selected.style.choices().size() : hud.options(selected).size();
+            int size = themesOpen ? selected.style.choices().size() : (int)hud.options(selected).stream().filter(dev.vibe.fabric.module.Modules.Option::visible).count();
             int start = y + (themesOpen ? 109 : 152);
             int visible = Math.max(1, (height - 35 - start + 1) / 19);
             settingsScroll = Math.clamp(settingsScroll - (int)Math.signum(vertical), 0, Math.max(0, size - visible));
@@ -176,7 +177,7 @@ public final class HudEditor extends Screen {
         if (event.buttonInfo().isLeftMouse() && event.x() >= previewLeft && event.x() < inspector - 6) {
             var elements = hud.elements.reversed();
             for (Element element : elements) {
-                if (!element.shown.on() && selected != element) continue;
+                if (element == hud.containers.element || (!element.shown.on() && selected != element)) continue;
                 int left = left(element), top = top(element);
                 int right = left + previewWidth(element), bottom = top + previewHeight(element);
                 if (event.x() < left || event.x() >= right || event.y() < top || event.y() >= bottom) continue;

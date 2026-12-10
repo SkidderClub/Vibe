@@ -39,6 +39,11 @@ abstract class TabHudMixin {
     @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
     private void vibe$customTab(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         var element = VibeFabric.HUD.tab;
+        if (VibeFabric.HUD.islandTab() && minecraft.player != null && !(minecraft.gui.screen() instanceof dev.vibe.fabric.screen.HudEditor)) {
+            setVisible(false);
+            ci.cancel();
+            return;
+        }
         if (!HudOverlays.active(element)) return;
         var scoreboard = minecraft.level.getScoreboard();
         if (vibe$scoreboard != scoreboard) {

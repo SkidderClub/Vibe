@@ -1,5 +1,7 @@
 {
   "key.category.vibe.client": "Vibe",
   "key.vibe.clickgui": "Open Vibe ClickGUI",
-  "key.vibe.hud_editor": "Open Vibe HUD Editor"
+  "key.vibe.hud_editor": "Open Vibe HUD Editor",
+  "key.vibe.bookmark": "Bookmark Vibe session",
+  "key.vibe.free_look": "FreeLook"
 }

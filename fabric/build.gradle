@@ -20,6 +20,10 @@ dependencies {
     include 'org.apache.httpcomponents:httpcore:4.4.16'
     include 'commons-logging:commons-logging:1.2'
 
+    implementation 'javazoom:jlayer:1.0.1'
+    include 'javazoom:jlayer:1.0.1'
+    implementation 'org.sejda.imageio:webp-imageio:0.1.6'
+    include 'org.sejda.imageio:webp-imageio:0.1.6'
     testImplementation 'junit:junit:4.13.2'
 }
 
@@ -32,8 +36,15 @@ sourceSets.main.java {
     include 'dev/vibe/fabric/**'
     include 'dev/vibe/combat/RotationMath.java'
     include 'dev/vibe/ui/menu/MenuPalette.java'
+    include 'dev/vibe/ui/menu/AprilColorPlates.java'
     include 'dev/vibe/feedback/ModuleNotifications.java'
     include 'dev/vibe/input/ClickStats.java'
+    include 'dev/vibe/media/MediaTrack.java', 'dev/vibe/media/AudioSpectrum.java', 'dev/vibe/media/WindowsMediaBridge.java'
+    include 'dev/vibe/media/RadioPlayer.java', 'dev/vibe/media/IcyInputStream.java'
+    include 'dev/vibe/model/BodyPart.java', 'dev/vibe/model/MeshData.java', 'dev/vibe/model/Matrix.java'
+    include 'dev/vibe/model/ModelLoader.java', 'dev/vibe/model/GltfLoader.java', 'dev/vibe/model/ObjLoader.java'
+    include 'dev/vibe/model/ModelLoadOptions.java', 'dev/vibe/model/ModelImages.java', 'dev/vibe/model/ModelFiles.java'
+    include 'dev/vibe/model/Simplifier.java', 'dev/vibe/model/PreparedModel.java', 'dev/vibe/model/PlayerFitter.java', 'dev/vibe/model/SwordFitter.java'
     include 'dev/vibe/ui/server/ServerBrowserLayout.java'
     include 'dev/vibe/movement/OrbitSteering.java'
     include 'dev/vibe/account/Account.java'
@@ -66,6 +77,7 @@ processResources {
         include 'assets/vibe/branding/ghost-static.png'
     }
     from('../src/main/resources/assets/vibe/novoline/pixel.png') { into 'assets/vibe/textures/font'; rename { 'novoline.png' } }
+    from('../src/main/resources') { include 'assets/vibe/targethud/thunderhack/thud.png', 'assets/vibe/media/**' }
     from('../src/main/resources/assets/vibe/scaffold/nunito-semibold.ttf') { into 'assets/vibe/font' }
 }
 

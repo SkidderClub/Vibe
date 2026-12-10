@@ -1,5 +1,6 @@
 package dev.vibe.fabric.mixin;
 
+import dev.vibe.fabric.screen.AprilColorQuiz;
 import dev.vibe.fabric.screen.VibeHome;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
@@ -19,7 +20,7 @@ abstract class GuiMixin {
     private Screen vibe$title(Screen screen) {
         if (minecraft.isDemo()) return screen;
         if ((screen == null && minecraft.level == null) || (screen != null && screen.getClass() == TitleScreen.class)) {
-            return new VibeHome();
+            return AprilColorQuiz.title();
         }
         if (screen != null && screen.getClass() == net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen.class) {
             Screen parent = ((MultiplayerParent) screen).vibe$parent();

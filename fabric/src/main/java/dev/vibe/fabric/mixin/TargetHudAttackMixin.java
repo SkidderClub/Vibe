@@ -12,11 +12,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(MultiPlayerGameMode.class)
 abstract class TargetHudAttackMixin {
-    @Inject(method = "attack", at = @At("RETURN"))
+    @Inject(method = "attack", at = @At("HEAD"))
     private void vibe$recordOutgoingAttack(Player player, Entity entity, CallbackInfo ci) {
         var client = Minecraft.getInstance();
-        if (player == client.player && !player.isSpectator() && entity instanceof Player target) {
-            VibeFabric.HUD.recordAttack(client, target);
-        }
+        if (player != client.player || player.isSpectator()) return;
+        if (entity instanceof Player target) VibeFabric.HUD.recordAttack(client, target);
+        if (entity instanceof net.minecraft.world.entity.LivingEntity living) VibeFabric.VISUAL_FEEDBACK.attack(living);
     }
 }
