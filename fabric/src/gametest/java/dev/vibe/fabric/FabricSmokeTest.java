@@ -25,7 +25,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.takeScreenshot("vibe-home");
         click(context, "Alt Manager");
         context.waitForScreen(AccountsScreen.class);
-        click(context, "Random");
+        click(context, "Random offline");
         context.takeScreenshot("vibe-accounts");
         click(context, "Back");
         context.waitForScreen(VibeHome.class);
@@ -35,7 +35,8 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         click(context, "Licenses");
         click(context, "Back");
         click(context, "Changelog");
-        click(context, "Back");
+        context.waitTicks(4);
+        click(context, "Close");
         click(context, "Themes");
         for (String preset : VibeFabric.MODULES.menuBackground.choices()) {
             click(context, preset);
@@ -44,10 +45,29 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         click(context, "Prestige");
         context.takeScreenshot("vibe-themes");
         click(context, "Done");
-        context.runOnClient(client -> client.options.skipMultiplayerWarning = true);
+        context.runOnClient(client -> {
+            client.options.skipMultiplayerWarning = true;
+            var servers = new net.minecraft.client.multiplayer.ServerList(client);
+            servers.load();
+            servers.add(new net.minecraft.client.multiplayer.ServerData("Vibe Local Preview", "127.0.0.1:9",
+                    net.minecraft.client.multiplayer.ServerData.Type.OTHER), false);
+            servers.save();
+        });
         click(context, "Multiplayer");
         context.waitForScreen(VibeMultiplayer.class);
         context.takeScreenshot("vibe-multiplayer");
+        context.runOnClient(client -> {
+            var screen = (VibeMultiplayer)client.gui.screen();
+            var list = screen.children().stream().filter(net.minecraft.client.gui.screens.multiplayer.ServerSelectionList.class::isInstance)
+                    .map(net.minecraft.client.gui.screens.multiplayer.ServerSelectionList.class::cast).findFirst().orElseThrow();
+            var search = screen.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                    .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
+            search.setValue("A server that does not exist");
+            if (!list.children().isEmpty()) throw new AssertionError("Search did not filter the server list");
+            search.setValue("local preview");
+            if (list.children().size() != 1) throw new AssertionError("Search did not restore the matching server");
+            search.setValue("");
+        });
         context.runOnClient(client -> client.gui.screen().onClose());
         context.waitForScreen(VibeHome.class);
         context.runOnClient(client -> client.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_RSHIFT, 0, 0, false)));
@@ -63,8 +83,11 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.takeScreenshot("vibe-clickgui");
         click(context, "HUD Editor");
         context.waitForScreen(HudEditor.class);
-        click(context, "Keystrokes");
-        click(context, "Off");
+        for (String widget : java.util.List.of("Custom Chat", "Custom Hotbar", "Custom Health", "Custom Tab")) {
+            click(context, widget);
+            click(context, "Off");
+        }
+        click(context, "Custom Hotbar");
         click(context, "+");
         context.takeScreenshot("vibe-hud-editor");
         click(context, "Done");
@@ -74,6 +97,8 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             context.waitFor(client -> client.player != null && client.level != null && client.gui.screen() == null, 300);
             session.getServer().runCommand("execute at @p run fill ~-4 ~-1 ~-4 ~4 ~-1 ~8 minecraft:stone");
             session.getServer().runCommand("execute at @p run setblock ~1 ~ ~4 minecraft:chest");
+            session.getServer().runCommand("give @p minecraft:diamond_sword[minecraft:enchantments={sharpness:1}]");
+            context.waitFor(client -> client.player.getInventory().getItem(0).hasFoil(), 120);
             context.waitFor(client -> client.level.getBlockEntity(client.player.blockPosition().offset(1, 0, 4))
                     instanceof ChestBlockEntity, 160);
             context.runOnClient(client -> {
@@ -95,6 +120,27 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             });
             context.waitTicks(20);
             context.takeScreenshot("vibe-world-esp");
+            context.runOnClient(client -> {
+                client.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal("Vibe custom chat preview")
+                        .withStyle(style -> style.withClickEvent(new net.minecraft.network.chat.ClickEvent.SuggestCommand("/help"))));
+                client.gui.setScreen(new net.minecraft.client.gui.screens.ChatScreen("", false));
+            });
+            context.waitTicks(4);
+            context.takeScreenshot("vibe-custom-chat");
+            context.runOnClient(client -> {
+                var screen = client.gui.screen();
+                client.setLastInputType(InputType.MOUSE);
+                int y = client.getWindow().getGuiScaledHeight() - 53;
+                screen.mouseClicked(new MouseButtonEvent(20, y, new MouseButtonInfo(1, 0)), false);
+                var input = screen.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                        .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
+                if (!"/help".equals(input.getValue())) throw new AssertionError("Styled chat did not preserve the native click event");
+                screen.onClose();
+                client.options.keyPlayerList.setDown(true);
+            });
+            context.waitTicks(7);
+            context.takeScreenshot("vibe-custom-tab");
+            context.runOnClient(client -> client.options.keyPlayerList.setDown(false));
             context.runOnClient(client -> {
                 VibeFabric.MODULES.players.glow.set("On");
                 VibeFabric.MODULES.players.fire.set("On");

@@ -1,0 +1,80 @@
+#version 330
+#extension GL_ARB_separate_shader_objects : require
+#include <minecraft:globals.glsl>
+
+uniform sampler2D Sampler0;
+layout(location = 0) in vec2 texCoord0;
+layout(location = 1) in vec4 vertexColor;
+layout(location = 0) out vec4 fragColor;
+
+float seeded(float value) { return fract(sin(value * 12.9898 + 78.233) * 43758.5453); }
+float unite(float a, float b, float amount) {
+    float h = clamp(.5 + .5 * (b - a) / amount, 0., 1.);
+    return mix(b, a, h) - amount * h * (1. - h);
+}
+
+void main() {
+    int state = int(vertexColor.a * 255. + .5);
+    float scale = float(max(1, state & 15));
+    bool window = (state & 16) != 0;
+    float hover = float(state >> 5) / 7.;
+    vec2 size = 1. / max(fwidth(texCoord0), vec2(.00001));
+    float radius = min(scale * (window ? 14. : 10.), min(size.x, size.y) * .5);
+    vec2 local = (texCoord0 - .5) * size;
+    vec2 q = abs(local) - size * .5 + radius;
+    float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - radius;
+    float pane = 1. - smoothstep(-.8, .15, d);
+    if (pane <= 0.) discard;
+    vec2 outward = local - clamp(local, -size * .5 + radius, size * .5 - radius);
+    outward /= max(length(outward), .001);
+    float rim = exp(-abs(d + scale * .35) / max(.7, scale * .65));
+    float inner = exp(-abs(d + scale * 2.6) / max(.8, scale * .9));
+    float highlight = clamp(dot(outward, normalize(vec2(-.55, -.85))), 0., 1.);
+    vec3 accent = vertexColor.rgb;
+    vec3 tint = mix(vec3(.021,.033,.052), accent, window ? .17 : .22);
+    float alpha = window ? .36 : .40 + .12 * hover;
+    vec3 color = tint * alpha;
+
+    float time = GameTime * 1200.;
+    vec2 p = vec2(texCoord0.x * size.x / size.y, 1. - texCoord0.y);
+    float wax = min(p.y - .105 - .008 * sin(p.x * 7. + time * .7) - .006 * sin(p.x * 12. - time * .46),
+                    .925 + .009 * sin(p.x * 6.2 - time * .47) + .005 * sin(p.x * 13. + time * .61) - p.y);
+    if (window) {
+        time += seeded(dot(floor(size + .5), vec2(.011, .019))) * 11.;
+        for (int i = 0; i < 8; i++) {
+            float n = float(i);
+            float seed = seeded(n + 1.7);
+            float life = 8.5 + 3. * seeded(n + 7.1);
+            float period = life + 4. + 4. * seeded(n + 12.8);
+            float clock = time + n * 2.31;
+            float age = mod(clock, period);
+            if (age >= life) continue;
+            float r = (.038 + .033 * seeded(n * 3.1 + floor(clock / period) * 7.3 + 19.)) * (.85 + .15 * seed);
+            float travel = smoothstep(.55, life, age);
+            float arrival = smoothstep(.76, 1., travel);
+            vec2 center = vec2((.09 + n * .117 + sin(travel * 4.4 + seed * 6.28) * (.018 + .018 * seed)) * size.x / size.y,
+                    .105 - r * .8 + travel * (.82 + r * 2.85));
+            vec2 stretch = vec2(.87 + .065 * sin(age * 1.15 + seed * 6.28) + .26 * arrival,
+                    1.16 - .08 * sin(age * 1.15 + seed * 6.28) - .34 * arrival);
+            float angle = .23 * sin(age * .71 + seed * 6.28);
+            vec2 offset = mat2(cos(angle), -sin(angle), sin(angle), cos(angle)) * (p - center);
+            r *= .35 + .65 * smoothstep(0., .85, age);
+            vec2 shape = offset / (stretch * r);
+            float bend = shape.y / sqrt(1. + .25 * shape.y * shape.y);
+            shape.x = shape.x * (1. + .12 * bend) + .23 * sin(age * .62 + seed * 8.) * (bend * bend - .25);
+            wax = unite(wax, (length(shape) - 1.) * r * min(stretch.x, stretch.y), max(.012, r * .58));
+        }
+    }
+    float solid = 1. - smoothstep(-1. / size.y, 1. / size.y, wax);
+    vec3 light = mix(accent, vec3(1.), .40);
+    float halo = exp(-max(wax, 0.) / .030) * (1. - solid);
+    float liquid = window ? .72 * solid : .075 * solid;
+    vec3 waxColor = mix(accent * .72, light, .44 + .42 * clamp(-wax * 12., 0., 1.));
+    color = waxColor * liquid + color * (1. - liquid);
+    alpha = mix(alpha, 1., liquid);
+    color += light * halo * (window ? .18 : .065 + hover * .14);
+    float sheen = rim * (.16 + highlight * .37 + hover * .25) + inner * .055;
+    color = mix(color, light, sheen);
+    alpha = max(alpha, sheen);
+    fragColor = vec4(color / max(alpha, .001), alpha * pane);
+}

@@ -52,7 +52,7 @@ final class Glass {
 
     static final int TEXT = 0xffedf6fa;
     static final int MUTED = 0xffa7bdc8;
-    private static final long EPOCH = System.nanoTime();
+
     private static final FontDescription MENU_FONT = new FontDescription.Resource(Identifier.fromNamespaceAndPath("vibe", "menu"));
 
     private Glass() { }
@@ -74,6 +74,21 @@ final class Glass {
     static void buttonFace(GuiGraphicsExtractor graphics, Font font, Theme theme, int x, int y, int width, int height,
                            String label, String detail, int inset, float hover, boolean primary, boolean active) {
         int base = activeAccent(theme);
+        if (theme == Theme.LAVALAMP) {
+            LegacyMenuPaint.glass(graphics, x, y, width, height, base,
+                    false, active ? Math.max(primary ? .28f : 0f, hover) : 0f);
+            int color = active ? 0xfff2f3f5 : MUTED;
+            String value = LegacyMenuFont.BODY.fit(label, width - 14 - inset);
+            if (detail.isEmpty()) LegacyMenuFont.BODY.centered(graphics, value, x, y, width, height, color);
+            else {
+                String subtitle = LegacyMenuFont.SMALL.fit(detail, width - 24 - inset);
+                float body = LegacyMenuFont.BODY.height(value), small = LegacyMenuFont.SMALL.height(subtitle);
+                float top = y + (height - body - small - 6) / 2;
+                LegacyMenuFont.BODY.draw(graphics, value, x + 12 + inset, top, color);
+                LegacyMenuFont.SMALL.draw(graphics, subtitle, x + 12 + inset, top + body + 6, MUTED);
+            }
+            return;
+        }
         int accent = active ? (primary ? 160 : 62) + (int)(hover * 80) : 26;
         round(graphics, x, y, width, height, theme.radius, alpha(base, accent));
         round(graphics, x + 1, y + 1, width - 2, height - 2, theme.radius - 1, theme.control);
@@ -108,56 +123,25 @@ final class Glass {
     }
 
     static void field(GuiGraphicsExtractor graphics, Theme theme, int x, int y, int width, int height, boolean focused) {
+        if (theme == Theme.LAVALAMP) {
+            LegacyMenuPaint.glass(graphics, x, y, width, height, activeAccent(theme), false, focused ? .65f : 0f);
+            return;
+        }
         round(graphics, x, y, width, height, theme.radius, alpha(activeAccent(theme), focused ? 180 : 85));
         round(graphics, x + 1, y + 1, width - 2, height - 2, theme.radius - 1, theme.control);
     }
 
     static void panel(GuiGraphicsExtractor graphics, Theme theme, int x, int y, int width, int height) {
+        if (theme == Theme.LAVALAMP) {
+            LegacyMenuPaint.glass(graphics, x, y, width, height, activeAccent(theme), true, 0);
+            return;
+        }
         round(graphics, x, y, width, height, theme.radius, alpha(activeAccent(theme), 92));
         round(graphics, x + 1, y + 1, width - 2, height - 2, theme.radius - 1, theme.canvas);
         if (theme == Theme.SKEET) {
             graphics.fillGradient(x + 2, y + 2, x + width / 2, y + 3, 0xff64bcc8, 0xffab7db3);
             graphics.fillGradient(x + width / 2, y + 2, x + width - 2, y + 3, 0xffab7db3, 0xffb7ce72);
         }
-        if (theme != Theme.LAVALAMP || width < 42 || height < 42) return;
-        graphics.enableScissor(x + 4, y + 4, x + width - 4, y + height - 4);
-        int accent = activeAccent(theme);
-        double time = (System.nanoTime() - EPOCH) / 1e9 + x * .057 + y * .081 + width * .014;
-        graphics.fillGradient(x + 2, y + 3, x + width - 2, y + height * 13 / 100,
-                alpha(accent, 92), alpha(accent, 0));
-        graphics.fillGradient(x + 2, y + height * 77 / 100, x + width - 2, y + height,
-                alpha(accent, 0), alpha(accent, 155));
-        for (int i = 0; i < 5; i++) {
-            double lifetime = 8.5 + (i * 3 % 5) * .74, period = lifetime + 4;
-            double age = (time + i * 2.43) % period;
-            if (age >= lifetime) continue;
-            double phase = age / lifetime;
-            double travel = phase * phase * (3 - 2 * phase);
-            int center = x + (int)(width * (.12 + i * .185 + .035 * Math.sin(phase * 5 + i)));
-            int rise = y + height - (int)(travel * (height + 15));
-            double shape = Math.sin(age * 1.18 + i * 2.4);
-            int radius = Math.max(3, (int)(height * (.026 + (i * 3 % 5) * .005) * (.8 + .2 * Math.min(1, age))));
-            int radiusY = Math.max(2, (int)(radius * (1.20 + .19 * shape - .23 * travel)));
-            int opacity = (int)(117 - 45 * travel);
-            oval(graphics, center, rise, radius + 7, radiusY + 8, alpha(accent, opacity / 7));
-            oval(graphics, center, rise, radius + 3, radiusY + 4, alpha(accent, opacity / 4));
-            oval(graphics, center, rise, radius, radiusY, alpha(accent, opacity));
-            oval(graphics, center - radius / 5, rise - radiusY / 5, Math.max(1, radius * 2 / 3),
-                    Math.max(1, radiusY * 2 / 3), alpha(0x9fdfff, opacity / 4));
-        }
-        graphics.disableScissor();
-    }
-
-    private static void oval(GuiGraphicsExtractor graphics, int x, int y, int radiusX, int radiusY, int color) {
-        var pose = graphics.pose();
-        pose.pushMatrix().translate(x, y).scale(.5f);
-        radiusX *= 2;
-        radiusY *= 2;
-        for (int dy = -radiusY + 1; dy < radiusY; dy++) {
-            int dx = (int)(radiusX * Math.sqrt(1 - (double)dy * dy / (radiusY * radiusY)));
-            graphics.fill(-dx, dy, dx + 1, dy + 1, color);
-        }
-        pose.popMatrix();
     }
 
     private static void round(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int r, int color) {

@@ -39,6 +39,7 @@ public final class VibeFabric implements ClientModInitializer {
         ClientTickEvents.START_CLIENT_TICK.register(MoveFix::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             ESP.tick(client);
+            HUD.tick(client);
             while (hudEditor.consumeClick()) {
                 if (client.gui.screen() instanceof HudEditor editor) editor.onClose();
                 else if (client.gui.screen() == null) client.gui.setScreen(new HudEditor(null));

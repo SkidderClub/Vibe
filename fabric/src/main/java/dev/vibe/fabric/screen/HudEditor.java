@@ -16,6 +16,7 @@ public final class HudEditor extends Screen {
     private int x, y, heightAvailable, previewLeft, previewWidth, inspector;
     private double startMouseX, startMouseY;
     private boolean resizing, themesOpen;
+    private int firstRow, visibleRows, settingsScroll;
     private int startX, startY, startScale;
 
     public HudEditor(Screen parent) {
@@ -33,20 +34,25 @@ public final class HudEditor extends Screen {
         inspector = width - rightWidth - x;
         previewWidth = inspector - previewLeft - 6;
         int rowY = y + 26;
-        for (Element element : hud.elements) {
+        visibleRows = Math.max(1, (heightAvailable - 33) / 20);
+        firstRow = Math.clamp(firstRow, 0, Math.max(0, hud.elements.size() - visibleRows));
+        for (int i = firstRow; i < Math.min(hud.elements.size(), firstRow + visibleRows); i++) {
+            Element element = hud.elements.get(i);
             control(x + 6, rowY, leftWidth - 12, element.name, element == selected, () -> choose(element));
-            rowY += 21;
+            rowY += 20;
         }
         control(inspector + 6, y + 45, rightWidth - 12, selected.shown.value(),
                 selected.shown.on(), () -> { selected.shown.adjust(1); changed(); });
         control(inspector + 6, y + 87, rightWidth - 12, selected.style.value(), themesOpen,
-                () -> { themesOpen = !themesOpen; rebuildWidgets(); });
+                () -> { themesOpen = !themesOpen; settingsScroll = 0; rebuildWidgets(); });
         if (themesOpen) {
             int themeY = y + 109;
-            for (String style : selected.style.choices()) {
+            for (String style : selected.style.choices().stream().skip(settingsScroll).toList()) {
+                if (themeY + 18 > height - 35) break;
                 control(inspector + 6, themeY, rightWidth - 12, style, style.equals(selected.style.value()), () -> {
                     selected.style.set(style);
                     themesOpen = false;
+                    settingsScroll = 0;
                     changed();
                 });
                 themeY += 19;
@@ -56,21 +62,47 @@ public final class HudEditor extends Screen {
         if (!themesOpen) control(inspector + 6, y + 130, half, "−", false, () -> { selected.scale.adjust(-1); changed(); });
         if (!themesOpen) control(inspector + 10 + half, y + 130, rightWidth - 16 - half, "+", false,
                 () -> { selected.scale.adjust(1); changed(); });
+        if (!themesOpen) {
+            int optionY = y + 152;
+            for (var option : hud.options(selected).stream().skip(settingsScroll).toList()) {
+                if (optionY + 18 > height - 35) break;
+                if (option.numeric()) {
+                    int top = optionY;
+                    control(inspector + 6, top, 18, "−", false, () -> { option.adjust(-1); changed(); });
+                    control(width - x - 24, top, 18, "+", false, () -> { option.adjust(1); changed(); });
+                } else {
+                    control(inspector + 6, optionY, rightWidth - 12, option.label(), option.on(),
+                            () -> { option.adjust(1); changed(); });
+                }
+                optionY += 19;
+            }
+        }
         control(inspector + 6, height - 34, rightWidth - 12, "Done", true, this::onClose);
     }
 
     private void control(int x, int y, int w, String label, boolean primary, Runnable action) {
-        addRenderableWidget(new Glass.Control(THEME, x, y, w, 18, label, primary, action));
+        var control = addRenderableWidget(new Glass.Control(THEME, x, y, w, 18, label, primary, action));
+        if (LegacyMenuFont.BODY.width(label) > w - 14) {
+            control.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(label)));
+        }
     }
 
     private void changed() {
+        hud.updateBounds();
+        if (minecraft.level != null) minecraft.gui.hud.getChat().rescaleChat();
         VibeFabric.saveSettings();
         rebuildWidgets();
     }
 
     private void choose(Element draw) {
-        if (selected != draw) themesOpen = false;
+        if (selected != draw) {
+            themesOpen = false;
+            settingsScroll = 0;
+        }
         selected = draw;
+        int index = hud.elements.indexOf(draw);
+        if (index < firstRow) firstRow = index;
+        if (index >= firstRow + visibleRows) firstRow = index - visibleRows + 1;
         rebuildWidgets();
     }
 
@@ -101,6 +133,15 @@ public final class HudEditor extends Screen {
         Glass.text(g, font, "Visibility", inspector + 6, y + 32, Glass.MUTED);
         Glass.text(g, font, "Theme", inspector + 6, y + 74, Glass.MUTED);
         if (!themesOpen) Glass.text(g, font, "Scale " + selected.scale.number() + "%", inspector + 6, y + 117, Glass.MUTED);
+        if (!themesOpen) {
+            int optionY = y + 157;
+            for (var option : hud.options(selected).stream().skip(settingsScroll).toList()) {
+                if (optionY + 13 > height - 35) break;
+                if (option.numeric()) g.centeredText(font, option.label() + " " + option.value(),
+                        (inspector + width - x) / 2, optionY, Glass.TEXT);
+                optionY += 19;
+            }
+        }
         super.extractRenderState(g);
     }
 
@@ -112,6 +153,23 @@ public final class HudEditor extends Screen {
     }
     private int top(Element element) {
         return y + Math.round((heightAvailable - height * ratio()) / 2 + element.y(height) * ratio());
+    }
+
+    @Override public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+        if (mouseX >= x && mouseX < previewLeft && Math.abs(vertical) > 0) {
+            firstRow = Math.clamp(firstRow - (int)Math.signum(vertical) * 2, 0, Math.max(0, hud.elements.size() - visibleRows));
+            rebuildWidgets();
+            return true;
+        }
+        if (mouseX >= inspector && mouseX < width - x && Math.abs(vertical) > 0) {
+            int size = themesOpen ? selected.style.choices().size() : hud.options(selected).size();
+            int start = y + (themesOpen ? 109 : 152);
+            int visible = Math.max(1, (height - 35 - start + 1) / 19);
+            settingsScroll = Math.clamp(settingsScroll - (int)Math.signum(vertical), 0, Math.max(0, size - visible));
+            rebuildWidgets();
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {

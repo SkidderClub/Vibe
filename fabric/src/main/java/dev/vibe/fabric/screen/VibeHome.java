@@ -3,6 +3,10 @@ package dev.vibe.fabric.screen;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.VibeFabric;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.util.FormattedCharSequence;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
@@ -20,6 +24,12 @@ public final class VibeHome extends TitleScreen {
     private static final net.minecraft.resources.Identifier LANGUAGE_ICON =
             net.minecraft.resources.Identifier.withDefaultNamespace("icon/language");
     private int x, y, w, h, totalSettings, headX, headY, headSize;
+    private int drawerX, drawerWidth, drawerOffset;
+    private boolean drawerOpen, drawerOverlay;
+    private float drawerProgress;
+    private long drawerFrame;
+    private final List<FormattedCharSequence> notes = new ArrayList<>();
+    private Glass.Control drawerClose;
 
     @Override public Component getTitle() { return Component.literal("Vibe"); }
 
@@ -62,11 +72,20 @@ public final class VibeHome extends TitleScreen {
         add("Options", left, bottom, half, smallHeight, false,
                 () -> minecraft.gui.setScreen(new OptionsScreen(this, minecraft.options)));
         add("Quit", left + half + gap, bottom, innerWidth - half - gap, smallHeight, false, minecraft::stop);
-        int headerWidth = Math.min(76, (w - 100) / 2);
-        add("Licenses", x + w - 16 - 2 * headerWidth - gap, y + 13, headerWidth, 22, false,
+        int headerWidth = Math.min(72, (w - 100) / 2);
+        int licensesWidth = Math.min(84, (w - 100) / 2);
+        add("Licenses", x + w - 24 - headerWidth - licensesWidth, y + 13, licensesWidth, 22, false,
                 () -> minecraft.gui.setScreen(new MenuDocumentScreen(this, "Licences", "THIRD_PARTY_NOTICES.md")));
         add("Changelog", x + w - 16 - headerWidth, y + 13, headerWidth, 22, false,
-                () -> minecraft.gui.setScreen(new MenuDocumentScreen(this, "Changelog", "CHANGELOG.md")));
+                () -> toggleDrawer(!drawerOpen));
+        int available = width - (x + w) - 24;
+        drawerOverlay = available < 260;
+        drawerWidth = drawerOverlay ? w : Math.min(300, available);
+        drawerX = drawerOverlay ? x : x + w + 12;
+        drawerClose = add("Close", drawerX + drawerWidth - 60, y + 12, 46, 24, false, () -> toggleDrawer(false));
+        drawerClose.shown(drawerOpen);
+        notes.clear();
+        if (drawerOpen) toggleDrawer(true);
         add("Language", 8, height - 32, 34, 24, false,
                 () -> minecraft.gui.setScreen(new VibeLanguages(this, minecraft))).title("").setTooltip(
                         net.minecraft.client.gui.components.Tooltip.create(Component.literal("Language")));
@@ -84,20 +103,75 @@ public final class VibeHome extends TitleScreen {
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
         Glass.Theme theme = MenuBackdrops.theme();
         Glass.panel(graphics, theme, x, y, w, h);
-        graphics.pose().pushMatrix().translate(x + 16, y + 15).scale(1.7f);
-        Glass.text(graphics, font, "Vibe", 1, 1, 0xdd0a121b);
-        Glass.text(graphics, font, "Vibe", 0, 0, Glass.TEXT);
-        graphics.pose().popMatrix();
-        graphics.text(font, "v" + FabricLoader.getInstance().getModContainer("vibe").orElseThrow()
-                .getMetadata().getVersion().getFriendlyString(), x + 68, y + 21, Glass.TEXT, true);
+        LegacyMenuFont.TITLE.draw(graphics, "Vibe", x + 16, y + 18, 0xb0000000);
+        LegacyMenuFont.TITLE.draw(graphics, "Vibe", x + 16, y + 17, 0x6e000000 | (MenuBackdrops.accent() & 0x00ffffff));
+        LegacyMenuFont.TITLE.draw(graphics, "Vibe", x + 16, y + 16, 0xfff2f3f5);
+        String version = "v" + FabricLoader.getInstance().getModContainer("vibe").orElseThrow()
+                .getMetadata().getVersion().getFriendlyString();
+        LegacyMenuFont.BODY.draw(graphics, version, x + 68, y + 22, 0xa0000000);
+        LegacyMenuFont.BODY.draw(graphics, version, x + 68, y + 21, Glass.TEXT);
         String counts = VibeFabric.MODULES.all.size() + " modules  ·  " + totalSettings + " settings";
         graphics.text(font, counts, width - font.width(counts) - 8, 8, 0xffffffff, true);
         for (var widget : children()) {
-            if (widget instanceof Renderable renderable) renderable.extractRenderState(graphics);
+            if (widget != drawerClose && widget instanceof Renderable renderable) renderable.extractRenderState(graphics);
         }
         PlayerFaceExtractor.extractRenderState(graphics, ResolvableProfile.createResolved(minecraft.getGameProfile()),
                 headX, headY, headSize);
         graphics.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, LANGUAGE_ICON, 17, height - 28, 16, 16);
+        drawDrawer(graphics);
+    }
+
+    private void toggleDrawer(boolean open) {
+        drawerOpen = open;
+        drawerClose.shown(open);
+        drawerFrame = System.nanoTime();
+        if (!open || !notes.isEmpty()) return;
+        for (String line : MenuDocumentScreen.load("CHANGELOG.md")) {
+            if (line.isBlank()) notes.add(FormattedCharSequence.EMPTY);
+            else {
+                var message = Component.literal(line.replaceFirst("^#{1,6} ", "").replace("**", ""));
+                if (line.startsWith("#")) message.withStyle(style -> style.withColor(MenuBackdrops.accent() & 0x00ffffff));
+                notes.addAll(font.split(message, drawerWidth - 41));
+            }
+        }
+    }
+
+    private void drawDrawer(GuiGraphicsExtractor graphics) {
+        long now = System.nanoTime();
+        float elapsed = Math.min(.05f, (now - drawerFrame) / 1e9f);
+        drawerFrame = now;
+        drawerProgress = Math.clamp(drawerProgress + (drawerOpen ? 1 : -1) * elapsed / .18f, 0, 1);
+        if (drawerProgress <= 0) return;
+        float eased = 1 - (float)Math.pow(1 - drawerProgress, 3);
+        if (drawerOverlay) graphics.fill(0, 0, width, height, (int)(105 * eased) << 24);
+        graphics.enableScissor(drawerX, y, drawerX + drawerWidth, y + Math.max(1, Math.round(h * eased)));
+        Glass.panel(graphics, MenuBackdrops.theme(), drawerX, y, drawerWidth, h);
+        LegacyMenuFont.TITLE.draw(graphics, "Changelog", drawerX + 14, y + 15, Glass.TEXT);
+        LegacyMenuFont.SMALL.draw(graphics, "Latest & previous updates", drawerX + 14, y + 35, Glass.MUTED);
+        drawerClose.extractRenderState(graphics);
+        graphics.enableScissor(drawerX + 12, y + 54, drawerX + drawerWidth - 13, y + h - 26);
+        for (int i = drawerOffset; i < Math.min(notes.size(), drawerOffset + drawerLines() + 1); i++) {
+            graphics.text(font, notes.get(i), drawerX + 16, y + 59 + (i - drawerOffset) * 13, Glass.TEXT, false);
+        }
+        graphics.disableScissor();
+        graphics.disableScissor();
+    }
+
+    private int drawerLines() { return Math.max(1, (h - 85) / 13); }
+
+    @Override public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+        if (!drawerOpen || mouseX < drawerX || mouseX >= drawerX + drawerWidth || mouseY < y || mouseY >= y + h) return false;
+        drawerOffset = Math.clamp(drawerOffset - (int)Math.signum(vertical) * 3, 0, Math.max(0, notes.size() - drawerLines()));
+        return true;
+    }
+
+    @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (drawerOpen && event.x() >= drawerX && event.x() < drawerX + drawerWidth
+                && event.y() >= y && event.y() < y + h) {
+            if (drawerClose.mouseClicked(event, doubleClick)) return true;
+            return true;
+        }
+        return super.mouseClicked(event, doubleClick);
     }
 
     private Glass.Control add(String label, int x, int y, int w, int h, boolean primary, Runnable action) {
@@ -105,6 +179,10 @@ public final class VibeHome extends TitleScreen {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
+        if (drawerOpen && event.key() == InputConstants.KEY_ESCAPE) {
+            toggleDrawer(false);
+            return true;
+        }
         if (event.key() == InputConstants.KEY_RSHIFT) {
             minecraft.gui.setScreen(new ClickGui(this));
             return true;

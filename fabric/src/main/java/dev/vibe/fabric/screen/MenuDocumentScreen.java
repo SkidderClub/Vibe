@@ -22,7 +22,7 @@ final class MenuDocumentScreen extends Screen {
         document = load(asset);
     }
 
-    private static List<String> load(String asset) {
+    static List<String> load(String asset) {
         if (asset == null) return net.fabricmc.loader.api.FabricLoader.getInstance().getAllMods().stream()
                 .map(mod -> mod.getMetadata().getName() + "  " + mod.getMetadata().getVersion().getFriendlyString())
                 .sorted(String.CASE_INSENSITIVE_ORDER).toList();
