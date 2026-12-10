@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "vibe",
+  "version": "${version}",
+  "name": "Vibe",
+  "description": "Vibe client for Minecraft 26.4",
+  "environment": "client",
+  "license": "GPL-3.0",
+  "icon": "assets/vibe/branding/ghost-static.png",
+  "entrypoints": {
+    "client": ["dev.vibe.fabric.VibeFabric"]
+  },
+  "mixins": ["vibe.fabric.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "fabric-api": "*",
+    "minecraft": "26.4",
+    "java": ">=25"
+  }
+}

@@ -7,6 +7,10 @@ modules, ESP, a customizable HUD, cosmetics, an account manager and local Java s
 
 [Download launcher](https://github.com/SkidderClub/Vibe/releases) · [Discord](https://dsc.gg/vibe-skidder-club) · [Changelog](docs/CHANGELOG.md)
 
+## Minecraft 26.4 on Fabric
+
+The Fabric port builds from the [fabric directory](fabric/README.md) using Java 25. Its builds and development instance are separate from the Forge client described below.
+
 ## Launch with Vibe Launcher (recommended)
 
 1. Open [Releases](https://github.com/SkidderClub/Vibe/releases) and download **`VibeLauncher.jar`** from the launcher release's **Assets**.

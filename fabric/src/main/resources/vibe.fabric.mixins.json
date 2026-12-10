@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.vibe.fabric.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "GameRendererMixin",
+    "GuiMixin",
+    "LightmapMixin",
+    "LocalPlayerMixin",
+    "MainMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

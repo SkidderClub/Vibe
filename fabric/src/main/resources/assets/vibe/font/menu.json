@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "vibe:nunito-semibold.ttf",
+      "size": 10.0,
+      "oversample": 3.0
+    },
+    { "type": "reference", "id": "minecraft:default" }
+  ]
+}

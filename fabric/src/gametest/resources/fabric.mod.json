@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "vibe-test",
+  "version": "0.0.8",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": ["dev.vibe.fabric.FabricSmokeTest"]
+  },
+  "depends": {
+    "vibe": "*"
+  }
+}

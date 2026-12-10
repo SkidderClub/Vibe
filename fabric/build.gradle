@@ -1,0 +1,78 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.19.7'
+}
+
+group = 'dev.vibe'
+version = '0.0.8'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft 'com.mojang:minecraft:26.4'
+    implementation 'net.fabricmc:fabric-loader:0.20.1'
+    implementation 'net.fabricmc.fabric-api:fabric-api:0.169.3+26.4'
+
+    // The existing authentication implementation also supports cookie exports on Legacy.
+    implementation 'org.apache.httpcomponents:httpclient:4.5.14'
+    include 'org.apache.httpcomponents:httpclient:4.5.14'
+    include 'org.apache.httpcomponents:httpcore:4.4.16'
+    include 'commons-logging:commons-logging:1.2'
+
+    testImplementation 'junit:junit:4.13.2'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+sourceSets.main.java {
+    srcDir '../src/main/java'
+    include 'dev/vibe/fabric/**'
+    include 'dev/vibe/combat/RotationMath.java'
+    include 'dev/vibe/movement/OrbitSteering.java'
+    include 'dev/vibe/account/Account.java'
+    include 'dev/vibe/account/AccountStore.java'
+    include 'dev/vibe/account/AutoLoginPreference.java'
+    include 'dev/vibe/account/MicrosoftRefreshToken.java'
+    include 'dev/vibe/account/MicrosoftApplication.java'
+    include 'dev/vibe/account/MinecraftToken.java'
+    include 'dev/vibe/account/RandomUsername.java'
+    include 'dev/vibe/account/FabricAccounts.java'
+    include 'dev/vibe/account/MicrosoftLogin.java'
+    include 'dev/vibe/account/MicrosoftCookies.java'
+    include 'dev/vibe/account/MicrosoftCookieLogin.java'
+    include 'dev/vibe/account/InvalidCookiesException.java'
+}
+
+sourceSets.test.java {
+    srcDir '../src/test/java'
+    include 'dev/vibe/fabric/**'
+    include 'dev/vibe/account/FabricAccountsTest.java'
+    include 'dev/vibe/account/MicrosoftLoginTest.java'
+    include 'dev/vibe/account/MinecraftTokenTest.java'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand(version: project.version) }
+    from('../src/main/resources') {
+        include 'assets/vibe/branding/ghost-static.png'
+    }
+    from('../src/main/resources/assets/vibe/scaffold/nunito-semibold.ttf') { into 'assets/vibe/font' }
+}
+
+jar {
+    from('../LICENSE')
+    from('../LICENSES') { include 'OFL-1.1.txt', 'GOTHAJ-SCAFFOLD.md'; into 'LICENSES' }
+}
+
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'vibe-test'
+        enableGameTests = false
+        enableClientGameTests = true
+    }
+}
