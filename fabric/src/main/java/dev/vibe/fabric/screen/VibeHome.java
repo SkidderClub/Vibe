@@ -94,10 +94,8 @@ public final class VibeHome extends TitleScreen {
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor graphics) {
-        if (MenuBackdrops.panorama()) {
-            extractPanorama(graphics);
-            extractBlurredBackground(graphics);
-        } else MenuBackdrops.draw(graphics);
+        if (MenuBackdrops.panorama()) extractPanorama(graphics);
+        else MenuBackdrops.draw(graphics);
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {

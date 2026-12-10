@@ -144,7 +144,7 @@ final class Glass {
         }
     }
 
-    private static void round(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int r, int color) {
+    static void round(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int r, int color) {
         if (r <= 1) {
             graphics.fill(x, y, x + w, y + h, color);
             return;

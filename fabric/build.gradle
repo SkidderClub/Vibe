@@ -32,6 +32,8 @@ sourceSets.main.java {
     include 'dev/vibe/fabric/**'
     include 'dev/vibe/combat/RotationMath.java'
     include 'dev/vibe/ui/menu/MenuPalette.java'
+    include 'dev/vibe/feedback/ModuleNotifications.java'
+    include 'dev/vibe/input/ClickStats.java'
     include 'dev/vibe/ui/server/ServerBrowserLayout.java'
     include 'dev/vibe/movement/OrbitSteering.java'
     include 'dev/vibe/account/Account.java'
@@ -63,6 +65,7 @@ processResources {
     from('../src/main/resources') {
         include 'assets/vibe/branding/ghost-static.png'
     }
+    from('../src/main/resources/assets/vibe/novoline/pixel.png') { into 'assets/vibe/textures/font'; rename { 'novoline.png' } }
     from('../src/main/resources/assets/vibe/scaffold/nunito-semibold.ttf') { into 'assets/vibe/font' }
 }
 

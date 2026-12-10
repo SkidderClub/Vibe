@@ -30,6 +30,11 @@ public final class VibeFabric implements ClientModInitializer {
 
     @Override public void onInitializeClient() {
         CONFIG.load(MODULES);
+        for (var module : MODULES.all) if (module.enabled() != null) {
+            module.enabled().onChange(value -> {
+                if (net.minecraft.client.Minecraft.getInstance().level != null) HUD.notifyToggle(module.name(), "On".equals(value));
+            });
+        }
         KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("vibe", "client"));
         KeyMapping clickGui = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.vibe.clickgui", InputConstants.KEY_RSHIFT, category));

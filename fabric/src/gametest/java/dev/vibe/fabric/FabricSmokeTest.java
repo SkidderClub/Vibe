@@ -22,10 +22,12 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 public final class FabricSmokeTest implements FabricClientGameTest {
     @Override public void runTest(ClientGameTestContext context) {
         context.waitForScreen(VibeHome.class);
+        context.waitTicks(6);
         context.takeScreenshot("vibe-home");
         click(context, "Alt Manager");
         context.waitForScreen(AccountsScreen.class);
         click(context, "Random offline");
+        context.waitTicks(6);
         context.takeScreenshot("vibe-accounts");
         click(context, "Back");
         context.waitForScreen(VibeHome.class);
@@ -43,6 +45,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             context.waitTicks(2);
         }
         click(context, "Prestige");
+        context.waitTicks(6);
         context.takeScreenshot("vibe-themes");
         click(context, "Done");
         context.runOnClient(client -> {
@@ -55,6 +58,9 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         });
         click(context, "Multiplayer");
         context.waitForScreen(VibeMultiplayer.class);
+        context.waitTicks(1);
+        context.takeScreenshot("vibe-menu-transition");
+        context.waitTicks(5);
         context.takeScreenshot("vibe-multiplayer");
         context.runOnClient(client -> {
             var screen = (VibeMultiplayer)client.gui.screen();
@@ -83,7 +89,8 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.takeScreenshot("vibe-clickgui");
         click(context, "HUD Editor");
         context.waitForScreen(HudEditor.class);
-        for (String widget : java.util.List.of("Custom Chat", "Custom Hotbar", "Custom Health", "Custom Tab")) {
+        for (String widget : java.util.List.of("Custom Chat", "Custom Hotbar", "Custom Health", "Custom Tab",
+                "Target HUD", "Scoreboard", "Notifications")) {
             click(context, widget);
             click(context, "Off");
         }
@@ -98,6 +105,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             session.getServer().runCommand("execute at @p run fill ~-4 ~-1 ~-4 ~4 ~-1 ~8 minecraft:stone");
             session.getServer().runCommand("execute at @p run setblock ~1 ~ ~4 minecraft:chest");
             session.getServer().runCommand("give @p minecraft:diamond_sword[minecraft:enchantments={sharpness:1}]");
+            session.getServer().runCommand("scoreboard objectives add vibe_port dummy \"Vibe scoreboard\"");
+            session.getServer().runCommand("scoreboard players set Preview vibe_port 42");
+            session.getServer().runCommand("scoreboard objectives setdisplay sidebar vibe_port");
+            context.waitFor(client -> client.level.getScoreboard().getDisplayObjective(net.minecraft.world.scores.DisplaySlot.SIDEBAR) != null, 120);
             context.waitFor(client -> client.player.getInventory().getItem(0).hasFoil(), 120);
             context.waitFor(client -> client.level.getBlockEntity(client.player.blockPosition().offset(1, 0, 4))
                     instanceof ChestBlockEntity, 160);
@@ -120,6 +131,15 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             });
             context.waitTicks(20);
             context.takeScreenshot("vibe-world-esp");
+            context.runOnClient(client -> {
+                var target = client.level.getEntity(264000);
+                if (target == null) throw new AssertionError("Missing target fixture");
+                client.gameMode.attack(client.player, target);
+                VibeFabric.MODULES.noBob.enabled().set("Off");
+                VibeFabric.MODULES.noHurtCam.enabled().set("Off");
+            });
+            context.waitTicks(6);
+            context.takeScreenshot("vibe-target-score-notifications");
             context.runOnClient(client -> {
                 client.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal("Vibe custom chat preview")
                         .withStyle(style -> style.withClickEvent(new net.minecraft.network.chat.ClickEvent.SuggestCommand("/help"))));
@@ -161,6 +181,16 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                         java.util.Set.of(net.minecraft.client.renderer.LevelTargetBundle.MAIN_TARGET_ID,
                                 net.minecraft.client.renderer.LevelTargetBundle.ENTITY_OUTLINE_TARGET_ID));
                 if (outline == null) throw new AssertionError("Vibe Shader ESP post effect was unavailable");
+                long window = client.getWindow().handle();
+                var left = new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0);
+                var right = new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0);
+                client.mouseHandler.onButton(window, left, InputConstants.PRESS);
+                client.mouseHandler.onButton(window, left, InputConstants.RELEASE);
+                client.mouseHandler.onButton(window, right, InputConstants.PRESS);
+                client.mouseHandler.onButton(window, right, InputConstants.RELEASE);
+                if (dev.vibe.input.ClickStats.leftCps() != 1 || dev.vibe.input.ClickStats.rightCps() != 1) {
+                    throw new AssertionError("Native click statistics did not count both mouse buttons");
+                }
             });
         }
     }

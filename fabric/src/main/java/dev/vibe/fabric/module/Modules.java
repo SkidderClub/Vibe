@@ -98,6 +98,7 @@ public final class Modules {
         private final List<String> choices;
         private final int step;
         private volatile String value;
+        private java.util.function.Consumer<String> afterChange;
         private java.util.function.BooleanSupplier visible = () -> true;
 
         private Option(String label, String value, UnaryOperator<String> normalize, List<String> choices, int step) {
@@ -132,7 +133,14 @@ public final class Modules {
         public boolean on() { return "On".equals(value); }
         public int number() { return Integer.parseInt(value); }
         public boolean numeric() { return step != 0; }
-        public void set(String value) { this.value = normalize.apply(value); }
+        public void onChange(java.util.function.Consumer<String> listener) { afterChange = listener; }
+
+        public void set(String value) {
+            String next = normalize.apply(value);
+            if (next.equals(this.value)) return;
+            this.value = next;
+            if (afterChange != null) afterChange.accept(next);
+        }
 
         public void adjust(int direction) {
             if (numeric()) set(Integer.toString(number() + step * direction));

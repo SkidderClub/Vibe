@@ -29,7 +29,10 @@ public final class HudLayout {
     final Option tabToggle = Option.toggle("Toggle with Tab", false);
     final Option smoothChat = Option.toggle("Animate chat", true);
     final Option smoothTab = Option.toggle("Animate tab", true);
+    private final HudExtras extras = new HudExtras();
     public final List<Element> elements = List.of(chat, hotbar, health, tab,
+            extras.target, extras.scoreboard, extras.notifications,
+            extras.network, extras.health, extras.cps, extras.cpsGraph,
             new Element("Watermark", 9, 9, 115, 18, true),
             new Element("Array List", 205, 9, 94, 92, false),
             new Element("Coordinates", 9, 35, 128, 18, false),
@@ -47,7 +50,7 @@ public final class HudLayout {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.gui.screen() instanceof HudEditor) return;
         for (Element element : elements) {
-            if (element != chat && element != hotbar && element != health && element != tab && element.shown.on()) element.draw(graphics, element.x(graphics.guiWidth()), element.y(graphics.guiHeight()), false, 1);
+            if (element != chat && element != hotbar && element != health && element != tab && element != extras.scoreboard && element.shown.on()) element.draw(graphics, element.x(graphics.guiWidth()), element.y(graphics.guiHeight()), false, 1);
         }
     }
 
@@ -81,8 +84,15 @@ public final class HudLayout {
     List<Option> options(Element element) {
         if (element == chat) return List.of(chatWidth, chatHeight, chatHistory, smoothChat);
         if (element == tab) return List.of(tabToggle, smoothTab);
-        return List.of();
+        return extras.options(element);
     }
+
+    public Element scoreboard() { return extras.scoreboard; }
+    public void drawScoreboard(GuiGraphicsExtractor graphics, Minecraft client, net.minecraft.world.scores.Objective objective) {
+        extras.drawScoreboard(graphics, client, objective);
+    }
+    public void recordAttack(Minecraft client, net.minecraft.world.entity.player.Player target) { extras.attack(client, target); }
+    public void notifyToggle(String module, boolean enabled) { extras.toggled(module, enabled); }
 
     private final float[] speedHistory = new float[50];
     private int speedCursor;
@@ -90,6 +100,7 @@ public final class HudLayout {
     private net.minecraft.world.phys.Vec3 lastPosition;
 
     public void tick(Minecraft client) {
+        extras.tick(client);
         if (client.level != world) {
             world = client.level;
             lastPosition = null;
@@ -107,11 +118,12 @@ public final class HudLayout {
     void updateBounds() {
         chat.width = chatWidth.number();
         chat.height = chatHeight.number();
+        extras.updateBounds();
     }
 
     private static int integer(String value, int fallback) {
         if (value == null) return fallback;
-        try { return Math.clamp(Integer.parseInt(value), -1, 16384); }
+        try { return Math.clamp(Integer.parseInt(value), -2, 16384); }
         catch (NumberFormatException ignored) { return fallback; }
     }
 
@@ -144,14 +156,22 @@ public final class HudLayout {
         int baseHeight() { return height; }
         int width() { return Math.round(width * scale()); }
         int height() { return Math.round(height * scale()); }
-        public int x(int viewport) { return Math.clamp(x < 0 ? (viewport - width()) / 2 : x, 0, Math.max(0, viewport - width())); }
-        public int y(int viewport) {
+        void setSize(int width, int height) { this.width = width; this.height = height; }
+        public int x(int viewport) { return x(viewport, width); }
+        int x(int viewport, int baseWidth) {
+            int limit = Math.max(0, viewport - Math.round(baseWidth * scale()));
+            return Math.clamp(x == -2 ? limit - 8 : x < 0 ? limit / 2 : x, 0, limit);
+        }
+        public int y(int viewport) { return y(viewport, height); }
+        int y(int viewport, int baseHeight) {
             int margin = switch (name) {
                 case "Custom Chat" -> 48;
                 case "Custom Health" -> 29;
+                case "Notifications" -> 46;
                 default -> 0;
             };
-            return Math.clamp(y < 0 ? viewport - height() - margin : y, 0, Math.max(0, viewport - height()));
+            int limit = Math.max(0, viewport - Math.round(baseHeight * scale()));
+            return Math.clamp(y == -2 ? limit / 2 : y < 0 ? limit - margin : y, 0, limit);
         }
         public boolean bottomAnchored() { return y < 0; }
 
@@ -182,7 +202,7 @@ public final class HudLayout {
                     case "Block Counter" -> blocks(graphics, client, preview);
                     case "Motion Graph" -> speed(graphics, client, preview);
                     case "Custom Chat", "Custom Hotbar", "Custom Health", "Custom Tab" -> HudOverlays.preview(graphics, client, this);
-                    default -> { }
+                    default -> VibeFabric.HUD.extras.render(graphics, client, this, preview);
                 }
             } finally { graphics.pose().popMatrix(); }
         }

@@ -34,13 +34,24 @@ void main() {
     vec3 tint = mix(vec3(.021,.033,.052), accent, window ? .17 : .22);
     float alpha = window ? .36 : .40 + .12 * hover;
     vec3 color = tint * alpha;
+#ifdef FROSTED
+    // Legacy MenuGlass samples its reduced-size frosted scene, bending the sampling point at the bevel.
+    float bend = exp(-abs(d) / max(1., scale * 9.));
+    vec2 direction = outward * vec2(1., sign(dFdy(texCoord0.y)));
+    vec2 refracted = (gl_FragCoord.xy - direction * bend * scale * 4.) / max(ScreenSize, vec2(1.));
+    vec3 scene = texture(Sampler0, refracted).rgb;
+    float brightness = window ? .96 : .79;
+    float tintAmount = window ? .18 : .44;
+    // Keep some of the window's moving wax visible through a translucent control.
+    alpha = window ? 1. : .78 + hover * .14;
+    color = (mix(scene * brightness, tint, tintAmount) + accent * hover * .045) * alpha;
+#endif
 
     float time = GameTime * 1200.;
     vec2 p = vec2(texCoord0.x * size.x / size.y, 1. - texCoord0.y);
     float wax = min(p.y - .105 - .008 * sin(p.x * 7. + time * .7) - .006 * sin(p.x * 12. - time * .46),
                     .925 + .009 * sin(p.x * 6.2 - time * .47) + .005 * sin(p.x * 13. + time * .61) - p.y);
     if (window) {
-        time += seeded(dot(floor(size + .5), vec2(.011, .019))) * 11.;
         for (int i = 0; i < 8; i++) {
             float n = float(i);
             float seed = seeded(n + 1.7);
