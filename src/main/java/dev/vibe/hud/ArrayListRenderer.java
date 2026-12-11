@@ -41,9 +41,9 @@ public final class ArrayListRenderer {
             }
         }
         if (preview && rows.isEmpty()) {
-            rows.add(new Row(name("Inventory Manager",s), decorate("Normal",s),0));
+            rows.add(new Row(name("Inventory Manager",s), ArrayListStyle.decorate("Normal",s),0));
             rows.add(new Row(name("Custom Cosmetics",s), "",0));
-            rows.add(new Row(name("Sprint",s), decorate("Legit",s),0));
+            rows.add(new Row(name("Sprint",s), ArrayListStyle.decorate("Legit",s),0));
         }
         final float scale = s.scale.getFloat() * element.getScale();
         float inset = Math.max(s.padding.getFloat(), Math.max(hud.getArrayOutline().isEnabled() ? s.outlineWidth.getFloat() + 1 : 1,
@@ -161,15 +161,10 @@ public final class ArrayListRenderer {
         }
     }
 
-    /** Compiled once; String.replaceAll compiled it again for every module in every frame. */
-    private static final java.util.regex.Pattern CAMEL_CASE=java.util.regex.Pattern.compile("([a-z])([A-Z])");
-    public static String name(String name,ArrayListSettings s){
-        String result=s.spaces.isEnabled()?CAMEL_CASE.matcher(name).replaceAll("$1 $2"):name.replace(" ","");
-        return s.casing.is("Lowercase")?result.toLowerCase(Locale.ROOT):s.casing.is("Uppercase")?result.toUpperCase(Locale.ROOT):result;
-    }
+    public static String name(String name,ArrayListSettings s){return ArrayListStyle.name(name,s);}
     public static String suffix(Module module,ArrayListSettings s){
         if(s.suffix.is("None"))return "";
-        if(module instanceof dev.vibe.module.impl.world.AutoFishModule)return decorate(((dev.vibe.module.impl.world.AutoFishModule)module).getStatus(),s);
+        if(module instanceof dev.vibe.module.impl.world.AutoFishModule)return ArrayListStyle.decorate(((dev.vibe.module.impl.world.AutoFishModule)module).getStatus(),s);
         List<String> values=new ArrayList<>();
         for(Setting<?> setting:module.getSettings())if(setting instanceof ModeSetting && setting.isVisible()){
             if(s.suffix.is("All Modes"))values.add(((ModeSetting)setting).getValue());
@@ -178,13 +173,7 @@ public final class ArrayListRenderer {
         if(values.isEmpty()&&s.suffix.is("Mode"))for(Setting<?> setting:module.getSettings())if(setting instanceof ModeSetting&&setting.isVisible()){
             values.add(((ModeSetting)setting).getValue());break;
         }
-        return values.isEmpty()?"":decorate(String.join(" / ",values),s);
-    }
-    private static String decorate(String value,ArrayListSettings s){
-        if(s.suffix.is("None"))return "";
-        if(s.casing.is("Lowercase"))value=value.toLowerCase(Locale.ROOT);
-        if(s.casing.is("Uppercase"))value=value.toUpperCase(Locale.ROOT);
-        return s.separator.is("Dash")?" - "+value:s.separator.is("Brackets")?" ["+value+"]":s.separator.is("Parentheses")?" ("+value+")":" "+value;
+        return values.isEmpty()?"":ArrayListStyle.decorate(String.join(" / ",values),s);
     }
     private static float textWidth(String text, FontRenderer bitmapFont, NeverLoseFont smoothFont, String format) {
         return bitmapFont != null ? bitmapFont.getStringWidth(format + text) : smoothFont.width(text);
@@ -246,16 +235,9 @@ public final class ArrayListRenderer {
         ArrayListOutline.draw(path,thickness,radius,colors,1);
     }
     private static int border(Row row,ArrayListSettings s){return s.outlineAccent.isEnabled()?row.color:alpha(s.outlineColor.getArgb(),(row.color>>>24)/255f);}
-    private static float fade(ArrayListSettings s,int row,int count){return s.opacity.getFloat()*(1-s.fade.getFloat()*row/Math.max(1f,count-1));}
+    private static float fade(ArrayListSettings s,int row,int count){return ArrayListStyle.fade(s,row,count);}
     public static int color(HudModule hud,int row,int count,float x,long time){
-        ArrayListSettings s=hud.array;float phase=row/Math.max(1f,count-1)*s.spread.getFloat()+x;
-        float clock=(time%1000000L)/4000f*s.speed.getFloat(),t=0;
-        int first=hud.getArrayPrimaryColor().getArgb(),second=hud.getArraySecondaryColor().getArgb(),c;
-        if(s.color.is("Rainbow"))c=java.awt.Color.HSBtoRGB((phase*.2f+clock)%1,s.saturation.getFloat(),s.brightness.getFloat());
-        else {if(s.color.is("Gradient"))t=Math.min(1,phase);else if(s.color.is("Wave")||s.color.is("Fade"))t=(float)(Math.sin((phase-clock)*Math.PI*2)*.5+.5);
-            if(s.color.is("Fade"))second=(first&0xFF000000)|((first&0xFCFCFC)>>2);
-            c=RenderUtils.blend(first,second,t);}
-        return alpha(c,fade(s,row,count));
+        return ArrayListStyle.color(hud.array,hud.getArrayPrimaryColor().getArgb(),hud.getArraySecondaryColor().getArgb(),row,count,x,time);
     }
     private static int alpha(int color,float opacity){return (Math.max(0,Math.min(255,Math.round((color>>>24)*opacity)))<<24)|(color&0xFFFFFF);}
     private static void rect(float l,float t,float r,float b,int color){
@@ -266,22 +248,9 @@ public final class ArrayListRenderer {
         GlStateManager.enableTexture2D();GlStateManager.color(1,1,1,1);
     }
     public static void applyPreset(HudModule hud){
-        ArrayListSettings s=hud.array;if(s.preset.is("Custom"))return;String preset=s.preset.getValue();
-        s.font.setValue("Smooth");s.scale.setValue(1d);s.casing.setValue("Original");s.spaces.setEnabled(true);s.bold.setEnabled(false);
-        s.shadow.setEnabled(true);s.suffix.setValue("Mode");s.separator.setValue("Space");s.suffixAccent.setEnabled(false);s.suffixColor.setValue(0xFFCCCCCC);
-        s.sorting.setValue("Width");s.alignment.setValue("Auto");s.rowHeight.setValue(12d);s.padding.setValue(4d);s.gap.setValue(0d);
-        s.radius.setValue(0d);s.background.setValue("Steps");s.rail.setValue("None");s.railWidth.setValue(1d);s.outline.setValue("Steps");
-        hud.getArrayOutline().setEnabled(false);s.outlineAccent.setEnabled(true);s.outlineWidth.setValue(1d);
-        s.color.setValue("Wave");s.horizontal.setEnabled(false);s.fade.setValue(0d);s.opacity.setValue(1d);s.glow.setEnabled(false);s.textGlow.setEnabled(false);
-        s.speed.setValue(1d);s.spread.setValue(1d);hud.getBackground().setValue(0xC0101117);
-        if(preset.equals("Rose Cards")){s.casing.setValue("Lowercase");hud.getArrayPrimaryColor().setValue(0xFFFF969D);hud.getArraySecondaryColor().setValue(0xFFA54E60);}
-        else if(preset.equals("Purple Rail")){s.background.setValue("None");s.rail.setValue("Outer");s.separator.setValue("Dash");s.horizontal.setEnabled(true);s.suffixAccent.setEnabled(true);s.textGlow.setEnabled(true);hud.getArrayPrimaryColor().setValue(0xFF6730FF);hud.getArraySecondaryColor().setValue(0xFFCDC0ED);}
-        else if(preset.equals("Rounded White")){s.suffix.setValue("None");s.radius.setValue(3d);s.color.setValue("Static");hud.getArrayPrimaryColor().setValue(0xFFFFFFFF);hud.getBackground().setValue(0xEE16171C);}
-        else if(preset.equals("Green Fade")){s.font.setValue("Smooth Bold");s.spaces.setEnabled(false);s.background.setValue("None");s.rail.setValue("Outer");s.railWidth.setValue(2d);s.fade.setValue(.75);s.color.setValue("Gradient");hud.getArrayPrimaryColor().setValue(0xFF26FF69);hud.getArraySecondaryColor().setValue(0xFF006B3E);}
-        else if(preset.equals("Pixel Outline")){s.font.setValue("Minecraft");s.spaces.setEnabled(false);s.rowHeight.setValue(10d);hud.getArrayOutline().setEnabled(true);s.rail.setValue("Outer");s.glow.setEnabled(true);hud.getArrayPrimaryColor().setValue(0xFFFF85D5);hud.getArraySecondaryColor().setValue(0xFF67D8F2);}
-        else if(preset.equals("Dark Teal")){s.scale.setValue(.8);s.fade.setValue(.7);hud.getArrayPrimaryColor().setValue(0xFF008A96);hud.getArraySecondaryColor().setValue(0xFF00404C);hud.getBackground().setValue(0x8C121B20);}
-        s.preset.setValue("Custom");
-        if(Vibe.getInstance()!=null&&Vibe.getInstance().getConfig()!=null)Vibe.getInstance().getConfig().save(Vibe.getInstance().getModuleManager());
+        if(ArrayListStyle.applyPreset(hud.array,hud.getArrayOutline(),hud.getBackground(),
+                hud.getArrayPrimaryColor(),hud.getArraySecondaryColor()) && Vibe.getInstance().getConfig()!=null)
+            Vibe.getInstance().getConfig().save(Vibe.getInstance().getModuleManager());
     }
     private static final class Row {
         final String name,suffix;final int category;float width,x,y;int color;

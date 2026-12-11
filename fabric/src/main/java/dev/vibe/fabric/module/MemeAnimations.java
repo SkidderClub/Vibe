@@ -12,7 +12,7 @@ import net.minecraft.util.Mth;
 public final class MemeAnimations {
     private final Option strength = Option.decimal("Strength", .65, 0, 2, .05);
     private final Option damping = Option.decimal("Damping", .75, .45, .95, .01);
-    final Module bobblehead = Modules.toggle("Bobblehead", "Meme", "A spring-driven cosmetic head wobble", false, strength, damping);
+    public final Module bobblehead = Modules.toggle("Bobblehead", "Meme", "A spring-driven cosmetic head wobble", false, strength, damping);
     final Module dab = Modules.toggle("Dab", "Meme", "Celebrate your kills with a third-person dab", false);
     private final BobbleheadSpring spring = new BobbleheadSpring();
     private LocalPlayer bobblePlayer, dabPlayer;

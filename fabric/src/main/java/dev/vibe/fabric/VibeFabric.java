@@ -46,6 +46,7 @@ public final class VibeFabric implements ClientModInitializer {
     public static final dev.vibe.identity.ClientIdentity IDENTITY = new dev.vibe.identity.ClientIdentity(
             FabricLoader.getInstance().getGameDir().toFile());
     public static final FriendRoster FRIENDS = new FriendRoster(DIRECTORY);
+    public static final ServerListHistory SERVER_HISTORY = new ServerListHistory(DIRECTORY);
     public static final HudLayout HUD = new HudLayout();
     private static final ClientSettings CONFIG = new ClientSettings(DIRECTORY, HUD);
     private static final EspRenderer ESP = new EspRenderer();
@@ -146,13 +147,21 @@ public final class VibeFabric implements ClientModInitializer {
         });
         ClientReceiveMessageEvents.CHAT.register((message, signed, sender, boundType, receptionTimestamp) ->
                 MODULES.boardGames.receive(message.getString(), sender == null ? null : sender.name()));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> MODULES.boardGames.disconnect());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            MODULES.boardGames.disconnect();
+            MODULES.autoFish.disconnected();
+        });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "hud"), HUD::render);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "arrows"), VisualOverlay::arrows);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "hitmarker"), VISUAL_FEEDBACK::hud);
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "debug_info"), dev.vibe.fabric.screen.DebugInfoHud::render);
         ClientTickEvents.START_CLIENT_TICK.register(MoveFix::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             MODULES.world.tick(client);
+            MODULES.autoFish.tick(client);
+            MODULES.nameProtect.tick(client);
+            MODULES.debugInfo.tick(client);
+            SERVER_HISTORY.tick(client);
             MODULES.meme.tick(client);
             MODULES.boardGames.tick();
             MODULES.waifu.tick();

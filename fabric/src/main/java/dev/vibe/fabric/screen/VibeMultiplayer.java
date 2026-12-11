@@ -1,6 +1,12 @@
 package dev.vibe.fabric.screen;
 
+import dev.vibe.fabric.VibeFabric;
+import dev.vibe.language.LanguageManager;
+import dev.vibe.server.ServerJoinTracker;
 import dev.vibe.ui.server.ServerBrowserLayout;
+import java.text.DateFormat;
+import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -107,9 +113,9 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         }
         if (filteredEntries.isEmpty()) {
             LegacyMenuFont.BODY.draw(graphics, query.isBlank() ? "Your next world starts here" : "No matching servers",
-                    layout.listX + 20, layout.listY + 18, Glass.TEXT);
+                    layout.listX + 20, layout.listY + 26, Glass.TEXT);
             LegacyMenuFont.SMALL.draw(graphics, query.isBlank() ? "Add a server or join by address below." : "Try a different name or address.",
-                    layout.listX + 20, layout.listY + 39, Glass.MUTED);
+                    layout.listX + 20, layout.listY + 49, Glass.MUTED);
         }
         super.extractRenderState(graphics);
         PlayerFaceExtractor.extractRenderState(graphics, ResolvableProfile.createResolved(minecraft.getGameProfile()),
@@ -120,9 +126,10 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
 
     public void drawScrollbar(GuiGraphicsExtractor graphics, int x, int y, int height, int top, int thumb) {
         int accent = MenuBackdrops.accent() & 0x00ffffff;
-        graphics.fill(x + 2, y, x + 5, y + height, 0x49233345);
-        graphics.fill(x + 1, top, x + 6, top + thumb, 0x44000000 | accent);
-        graphics.fill(x + 2, top + 1, x + 5, top + thumb - 1, 0xd0000000 | accent);
+        Glass.round(graphics, x + 2, y, 3, height, 2, 0x16000000 | accent);
+        Glass.round(graphics, x, top - 1, 7, thumb + 2, 4, 0x18000000 | accent);
+        Glass.round(graphics, x + 2, top, 3, thumb, 2, 0xff000000 | accent);
+        graphics.fillGradient(x + 2, top + 1, x + 4, top + thumb - 1, 0x72ffffff, 0x16ffffff);
     }
 
     public void drawServerRow(GuiGraphicsExtractor graphics, ServerSelectionList.OnlineServerEntry entry,
@@ -132,31 +139,61 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         boolean selected = serverSelectionList.getSelected() == entry;
         var theme = MenuBackdrops.theme();
         Glass.field(graphics, theme, x, y, w, h, hovered || selected);
-        graphics.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, icon, x + 8, y + (h - 28) / 2, 0, 0,
-                28, 28, 28, 28);
-        int textX = x + 45;
-        int right = x + w - 12;
-        String status = switch (server.state()) {
+        int iconSize = layout.icon;
+        graphics.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, icon, x + 12, y + (h - iconSize) / 2, 0, 0,
+                iconSize, iconSize, iconSize, iconSize);
+        int textX = x + iconSize + 23;
+        int right = x + w - 9;
+        String latency = switch (server.state()) {
             case SUCCESSFUL -> server.ping + " ms";
-            case INCOMPATIBLE -> "Incompatible";
-            case UNREACHABLE -> "Offline";
-            default -> "Checking…";
+            case INCOMPATIBLE, UNREACHABLE -> "Offline";
+            default -> "Pinging";
         };
-        int color = switch (server.state()) {
-            case SUCCESSFUL -> 0xff7dddc3;
-            case UNREACHABLE, INCOMPATIBLE -> 0xffff969f;
-            default -> Glass.MUTED;
-        };
-        int chipWidth = (int)Math.ceil(LegacyMenuFont.SMALL.width(status)) + 16;
-        Glass.field(graphics, theme, right - chipWidth, y + 7, chipWidth, 16, false);
-        LegacyMenuFont.SMALL.centered(graphics, status, right - chipWidth, y + 7, chipWidth, 16, color);
-        LegacyMenuFont.BODY.draw(graphics, LegacyMenuFont.BODY.fit(server.name, right - chipWidth - textX - 10),
-                textX, y + 8, Glass.TEXT);
-        if (server.motd != null) {
-            String description = server.motd.getString().strip().replace('\n', ' ');
-            LegacyMenuFont.SMALL.draw(graphics, LegacyMenuFont.SMALL.fit(description, right - textX), textX, y + 22, Glass.MUTED);
+        int textBudget = Math.max(0, right - textX - (layout.listW >= 420 ? 154 : 86));
+        LegacyMenuFont.BOLD.draw(graphics, LegacyMenuFont.BOLD.fit(server.name, textBudget), textX, y + 4, Glass.TEXT);
+        if (layout.listW >= 420 && server.players != null) {
+            String population = server.players.online() + "/" + server.players.max();
+            LegacyMenuFont.SMALL.draw(graphics, LegacyMenuFont.SMALL.fit(population, 70), right - 152, y + 6, Glass.MUTED);
         }
-        if (!minecraft.options.hideServerAddress) LegacyMenuFont.SMALL.draw(graphics,
-                LegacyMenuFont.SMALL.fit(server.ip, right - textX), textX, y + h - 12, Glass.MUTED);
+        LegacyMenuFont.SMALL.draw(graphics, latency, right - 75, y + 6, Glass.MUTED);
+        String description = server.motd == null ? "" : server.motd.getString().lines().findFirst().orElse("");
+        if (description.isEmpty()) description = "Checking server...";
+        LegacyMenuFont.BODY.draw(graphics, LegacyMenuFont.BODY.fit(description, textBudget), textX, y + 21, Glass.MUTED);
+        if (h >= 50) LegacyMenuFont.SMALL.draw(graphics, LegacyMenuFont.SMALL.fit(
+                minecraft.options.hideServerAddress ? "Saved server" : server.ip, textBudget), textX, y + 36, Glass.MUTED);
+        for (int j = 0; j < 3; j++) for (int i = 0; i < 2; i++)
+            Glass.round(graphics, x + 4 + i * 3, y + h / 2 - 5 + j * 4, 2, 2, 1, hovered ? 0xafa1aebd : 0x63768194);
+        drawJoinBadge(graphics, theme, server, right, y + h - 25, hovered);
+    }
+
+    private void drawJoinBadge(GuiGraphicsExtractor graphics, Glass.Theme theme, ServerData server, int right, int y, boolean hovered) {
+        var result = VibeFabric.SERVER_HISTORY.result(minecraft, server);
+        var badge = switch (result.status) {
+            case JOINED -> JoinBadge.JOINED;
+            case FAILED -> ServerJoinTracker.isBanReason(result.reason) ? JoinBadge.BANNED : JoinBadge.FAILED;
+            case CONNECTING -> JoinBadge.CONNECTING;
+            case UNKNOWN -> JoinBadge.UNKNOWN;
+        };
+        String label = LanguageManager.translate(badge.label);
+        int width = Math.min(76, (int)Math.ceil(LegacyMenuFont.SMALL.width(label)) + 16), x = right - width;
+        Glass.field(graphics, theme, x, y, width, 18, false);
+        LegacyMenuFont.SMALL.centered(graphics, LegacyMenuFont.SMALL.fit(label, width - 12), x, y, width, 18, badge.color);
+        int mx = graphics.mouseX(), my = graphics.mouseY();
+        if (!hovered || mx < x || mx >= right || my < y || my >= y + 18) return;
+        var tooltip = new ArrayList<Component>();
+        if (result.time > 0) tooltip.add(Component.literal(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                .format(new Date(result.time))));
+        for (String line : result.reason.lines().toList()) tooltip.add(Component.literal(line));
+        graphics.setComponentTooltipForNextFrame(font, tooltip, mx, my);
+    }
+
+    private enum JoinBadge {
+        JOINED("Join OK", 0xff7dddc3), BANNED("Banned", 0xfff28594), FAILED("Failed", 0xffe4bb7e),
+        UNKNOWN("Untried", 0xffa0a7b6), CONNECTING("Joining", 0xffb4a0ff);
+
+        private final String label;
+        private final int color;
+
+        JoinBadge(String label, int color) { this.label = label; this.color = color; }
     }
 }

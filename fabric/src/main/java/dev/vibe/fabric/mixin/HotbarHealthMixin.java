@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.module.HotbarSwitches;
 import dev.vibe.fabric.screen.HudOverlays;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
@@ -17,6 +18,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Hud.class)
 abstract class HotbarHealthMixin {
+    @Inject(method = "extractItemHotbar", at = @At("RETURN"))
+    private void vibe$slotHighlight(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+        var highlight = HotbarSwitches.highlight(net.minecraft.client.Minecraft.getInstance());
+        if (highlight == null) return;
+        int x = graphics.guiWidth() / 2 - 90 + highlight.slot() * 20, y = graphics.guiHeight() - 21;
+        graphics.outline(x, y, 20, 20, highlight.color());
+    }
     @WrapMethod(method = "extractItemHotbar")
     private void vibe$moveHotbar(GuiGraphicsExtractor graphics, Operation<Void> original) {
         var element = VibeFabric.HUD.hotbar;

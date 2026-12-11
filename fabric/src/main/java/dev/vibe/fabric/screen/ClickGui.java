@@ -126,7 +126,6 @@ public final class ClickGui extends Screen {
         boolean compact = frame.h < 285;
         int body = y + (compact ? 49 : 61), bottom = frame.bottom() - 17;
         int cx = x + side + 18, cw = w - side - 34;
-        label(BOLD, "Vibe", x + 17, y + 10, 52, 29, design.text);
         control(ICON, "×", "", frame.right() - 35, y + 12, 23, 24, false, false, "", this::onClose);
         int first = x + 74, last = frame.right() - 47, count = Modules.CATEGORIES.size();
         int min = Modules.CATEGORIES.stream().mapToInt(group -> (int)Math.ceil(SMALL.width(group)) + 18).max().orElse(52);
@@ -164,7 +163,9 @@ public final class ClickGui extends Screen {
         if (module.enabled() == null && actionable) button("Open editor", cx + cw - toggleW, body, toggleW, titleH, () -> openModule(module));
         else if (module.enabled() != null) control(CHOICE, module.active() ? "Enabled" : "Disabled", "", cx + cw - toggleW, body, toggleW, titleH,
                 module.active(), false, "", () -> toggle(module));
-        label(SMALL, module.description(), cx, body + titleH + 2, cw, 13, design.muted);
+        String description = module == modules.autoFish.module && module.active()
+                ? module.description() + " · " + modules.autoFish.status() : module.description();
+        label(SMALL, description, cx, body + titleH + 2, cw, 13, design.muted);
         int bindY = compact ? body + titleH + 17 : body + 61;
         if (module.enabled() != null) {
             int bindWidth = compact ? 78 : 104, bindHeight = compact ? 18 : 26;
@@ -574,7 +575,7 @@ public final class ClickGui extends Screen {
             label(face, option.label(), x + 1, y, w - controlW - 4, h, design.text);
             var edit = new EditBox(font, x + w - controlW, y + Math.max(0, (h - 14) / 2), controlW, 14,
                     Component.literal(option.label()));
-            edit.setMaxLength(180);
+            edit.setMaxLength(option.maxLength());
             edit.setValue(option.value());
             edit.setResponder(option::set);
             addRenderableWidget(edit);
@@ -588,13 +589,16 @@ public final class ClickGui extends Screen {
                     });
             swatch.swatch = option;
         } else if (option.numeric()) {
-            int trackLeft = narrow ? x : x + Math.max(40, w * 43 / 100);
-            int valueWidth = option.ranged() ? Math.max(42, (int)Math.ceil(COMPACT.width(option.display())) + 4) : 25;
+            boolean lava = design.layout == Layout.LAVALAMP;
+            int trackLeft = lava ? x + 4 : narrow ? x : x + Math.max(40, w * 43 / 100);
+            int valueWidth = lava ? option.ranged() ? 90 : 57
+                    : option.ranged() ? Math.max(42, (int)Math.ceil(COMPACT.width(option.display())) + 4) : 25;
             int trackRight = x + w - valueWidth;
-            int trackY = y + (narrow ? h - 2 : h / 2);
-            if (trackRight - trackLeft >= 6) gauges.add(new Gauge(option, trackLeft, trackRight, trackY, narrow ? 5 : h / 2,
+            int trackY = y + (lava ? h - 8 : narrow ? h - 2 : h / 2);
+            if (trackRight - trackLeft >= 6) gauges.add(new Gauge(option, trackLeft, trackRight, trackY, lava || narrow ? 5 : h / 2,
                     y, h, valueWidth));
-            label(face, option.label(), x + 1, y - (narrow ? 2 : 0), narrow ? w - valueWidth : trackLeft - x - 5, h, design.text);
+            if (lava) label(face, option.label(), x + 1, y, w - 4, h - 12, design.text);
+            else label(face, option.label(), x + 1, y - (narrow ? 2 : 0), narrow ? w - valueWidth : trackLeft - x - 5, h, design.text);
         } else if (option.choices().equals(List.of("Off", "On"))) {
             int toggleW = narrow ? 13 : 31, toggleH = narrow ? Math.min(11, h - 1) : 15;
             label(face, option.label(), x + 1, y, w - toggleW - 4, h, design.text);
@@ -727,7 +731,11 @@ public final class ClickGui extends Screen {
         }
         if (!choosingTheme && design.layout != Layout.DROPDOWN) {
             int right = frame.right(), bottom = frame.bottom();
-            for (int i = 0; i < 3; i++) {
+            if (design.layout == Layout.LAVALAMP) {
+                int color = ClickThemeDesign.alpha(design.text, g.mouseX() >= right - 19 && g.mouseY() >= bottom - 19 ? 240 : 170);
+                HudPrimitives.line(g, right - 17, bottom - 8, right - 8, bottom - 17, 1.2f, color);
+                HudPrimitives.line(g, right - 12, bottom - 8, right - 8, bottom - 12, 1.2f, color);
+            } else for (int i = 0; i < 3; i++) {
                 fill(g, right - 4 - 3 * i, bottom - 2, 2, 1, design.muted);
                 fill(g, right - 2, bottom - 4 - 3 * i, 1, 2, design.muted);
             }
@@ -755,7 +763,9 @@ public final class ClickGui extends Screen {
                         searchBox.w - textInset - 7, searchBox.h, design.muted);
         }
         if (design.layout == Layout.LAVALAMP) {
-            fill(g, frame.x + 16, frame.y + 46, frame.w - 32, 1, ClickThemeDesign.alpha(design.accent, 65));
+            LARGE_BOLD.draw(g, "Vibe", frame.x + 18, frame.y + 17, ClickThemeDesign.alpha(design.accent, 110));
+            LARGE_BOLD.draw(g, "Vibe", frame.x + 18, frame.y + 16, design.text);
+            fill(g, frame.x + 16, frame.y + (frame.h < 285 ? 46 : 49), frame.w - 32, 1, ClickThemeDesign.alpha(design.accent, 65));
             if (list != null) fill(g, list.right() + 13, searchBox.y + 2, 1, frame.bottom() - searchBox.y - 17,
                     ClickThemeDesign.alpha(design.accent, 65));
             if (inspector != null) fill(g, inspector.x, inspector.y - 4, inspector.w, 1, ClickThemeDesign.alpha(design.accent, 55));
@@ -810,7 +820,12 @@ public final class ClickGui extends Screen {
                 fill(g, gauge.left + upper - 1, gauge.y - 3, 2, 6, 0xffeef3ff);
             }
         }
-        left(g, COMPACT, gauge.option.display(), gauge.right + 4, gauge.rowY, gauge.valueWidth - 4, gauge.rowHeight, design.muted);
+        if (design.layout == Layout.LAVALAMP) {
+            int h = Math.min(20, Math.max(12, gauge.rowHeight - 14));
+            int right = gauge.right + 7, top = gauge.y - h / 2;
+            Glass.field(g, design.theme, right, top, gauge.valueWidth - 7, h, false);
+            COMPACT.centered(g, gauge.option.display(), right, top, gauge.valueWidth - 7, h, design.text);
+        } else left(g, COMPACT, gauge.option.display(), gauge.right + 4, gauge.rowY, gauge.valueWidth - 4, gauge.rowHeight, design.muted);
     }
 
     @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {

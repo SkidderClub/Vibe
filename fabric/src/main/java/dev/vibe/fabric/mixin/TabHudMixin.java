@@ -4,9 +4,11 @@ import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.screen.HudOverlays;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.PlayerTabOverlay;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.Scoreboard;
@@ -28,6 +30,11 @@ abstract class TabHudMixin {
     @Unique private float vibe$progress;
     @Unique private long vibe$lastFrame;
     @Unique private Scoreboard vibe$scoreboard;
+
+    @ModifyReturnValue(method = "getNameForDisplay", at = @At("RETURN"))
+    private Component vibe$protectPlayerName(Component name) {
+        return VibeFabric.MODULES.nameProtect.protect(minecraft, name);
+    }
 
     @Inject(method = "reset", at = @At("RETURN"))
     private void vibe$resetMotion(CallbackInfo ci) {

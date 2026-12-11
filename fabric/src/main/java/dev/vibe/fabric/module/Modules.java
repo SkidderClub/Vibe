@@ -93,14 +93,19 @@ public final class Modules {
     public final WorldModules world = new WorldModules();
     public final MovementModules movement = new MovementModules();
     public final GuiMove guiMove = new GuiMove();
+    public final NoSlow noSlow = new NoSlow();
     public final Waifu waifu = new Waifu();
     public final InventoryEditor inventoryEditor = new InventoryEditor();
     public final FastBreak fastBreak = new FastBreak();
+    public final AutoFish autoFish = new AutoFish();
     public final MemeAnimations meme = new MemeAnimations();
+    public final Module bigbrain = toggle("Bigbrain", "Meme", "Give players and mobs big heads and tiny bodies", false);
     public final BoardGames boardGames = new BoardGames();
     public final GuiParticles guiParticles = new GuiParticles();
     public final DiscordModule discord = new DiscordModule();
     public final Killsay killsay = new Killsay();
+    public final NameProtect nameProtect = new NameProtect();
+    public final DebugInfo debugInfo = new DebugInfo();
     public final Module espEditor = new Module("ESP Editor", "Visual", "Edit Player ESP, ChestESP and ItemESP.", null, List.of());
     public final Module hudEditor = new Module("HUD Editor", "Client", "Move watermark and module list", null, List.of());
     public final Module keybindEditor = new Module("Keybind Editor", "Client", "Assign module keys using the current keyboard layout", null, List.of());
@@ -108,18 +113,20 @@ public final class Modules {
     // Keep the relative order of ported modules from Legacy's ModuleManager.
     public final List<Module> all = List.of(
             visuals.aspectRatio, visuals.beverage, visuals.movementPredictor, visuals.collisions, visuals.glint,
-            visuals.blockDebris, world.noEscMenu, world.timer, movement.reverseStep, movement.parkour, fastLadder, meme.bobblehead,
+            visuals.blockDebris, world.noEscMenu, world.timer, movement.reverseStep, movement.parkour, fastLadder, autoFish.module,
+            meme.bobblehead, bigbrain,
             players.module, espEditor, visuals.targetEsp, visuals.arrows,
             visuals.path, items.module, visuals.tntEsp, visuals.hitmarker, visuals.killEffects, visuals.motionBlur,
             chests.module, visuals.bedEsp.module, visuals.blockChange, visuals.blocks, visuals.blockOverlay.module,
             visuals.cute, visuals.trajectories, fullbright, visuals.saturation, visuals.breakProgress,
             visuals.fovChanger, noHurtCam, noBob, visuals.fakePlayer, visuals.smoothF5, visuals.freeLook,
             visuals.itemGlow, visuals.itemPhysics, visuals.damageEsp, visuals.crosshair, visuals.cosmetics,
-            visuals.customModels, visuals.chunkAnimation, visuals.animations, visuals.ambience, keepSprint, sprint, guiMove.module, moveFix,
+            visuals.customModels, visuals.chunkAnimation, visuals.animations, visuals.ambience, keepSprint, sprint,
+            guiMove.module, noSlow.module, moveFix,
             visuals.freecam, waifu.module, meme.dab, boardGames.chess, boardGames.ticTacToe, boardGames.fourWins,
             guiParticles.module, language, discord.module, noRotateSet, noJumpDelay, movement.eagle.module, world.fastPlace, world.autoRespawn,
-            fastBreak.module, toggleSound,
-            hudEditor, inventoryEditor.module, friendEditor, killsay.module, keybindEditor, clickGui);
+            fastBreak.module, toggleSound, debugInfo.module,
+            hudEditor, inventoryEditor.module, friendEditor, nameProtect.module, killsay.module, keybindEditor, clickGui);
 
     public Module killsayModule() { return killsay.module; }
 
@@ -190,6 +197,7 @@ public final class Modules {
         private RangeSetting range;
         private MultiSelectSetting multiple;
         private boolean editableText;
+        private int maxLength = 180;
         private volatile String value;
         private java.util.function.Consumer<String> afterChange;
         private java.util.function.BooleanSupplier visible = () -> true;
@@ -215,6 +223,7 @@ public final class Modules {
             var option = new Option(label, initial, value -> value.length() > maxLength ? value.substring(0, maxLength) : value,
                     List.of(), 0);
             option.editableText = true;
+            option.maxLength = maxLength;
             return option;
         }
 
@@ -238,6 +247,10 @@ public final class Modules {
                     s.setHex(value);
                     return s.getHex();
                 }, List.of(), 0);
+                case dev.vibe.setting.StringSetting s -> new Option(label, s.getValue(), value -> {
+                    s.setValue(value);
+                    return s.getValue();
+                }, List.of(), 0);
                 default -> throw new IllegalArgumentException("Unsupported setting " + label);
             };
             if (setting instanceof NumberSetting s) {
@@ -249,6 +262,10 @@ public final class Modules {
                 option.legacyColor = s;
             }
             if (setting instanceof dev.vibe.setting.ModeSetting s) option.legacyMode = s;
+            if (setting instanceof dev.vibe.setting.StringSetting s) {
+                option.editableText = true;
+                option.maxLength = s.getMaxLength();
+            }
             return option.when(setting::isVisible);
         }
 
@@ -333,6 +350,7 @@ public final class Modules {
         public boolean numeric() { return step != 0; }
         public boolean text() { return step == 0 && choices().isEmpty() && !color && !editableText; }
         public boolean editableText() { return editableText; }
+        public int maxLength() { return maxLength; }
         public boolean color() { return color; }
         public boolean ranged() { return range != null; }
         public boolean multi() { return multiple != null; }

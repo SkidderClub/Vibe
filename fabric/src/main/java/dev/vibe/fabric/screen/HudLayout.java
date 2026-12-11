@@ -29,13 +29,15 @@ public final class HudLayout {
     final HudInstruments instruments = new HudInstruments();
     final HudMusic music = new HudMusic();
     final HudClock clock = new HudClock();
+    final HudWatermark watermark = new HudWatermark();
+    final HudArrayList array = new HudArrayList();
     final HudGhosts ghosts = new HudGhosts();
     final HudIsland island = new HudIsland();
     final ThemedContainers containers = new ThemedContainers();
     // Same picker order as the 1.8.9 HudManager.
     public final List<Element> elements = List.of(
-            new Element("Watermark", 9, 9, 115, 18, true),
-            new Element("Array List", -2, 9, 94, 92, true),
+            watermark.element,
+            array.element,
             new Element("Coordinates", 9, 42, 128, 18, true),
             extras.scoreboard,
             clock.element,
@@ -60,6 +62,8 @@ public final class HudLayout {
     public void render(GuiGraphicsExtractor graphics) {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.gui.screen() instanceof HudEditor) return;
+        if (watermark.element.enabled()) watermark.measure(client, graphics.guiWidth(), false);
+        if (array.element.enabled()) array.measure(client.font, graphics.guiHeight(), false);
         for (Element element : elements) {
             if (!element.enabled() || element == chat || element == hotbar || element == health || element == tab
                     || element == extras.scoreboard || element == containers.element) continue;
@@ -97,6 +101,8 @@ public final class HudLayout {
 
     List<Option> options(Element element) {
         if (element == clock.element) return clock.options;
+        if (element == watermark.element) return watermark.options;
+        if (element == array.element) return array.options;
         if (element == ghosts.element) return ghosts.options;
         if (element == chat) return List.of(chatWidth, chatHeight, chatHistory, smoothChat);
         if (element == tab) return List.of(tabToggle, smoothTab);
@@ -195,6 +201,7 @@ public final class HudLayout {
         public boolean enabled() { return shown.on(); }
         public String theme() { return style.value(); }
         public float scale() { return scale.number() / 100f; }
+        boolean rightAnchored() { return x == -2; }
         int baseWidth() { return width; }
         int baseHeight() { return height; }
         int width() { return Math.round(width * scale()); }
@@ -232,7 +239,7 @@ public final class HudLayout {
             pose.translate(left, top).scale(scale() * viewportScale);
             try {
                 switch (name) {
-                    case "Watermark" -> single(graphics, client, "Vibe 0.0.8   ·   " + client.getFps() + " FPS");
+                    case "Watermark" -> VibeFabric.HUD.watermark.draw(graphics, client.font);
                     case "Coordinates" -> {
                         var pos = client.player == null ? null : client.player.blockPosition();
                         single(graphics, client, pos == null ? "X 124   Y 70   Z −32"
@@ -240,7 +247,7 @@ public final class HudLayout {
                     }
                     case "Clock" -> VibeFabric.HUD.clock.draw(graphics, client.font);
                     case "Ghosts" -> VibeFabric.HUD.ghosts.draw(graphics);
-                    case "Array List" -> arrayList(graphics, client, preview);
+                    case "Array List" -> VibeFabric.HUD.array.draw(graphics);
                     case "Keystrokes" -> keys(graphics, client);
                     case "Effects" -> effects(graphics, client, preview);
                     case "Armor" -> armor(graphics, client, preview);
@@ -272,19 +279,6 @@ public final class HudLayout {
         private void single(GuiGraphicsExtractor graphics, Minecraft client, String message) {
             panel(graphics, 0, 0, width, height);
             HudTypography.fit(graphics, message, 5, 5, width - 10, Glass.TEXT);
-        }
-
-        private void arrayList(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
-            var names = VibeFabric.MODULES.all.stream().filter(module -> module.active() && VibeFabric.MODULES.arrayVisible(module))
-                    .map(module -> module.name()).toList();
-            if (names.isEmpty() && preview) names = List.of("MoveFix", "ESP", "FullBright");
-            for (int i = 0; i < Math.min(7, names.size()); i++) {
-                String name = names.get(i);
-                int rowWidth = Math.min(width, HudTypography.width(name) + 15);
-                int x = width - rowWidth, y = 13 * i;
-                panel(graphics, x, y, rowWidth, 13);
-                HudTypography.fit(graphics, name, x + 5, y + 3, rowWidth - 10, Glass.TEXT);
-            }
         }
 
         private void keys(GuiGraphicsExtractor graphics, Minecraft client) {

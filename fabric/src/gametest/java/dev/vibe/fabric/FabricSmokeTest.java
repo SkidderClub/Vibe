@@ -261,6 +261,29 @@ public final class FabricSmokeTest implements FabricClientGameTest {
 
         try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
             context.waitFor(client -> client.player != null && client.level != null && client.gui.screen() == null, 300);
+            context.runOnClient(client -> {
+                var nameProtect = VibeFabric.MODULES.nameProtect;
+                var nameOption = nameProtect.module.options().stream().filter(option -> option.label().equals("Protected Name"))
+                        .findFirst().orElseThrow();
+                String previous = nameOption.value();
+                nameOption.set("VibeAlias");
+                String username = client.getUser().getName();
+                var click = new net.minecraft.network.chat.ClickEvent.SuggestCommand("/help");
+                var line = net.minecraft.network.chat.Component.literal(username + " click here")
+                        .withStyle(style -> style.withClickEvent(click));
+                try {
+                    if (!nameProtect.protect(client, line).getString().equals("VibeAlias click here"))
+                        throw new AssertionError("NameProtect did not replace the account display name");
+                    boolean clickable = nameProtect.protect(client, line).visit((style, text) ->
+                            text.contains("click here") ? java.util.Optional.of(click.equals(style.getClickEvent()))
+                                    : java.util.Optional.empty(), false, net.minecraft.network.chat.Style.EMPTY).orElse(false);
+                    if (!clickable || !line.getString().equals(username + " click here"))
+                        throw new AssertionError("NameProtect modified the original chat or its click action");
+                    client.gui.hud.getChat().addClientSystemMessage(line);
+                } finally {
+                    nameOption.set(previous);
+                }
+            });
             double oldX = context.computeOnClient(client -> {
                 client.player.setYRot(20);
                 client.player.setXRot(10);
@@ -276,6 +299,24 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             });
             session.getServer().runCommand("execute at @p run fill ~-4 ~-1 ~-4 ~4 ~-1 ~8 minecraft:stone");
             session.getServer().runCommand("execute at @p run setblock ~1 ~ ~4 minecraft:chest");
+            session.getServer().runCommand("execute at @p run summon minecraft:pig ~2 ~ ~4 {NoAI:1b}");
+            session.getServer().runCommand("item replace entity @p hotbar.8 with minecraft:fishing_rod");
+            context.waitFor(client -> client.player.getInventory().getItem(8).is(net.minecraft.world.item.Items.FISHING_ROD), 160);
+            int previousSlot = context.computeOnClient(client -> {
+                var fishing = VibeFabric.MODULES.autoFish.module;
+                fishing.options().stream().filter(option -> option.label().equals("Item Switching"))
+                        .findFirst().orElseThrow().set("Silent");
+                fishing.options().stream().filter(option -> option.label().equals("Delay (ms)"))
+                        .findFirst().orElseThrow().set("0");
+                fishing.enabled().set("On");
+                return client.player.getInventory().getSelectedSlot();
+            });
+            context.waitFor(client -> client.player.fishing != null, 220);
+            context.runOnClient(client -> {
+                if (client.player.getInventory().getSelectedSlot() != previousSlot)
+                    throw new AssertionError("Silent AutoFish changed the visible hotbar selection");
+                VibeFabric.MODULES.autoFish.module.enabled().set("Off");
+            });
             session.getServer().runCommand("give @p minecraft:diamond_sword[minecraft:enchantments={sharpness:1}]");
             session.getServer().runCommand("scoreboard objectives add vibe_port dummy \"Vibe scoreboard\"");
             session.getServer().runCommand("scoreboard players set Preview vibe_port 42");
@@ -303,6 +344,37 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             });
             context.waitTicks(20);
             context.takeScreenshot("vibe-world-esp");
+            context.runOnClient(client -> VibeFabric.MODULES.debugInfo.module.enabled().set("On"));
+            context.waitFor(client -> VibeFabric.MODULES.debugInfo.entries().stream()
+                    .anyMatch(entry -> entry.label.equals("PING") && entry.value.equals("Local")), 120);
+            context.takeScreenshot("vibe-debug-info");
+            context.runOnClient(client -> VibeFabric.MODULES.debugInfo.module.enabled().set("Off"));
+            context.runOnClient(client -> {
+                var style = new java.util.Properties();
+                style.setProperty("hud.array_list.Array Font", "Novoline Client");
+                style.setProperty("hud.array_list.Array Outline Shape", "Steps");
+                style.setProperty("hud.watermark.Watermark Details", "Version,FPS,TPS,Time");
+                style.setProperty("hud.watermark.Watermark Client Name Color Mode", "Rainbow");
+                VibeFabric.HUD.load(style);
+            });
+            context.takeScreenshot("vibe-legacy-watermark-and-array");
+            context.runOnClient(client -> {
+                var style = new java.util.Properties();
+                style.setProperty("hud.array_list.Array Font", "Minecraft");
+                style.setProperty("hud.watermark.Watermark Details", "Version,FPS");
+                style.setProperty("hud.watermark.Watermark Client Name Color Mode", "Static");
+                VibeFabric.HUD.load(style);
+            });
+            context.runOnClient(client -> {
+                VibeFabric.MODULES.bigbrain.enabled().set("On");
+                VibeFabric.MODULES.meme.bobblehead.enabled().set("On");
+            });
+            context.waitTicks(4);
+            context.takeScreenshot("vibe-bigbrain");
+            context.runOnClient(client -> {
+                VibeFabric.MODULES.bigbrain.enabled().set("Off");
+                VibeFabric.MODULES.meme.bobblehead.enabled().set("Off");
+            });
             context.runOnClient(client -> {
                 var target = client.level.getEntity(264000);
                 if (target == null) throw new AssertionError("Missing target fixture");

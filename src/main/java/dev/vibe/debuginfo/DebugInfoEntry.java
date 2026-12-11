@@ -1,6 +1,6 @@
 package dev.vibe.debuginfo;
 
-/** Single formatted telemetry row rendered by {@link dev.vibe.ui.render.DebugInfoRenderer}. */
+/** Single formatted telemetry row rendered by the DebugInfo overlay. */
 public final class DebugInfoEntry {
 
     public final String label;

@@ -155,7 +155,9 @@ final class HudIsland {
             String latency = info.getLatency() + "ms";
             int right = left + cell - client.font.width(latency) - 13;
             var display = info.getTabListDisplayName();
-            String name = display == null ? info.getProfile().name() : display.getString();
+            var protect = dev.vibe.fabric.VibeFabric.MODULES.nameProtect;
+            String name = display == null ? protect.displayName(client, info.getProfile().name())
+                    : protect.protect(client, display).getString();
             g.text(client.font, Glass.fit(client.font, name, right - left - 17), left + 14, top, HudPrimitives.alpha(Glass.TEXT, a), false);
             g.text(client.font, latency, right, top, HudPrimitives.alpha(Glass.MUTED, a), false);
         }

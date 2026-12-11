@@ -23,7 +23,9 @@ final class LegacyMenuFont {
     static final LegacyMenuFont BODY = new LegacyMenuFont(Font.PLAIN, 12);
     static final LegacyMenuFont SMALL = new LegacyMenuFont(Font.PLAIN, 10);
     static final LegacyMenuFont COMPACT = new LegacyMenuFont(Font.PLAIN, 9);
+    static final LegacyMenuFont COMPACT_BOLD = new LegacyMenuFont(Font.BOLD, 9);
     static final LegacyMenuFont BOLD = new LegacyMenuFont(Font.BOLD, 12);
+    static final LegacyMenuFont LARGE_BOLD = new LegacyMenuFont(Font.BOLD, 16);
     static final LegacyMenuFont TITLE = new LegacyMenuFont(Font.BOLD, 18);
     private static final FontRenderContext CONTEXT = new FontRenderContext(null, true, true);
     private final Font font;

@@ -2,11 +2,12 @@ package dev.vibe.fabric.screen;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.language.LanguageManager;
+import dev.vibe.ui.menu.VibeChangelog;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.util.FormattedCharSequence;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
@@ -21,14 +22,12 @@ import net.minecraft.world.item.component.ResolvableProfile;
 
 /** Vibe's Legacy title layout over native 26.4 world and server selection. */
 public final class VibeHome extends TitleScreen {
-    private static final net.minecraft.resources.Identifier LANGUAGE_ICON =
-            net.minecraft.resources.Identifier.withDefaultNamespace("icon/language");
     private int x, y, w, h, totalSettings, headX, headY, headSize;
-    private int drawerX, drawerWidth, drawerOffset;
-    private boolean drawerOpen, drawerOverlay;
+    private int drawerX, drawerWidth, drawerOffset, drawerHeight, dragOffset;
+    private boolean drawerOpen, drawerOverlay, draggingDrawer;
     private float drawerProgress;
     private long drawerFrame;
-    private final List<FormattedCharSequence> notes = new ArrayList<>();
+    private final List<Note> notes = new ArrayList<>();
     private Glass.Control drawerClose;
 
     @Override public Component getTitle() { return Component.literal("Vibe"); }
@@ -87,8 +86,7 @@ public final class VibeHome extends TitleScreen {
         notes.clear();
         if (drawerOpen) toggleDrawer(true);
         add("Language", 8, height - 32, 34, 24, false,
-                () -> minecraft.gui.setScreen(new VibeLanguages(this))).title("").setTooltip(
-                        net.minecraft.client.gui.components.Tooltip.create(Component.literal("Language")));
+                () -> minecraft.gui.setScreen(new VibeLanguages(this))).title("");
         totalSettings = 0;
         VibeFabric.MODULES.visitSettings(setting -> totalSettings++);
     }
@@ -115,23 +113,57 @@ public final class VibeHome extends TitleScreen {
         }
         PlayerFaceExtractor.extractRenderState(graphics, ResolvableProfile.createResolved(minecraft.getGameProfile()),
                 headX, headY, headSize);
-        graphics.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, LANGUAGE_ICON, 17, height - 28, 16, 16);
+        drawLanguage(graphics);
         drawDrawer(graphics);
     }
 
     private void toggleDrawer(boolean open) {
         drawerOpen = open;
+        draggingDrawer = false;
         drawerClose.shown(open);
         drawerFrame = System.nanoTime();
         if (!open || !notes.isEmpty()) return;
-        for (String line : MenuDocumentScreen.load("CHANGELOG.md")) {
-            if (line.isBlank()) notes.add(FormattedCharSequence.EMPTY);
-            else {
-                var message = Component.literal(line.replaceFirst("^#{1,6} ", "").replace("**", ""));
-                if (line.startsWith("#")) message.withStyle(style -> style.withColor(MenuBackdrops.accent() & 0x00ffffff));
-                notes.addAll(font.split(message, drawerWidth - 41));
+        drawerHeight = 0;
+        for (var entry : VibeChangelog.entries()) {
+            notes.add(new Note(drawerHeight, entry.version, 'V'));
+            drawerHeight += 26;
+            for (String line : entry.lines) {
+                boolean first = true;
+                for (String value : wrap(line.substring(1).strip(), drawerWidth - 48)) {
+                    notes.add(new Note(drawerHeight, value, first ? line.charAt(0) : ' '));
+                    drawerHeight += 12;
+                    first = false;
+                }
+                drawerHeight += 8;
             }
+            drawerHeight += 12;
         }
+        clampDrawerScroll();
+    }
+
+    private static List<String> wrap(String text, int width) {
+        var result = new ArrayList<String>();
+        String current = "";
+        for (String word : text.split(" ")) {
+            String next = current.isEmpty() ? word : current + " " + word;
+            if (!current.isEmpty() && LegacyMenuFont.SMALL.width(next) > width) {
+                result.add(current);
+                current = word;
+            } else current = next;
+        }
+        if (!current.isEmpty()) result.add(current);
+        return result;
+    }
+
+    private void drawLanguage(GuiGraphicsExtractor graphics) {
+        String language = LanguageManager.selectedLanguage();
+        LanguageFlagTextures.draw(graphics, language, 13, height - 28);
+        if (graphics.mouseX() < 8 || graphics.mouseX() >= 42 || graphics.mouseY() < height - 32 || graphics.mouseY() >= height - 8)
+            return;
+        String name = LegacyMenuFont.SMALL.fit(LanguageManager.displayName(language), 150);
+        int labelWidth = Math.max(64, (int)Math.ceil(LegacyMenuFont.SMALL.width(name)) + 16);
+        Glass.field(graphics, MenuBackdrops.theme(), 48, height - 32, labelWidth, 24, false);
+        LegacyMenuFont.SMALL.draw(graphics, name, 56, height - 24, Glass.TEXT);
     }
 
     private void drawDrawer(GuiGraphicsExtractor graphics) {
@@ -148,18 +180,47 @@ public final class VibeHome extends TitleScreen {
         LegacyMenuFont.SMALL.draw(graphics, "Latest & previous updates", drawerX + 14, y + 35, Glass.MUTED);
         drawerClose.extractRenderState(graphics);
         graphics.enableScissor(drawerX + 12, y + 54, drawerX + drawerWidth - 13, y + h - 26);
-        for (int i = drawerOffset; i < Math.min(notes.size(), drawerOffset + drawerLines() + 1); i++) {
-            graphics.text(font, notes.get(i), drawerX + 16, y + 59 + (i - drawerOffset) * 13, Glass.TEXT, false);
+        for (Note note : notes) {
+            int row = y + 61 + note.y - drawerOffset;
+            if (row + 12 < y + 54 || row >= y + h - 26) continue;
+            if (note.kind == 'V') {
+                LegacyMenuFont.SMALL.draw(graphics, note.text, drawerX + 16, row, MenuBackdrops.accent());
+                graphics.fill(drawerX + 16, row + 16, drawerX + drawerWidth - 22, row + 17, 0x555d8499);
+            } else {
+                if (note.kind != ' ') LegacyMenuFont.SMALL.draw(graphics, String.valueOf(note.kind), drawerX + 16, row,
+                        note.kind == '+' ? 0xff7dddc3 : note.kind == '-' ? 0xffff969f : MenuBackdrops.accent());
+                LegacyMenuFont.SMALL.draw(graphics, note.text, drawerX + 28, row, Glass.TEXT);
+            }
         }
         graphics.disableScissor();
+        if (drawerMaxScroll() > 0) {
+            int trackX = drawerX + drawerWidth - 17, thumbY = thumbTop();
+            Glass.round(graphics, trackX, y + 54, 3, drawerViewport(), 1, 0x69354252);
+            Glass.round(graphics, trackX, thumbY, 3, thumbHeight(), 1, MenuBackdrops.accent());
+        }
+        LegacyMenuFont.SMALL.draw(graphics, LanguageManager.translate("Scroll for more"), drawerX + 16, y + h - 16, Glass.MUTED);
         graphics.disableScissor();
     }
 
-    private int drawerLines() { return Math.max(1, (h - 85) / 13); }
+    private int drawerViewport() { return Math.max(1, h - 80); }
+    private int drawerMaxScroll() { return Math.max(0, drawerHeight + 10 - drawerViewport()); }
+    private int thumbHeight() { return Math.min(drawerViewport(), Math.max(18, drawerViewport() * drawerViewport() / Math.max(1, drawerHeight + 10))); }
+    private int thumbTop() {
+        return y + 54 + Math.round((drawerViewport() - thumbHeight()) * drawerOffset / (float)Math.max(1, drawerMaxScroll()));
+    }
+    private void clampDrawerScroll() { drawerOffset = Math.clamp(drawerOffset, 0, drawerMaxScroll()); }
+    private void dragDrawer(double mouseY) {
+        drawerOffset = (int)Math.round((mouseY - y - 54 - dragOffset) * drawerMaxScroll()
+                / Math.max(1, drawerViewport() - thumbHeight()));
+        clampDrawerScroll();
+    }
 
     @Override public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
         if (!drawerOpen || mouseX < drawerX || mouseX >= drawerX + drawerWidth || mouseY < y || mouseY >= y + h) return false;
-        drawerOffset = Math.clamp(drawerOffset - (int)Math.signum(vertical) * 3, 0, Math.max(0, notes.size() - drawerLines()));
+        if (mouseY >= y + 54 && mouseY < y + h - 26) {
+            drawerOffset -= (int)Math.signum(vertical) * 36;
+            clampDrawerScroll();
+        }
         return true;
     }
 
@@ -167,9 +228,29 @@ public final class VibeHome extends TitleScreen {
         if (drawerOpen && event.x() >= drawerX && event.x() < drawerX + drawerWidth
                 && event.y() >= y && event.y() < y + h) {
             if (drawerClose.mouseClicked(event, doubleClick)) return true;
+            if (event.buttonInfo().isLeftMouse() && drawerMaxScroll() > 0 && event.x() >= drawerX + drawerWidth - 23
+                    && event.y() >= y + 54 && event.y() <= y + h - 26) {
+                int thumbY = thumbTop();
+                dragOffset = event.y() >= thumbY && event.y() <= thumbY + thumbHeight()
+                        ? (int)event.y() - thumbY : thumbHeight() / 2;
+                draggingDrawer = true;
+                dragDrawer(event.y());
+            }
             return true;
         }
         return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        if (!draggingDrawer) return super.mouseDragged(event, deltaX, deltaY);
+        dragDrawer(event.y());
+        return true;
+    }
+
+    @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if (!draggingDrawer) return super.mouseReleased(event);
+        draggingDrawer = false;
+        return true;
     }
 
     private Glass.Control add(String label, int x, int y, int w, int h, boolean primary, Runnable action) {
@@ -177,8 +258,17 @@ public final class VibeHome extends TitleScreen {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
-        if (drawerOpen && event.key() == InputConstants.KEY_ESCAPE) {
-            toggleDrawer(false);
+        if (drawerOpen) {
+            switch (event.key()) {
+                case InputConstants.KEY_ESCAPE -> toggleDrawer(false);
+                case InputConstants.KEY_UP -> drawerOffset -= 24;
+                case InputConstants.KEY_DOWN -> drawerOffset += 24;
+                case InputConstants.KEY_PAGEUP -> drawerOffset -= Math.max(24, drawerViewport() - 24);
+                case InputConstants.KEY_PAGEDOWN -> drawerOffset += Math.max(24, drawerViewport() - 24);
+                case InputConstants.KEY_HOME -> drawerOffset = 0;
+                case InputConstants.KEY_END -> drawerOffset = drawerMaxScroll();
+            }
+            clampDrawerScroll();
             return true;
         }
         if (event.key() == InputConstants.KEY_RSHIFT) {
@@ -194,4 +284,6 @@ public final class VibeHome extends TitleScreen {
 
     @Override public boolean shouldCloseOnEsc() { return false; }
     @Override public boolean isPauseScreen() { return false; }
+
+    private record Note(int y, String text, char kind) { }
 }
