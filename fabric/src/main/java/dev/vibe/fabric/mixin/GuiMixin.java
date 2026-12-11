@@ -12,6 +12,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.world.inventory.ChestMenu;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -33,7 +34,7 @@ abstract class GuiMixin {
             Screen parent = ((MultiplayerParent) next).vibe$parent();
             if (parent instanceof VibeHome) return new dev.vibe.fabric.screen.VibeMultiplayer(parent);
         }
-        if (next instanceof ContainerScreen && !(this.screen instanceof ContainerScreen)) {
+        if (next != this.screen && next instanceof ContainerScreen container && container.getMenu() instanceof ChestMenu) {
             FabricEasterEggs.INSTANCE.chestOpened(minecraft);
         }
         return next;

@@ -52,7 +52,7 @@ public final class VibeFabric implements ClientModInitializer {
     private static final ClientSettings CONFIG = new ClientSettings(DIRECTORY, HUD, new ClientSettings.Keybinds() {
         @Override public InputConstants.Key get(Modules.Module module) { return moduleKey(module); }
         @Override public void set(Modules.Module module, InputConstants.Key key) { setModuleKey(module, key); }
-    });
+    }, MODULES.client::chatterEngine);
     private static final dev.vibe.config.OnlineConfigService ONLINE_CONFIGS = new dev.vibe.config.OnlineConfigService();
     public static final dev.vibe.fabric.command.FabricCommands COMMANDS = new dev.vibe.fabric.command.FabricCommands();
     public static final dev.vibe.fabric.miniblox.FabricMiniblox MINIBLOX = new dev.vibe.fabric.miniblox.FabricMiniblox(
@@ -69,6 +69,8 @@ public final class VibeFabric implements ClientModInitializer {
     public static final FabricModels MODELS = new FabricModels();
     private static java.util.List<KeyMapping> keys = java.util.List.of();
     private static final java.util.Map<Modules.Module, KeyMapping> moduleKeys = new java.util.LinkedHashMap<>();
+    private static final java.util.Map<Modules.Module, InputConstants.Key> startupKeys = new java.util.LinkedHashMap<>();
+    private static boolean controlsReady;
     public static java.util.List<KeyMapping> keybinds() { return keys; }
 
     public static java.util.List<Modules.Module> bindableModules() {
@@ -76,6 +78,8 @@ public final class VibeFabric implements ClientModInitializer {
     }
 
     public static InputConstants.Key moduleKey(Modules.Module module) {
+        var saved = startupKeys.get(module);
+        if (saved != null) return saved;
         var binding = moduleKeys.get(module);
         return binding == null ? InputConstants.UNKNOWN : InputConstants.getKey(binding.saveString());
     }
@@ -96,6 +100,11 @@ public final class VibeFabric implements ClientModInitializer {
     public static void setModuleKey(Modules.Module module, InputConstants.Key key) {
         var binding = moduleKeys.get(module);
         if (binding == null) return;
+        if (!controlsReady) {
+            startupKeys.put(module, key);
+            return;
+        }
+        if (binding.matches(key)) return;
         binding.setKey(key);
         KeyMapping.resetMapping();
         Minecraft.getInstance().options.save();
@@ -105,23 +114,9 @@ public final class VibeFabric implements ClientModInitializer {
         dev.vibe.fabric.miniblox.FabricMiniblox.registerPayload();
         MODULES.waifu.load(FabricLoader.getInstance().getGameDir());
         EXTENSIONS.load();
-        CONFIG.load(MODULES);
-        MODULES.interfaceLanguage.set(IDENTITY.getLanguage());
-        MODULES.interfaceLanguage.onChange(IDENTITY::setLanguage);
-        dev.vibe.language.LanguageManager.bind(MODULES.interfaceLanguage::value);
         FRIENDS.load();
         TARGETS.load();
         MODULES.boardGames.load(DIRECTORY);
-        for (var module : MODULES.all) if (module.enabled() != null) {
-            module.enabled().onChange(value -> {
-                if (module == MODULES.killsayModule()) MODULES.killsay.reset();
-                if (CONFIG.loading()) return;
-                var client = Minecraft.getInstance();
-                boolean enabled = "On".equals(value);
-                if (client.level != null) HUD.notifyToggle(module.name(), enabled);
-                if (MODULES.toggleSound.active() || module == MODULES.toggleSound) playToggle(client, enabled);
-            });
-        }
         KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("vibe", "client"));
         KeyMapping clickGui = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.vibe.clickgui", InputConstants.KEY_RSHIFT, category));
@@ -153,6 +148,30 @@ public final class VibeFabric implements ClientModInitializer {
             moduleKeys.put(module, KeyMappingHelper.registerKeyMapping(
                     new KeyMapping(module.name(), InputConstants.UNKNOWN.getValue(), moduleCategory)));
         }
+        CONFIG.load(MODULES);
+        MODULES.interfaceLanguage.set(IDENTITY.getLanguage());
+        MODULES.interfaceLanguage.onChange(IDENTITY::setLanguage);
+        dev.vibe.language.LanguageManager.bind(MODULES.interfaceLanguage::value);
+        for (var module : MODULES.all) if (module.enabled() != null) {
+            module.enabled().onChange(value -> {
+                if (module == MODULES.killsayModule()) MODULES.killsay.reset();
+                if (CONFIG.loading()) return;
+                var client = Minecraft.getInstance();
+                boolean enabled = "On".equals(value);
+                if (client.level != null) HUD.notifyToggle(module.name(), enabled);
+                if (MODULES.toggleSound.active() || module == MODULES.toggleSound) playToggle(client, enabled);
+            });
+        }
+        ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+            // Fabric loads options.txt after mod initialization. Install the profile keys after that load.
+            controlsReady = true;
+            if (!startupKeys.isEmpty()) {
+                startupKeys.forEach((module, key) -> moduleKeys.get(module).setKey(key));
+                startupKeys.clear();
+                KeyMapping.resetMapping();
+                client.options.save();
+            }
+        });
         ClientLifecycleEvents.CLIENT_STOPPING.register(HUD::stopMedia);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> CONFIG.saveSession(MODULES));
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {

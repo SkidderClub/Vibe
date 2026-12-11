@@ -2,6 +2,7 @@ package dev.vibe.fabric.screen;
 
 import dev.vibe.fabric.FriendRoster.Friend;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.extension.FriendProfileProvider;
 import dev.vibe.language.LanguageManager;
 import java.io.IOException;
 import java.time.Instant;
@@ -47,9 +48,14 @@ public final class FriendScreen extends Screen {
         control(304, 32, 40, 17, "Add", "Add", true, false, this::add);
         var save = control(350, 32, 40, 17, "Save", "Save", true, false, this::rename);
         save.active = selected != null;
+        boolean cosmeticProfiles = hasCosmeticProfiles();
         for (int i = scroll; i < Math.min(friends.size(), scroll + 5); i++) {
             Friend friend = friends.get(i);
             int y = 80 + (i - scroll) * 40;
+            if (cosmeticProfiles) {
+                control(125, y + 17, 25, 16, "Previous cosmetic profile", "", false, true, () -> cycleProfile(friend, true));
+                control(223, y + 17, 24, 16, "Next cosmetic profile", "", false, true, () -> cycleProfile(friend, false));
+            }
             control(10, y, 240, 36, friend.name(), "", friend.equals(selected), true, () -> select(friend));
             var remove = control(250, y + 1, 21, 17, "Remove", "×", false, true, () -> remove(friend));
             remove.setTooltip(Tooltip.create(Component.literal(LanguageManager.translate("Remove"))));
@@ -109,6 +115,23 @@ public final class FriendScreen extends Screen {
         } catch (IOException error) { status = error.getMessage(); }
     }
 
+    private static boolean hasCosmeticProfiles() {
+        return VibeFabric.EXTENSIONS.getService(FriendProfileProvider.class) != null;
+    }
+
+    private void cycleProfile(Friend friend, boolean backwards) {
+        VibeFabric.EXTENSIONS.queryService(FriendProfileProvider.class, provider -> {
+            provider.cycle(friend, backwards);
+            return true;
+        }, false);
+        select(VibeFabric.FRIENDS.find(friend.name()));
+    }
+
+    private static String cosmeticName(Friend friend) {
+        if (friend.cosmeticPreset() == null || friend.cosmeticPreset().isEmpty()) return LanguageManager.translate("None");
+        return VibeFabric.EXTENSIONS.queryService(FriendProfileProvider.class, provider -> provider.name(friend), friend.cosmeticPreset());
+    }
+
     @Override public void extractBackground(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, width, height, 0xd90a0a0d);
     }
@@ -133,6 +156,14 @@ public final class FriendScreen extends Screen {
                 String date = Instant.ofEpochMilli(friend.added()).atZone(ZoneId.systemDefault()).toLocalDate().toString();
                 g.text(font, date, 185, y + 4, SkeetToolPaint.MUTED, true);
                 g.text(font, "×", 255, y + 4, 0xffff6a82, true);
+                if (hasCosmeticProfiles()) {
+                    boolean hasPreset = friend.cosmeticPreset() != null && !friend.cosmeticPreset().isEmpty();
+                    SkeetToolPaint.row(g, 16, y + 17, 231, 15, hasPreset, false);
+                    text(g, "Cosmetic profile", 20, y + 20, SkeetToolPaint.MUTED);
+                    g.text(font, "‹", 130, y + 20, SkeetToolPaint.TEXT, true);
+                    g.text(font, Glass.fit(font, cosmeticName(friend), 77), 144, y + 20, SkeetToolPaint.TEXT, true);
+                    g.text(font, "›", 231, y + 20, SkeetToolPaint.TEXT, true);
+                }
             }
             preview(g);
             if (status != null && !status.isEmpty()) text(g, status, 13, 287, SkeetToolPaint.MUTED);
@@ -145,6 +176,10 @@ public final class FriendScreen extends Screen {
         if (selected == null) {
             text(g, "Select a friend", 310, 150, SkeetToolPaint.MUTED);
             return;
+        }
+        if (hasCosmeticProfiles()) {
+            g.text(font, Glass.fit(font, LanguageManager.format("Preset: %s", cosmeticName(selected)), 103),
+                    296, 146, SkeetToolPaint.MUTED, true);
         }
         var player = minecraft.level == null ? null : minecraft.level.players().stream()
                 .filter(p -> p.getGameProfile().name().equalsIgnoreCase(selected.name())).findFirst().orElse(null);

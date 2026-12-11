@@ -126,6 +126,19 @@ public final class ExtensionManager implements AutoCloseable {
     public List<String> getStatus() { return Collections.unmodifiableList(status); }
     public <T> T getService(Class<T> type) { return type.cast(services.get(type)); }
 
+    public <T, R> R queryService(Class<T> type, java.util.function.Function<T, R> action, R fallback) {
+        T service = getService(type);
+        if (service == null) return fallback;
+        try {
+            R result = action.apply(service);
+            return result == null ? fallback : result;
+        } catch (RuntimeException | LinkageError | AssertionError error) {
+            services.remove(type, service);
+            report(type.getSimpleName(), "Service disabled after an error", error);
+            return fallback;
+        }
+    }
+
     public void tickStart() {
         for (Guarded<Runnable> cb : tickStartCallbacks) {
             if (cb.failed) continue;

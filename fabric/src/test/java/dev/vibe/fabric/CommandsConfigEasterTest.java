@@ -2,6 +2,11 @@ package dev.vibe.fabric;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.vibe.chatter.ChatterData;
+import dev.vibe.chatter.ChatterEngine;
+import dev.vibe.chatter.ChatterStore;
 import dev.vibe.easter.HolidayCalendar;
 import dev.vibe.easter.HolidayCalendar.Holiday;
 import dev.vibe.fabric.command.FabricCommands;
@@ -11,6 +16,7 @@ import dev.vibe.fabric.screen.HudLayout;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -85,6 +91,84 @@ public final class CommandsConfigEasterTest {
         assertTrue(secondStore.loadOnline(restored, "community-pack", online, false, true));
         assertTrue(restored.movement.speed.module.active());
         assertEquals("online/community-pack", secondStore.activeName());
+    }
+
+    @Test
+    public void legacyProfileKeepsUnknownSettingsAndRestoresNumericBindings() throws Exception {
+        Path dir = temp.newFolder("legacy-profile").toPath();
+        Files.createDirectory(dir.resolve("configs"));
+        Files.writeString(dir.resolve("configs/imported.json"), """
+                {"hud":{"customchat":{"x":14,"y":48,"theme":"Skeet","scale":1.25,"legacyData":true}},"modules":[
+                    {"id":"sprint","key":54,"enabled":true,"settings":{"Unported setting":"retain"}},
+                    {"id":"hud","settings":{"HUD Elements":["customchat"]}},
+                    {"id":"extension-demo","enabled":true,"settings":{"Extra":42}}
+                ]}
+                """);
+        Modules modules = new Modules();
+        var binding = new AtomicReference<>(InputConstants.UNKNOWN);
+        ClientSettings.Keybinds keybinds = new ClientSettings.Keybinds() {
+            @Override public InputConstants.Key get(Modules.Module module) {
+                return module == modules.sprint ? binding.get() : InputConstants.UNKNOWN;
+            }
+
+            @Override public void set(Modules.Module module, InputConstants.Key key) {
+                if (module == modules.sprint) binding.set(key);
+            }
+        };
+        var hud = new HudLayout();
+        var settings = new ClientSettings(dir, hud, keybinds);
+        assertTrue(settings.loadProfile(modules, "imported", false, true));
+        assertTrue(modules.sprint.active());
+        assertEquals(InputConstants.UNKNOWN, binding.get());
+        assertTrue(settings.loadProfile(modules, "imported", true, true));
+        assertEquals("key.keyboard.right.shift", binding.get().getName());
+        assertTrue(hud.chat.enabled());
+        assertEquals(1.25, hud.chat.scale(), 1e-6);
+        assertEquals(14, hud.chat.x(640));
+        assertEquals(319, hud.chat.y(480));
+        assertEquals("Skeet", hud.chat.theme());
+
+        binding.set(InputConstants.UNKNOWN);
+        settings.saveProfile(modules, "cloned");
+        var cloned = JsonParser.parseString(Files.readString(dir.resolve("configs/cloned.json"))).getAsJsonObject();
+        assertEquals("retain", module(cloned, "sprint").getAsJsonObject("settings").get("Unported setting").getAsString());
+        assertEquals(42, module(cloned, "extension-demo").getAsJsonObject("settings").get("Extra").getAsInt());
+        assertEquals("none", module(cloned, "sprint").get("keyName").getAsString());
+        assertTrue(cloned.getAsJsonObject("hud").getAsJsonObject("customchat").get("legacyData").getAsBoolean());
+
+        assertTrue(settings.loadProfile(modules, "imported", true, true));
+        assertTrue(settings.loadProfile(modules, "cloned", true, true));
+        assertEquals(InputConstants.UNKNOWN, binding.get());
+        assertEquals(319, hud.chat.y(480));
+    }
+
+    @Test
+    public void localProfilesRestoreSealedChatterRulesWhileOnlineProfilesLeaveThemAlone() throws Exception {
+        Path dir = temp.newFolder("chatter-profile").toPath();
+        var engine = new ChatterEngine(new ChatterStore(dir.resolve("chatter")));
+        var settings = new ClientSettings(dir, new HudLayout(), ClientSettings.Keybinds.NONE, () -> engine);
+        Modules modules = new Modules();
+        engine.data().rules.clear();
+        engine.data().rules.add(new ChatterData.Rule("local-demo-trigger", ChatterData.Action.MESSAGE, "demo", 0, 0, false));
+        settings.saveProfile(modules, "private");
+        String contents = Files.readString(dir.resolve("configs/private.json"));
+        assertFalse(contents.contains("local-demo-trigger"));
+        JsonObject saved = JsonParser.parseString(contents).getAsJsonObject();
+        assertTrue(module(saved, "chatter").has("localRules"));
+
+        engine.data().rules.clear();
+        assertTrue(settings.loadOnline(modules, "shared", saved, false, true));
+        assertTrue(engine.data().rules.isEmpty());
+        assertTrue(settings.loadProfile(modules, "private"));
+        assertEquals("local-demo-trigger", engine.data().rules.getFirst().trigger);
+    }
+
+    private static JsonObject module(JsonObject config, String id) {
+        for (var entry : config.getAsJsonArray("modules")) {
+            var candidate = entry.getAsJsonObject();
+            if (id.equals(candidate.get("id").getAsString())) return candidate;
+        }
+        throw new AssertionError("Missing module " + id);
     }
 
     @Test

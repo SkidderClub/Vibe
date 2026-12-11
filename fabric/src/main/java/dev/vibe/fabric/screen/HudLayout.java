@@ -1,10 +1,15 @@
 package dev.vibe.fabric.screen;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import dev.vibe.fabric.ClientSettings;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Option;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.Properties;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -99,16 +104,24 @@ public final class HudLayout {
         }
     }
 
-    public com.google.gson.JsonObject toJson() {
-        var root = new com.google.gson.JsonObject();
+    public JsonObject toJson() {
+        return toJson(null);
+    }
+
+    public JsonObject toJson(JsonObject previous) {
+        var root = previous == null ? new JsonObject() : previous.deepCopy();
         for (Element element : elements) {
-            var item = new com.google.gson.JsonObject();
+            var item = root.get(element.key()) instanceof JsonObject existing ? existing : new JsonObject();
             item.addProperty("shown", element.shown.on());
             item.addProperty("theme", element.style.value());
             item.addProperty("scale", element.scale.value());
             item.addProperty("x", element.x);
             item.addProperty("y", element.y);
-            var opts = new com.google.gson.JsonObject();
+            item.remove("horizontalAnchor");
+            item.remove("verticalAnchor");
+            if (element.horizontal != null) item.addProperty("horizontalAnchor", element.horizontal.name());
+            if (element.vertical != null) item.addProperty("verticalAnchor", element.vertical.name());
+            var opts = item.get("options") instanceof JsonObject existing ? existing : new JsonObject();
             for (Option option : options(element)) opts.addProperty(option.label(), option.value());
             if (!opts.isEmpty()) item.add("options", opts);
             root.add(element.key(), item);
@@ -116,12 +129,18 @@ public final class HudLayout {
         return root;
     }
 
-    public void fromJson(com.google.gson.JsonObject root) {
+    public void fromJson(JsonObject root) {
         if (root == null) return;
         for (Element element : elements) {
             var entry = root.get(element.key());
-            if (entry == null || !entry.isJsonObject()) continue;
-            var item = entry.getAsJsonObject();
+            if (!(entry instanceof JsonObject item)) {
+                var legacy = root.get(element.legacyId());
+                if (element == music.element && legacy == null) legacy = root.get("Music");
+                if (legacy instanceof JsonObject layout) element.loadLegacyLayout(layout);
+                continue;
+            }
+            element.horizontal = anchor(Horizontal.class, item, "horizontalAnchor");
+            element.vertical = anchor(Vertical.class, item, "verticalAnchor");
             if (item.has("shown") && item.get("shown").isJsonPrimitive()) {
                 var prim = item.getAsJsonPrimitive("shown");
                 element.shown.set(prim.isBoolean() ? (prim.getAsBoolean() ? "On" : "Off") : prim.getAsString());
@@ -141,6 +160,35 @@ public final class HudLayout {
         }
         updateBounds();
     }
+
+    public void applyLegacySettings(JsonElement savedLayout, JsonObject settings) {
+        var visible = settings.get("HUD Elements");
+        Set<String> selected = new java.util.HashSet<>();
+        if (visible != null && visible.isJsonArray()) {
+            for (var entry : visible.getAsJsonArray()) {
+                if (entry.isJsonPrimitive()) selected.add(entry.getAsString().toLowerCase(Locale.ROOT));
+            }
+        }
+        for (Element element : elements) {
+            if (savedLayout instanceof JsonObject layout && layout.has(element.key())) continue;
+            if (visible != null && visible.isJsonArray() && !element.legacyId().equals("music")) {
+                element.shown.set(selected.contains(element.legacyId()) ? "On" : "Off");
+            }
+            for (Option option : options(element)) ClientSettings.readOption(option, settings.get(option.label()));
+        }
+        updateBounds();
+    }
+
+    private static <T extends Enum<T>> T anchor(Class<T> type, JsonObject data, String key) {
+        if (data.get(key) instanceof JsonPrimitive value) {
+            try { return Enum.valueOf(type, value.getAsString()); }
+            catch (IllegalArgumentException ignored) { }
+        }
+        return null;
+    }
+
+    private enum Horizontal { LEFT, CENTER, RIGHT }
+    private enum Vertical { TOP, CENTER, CENTER_TOP, BOTTOM, EFFECTS }
 
     List<Option> options(Element element) {
         if (element == clock.element) return clock.options;
@@ -220,6 +268,8 @@ public final class HudLayout {
         final Option shown, style, scale;
         private int width, height;
         private int x, y;
+        private Horizontal horizontal;
+        private Vertical vertical;
 
         Element(String name, int x, int y, int width, int height, boolean shown) {
             this(name, x, y, width, height, shown, "Lavalamp", "Lavalamp", "Vibe", "LiquidGlass", "Skeet", "None");
@@ -241,10 +291,39 @@ public final class HudLayout {
         }
 
         String key() { return "hud." + name.toLowerCase(Locale.ROOT).replace(' ', '_'); }
+        String legacyId() { return name.toLowerCase(Locale.ROOT).replace(" ", ""); }
+
+        private void loadLegacyLayout(JsonObject data) {
+            if (data.get("x") instanceof JsonPrimitive pos) x = integer(pos.getAsString(), x);
+            if (data.get("y") instanceof JsonPrimitive pos) y = integer(pos.getAsString(), y);
+            if (data.get("theme") instanceof JsonPrimitive theme) style.set(theme.getAsString());
+            if (data.get("scale") instanceof JsonPrimitive value) {
+                try { scale.set(Integer.toString(Math.round(value.getAsFloat() * 100))); }
+                catch (NumberFormatException ignored) { }
+            }
+            boolean centered = flag(data, "centred");
+            boolean centeredY = flag(data, "verticallyCentred");
+            boolean right = flag(data, "rightAnchored");
+            String id = legacyId();
+            horizontal = centered || id.equals("customhotbar") || id.equals("customhealth")
+                    || id.equals("customtab") || id.equals("dynamicisland") ? Horizontal.CENTER
+                    : right ? Horizontal.RIGHT : Horizontal.LEFT;
+            vertical = switch (id) {
+                case "effects" -> Vertical.EFFECTS;
+                case "customchat", "customhotbar", "customhealth", "ghosts", "armor", "inventory", "notifications", "music" ->
+                        centeredY ? Vertical.CENTER : centered ? Vertical.CENTER_TOP : Vertical.BOTTOM;
+                default -> centeredY ? Vertical.CENTER : centered ? Vertical.CENTER_TOP : Vertical.TOP;
+            };
+        }
+
+        private static boolean flag(JsonObject data, String key) {
+            return data.get(key) instanceof JsonPrimitive value && value.getAsBoolean();
+        }
+
         public boolean enabled() { return shown.on(); }
         public String theme() { return style.value(); }
         public float scale() { return scale.number() / 100f; }
-        boolean rightAnchored() { return x == -2; }
+        boolean rightAnchored() { return horizontal == null ? x == -2 : horizontal == Horizontal.RIGHT; }
         int baseWidth() { return width; }
         int baseHeight() { return height; }
         int width() { return Math.round(width * scale()); }
@@ -253,6 +332,11 @@ public final class HudLayout {
         public int x(int viewport) { return x(viewport, width); }
         int x(int viewport, int baseWidth) {
             int limit = Math.max(0, viewport - Math.round(baseWidth * scale()));
+            if (horizontal != null) return Math.clamp(switch (horizontal) {
+                case LEFT -> x;
+                case CENTER -> limit / 2 + x;
+                case RIGHT -> limit - x;
+            }, 0, limit);
             return Math.clamp(x == -2 ? limit - 8 : x < 0 ? limit / 2 : x, 0, limit);
         }
         public int y(int viewport) { return y(viewport, height); }
@@ -267,13 +351,22 @@ public final class HudLayout {
                 default -> 0;
             };
             int limit = Math.max(0, viewport - Math.round(baseHeight * scale()));
+            if (vertical != null) return Math.clamp(switch (vertical) {
+                case TOP -> y;
+                case CENTER -> limit / 2 + y;
+                case CENTER_TOP -> viewport / 2 + y;
+                case BOTTOM -> limit - y;
+                case EFFECTS -> y > viewport / 2 ? y - Math.round(baseHeight * scale()) : y;
+            }, 0, limit);
             return Math.clamp(y == -2 ? limit / 2 : y < 0 ? limit - margin : y, 0, limit);
         }
-        public boolean bottomAnchored() { return y < 0; }
+        public boolean bottomAnchored() { return vertical == null ? y < 0 : vertical == Vertical.BOTTOM; }
 
         void moveTo(int x, int y, int width, int height) {
             this.x = Math.clamp(x, 0, Math.max(0, width - width()));
             this.y = Math.clamp(y, 0, Math.max(0, height - height()));
+            horizontal = null;
+            vertical = null;
         }
 
         void draw(GuiGraphicsExtractor graphics, int left, int top, boolean preview, float viewportScale) {
