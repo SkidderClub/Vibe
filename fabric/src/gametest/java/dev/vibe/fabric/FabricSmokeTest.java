@@ -882,6 +882,80 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             for (var m : soak) m.enabled().set("Off");
         });
         context.waitTicks(3);
+
+        // 14. Chat commands, JSON config profiles, and seasonal Easter Eggs live in-world
+        commandsConfigAndEaster(context);
+    }
+
+    private static void commandsConfigAndEaster(ClientGameTestContext context) {
+        // Local dot-commands (.toggle, .pos, .pos1, .pos2, .target, direct module setting, .config, tab suggestions)
+        context.runOnClient(client -> {
+            var cmds = VibeFabric.COMMANDS;
+            if (cmds.suggestions(".co").isEmpty()) throw new AssertionError("Expected .config tab suggestions");
+            if (cmds.suggestions(".e ").isEmpty()) throw new AssertionError("Expected .e tab suggestions");
+            boolean wasSprint = VibeFabric.MODULES.sprint.active();
+            if (!cmds.execute(".t sprint")) throw new AssertionError(".t sprint not handled");
+            if (VibeFabric.MODULES.sprint.active() == wasSprint) throw new AssertionError(".t sprint did not toggle Sprint");
+            cmds.execute(".t sprint");
+
+            cmds.execute(".pos 11 72 -22");
+            if (VibeFabric.MODULES.movement.autoWalk.posX.number() != 11
+                    || VibeFabric.MODULES.movement.autoWalk.posY.number() != 72
+                    || VibeFabric.MODULES.movement.autoWalk.posZ.number() != -22) {
+                throw new AssertionError(".pos did not set AutoWalk coordinates");
+            }
+            cmds.execute(".pos1 1 64 2");
+            cmds.execute(".pos2 5 70 8");
+            if (VibeFabric.MODULES.targets.pos1X.number() != 1 || VibeFabric.MODULES.targets.pos2Z.number() != 8) {
+                throw new AssertionError(".pos1/.pos2 did not set Targets corners");
+            }
+            cmds.execute(".step Height 1.5");
+            if (Math.abs(VibeFabric.MODULES.movement.step.height.decimal() - 1.5) > 1e-4) {
+                throw new AssertionError("Direct setting command .step Height 1.5 failed");
+            }
+            cmds.execute(".target add SmokeTarget");
+            if (!VibeFabric.TARGETS.isPriority("SmokeTarget")) throw new AssertionError(".target add failed");
+            cmds.execute(".target remove SmokeTarget");
+            if (VibeFabric.TARGETS.isPriority("SmokeTarget")) throw new AssertionError(".target remove failed");
+
+            cmds.execute(".config save smoke-profile");
+            cmds.execute(".config rename smoke-profile smoke-renamed");
+            cmds.execute(".config load smoke-renamed");
+            cmds.execute(".config delete smoke-renamed");
+        });
+        context.waitTicks(2);
+
+        // Seasonal Easter Eggs (.e halloween, christmas, newyear, console, PirateToken, off)
+        context.runOnClient(client -> VibeFabric.COMMANDS.execute(".e halloween"));
+        context.waitTicks(3);
+        context.runOnClient(client -> {
+            if (!dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE.halloween())
+                throw new AssertionError(".e halloween did not activate Halloween");
+            VibeFabric.COMMANDS.execute(".e christmas");
+        });
+        context.waitTicks(3);
+        context.runOnClient(client -> {
+            if (!dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE.christmas())
+                throw new AssertionError(".e christmas did not activate Christmas");
+            if (!client.player.getSkin().body().texturePath().getPath().contains("santaclaus"))
+                throw new AssertionError("Christmas did not apply santaclaus skin to local player");
+            VibeFabric.COMMANDS.execute(".e newyear");
+        });
+        context.waitTicks(4);
+        context.runOnClient(client -> {
+            VibeFabric.COMMANDS.execute(".e console");
+        });
+        context.waitTicks(3);
+        context.runOnClient(client -> {
+            VibeFabric.COMMANDS.execute(".e PirateToken");
+        });
+        context.waitTicks(5);
+        context.runOnClient(client -> {
+            VibeFabric.COMMANDS.execute(".e off");
+            if (dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE.pirateTokenActive())
+                throw new AssertionError(".e off did not stop PirateToken");
+        });
+        context.waitTicks(2);
     }
     private static void boardGames(ClientGameTestContext context) {
         var games = VibeFabric.MODULES.boardGames;

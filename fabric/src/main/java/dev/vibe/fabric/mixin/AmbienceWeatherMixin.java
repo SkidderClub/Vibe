@@ -16,12 +16,18 @@ abstract class AmbienceWeatherMixin {
     @ModifyExpressionValue(method = "extractRenderState", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/multiplayer/ClientLevel;getRainLevel(F)F"))
     private float vibe$weatherIntensity(float original) {
+        if (dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE.christmas()) return 1f;
         var v = VibeFabric.MODULES.visuals;
         return !v.ambience.active() || !v.ambiWeather.on() ? original : v.weather.value().equals("Clear") ? 0f : .8f;
     }
 
     @Inject(method = "extractRenderState", at = @At("RETURN"))
     private void vibe$weatherType(ClientLevel client, float partial, Vec3 camera, WeatherRenderState weather, CallbackInfo ci) {
+        if (dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE.christmas()) {
+            weather.snowColumns.addAll(weather.rainColumns);
+            weather.rainColumns.clear();
+            return;
+        }
         var v = VibeFabric.MODULES.visuals;
         if (!v.ambience.active() || !v.ambiWeather.on()) return;
         if (v.weather.value().equals("Snow")) {

@@ -58,6 +58,12 @@ public final class AutoWalkModule {
         return mode.value().equals("Path") && pathMode.value().equals("Position");
     }
 
+    public void setPosition(BlockPos pos) {
+        posX.set(Integer.toString(pos.getX()));
+        posY.set(Integer.toString(pos.getY()));
+        posZ.set(Integer.toString(pos.getZ()));
+    }
+
     public boolean isDriving() {
         return driving;
     }

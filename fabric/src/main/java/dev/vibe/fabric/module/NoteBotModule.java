@@ -63,6 +63,49 @@ public final class NoteBotModule {
     private int songTick;
     private double tickAccumulator;
     private int tuneCooldown;
+    private boolean previewMode;
+
+    public Path folder() { return VibeFabric.DIRECTORY.resolve("notebot"); }
+
+    public List<String> songs() {
+        Path dir = folder();
+        if (!Files.isDirectory(dir)) return List.of();
+        try (var stream = Files.list(dir)) {
+            return stream.filter(Files::isRegularFile)
+                    .map(p -> p.getFileName().toString())
+                    .filter(n -> n.toLowerCase(java.util.Locale.ROOT).endsWith(".nbs"))
+                    .map(n -> n.substring(0, n.length() - 4))
+                    .sorted(String.CASE_INSENSITIVE_ORDER)
+                    .toList();
+        } catch (IOException ignored) {
+            return List.of();
+        }
+    }
+
+    public boolean start(String name, boolean preview) {
+        if (name == null || name.isBlank()) return false;
+        previewMode = preview;
+        filename.set(name.strip());
+        song = null;
+        loadedName = "";
+        assigned = Map.of();
+        songTick = 0;
+        tickAccumulator = 0.0;
+        if (!loadSong(filename.value())) return false;
+        module.enabled().set("On");
+        return true;
+    }
+
+    public void stop() {
+        previewMode = false;
+        song = null;
+        loadedName = "";
+        assigned = Map.of();
+        songTick = 0;
+        tickAccumulator = 0.0;
+        MoveFix.release(OWNER);
+        module.enabled().set("Off");
+    }
 
     public void tick(Minecraft client) {
         LocalPlayer p = client.player;
@@ -78,9 +121,29 @@ public final class NoteBotModule {
         }
         if (song == null || !songName.equals(loadedName)) {
             if (!loadSong(songName)) return;
-            assigned = scanAndAssign(level, p);
+            assigned = previewMode ? Map.of() : scanAndAssign(level, p);
             songTick = 0;
             tickAccumulator = 0.0;
+        }
+        if (previewMode) {
+            tickAccumulator += speed.decimal();
+            int step = (int) tickAccumulator;
+            tickAccumulator -= step;
+            if (step <= 0) return;
+            float vol = previewVolume.number() / 100f;
+            for (int s = 0; s < step; s++) {
+                for (NoteSong.Note note : song.beats().getOrDefault(songTick, List.of())) {
+                    float pitch = (float) Math.pow(2.0, (note.pitch - 12) / 12.0);
+                    client.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+                            previewSound(note.instrument), pitch, vol));
+                }
+                songTick++;
+                if (songTick > song.lastTick) {
+                    if (loop.on()) songTick = 0;
+                    else { stop(); return; }
+                }
+            }
+            return;
         }
         if (assigned.isEmpty()) {
             assigned = scanAndAssign(level, p);
@@ -188,6 +251,16 @@ public final class NoteBotModule {
                     state.getValue(NoteBlock.NOTE)));
         }
         return NoteBlockPlan.assign(required, found, any, autoTune.on());
+    }
+
+    private static net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> previewSound(Instrument inst) {
+        return switch (inst) {
+            case BASS_DRUM -> net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BASEDRUM;
+            case SNARE -> net.minecraft.sounds.SoundEvents.NOTE_BLOCK_SNARE;
+            case HAT -> net.minecraft.sounds.SoundEvents.NOTE_BLOCK_HAT;
+            case BASS -> net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BASS;
+            default -> net.minecraft.sounds.SoundEvents.NOTE_BLOCK_HARP;
+        };
     }
 
     private static Instrument mapInstrument(NoteBlockInstrument inst) {

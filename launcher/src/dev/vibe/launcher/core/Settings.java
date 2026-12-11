@@ -103,6 +103,9 @@ public final class Settings {
     public String java8Home() { return get("java8Home", ""); }
     public void setJava8Home(String value) { set("java8Home", value); }
 
+    public String java25Home() { return get("java25Home", ""); }
+    public void setJava25Home(String value) { set("java25Home", value); }
+
     public Rectangle windowBounds() {
         String[] parts = get("window", "").split(",");
         if (parts.length != 4) return null;

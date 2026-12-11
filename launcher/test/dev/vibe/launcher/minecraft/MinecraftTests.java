@@ -149,6 +149,22 @@ public final class MinecraftTests {
             Check.equal(UUID.nameUUIDFromBytes("OfflinePlayer:Player".getBytes(StandardCharsets.UTF_8)).toString(), uuid);
             Check.isTrue(!uuid.equals(GameRuntime.offlineUuid("Notch")), "different names, different UUIDs");
         });
+
+        check.test("Fabric 26.4 launch command targets KnotClient with Java 25", () -> {
+            Path game = temp.resolve("client-26.4");
+            Path mc = temp.resolve("mc-26.4");
+            List<Path> cp = Arrays.asList(mc.resolve("libraries/fabric-loader.jar"), mc.resolve("client.jar"));
+            FabricRuntime.Prepared prepared = new FabricRuntime.Prepared(game, mc, mc.resolve("client.jar"),
+                    mc.resolve("assets"), mc.resolve("assets/indexes/26.4.json"), "26.4",
+                    "fabric-loader-0.20.1-26.4", "net.fabricmc.loader.impl.launch.knot.KnotClient", cp);
+            LaunchCommand.Launch launch = FabricRuntime.buildLaunchCommand(temp.resolve("java25/bin/java.exe"),
+                    prepared, 4096, "Tester", "", temp.resolve("ready"));
+            String cmd = String.join(" ", launch.command);
+            Check.isTrue(cmd.contains("-Xmx4096m"), cmd);
+            Check.isTrue(cmd.contains("net.fabricmc.loader.impl.launch.knot.KnotClient"), cmd);
+            Check.isTrue(cmd.contains("--assetIndex 26.4"), cmd);
+            Check.equal(game, launch.workDir);
+        });
     }
 
     private static Map<String, String> values() {

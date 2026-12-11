@@ -115,7 +115,7 @@ public final class Modules {
     public final Module keybindEditor = new Module("Keybind Editor", "Client", "Assign module keys using the current keyboard layout", null, List.of());
     public final Module friendEditor = new Module("Friend Editor", "Client", "Edit friends and view live equipment", null, List.of());
     // Keep the relative order of ported modules from Legacy's ModuleManager.
-    public final List<Module> all = List.of(
+    public final List<Module> all = new java.util.concurrent.CopyOnWriteArrayList<>(List.of(
             combat.projectiles.projectileDodge, combat.critAndReset.criticals, world.autoToolAndWater.autoWater, movement.targetStrafe.module,
             visuals.aspectRatio, combat.projectiles.pearlCatcher, visuals.beverage, visuals.movementPredictor, visuals.collisions, visuals.glint,
             visuals.blockDebris, movement.step.module, world.noEscMenu, world.timer, movement.antiVoid.module,
@@ -147,7 +147,15 @@ public final class Modules {
             combat.buffAndPicken.pickenSwitch, world.bed.bedAura, fastBreak.module, world.noteBot.module,
             friends.module, client.hud, toggleSound,
             hudEditor, nameProtect.module, inventoryEditor.module, friendEditor, client.configEditor, client.chatter,
-            killsay.module, keybindEditor, clickGui);
+            killsay.module, keybindEditor, clickGui));
+
+    public void registerDynamic(Module module) {
+        if (module != null && !all.contains(module)) all.add(module);
+    }
+
+    public void unregisterDynamic(Module module) {
+        if (module != null) all.remove(module);
+    }
 
     public Module killsayModule() { return killsay.module; }
 

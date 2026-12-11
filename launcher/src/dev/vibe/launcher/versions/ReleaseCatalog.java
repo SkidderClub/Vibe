@@ -50,17 +50,24 @@ public final class ReleaseCatalog {
     public static final class Release {
         public final String tag, name, body, url;
         public final long published;
-        /** The JAR asset, or {@code null} when the release has no download. */
+        /** The Forge 1.8.9 JAR asset, or {@code null} when the release has no 1.8.9 download. */
         public final Asset asset;
+        /** The Fabric 26.4 JAR asset, or {@code null} when the release predates Fabric 26.4. */
+        public final Asset fabricAsset;
         public final boolean prerelease;
 
         Release(String tag, String name, String body, String url, long published, Asset asset, boolean prerelease) {
+            this(tag, name, body, url, published, asset, null, prerelease);
+        }
+
+        Release(String tag, String name, String body, String url, long published, Asset asset, Asset fabricAsset, boolean prerelease) {
             this.tag = tag;
             this.name = name;
             this.body = body;
             this.url = url;
             this.published = published;
             this.asset = asset;
+            this.fabricAsset = fabricAsset;
             this.prerelease = prerelease;
         }
 
@@ -137,22 +144,33 @@ public final class ReleaseCatalog {
             String tag = Json.string(entry, "tag_name").trim();
             if (tag.isEmpty()) continue;
             List<Asset> assets = new ArrayList<Asset>();
-            String sumName = null;
+            List<Asset> fabricAssets = new ArrayList<Asset>();
+            Map<String, String> sums = new java.util.LinkedHashMap<String, String>();
+            String fallbackSum = null;
             for (Object assetItem : Json.array(entry, "assets")) {
                 Map<String, Object> asset = Json.object(assetItem);
                 String name = Json.string(asset, "name");
                 if (name.isEmpty()) continue;
                 String url = Json.string(asset, "browser_download_url");
                 String digest = Json.string(asset, "digest");
-                if (name.endsWith(".sha256")) { sumName = url; continue; }
+                if (name.endsWith(".sha256")) {
+                    sums.put(name.substring(0, name.length() - 7).toLowerCase(Locale.ROOT), url);
+                    fallbackSum = url;
+                    continue;
+                }
+                if (isFabricVibeJar(name)) {
+                    fabricAssets.add(new Asset(name, url, sha256Of(digest), null, Json.number(asset, "size", 0)));
+                    continue;
+                }
                 if (!isVibeJar(name)) continue;
                 assets.add(new Asset(name, url, sha256Of(digest), null, Json.number(asset, "size", 0)));
             }
-            Asset jar = pick(tag, assets, sumName);
-            if (jar == null) continue;
+            Asset jar = pick(tag, assets, "Vibe-1.8.9-", sums, fallbackSum);
+            Asset fabricJar = pick(tag, fabricAssets, "Vibe-Fabric-26.4-", sums, null);
+            if (jar == null && fabricJar == null) continue;
             releases.add(new Release(tag, Json.string(entry, "name"), Json.string(entry, "body"),
                     Json.string(entry, "html_url"), parseTime(Json.string(entry, "published_at")),
-                    jar, Json.bool(entry, "prerelease")));
+                    jar, fabricJar, Json.bool(entry, "prerelease")));
         }
         Collections.sort(releases, new Comparator<Release>() {
             @Override public int compare(Release left, Release right) {
@@ -170,15 +188,23 @@ public final class ReleaseCatalog {
         return !lower.contains("sources") && !lower.contains("javadoc");
     }
 
-    /** Prefers the JAR named after the tag, then any Vibe 1.8.9 JAR. */
-    private static Asset pick(String tag, List<Asset> assets, String sumUrl) {
+    private static boolean isFabricVibeJar(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (!lower.endsWith(".jar") || !(lower.startsWith("vibe-fabric-26.4-") || lower.startsWith("vibe-26.4-"))) return false;
+        return !lower.contains("sources") && !lower.contains("javadoc");
+    }
+
+    /** Prefers the JAR named after the tag, then any matching edition JAR. */
+    private static Asset pick(String tag, List<Asset> assets, String prefix, Map<String, String> sums, String fallbackSum) {
         if (assets.isEmpty()) return null;
         String version = tag.startsWith("v") || tag.startsWith("V") ? tag.substring(1) : tag;
-        String preferred = "Vibe-1.8.9-" + version + ".jar";
+        String preferred = prefix + version + ".jar";
         Asset chosen = null;
         for (Asset asset : assets) if (asset.name.equalsIgnoreCase(preferred)) chosen = asset;
-        if (chosen == null) for (Asset asset : assets) if (asset.name.equalsIgnoreCase("Vibe-1.8.9-" + tag + ".jar")) chosen = asset;
+        if (chosen == null) for (Asset asset : assets) if (asset.name.equalsIgnoreCase(prefix + tag + ".jar")) chosen = asset;
         if (chosen == null) chosen = assets.get(0);
+        String sumUrl = sums.get(chosen.name.toLowerCase(Locale.ROOT));
+        if (sumUrl == null) sumUrl = fallbackSum;
         if (sumUrl == null || !chosen.sha256.isEmpty()) return chosen;
         return new Asset(chosen.name, chosen.url, chosen.sha256, sumUrl, chosen.size);
     }

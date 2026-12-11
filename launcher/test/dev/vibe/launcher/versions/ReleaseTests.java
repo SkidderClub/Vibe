@@ -205,9 +205,33 @@ public final class ReleaseTests {
             Path html = temp.resolve("damaged.jar");
             Files.write(html, "<html>error</html>".getBytes(StandardCharsets.UTF_8));
             Check.isTrue(!VersionStore.isVibeJar(html), "HTML is refused");
+            Check.isTrue(!VersionStore.isFabricVibeJar(html), "HTML is refused for Fabric");
             Path real = temp.resolve("real.jar");
             writeJar(real);
             Check.isTrue(VersionStore.isVibeJar(real), "a mod JAR is accepted");
+            Path fabricJar = temp.resolve("Vibe-Fabric-26.4-0.0.8.jar");
+            ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(fabricJar));
+            try {
+                zip.putNextEntry(new ZipEntry("fabric.mod.json"));
+                zip.write("{\"id\":\"vibe\"}".getBytes(StandardCharsets.UTF_8));
+            } finally {
+                zip.close();
+            }
+            Check.isTrue(VersionStore.isFabricVibeJar(fabricJar), "Fabric 26.4 JAR is accepted");
+        });
+
+        check.test("dual Forge 1.8.9 and Fabric 26.4 release assets parse cleanly", () -> {
+            String json = "[{\"tag_name\":\"v0.0.8\",\"name\":\"Vibe 0.0.8\",\"draft\":false,\"prerelease\":false,"
+                    + "\"published_at\":\"2026-12-01T10:00:00Z\",\"html_url\":\"https://github.com/x\","
+                    + "\"assets\":["
+                    + "{\"name\":\"Vibe-1.8.9-0.0.8.jar\",\"browser_download_url\":\"https://github.com/x/189.jar\",\"digest\":\"sha256:" + repeat("a", 64) + "\"},"
+                    + "{\"name\":\"Vibe-Fabric-26.4-0.0.8.jar\",\"browser_download_url\":\"https://github.com/x/264.jar\",\"digest\":\"sha256:" + repeat("b", 64) + "\"}"
+                    + "]}]";
+            List<ReleaseCatalog.Release> releases = ReleaseCatalog.parse(json);
+            Check.equal(1, releases.size());
+            Check.equal("Vibe-1.8.9-0.0.8.jar", releases.get(0).asset.name);
+            Check.equal("Vibe-Fabric-26.4-0.0.8.jar", releases.get(0).fabricAsset.name);
+            Check.equal(repeat("b", 64), releases.get(0).fabricAsset.sha256);
         });
     }
 

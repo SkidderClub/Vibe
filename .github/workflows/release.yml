@@ -74,7 +74,18 @@ jobs:
         if: steps.existing.outputs.exists != 'true'
         run: sh ./gradlew build --no-daemon
 
-      - name: Package the JAR
+      - uses: actions/setup-java@v4
+        if: steps.existing.outputs.exists != 'true'
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Build and test Fabric 26.4
+        if: steps.existing.outputs.exists != 'true'
+        working-directory: fabric
+        run: sh ./gradlew build --no-daemon
+
+      - name: Package the JARs
         if: steps.existing.outputs.exists != 'true'
         run: |
           mkdir -p dist
@@ -82,6 +93,10 @@ jobs:
           cp "build/libs/Vibe-1.8.9-${{ steps.version.outputs.base }}.jar" "dist/$jar"
           (cd dist && sha256sum "$jar" > "$jar.sha256")
           cat "dist/$jar.sha256"
+          fjar="Vibe-Fabric-26.4-${{ steps.version.outputs.version }}.jar"
+          cp "fabric/build/libs/vibe-${{ steps.version.outputs.base }}.jar" "dist/$fjar"
+          (cd dist && sha256sum "$fjar" > "$fjar.sha256")
+          cat "dist/$fjar.sha256"
 
       - name: Write the release notes
         if: steps.existing.outputs.exists != 'true'
@@ -127,6 +142,7 @@ jobs:
           fi
           gh release create "${{ steps.version.outputs.tag }}" \
             "dist/Vibe-1.8.9-$version.jar" "dist/Vibe-1.8.9-$version.jar.sha256" \
+            "dist/Vibe-Fabric-26.4-$version.jar" "dist/Vibe-Fabric-26.4-$version.jar.sha256" \
             --target "$GITHUB_SHA" --title "$title" --notes-file notes.md $flags
 
       - name: Remove old commit pre-releases

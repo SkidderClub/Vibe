@@ -59,6 +59,7 @@
     "AmbienceFogMixin",
     "AmbienceSkyMixin",
     "AmbienceWeatherMixin",
+    "EasterSkinMixin",
     "ScoreboardHudMixin",
     "TabHudMixin",
     "LightmapMixin",

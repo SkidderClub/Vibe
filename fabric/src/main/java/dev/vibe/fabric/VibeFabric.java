@@ -46,9 +46,21 @@ public final class VibeFabric implements ClientModInitializer {
     public static final dev.vibe.identity.ClientIdentity IDENTITY = new dev.vibe.identity.ClientIdentity(
             FabricLoader.getInstance().getGameDir().toFile());
     public static final FriendRoster FRIENDS = new FriendRoster(DIRECTORY);
+    public static final TargetRoster TARGETS = new TargetRoster(DIRECTORY);
     public static final ServerListHistory SERVER_HISTORY = new ServerListHistory(DIRECTORY);
     public static final HudLayout HUD = new HudLayout();
-    private static final ClientSettings CONFIG = new ClientSettings(DIRECTORY, HUD);
+    private static final ClientSettings CONFIG = new ClientSettings(DIRECTORY, HUD, new ClientSettings.Keybinds() {
+        @Override public InputConstants.Key get(Modules.Module module) { return moduleKey(module); }
+        @Override public void set(Modules.Module module, InputConstants.Key key) { setModuleKey(module, key); }
+    });
+    private static final dev.vibe.config.OnlineConfigService ONLINE_CONFIGS = new dev.vibe.config.OnlineConfigService();
+    public static final dev.vibe.fabric.command.FabricCommands COMMANDS = new dev.vibe.fabric.command.FabricCommands();
+    public static final dev.vibe.fabric.miniblox.FabricMiniblox MINIBLOX = new dev.vibe.fabric.miniblox.FabricMiniblox(
+            FabricLoader.getInstance().getGameDir());
+    public static final dev.vibe.fabric.extension.ExtensionManager EXTENSIONS = new dev.vibe.fabric.extension.ExtensionManager(
+            FabricLoader.getInstance().getGameDir(),
+            MODULES,
+            FabricLoader.getInstance().getModContainer("vibe").map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("0.0.8"));
     private static final EspRenderer ESP = new EspRenderer();
     public static final VisualWorld VISUAL_WORLD = new VisualWorld();
     public static final VisualFeedback VISUAL_FEEDBACK = new VisualFeedback();
@@ -90,12 +102,15 @@ public final class VibeFabric implements ClientModInitializer {
     }
 
     @Override public void onInitializeClient() {
+        dev.vibe.fabric.miniblox.FabricMiniblox.registerPayload();
         MODULES.waifu.load(FabricLoader.getInstance().getGameDir());
+        EXTENSIONS.load();
         CONFIG.load(MODULES);
         MODULES.interfaceLanguage.set(IDENTITY.getLanguage());
         MODULES.interfaceLanguage.onChange(IDENTITY::setLanguage);
         dev.vibe.language.LanguageManager.bind(MODULES.interfaceLanguage::value);
         FRIENDS.load();
+        TARGETS.load();
         MODULES.boardGames.load(DIRECTORY);
         for (var module : MODULES.all) if (module.enabled() != null) {
             module.enabled().onChange(value -> {
@@ -139,6 +154,14 @@ public final class VibeFabric implements ClientModInitializer {
                     new KeyMapping(module.name(), InputConstants.UNKNOWN.getValue(), moduleCategory)));
         }
         ClientLifecycleEvents.CLIENT_STOPPING.register(HUD::stopMedia);
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> CONFIG.saveSession(MODULES));
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            EXTENSIONS.shutdown();
+            EXTENSIONS.close();
+        });
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> ONLINE_CONFIGS.close());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> MINIBLOX.close());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE::close);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> MODELS.close());
         ClientLifecycleEvents.CLIENT_STOPPING.register(dev.vibe.fabric.screen.WaifuOverlay::release);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> dev.vibe.core.DiscordPresence.disable());
@@ -158,7 +181,11 @@ public final class VibeFabric implements ClientModInitializer {
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "arrows"), VisualOverlay::arrows);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "hitmarker"), VISUAL_FEEDBACK::hud);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "debug_info"), dev.vibe.fabric.screen.DebugInfoHud::render);
-        ClientTickEvents.START_CLIENT_TICK.register(MoveFix::tick);
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "extensions"), EXTENSIONS::renderHud);
+        ClientTickEvents.START_CLIENT_TICK.register(client -> {
+            MoveFix.tick(client);
+            EXTENSIONS.tickStart();
+        });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             MODULES.world.tick(client);
             MODULES.movement.tick(client);
@@ -184,6 +211,11 @@ public final class VibeFabric implements ClientModInitializer {
             CAMERA.tick(client);
             DECORATIONS.tick(client);
             MODELS.tick(client);
+            COMMANDS.tick(client);
+            MINIBLOX.tick(client);
+            EXTENSIONS.tickEnd(client);
+            dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE.tick(client);
+            CONFIG.tickSession(MODULES);
 
             HUD.tick(client);
             if (client.gui.screen() == null) {
@@ -226,6 +258,7 @@ public final class VibeFabric implements ClientModInitializer {
             MODULES.combat.render(Minecraft.getInstance());
             MODULES.world.render();
             MODULES.targets.render();
+            EXTENSIONS.renderWorld(context);
         });
         LOGGER.info("Vibe {} loaded", FabricLoader.getInstance().getModContainer("vibe").orElseThrow().getMetadata().getVersion().getFriendlyString());
     }
@@ -242,7 +275,51 @@ public final class VibeFabric implements ClientModInitializer {
         client.execute(() -> client.getSoundManager().play(cue));
     }
     public static java.util.List<String> profiles() throws java.io.IOException { return CONFIG.profiles(); }
+    public static String activeProfile() { return CONFIG.activeName(); }
+    public static Path configDirectory() { return CONFIG.directory(); }
+    public static dev.vibe.config.OnlineConfigService onlineConfigs() { return ONLINE_CONFIGS; }
     public static void saveProfile(String name) throws java.io.IOException { CONFIG.saveProfile(MODULES, name); }
     public static void loadProfile(String name) throws java.io.IOException { CONFIG.loadProfile(MODULES, name); }
+    public static boolean loadProfile(String name, boolean withKeybinds, boolean withVisuals) throws java.io.IOException {
+        return CONFIG.loadProfile(MODULES, name, withKeybinds, withVisuals);
+    }
+    public static boolean loadOnlineProfile(String name, com.google.gson.JsonObject root, boolean withKeybinds, boolean withVisuals) {
+        return CONFIG.loadOnline(MODULES, name, root, withKeybinds, withVisuals);
+    }
     public static void deleteProfile(String name) throws java.io.IOException { CONFIG.deleteProfile(name); }
+    public static boolean renameProfile(String from, String to) throws java.io.IOException { return CONFIG.renameProfile(from, to); }
+    public static boolean openConfigDirectory() { return openFolder(CONFIG.directory()); }
+    public static java.util.List<String> extensionStatus() { return EXTENSIONS.getStatus(); }
+
+    public static boolean openFolder(Path directory) {
+        if (directory == null) return false;
+        try { java.nio.file.Files.createDirectories(directory); }
+        catch (java.io.IOException ignored) { return false; }
+        java.io.File target;
+        try { target = directory.toFile().getCanonicalFile(); }
+        catch (java.io.IOException ignored) { target = directory.toFile().getAbsoluteFile(); }
+        boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        if (windows) {
+            try {
+                String winDir = System.getenv("WINDIR");
+                java.io.File explorer = winDir == null || winDir.isBlank() ? null : new java.io.File(winDir, "explorer.exe");
+                String exe = explorer != null && explorer.isFile() ? explorer.getAbsolutePath() : "explorer.exe";
+                new ProcessBuilder(exe, target.getAbsolutePath()).start();
+                return true;
+            } catch (Exception ignored) { }
+        }
+        try {
+            if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.OPEN)) {
+                java.awt.Desktop.getDesktop().open(target);
+                return true;
+            }
+        } catch (Exception ignored) { }
+        if (windows) {
+            try {
+                new ProcessBuilder("cmd.exe", "/c", "start", "\"\"", target.getAbsolutePath()).start();
+                return true;
+            } catch (Exception ignored) { }
+        }
+        return false;
+    }
 }

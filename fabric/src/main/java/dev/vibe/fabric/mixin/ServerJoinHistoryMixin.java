@@ -18,6 +18,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 final class ServerJoinHistoryMixin {
     @Mixin(ConnectScreen.class)
     abstract static class Connecting {
+        @Inject(method = "startConnecting", at = @At("HEAD"), cancellable = true)
+        private static void vibe$interceptMiniblox(net.minecraft.client.gui.screens.Screen parent, Minecraft client,
+                                                   ServerAddress address, ServerData data, boolean quickPlay,
+                                                   TransferState transfer, CallbackInfo callback) {
+            if (dev.vibe.fabric.miniblox.FabricMiniblox.isMiniblox(data, address)) {
+                client.gui.setScreen(new dev.vibe.fabric.screen.MinibloxConnectScreen(parent));
+                callback.cancel();
+            }
+        }
+
         @Inject(method = "connect", at = @At("HEAD"))
         private void vibe$recordAttempt(Minecraft client, ServerAddress address, ServerData data,
                                         TransferState transfer, CallbackInfo callback) {
