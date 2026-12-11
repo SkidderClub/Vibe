@@ -88,6 +88,12 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.takeScreenshot("vibe-menu-transition");
         context.waitTicks(5);
         context.takeScreenshot("vibe-multiplayer");
+        click(context, "Protocol version");
+        context.waitFor(client -> client.gui.screen().getTitle().getString().equals("Protocol version"), 120);
+        context.waitTicks(5);
+        context.takeScreenshot("vibe-protocol-picker");
+        click(context, "Back");
+        context.waitForScreen(VibeMultiplayer.class);
         context.runOnClient(client -> {
             var screen = (VibeMultiplayer)client.gui.screen();
             var list = screen.children().stream().filter(net.minecraft.client.gui.screens.multiplayer.ServerSelectionList.class::isInstance)

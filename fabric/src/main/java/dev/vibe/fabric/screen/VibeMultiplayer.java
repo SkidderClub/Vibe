@@ -41,6 +41,10 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         var placements = layout.footerButtons();
         for (var child : List.copyOf(children())) {
             if (child instanceof StringWidget label) removeWidget(label);
+            if (child instanceof Button addon && addon.getMessage().getString().equals("ViaFabricPlus")) {
+                removeWidget(addon);
+                continue;
+            }
             if (child instanceof Button button && buttonIndex < placements.length) {
                 var position = placements[buttonIndex++];
                 button.setRectangle(position.w, 20, position.x, position.y);
@@ -62,6 +66,16 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         addRenderableWidget(new Glass.Control(MenuBackdrops.theme(), accountX, layout.y + 8, accountWidth, 27,
                 "Alt Manager", false, () -> minecraft.gui.setScreen(new AccountsScreen(this)))
                 .title(minecraft.getUser().getName()).detail(layout.compact ? "Accounts" : "Switch account", 23));
+        int protocolWidth = Math.min(108, accountX - layout.x - 26);
+        int protocolX = accountX - protocolWidth - 7;
+        int protocolY = layout.y + 12;
+        if (protocolX < layout.x + 123) {
+            protocolY = searchY;
+            protocolX = layout.listX + layout.listW - protocolWidth;
+            search.setWidth(layout.listW - protocolWidth - 40);
+        }
+        addRenderableWidget(new Glass.Control(Glass.Theme.LAVALAMP, protocolX, protocolY, protocolWidth, 20,
+                "Protocol version", false, () -> minecraft.gui.setScreen(new ViaFabricProtocolScreen(this))));
         filter();
     }
 
