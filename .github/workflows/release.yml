@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
 
 env:
   KEEP_DEV_BUILDS: 15
@@ -129,17 +129,26 @@ jobs:
         if: steps.existing.outputs.exists != 'true'
         run: |
           version=${{ steps.version.outputs.version }}
+          tag="v$version"
           flags=""
           if [ "${{ steps.version.outputs.prerelease }}" = true ]; then
+            tip=$(git ls-remote --exit-code origin refs/heads/main)
+            if [ "${tip%%[[:space:]]*}" != "$GITHUB_SHA" ]; then
+              echo "A newer push superseded this build."
+              exit 0
+            fi
+            # Use an existing tag for release publication. The workflow token's
+            # push does not trigger a second Actions run.
+            git push origin "$GITHUB_SHA:refs/tags/$tag"
             flags="--prerelease"
             title="Vibe $version (dev build)"
           else
             flags="--latest"
             title="Vibe $version"
           fi
-          gh release create "${{ steps.version.outputs.tag }}" \
+          gh release create "$tag" --verify-tag \
             "dist/Vibe-Fabric-26.4-$version.jar" "dist/Vibe-Fabric-26.4-$version.jar.sha256" \
-            --target "$GITHUB_SHA" --title "$title" --notes-file notes.md $flags
+            --title "$title" --notes-file notes.md $flags
 
       - name: Remove old commit pre-releases
         if: steps.version.outputs.prerelease == 'true'
@@ -179,8 +188,8 @@ jobs:
       - name: Publish the release
         run: |
           if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" launcher/VibeLauncher.jar launcher/build/VibeLauncher.jar.sha256 \
-              --target "$GITHUB_SHA" --title "Vibe Launcher ${GITHUB_REF_NAME#launcher-v}" --generate-notes --latest=false
+            gh release create "$GITHUB_REF_NAME" --verify-tag launcher/VibeLauncher.jar launcher/build/VibeLauncher.jar.sha256 \
+              --title "Vibe Launcher ${GITHUB_REF_NAME#launcher-v}" --generate-notes --latest=false
           fi
 
       - name: Update the website launcher download
