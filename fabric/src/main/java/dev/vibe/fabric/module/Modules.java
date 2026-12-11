@@ -92,6 +92,10 @@ public final class Modules {
     public final VisualModules visuals = new VisualModules();
     public final WorldModules world = new WorldModules();
     public final MovementModules movement = new MovementModules();
+    public final CombatModules combat = new CombatModules();
+    public final TargetsModule targets = new TargetsModule();
+    public final FriendsModule friends = new FriendsModule();
+    public final ClientModules client = new ClientModules();
     public final GuiMove guiMove = new GuiMove();
     public final NoSlow noSlow = new NoSlow();
     public final Waifu waifu = new Waifu();
@@ -111,9 +115,11 @@ public final class Modules {
     public final Module keybindEditor = new Module("Keybind Editor", "Client", "Assign module keys using the current keyboard layout", null, List.of());
     public final Module friendEditor = new Module("Friend Editor", "Client", "Edit friends and view live equipment", null, List.of());
     // Keep the relative order of ported modules from Legacy's ModuleManager.
-    public final List<Module> all = List.of(
-            visuals.aspectRatio, visuals.beverage, visuals.movementPredictor, visuals.collisions, visuals.glint,
-            visuals.blockDebris, world.noEscMenu, world.timer, movement.reverseStep, movement.parkour, fastLadder, autoFish.module,
+    public final List<Module> all = new java.util.concurrent.CopyOnWriteArrayList<>(List.of(
+            combat.projectiles.projectileDodge, combat.critAndReset.criticals, world.autoToolAndWater.autoWater, movement.targetStrafe.module,
+            visuals.aspectRatio, combat.projectiles.pearlCatcher, visuals.beverage, visuals.movementPredictor, visuals.collisions, visuals.glint,
+            visuals.blockDebris, movement.step.module, world.noEscMenu, world.timer, movement.antiVoid.module,
+            movement.reverseStep, movement.parkour, fastLadder, autoFish.module,
             meme.bobblehead, bigbrain,
             players.module, espEditor, visuals.targetEsp, visuals.arrows,
             visuals.path, items.module, visuals.tntEsp, visuals.hitmarker, visuals.killEffects, visuals.motionBlur,
@@ -121,12 +127,35 @@ public final class Modules {
             visuals.cute, visuals.trajectories, fullbright, visuals.saturation, visuals.breakProgress,
             visuals.fovChanger, noHurtCam, noBob, visuals.fakePlayer, visuals.smoothF5, visuals.freeLook,
             visuals.itemGlow, visuals.itemPhysics, visuals.damageEsp, visuals.crosshair, visuals.cosmetics,
-            visuals.customModels, visuals.chunkAnimation, visuals.animations, visuals.ambience, keepSprint, sprint,
-            guiMove.module, noSlow.module, moveFix,
-            visuals.freecam, waifu.module, meme.dab, boardGames.chess, boardGames.ticTacToe, boardGames.fourWins,
-            guiParticles.module, language, discord.module, noRotateSet, noJumpDelay, movement.eagle.module, world.fastPlace, world.autoRespawn,
-            fastBreak.module, toggleSound, debugInfo.module,
-            hudEditor, inventoryEditor.module, friendEditor, nameProtect.module, killsay.module, keybindEditor, clickGui);
+            visuals.customModels, visuals.chunkAnimation, client.music, visuals.animations, visuals.ambience,
+            targets.module, keepSprint, client.disabler,
+            movement.jesus.module, movement.phase.module, combat.aimAssist.module, combat.projectiles.antiFireball,
+            combat.projectiles.bowAimbot, combat.projectiles.projectileAura, combat.network.backtrack, combat.network.lagRange,
+            combat.network.tickBase, combat.network.timerRange, combat.critAndReset.wtap, combat.critAndReset.sprintReset,
+            combat.reachAndVelocity.reach, combat.reachAndVelocity.velocity, combat.leftClicker.module,
+            sprint, movement.autoWalk.module, movement.teleport.module,
+            guiMove.module, movement.antiAfk.module, noSlow.module, moveFix,
+            combat.killAura.module, combat.aiAura.aiAura, combat.aiAura.aiAuraV2,
+            movement.speed.module, movement.fly.module, visuals.freecam, movement.longJump.module, movement.noFall.module,
+            client.blur, waifu.module, meme.dab, boardGames.chess, boardGames.ticTacToe, boardGames.fourWins,
+            client.statistics, client.flagDetector, guiParticles.module, client.debug, debugInfo.module, language, discord.module,
+            client.qol, client.shopSaver, client.joinClaim,
+            movement.antiAim.module, noRotateSet, client.rawMouseInput, noJumpDelay, movement.eagle.module, world.fastPlace,
+            world.scaffoldAndBlockIn.scaffold, world.scaffoldAndBlockIn.blockIn, world.bed.bedDefender,
+            world.inventory.inventoryManager, combat.buffAndPicken.autoBuff, world.autoRespawn,
+            world.inventory.crafter, world.inventory.chestStealer, world.autoToolAndWater.autoTool,
+            combat.buffAndPicken.pickenSwitch, world.bed.bedAura, fastBreak.module, world.noteBot.module,
+            friends.module, client.hud, toggleSound,
+            hudEditor, nameProtect.module, inventoryEditor.module, friendEditor, client.configEditor, client.chatter,
+            killsay.module, keybindEditor, clickGui));
+
+    public void registerDynamic(Module module) {
+        if (module != null && !all.contains(module)) all.add(module);
+    }
+
+    public void unregisterDynamic(Module module) {
+        if (module != null) all.remove(module);
+    }
 
     public Module killsayModule() { return killsay.module; }
 

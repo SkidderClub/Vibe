@@ -23,6 +23,7 @@ import dev.vibe.launcher.game.Theme;
 import dev.vibe.launcher.install.ChangelogSection;
 import dev.vibe.launcher.install.LauncherUpdater;
 import dev.vibe.launcher.install.RuntimeManager;
+import dev.vibe.launcher.minecraft.FabricRuntime;
 import dev.vibe.launcher.minecraft.GameRuntime;
 import dev.vibe.launcher.minecraft.LaunchCommand;
 import dev.vibe.launcher.skin.SkinService;
@@ -108,11 +109,13 @@ public final class LauncherController {
     private final ReleaseCatalog catalog;
     private final VersionStore versions;
     private final GameRuntime runtime;
+    private final FabricRuntime fabricRuntime;
     private final RuntimeManager runtimes;
     private final LauncherUpdater updater;
     private final SkinService skins;
     private final GameProfile profile;
     private final ModLibrary mods;
+    private final ModLibrary fabricMods;
     private final ModLibrary extensionMods;
     private final ExtensionLibrary extensions;
     private final ConsoleBuffer console = new ConsoleBuffer();
@@ -161,11 +164,13 @@ public final class LauncherController {
         this.catalog = new ReleaseCatalog(paths.releasesCache(), log);
         this.versions = new VersionStore(paths, settings, log);
         this.runtime = new GameRuntime(paths, log);
+        this.fabricRuntime = new FabricRuntime(paths, log);
         this.runtimes = new RuntimeManager(paths, settings, log);
         this.updater = new LauncherUpdater(paths, log);
         this.skins = new SkinService(paths.skinCache(), log);
         this.profile = new GameProfile(paths.profile());
         this.mods = new ModLibrary(profile.mods());
+        this.fabricMods = new ModLibrary(paths.profile264().resolve("mods"), true);
         this.extensionMods = new ModLibrary(profile.vibe().resolve("extensions-jar"));
         this.extensions = new ExtensionLibrary(extensionMods, profile.vibe().resolve("extensions.properties"));
         this.extensionList = extensions.list(extensionMods.list());
@@ -622,6 +627,7 @@ public final class LauncherController {
     public void setMode(LaunchMode next) {
         mode = next;
         settings.setLaunchMode(next.name());
+        reloadMods();
         fire(Event.SETTINGS);
     }
 
@@ -684,13 +690,15 @@ public final class LauncherController {
 
     // ---- mods --------------------------------------------------------------
 
+    private ModLibrary activeMods() { return mode != null && mode.isFabric264() ? fabricMods : mods; }
+
     public void reloadMods() {
-        modList = mods.list();
+        modList = activeMods().list();
         extensionList = extensions.list(extensionMods.list());
         fire(Event.MODS);
     }
 
-    public Path modsFolder() { return mods.folder(); }
+    public Path modsFolder() { return activeMods().folder(); }
 
     public Path extensionsFolder() { return extensionMods.folder(); }
 
@@ -705,7 +713,7 @@ public final class LauncherController {
                     if (file != null && ModLibrary.isExtensionArchive(file)) extensionFiles.add(file);
                     else normal.add(file);
                 }
-                ModLibrary.ImportResult result = mods.importFiles(normal);
+                ModLibrary.ImportResult result = activeMods().importFiles(normal);
                 merge(result, extensionMods.importFiles(extensionFiles));
                 extensions.imported(result.extensionIds);
                 reloadMods();
@@ -752,14 +760,14 @@ public final class LauncherController {
     }
 
     public void setModEnabled(ModLibrary.Mod mod, boolean enabled) {
-        try { mods.setEnabled(mod, enabled); }
+        try { activeMods().setEnabled(mod, enabled); }
         catch (IOException error) { fail(I18n.t("Could not change the mod"), error, ErrorCode.FILE_ERROR, false, null, null); }
         reloadMods();
     }
 
     public void deleteMod(ModLibrary.Mod mod) {
         try {
-            mods.delete(mod);
+            activeMods().delete(mod);
             log.info("Removed mod " + mod.fileName);
         } catch (IOException error) {
             fail(I18n.t("Could not remove the mod"), error, ErrorCode.FILE_ERROR, false, null, null);
@@ -846,6 +854,11 @@ public final class LauncherController {
      * upgrade only warns, so an installed version still starts offline.
      */
     private void prepare(boolean forLaunch) throws Exception {
+        LaunchMode targetMode = runningMode != null ? runningMode : mode;
+        if (targetMode != null && targetMode.isFabric264()) {
+            prepareFabric264(forLaunch);
+            return;
+        }
         if (settings.followsLatestVibeVersion() || releases.isEmpty()) loadReleases();
         VersionStore.Installed installed = resolveVibeVersion();
         versions.select(installed.tag, modsDir());
@@ -865,6 +878,57 @@ public final class LauncherController {
         runtime.ensure(progressRange(0.25, 1), false);
         writeBridge(runningMode == null ? LaunchMode.VIBE : runningMode);
         if (!forLaunch) console.append("[Launcher] Vibe " + installed.displayVersion() + " is ready.");
+    }
+
+    private void prepareFabric264(boolean forLaunch) throws Exception {
+        if (settings.followsLatestVibeVersion() || releases.isEmpty()) loadReleases();
+        ReleaseCatalog.Release fabricRelease = latestFabricRelease();
+        if (fabricRelease != null) {
+            versions.installFabric(fabricRelease, progressRange(0, 0.15));
+        } else {
+            Path localJar = findLocalFabricJar();
+            if (localJar != null) {
+                versions.activateFabricJar(localJar, versions.modsDirectory264());
+            } else {
+                throw new LauncherException(ErrorCode.RELEASE_ASSET_MISSING,
+                        I18n.t("No Vibe Fabric 26.4 release JAR is available yet."));
+            }
+        }
+        if (!fabricRuntime.isReady()) {
+            requireSpace(Collections.singletonMap(paths.minecraft264(), MINECRAFT_SPACE));
+        }
+        if (!runtimes.isReady25()) {
+            requireSpace(Collections.singletonMap(paths.runtimes(), JAVA_SPACE));
+        }
+        Path java25 = runtimes.ensure25(progressRange(0.15, 0.28));
+        settings.setJava25Home(java25.toString());
+        fabricRuntime.ensure(progressRange(0.28, 1), false);
+        if (!forLaunch) console.append("[Launcher] Vibe 26.4 (Fabric) is ready.");
+    }
+
+    private ReleaseCatalog.Release latestFabricRelease() {
+        for (ReleaseCatalog.Release release : releases) {
+            if (release.fabricAsset != null) return release;
+        }
+        return null;
+    }
+
+    private Path findLocalFabricJar() {
+        Path[] candidates = new Path[] {
+                Paths.get("fabric", "build", "libs"),
+                Paths.get("..", "fabric", "build", "libs"),
+                paths.root().resolve("fabric-jars")
+        };
+        for (Path dir : candidates) {
+            if (!Files.isDirectory(dir)) continue;
+            for (Path child : FileUtil.children(dir)) {
+                String lower = child.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+                if (lower.endsWith(".jar") && !lower.contains("sources") && VersionStore.isFabricVibeJar(child)) {
+                    return child;
+                }
+            }
+        }
+        return null;
     }
 
     private VersionStore.Installed resolveVibeVersion() throws IOException {
@@ -952,6 +1016,24 @@ public final class LauncherController {
 
     private void startGame() throws Exception {
         final LaunchMode launchMode = runningMode == null ? LaunchMode.VIBE : runningMode;
+        if (launchMode.isFabric264()) {
+            Path java25 = Paths.get(settings.java25Home());
+            GameSession.Request request = new GameSession.Request();
+            String stamp = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss").format(new Date());
+            request.logFile = paths.gameLogs().resolve(stamp + "-26.4.log");
+            request.readyFile = paths.root().resolve("session.ready");
+            request.sessionFile = paths.sessionFile();
+            request.launch = fabricRuntime.launch(java25, settings.memoryMb(), displayName(), accountUuid(), request.readyFile);
+            pruneGameLogs();
+
+            console.append("");
+            console.append("[Launcher] Starting " + launchMode.label + " · Fabric 26.4 · "
+                    + settings.memoryMb() + " MB · " + displayName());
+            setState(State.STARTING, I18n.t("Starting Minecraft 26.4"), I18n.t("Fabric is loading mods"), 0.05);
+            log.info("Launching " + launchMode.name() + " with log " + request.logFile);
+            session = GameSession.start(request, sessionListener());
+            return;
+        }
         VersionStore.Installed installed = versions.installed(settings.selectedVibeVersion());
         if (installed == null) {
             throw new LauncherException(ErrorCode.VIBE_DOWNLOAD, I18n.t("No Vibe version is installed. Pick one on the Versions page."));
@@ -1102,9 +1184,15 @@ public final class LauncherController {
         task = worker.submit(() -> {
             try {
                 requireSpace(Collections.singletonMap(paths.runtimes(), JAVA_SPACE));
-                Path java8 = runtimes.reinstall(progressRange(0, 1));
-                settings.setJava8Home(java8.toString());
-                notice(Notice.Level.SUCCESS, I18n.t("Java reinstalled"), I18n.t("Java 8 is ready."), null, null);
+                if (mode != null && mode.isFabric264()) {
+                    Path java25 = runtimes.reinstall25(progressRange(0, 1));
+                    settings.setJava25Home(java25.toString());
+                    notice(Notice.Level.SUCCESS, I18n.t("Java reinstalled"), I18n.t("Java 25 is ready."), null, null);
+                } else {
+                    Path java8 = runtimes.reinstall(progressRange(0, 1));
+                    settings.setJava8Home(java8.toString());
+                    notice(Notice.Level.SUCCESS, I18n.t("Java reinstalled"), I18n.t("Java 8 is ready."), null, null);
+                }
             } catch (Exception error) {
                 if (!LauncherException.cancelled(error) && !Thread.currentThread().isInterrupted()) {
                     fail(I18n.t("Java could not be installed"), error, ErrorCode.JAVA_BROKEN, true, null, null);

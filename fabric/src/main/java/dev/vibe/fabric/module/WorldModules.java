@@ -34,14 +34,45 @@ public final class WorldModules {
     public final Module noEscMenu = Modules.toggle("No ESC Menu", "World",
             "Prevent the pause menu opening when leaving the game window", false, allowManual);
 
+    public final AutoToolAndWater autoToolAndWater = new AutoToolAndWater();
+    public final ScaffoldAndBlockIn scaffoldAndBlockIn = new ScaffoldAndBlockIn();
+    public final BedModules bed = new BedModules();
+    public final InventoryAutomationModules inventory = new InventoryAutomationModules();
+    public final NoteBotModule noteBot = new NoteBotModule();
+
     private LocalPlayer respawnPlayer;
     private ClientLevel respawnWorld;
     private long respawnAt = -1;
     private boolean respawnRequested;
     private LocalPlayer placingPlayer;
     private long heldSince;
+    private String timerOwner;
+    private double timerOverride = 1.0;
+
+    public void setTimerOverride(String owner, double speed) {
+        if (owner == null) return;
+        timerOwner = owner;
+        timerOverride = Math.max(0.05, Math.min(20.0, speed));
+    }
+
+    public void clearTimerOverride(String owner) {
+        if (owner != null && owner.equals(timerOwner)) {
+            timerOwner = null;
+            timerOverride = 1.0;
+        }
+    }
+
+    public double effectiveTimerSpeed() {
+        if (timerOwner != null) return timerOverride;
+        return timer.active() ? timerSpeed.decimal() : 1.0;
+    }
 
     public void tick(Minecraft client) {
+        autoToolAndWater.tick(client);
+        scaffoldAndBlockIn.tick(client);
+        bed.tick(client);
+        inventory.tick(client);
+        noteBot.tick(client);
         if (!fastPlace.active() || client.gui.screen() != null || !client.options.keyUse.isDown()) {
             placingPlayer = null;
         }
@@ -94,6 +125,11 @@ public final class WorldModules {
 
     private static int randomMillis(Option range) {
         return ThreadLocalRandom.current().nextInt((int)range.lower(), (int)range.upper() + 1);
+    }
+
+    public void render() {
+        scaffoldAndBlockIn.render();
+        bed.render();
     }
 
     public boolean blockPause(Minecraft client, boolean manual) {

@@ -27,6 +27,9 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
 
     private ServerBrowserLayout layout;
     private EditBox search;
+    private Glass.Control accountButton;
+    private Glass.Control viaButton;
+    private final List<Button> footerButtons = new ArrayList<>();
     private List<ServerSelectionList.Entry> allEntries = List.of();
     private List<ServerSelectionList.Entry> filteredEntries = List.of();
     private String query = "";
@@ -36,6 +39,9 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
 
     @Override protected void init() {
         layout = new ServerBrowserLayout(width, height);
+        footerButtons.clear();
+        accountButton = null;
+        viaButton = null;
         super.init();
         int buttonIndex = 0;
         var placements = layout.footerButtons();
@@ -43,26 +49,60 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
             if (child instanceof StringWidget label) removeWidget(label);
             if (child instanceof Button button && buttonIndex < placements.length) {
                 var position = placements[buttonIndex++];
-                button.setRectangle(position.w, 20, position.x, position.y);
                 button.setMessage(Component.literal(position.label));
+                footerButtons.add(button);
             }
         }
-        serverSelectionList.updateSizeAndPosition(layout.listW, layout.listH, layout.listX, layout.listY);
-        allEntries = serverRows(serverSelectionList.children());
-        filteredEntries = List.of();
-        int searchY = layout.listY - 30;
-        search = new EditBox(font, layout.listX + 27, searchY + 7, layout.listW - 44, 13, Component.literal("Search servers"));
+        search = new EditBox(font, layout.listX + 27, layout.listY - 23, layout.listW - 44, 13, Component.literal("Search servers"));
         search.setBordered(false);
         search.setMaxLength(128);
         search.setValue(query);
         search.setResponder(value -> { query = value; filter(); });
         addRenderableWidget(search);
-        accountWidth = layout.compact ? 128 : 200;
-        accountX = layout.x + layout.w - accountWidth - 16;
-        addRenderableWidget(new Glass.Control(MenuBackdrops.theme(), accountX, layout.y + 8, accountWidth, 27,
+        if (!dev.vibe.fabric.miniblox.FabricMiniblox.isViaFabricPlusLoaded()) {
+            viaButton = addRenderableWidget(new Glass.Control(MenuBackdrops.theme(), 0, 0, 132, 27,
+                    "ViaFabricPlus", false, () -> minecraft.gui.setScreen(new MinibloxConnectScreen(this)))
+                    .title("ViaFabricPlus").detail("26.4 pending", 8));
+        }
+        accountButton = addRenderableWidget(new Glass.Control(MenuBackdrops.theme(), 0, 0, 200, 27,
                 "Alt Manager", false, () -> minecraft.gui.setScreen(new AccountsScreen(this)))
                 .title(minecraft.getUser().getName()).detail(layout.compact ? "Accounts" : "Switch account", 23));
+        applyLayout();
+        if (dev.vibe.fabric.miniblox.FabricMiniblox.ensureServer(getServers())) {
+            serverSelectionList.updateOnlineServers(getServers());
+        }
+        allEntries = serverRows(serverSelectionList.children());
+        filteredEntries = List.of();
         filter();
+    }
+
+    @Override protected void repositionElements() {
+        layout = new ServerBrowserLayout(width, height);
+        super.repositionElements();
+        applyLayout();
+    }
+
+    private void applyLayout() {
+        var placements = layout.footerButtons();
+        for (int i = 0; i < footerButtons.size() && i < placements.length; i++) {
+            var pos = placements[i];
+            footerButtons.get(i).setRectangle(pos.w, 20, pos.x, pos.y);
+        }
+        if (serverSelectionList != null) {
+            serverSelectionList.updateSizeAndPosition(layout.listW, layout.listH, layout.listX, layout.listY);
+        }
+        if (search != null) {
+            search.setRectangle(layout.listW - 44, 13, layout.listX + 27, layout.listY - 23);
+        }
+        accountWidth = layout.compact ? 128 : 200;
+        accountX = layout.x + layout.w - accountWidth - 16;
+        if (accountButton != null) {
+            accountButton.setRectangle(accountWidth, 27, accountX, layout.y + 8);
+        }
+        if (viaButton != null) {
+            viaButton.setVisible(!layout.compact);
+            viaButton.setRectangle(132, 27, accountX - 140, layout.y + 8);
+        }
     }
 
     private void filter() {
@@ -144,19 +184,24 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
                 iconSize, iconSize, iconSize, iconSize);
         int textX = x + iconSize + 23;
         int right = x + w - 9;
-        String latency = switch (server.state()) {
+        boolean miniblox = dev.vibe.fabric.miniblox.FabricMiniblox.isMiniblox(server, null);
+        String latency = miniblox ? "Bridge" : switch (server.state()) {
             case SUCCESSFUL -> server.ping + " ms";
             case INCOMPATIBLE, UNREACHABLE -> "Offline";
             default -> "Pinging";
         };
         int textBudget = Math.max(0, right - textX - (layout.listW >= 420 ? 154 : 86));
         LegacyMenuFont.BOLD.draw(graphics, LegacyMenuFont.BOLD.fit(server.name, textBudget), textX, y + 4, Glass.TEXT);
-        if (layout.listW >= 420 && server.players != null) {
+        if (!miniblox && layout.listW >= 420 && server.players != null) {
             String population = server.players.online() + "/" + server.players.max();
             LegacyMenuFont.SMALL.draw(graphics, LegacyMenuFont.SMALL.fit(population, 70), right - 152, y + 6, Glass.MUTED);
         }
         LegacyMenuFont.SMALL.draw(graphics, latency, right - 75, y + 6, Glass.MUTED);
-        String description = server.motd == null ? "" : server.motd.getString().lines().findFirst().orElse("");
+        String description = miniblox
+                ? (dev.vibe.fabric.miniblox.FabricMiniblox.isViaFabricPlusLoaded()
+                    ? "Miniblox Translation Layer · Ready"
+                    : "Miniblox Translation Layer · Needs ViaFabricPlus 26.4")
+                : (server.motd == null ? "" : server.motd.getString().lines().findFirst().orElse(""));
         if (description.isEmpty()) description = "Checking server...";
         LegacyMenuFont.BODY.draw(graphics, LegacyMenuFont.BODY.fit(description, textBudget), textX, y + 21, Glass.MUTED);
         if (h >= 50) LegacyMenuFont.SMALL.draw(graphics, LegacyMenuFont.SMALL.fit(

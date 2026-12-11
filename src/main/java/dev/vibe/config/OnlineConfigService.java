@@ -107,7 +107,7 @@ public final class OnlineConfigService implements AutoCloseable {
         } catch (RuntimeException error) { throw new IOException("The online file is not valid JSON.", error); }
     }
 
-    static boolean isProfile(JsonObject root) {
+    public static boolean isProfile(JsonObject root) {
         if (root == null || !root.has("modules") || !root.get("modules").isJsonArray() || root.getAsJsonArray("modules").size() == 0) return false;
         for (JsonElement element : root.getAsJsonArray("modules")) {
             if (!element.isJsonObject()) return false;

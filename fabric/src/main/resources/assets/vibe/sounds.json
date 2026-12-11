@@ -4,5 +4,6 @@
   "toggle.pop.on": { "sounds": ["vibe:toggle/pop_on"] },
   "toggle.pop.off": { "sounds": ["vibe:toggle/pop_off"] },
   "toggle.chime.on": { "sounds": ["vibe:toggle/chime_on"] },
-  "toggle.chime.off": { "sounds": ["vibe:toggle/chime_off"] }
+  "toggle.chime.off": { "sounds": ["vibe:toggle/chime_off"] },
+  "easter.pirat_token": { "sounds": ["vibe:easter/pirat_token"] }
 }
