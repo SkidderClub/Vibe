@@ -898,11 +898,50 @@ public final class FabricSmokeTest implements FabricClientGameTest {
     }
 
     private static void commandsConfigAndEaster(ClientGameTestContext context) {
+        context.runOnClient(client -> {
+            var screen = new net.minecraft.client.gui.screens.ChatScreen("", false);
+            client.gui.setScreen(screen);
+            var input = screen.children().stream()
+                    .filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                    .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
+            boolean suggestions = client.options.autoSuggestions().get();
+            client.options.autoSuggestions().set(true);
+            try {
+                input.setValue(".t a");
+                var tab = new KeyEvent(InputConstants.KEY_TAB, 0, 0, false);
+                screen.keyPressed(tab);
+                String first = input.getValue();
+                screen.keyPressed(tab);
+                if (first.equals(".t a") || !input.getValue().startsWith(".t a") || first.equals(input.getValue())) {
+                    throw new AssertionError("Native Tab did not cycle Vibe completions: " + first + " -> " + input.getValue());
+                }
+                input.setValue(".help");
+                screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false));
+                if (!client.gui.hud.getChat().getRecentChat().contains(".help")) {
+                    throw new AssertionError("Local command missing from vanilla sent-chat history");
+                }
+            } finally {
+                client.options.autoSuggestions().set(suggestions);
+                client.gui.setScreen(null);
+            }
+        });
         // Local dot-commands (.toggle, .pos, .pos1, .pos2, .target, direct module setting, .config, tab suggestions)
         context.runOnClient(client -> {
             var cmds = VibeFabric.COMMANDS;
             if (cmds.suggestions(".co").isEmpty()) throw new AssertionError("Expected .config tab suggestions");
             if (cmds.suggestions(".e ").isEmpty()) throw new AssertionError("Expected .e tab suggestions");
+            if (cmds.suggestions(".e").contains(".e")) throw new AssertionError("The Easter egg command was exposed");
+            var oldSprintKey = VibeFabric.moduleKey(VibeFabric.MODULES.sprint);
+            var legacyBinds = com.google.gson.JsonParser.parseString(
+                    "{\"modules\":[{\"id\":\"sprint\",\"key\":44}]}").getAsJsonObject();
+            try {
+                if (!VibeFabric.loadOnlineProfile("smoke-binds", legacyBinds, true, false)
+                        || !VibeFabric.moduleKey(VibeFabric.MODULES.sprint).getName().equals("key.keyboard.z")) {
+                    throw new AssertionError("Loading Legacy keybinds did not update the live key mapping");
+                }
+            } finally {
+                VibeFabric.setModuleKey(VibeFabric.MODULES.sprint, oldSprintKey);
+            }
             boolean wasSprint = VibeFabric.MODULES.sprint.active();
             if (!cmds.execute(".t sprint")) throw new AssertionError(".t sprint not handled");
             if (VibeFabric.MODULES.sprint.active() == wasSprint) throw new AssertionError(".t sprint did not toggle Sprint");
@@ -939,8 +978,18 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.runOnClient(client -> VibeFabric.COMMANDS.execute(".e halloween"));
         context.waitTicks(3);
         context.runOnClient(client -> {
-            if (!dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE.halloween())
+            var events = dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE;
+            if (!events.halloween())
                 throw new AssertionError(".e halloween did not activate Halloween");
+            var originalCamera = client.options.getCameraType();
+            try {
+                client.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+                if (!events.shouldRenderPumpkin(client)) throw new AssertionError("Halloween mask missing in first person");
+                client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+                if (events.shouldRenderPumpkin(client)) throw new AssertionError("Halloween mask active in third person");
+            } finally {
+                client.options.setCameraType(originalCamera);
+            }
             VibeFabric.COMMANDS.execute(".e christmas");
         });
         context.waitTicks(3);
@@ -949,6 +998,11 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 throw new AssertionError(".e christmas did not activate Christmas");
             if (!client.player.getSkin().body().texturePath().getPath().contains("santaclaus"))
                 throw new AssertionError("Christmas did not apply santaclaus skin to local player");
+            var weather = new net.minecraft.client.renderer.state.level.WeatherRenderState();
+            var renderer = new net.minecraft.client.renderer.WeatherEffectRenderer();
+            renderer.extractRenderState(client.level, 0, client.player.getEyePosition(), weather);
+            if (weather.snowColumns.isEmpty() || !weather.rainColumns.isEmpty())
+                throw new AssertionError("Christmas did not use native snow precipitation");
             VibeFabric.COMMANDS.execute(".e newyear");
         });
         context.waitTicks(4);

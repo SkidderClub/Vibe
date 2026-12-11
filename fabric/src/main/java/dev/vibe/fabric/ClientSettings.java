@@ -9,6 +9,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.config.OnlineConfigService;
+import dev.vibe.chatter.ChatterEngine;
 import dev.vibe.fabric.command.FabricCommands;
 import dev.vibe.fabric.command.FabricSettingCommands;
 import dev.vibe.fabric.module.Modules;
@@ -60,6 +61,7 @@ public final class ClientSettings {
     private final Path activeProfileFile;
     private final HudLayout hud;
     private final Keybinds keybinds;
+    private final java.util.function.Supplier<ChatterEngine> chatter;
 
     private String activeName = DEFAULT_PROFILE;
     private boolean loading;
@@ -73,6 +75,10 @@ public final class ClientSettings {
     }
 
     public ClientSettings(Path directory, HudLayout hud, Keybinds keybinds) {
+        this(directory, hud, keybinds, () -> null);
+    }
+
+    ClientSettings(Path directory, HudLayout hud, Keybinds keybinds, java.util.function.Supplier<ChatterEngine> chatter) {
         legacyPath = directory.resolve("client.properties");
         legacyProfiles = directory.resolve("profiles");
         configsDir = directory.resolve("configs");
@@ -80,6 +86,7 @@ public final class ClientSettings {
         activeProfileFile = directory.resolve("active-profile.txt");
         this.hud = hud;
         this.keybinds = keybinds == null ? Keybinds.NONE : keybinds;
+        this.chatter = chatter;
         activeName = readActiveName();
     }
 
@@ -92,10 +99,14 @@ public final class ClientSettings {
         try {
             if (restoreSession(modules)) return;
             Path activeFile = jsonProfilePath(activeName);
-            if (Files.isRegularFile(activeFile) && applyJson(readObject(activeFile), modules, true, true)) {
-                hud.profile(activeName);
-                saveSession(modules);
-                return;
+            if (Files.isRegularFile(activeFile)) {
+                JsonObject root = readObject(activeFile);
+                if (applyJson(root, modules, true, true, true)) {
+                    previousSession = root;
+                    hud.profile(activeName);
+                    saveSession(modules);
+                    return;
+                }
             }
             if (Files.isRegularFile(legacyPath)) {
                 readProperties(modules, legacyPath);
@@ -115,7 +126,7 @@ public final class ClientSettings {
             if (getInt(root, "sessionVersion", 0) != 1 || !root.has("modules") || !root.get("modules").isJsonArray()) {
                 return false;
             }
-            if (!applyJson(root, modules, true, true)) return false;
+            if (!applyJson(root, modules, true, true, true)) return false;
             String savedProfile = getString(root, "profile", activeName);
             activeName = savedProfile.startsWith("online/") ? savedProfile
                     : validName(savedProfile) ? savedProfile : DEFAULT_PROFILE;
@@ -195,7 +206,7 @@ public final class ClientSettings {
         String safe = requireValidName(name);
         Path output = jsonProfilePath(safe);
         JsonObject previous = readObject(output);
-        JsonObject root = snapshot(modules, previous);
+        JsonObject root = snapshot(modules, Files.isRegularFile(output) ? previous : previousSession);
         root.addProperty("profile", safe);
         String now = formatDate(System.currentTimeMillis());
         String author = configAuthor();
@@ -229,7 +240,8 @@ public final class ClientSettings {
         Path jsonFile = jsonProfilePath(safe);
         if (Files.isRegularFile(jsonFile)) {
             JsonObject root = readObject(jsonFile);
-            if (!root.has("modules") || !applyJson(root, modules, withKeybinds, withVisuals)) return false;
+            if (!root.has("modules") || !applyJson(root, modules, withKeybinds, withVisuals, true)) return false;
+            previousSession = root;
             activeName = safe;
             rememberActiveName();
             hud.profile(safe);
@@ -249,7 +261,7 @@ public final class ClientSettings {
     }
 
     public boolean loadOnline(Modules modules, String name, JsonObject root, boolean withKeybinds, boolean withVisuals) {
-        if (!OnlineConfigService.isProfile(root) || !applyJson(root, modules, withKeybinds, withVisuals)) return false;
+        if (!OnlineConfigService.isProfile(root) || !applyJson(root, modules, withKeybinds, withVisuals, false)) return false;
         activeName = "online/" + name;
         hud.profile(activeName);
         saveSession(modules);
@@ -298,47 +310,58 @@ public final class ClientSettings {
     }
 
     public JsonObject snapshot(Modules modules, JsonObject previous) {
-        JsonObject root = new JsonObject();
+        JsonObject root = previous == null ? new JsonObject() : previous.deepCopy();
+        root.remove("sessionVersion");
+        root.remove("profile");
         root.addProperty("format", FORMAT_VERSION);
-        JsonObject menu = new JsonObject();
+        JsonObject menu = root.has("menu") && root.get("menu").isJsonObject() ? root.getAsJsonObject("menu") : new JsonObject();
         for (Option option : modules.menu) menu.add(option.label(), writeOption(option));
         root.add("menu", menu);
-        if (hud != null) root.add("hud", hud.toJson());
+        if (hud != null) {
+            JsonElement layout = root.get("hud");
+            root.add("hud", hud.toJson(layout instanceof JsonObject data ? data : null));
+        }
 
         JsonArray moduleArray = new JsonArray();
         Set<String> written = new HashSet<>();
-        for (Module module : modules.all) {
-            String id = compact(module.name());
-            written.add(id);
-            JsonObject data = new JsonObject();
-            data.addProperty("id", id);
-            data.addProperty("name", module.name());
-            if (module.enabled() != null) data.addProperty("enabled", module.active());
-            InputConstants.Key key = safeModuleKey(module);
-            if (key != null && !key.equals(InputConstants.UNKNOWN)) {
-                data.addProperty("keyName", key.getName());
-            }
-            JsonObject settings = new JsonObject();
-            for (Option option : module.options()) {
-                settings.add(option.label(), writeOption(option));
-            }
-            data.add("settings", settings);
-            moduleArray.add(data);
-        }
-        // Preserve modules belonging to optional/unloaded extensions.
+        var savedModules = new java.util.LinkedHashMap<String, JsonObject>();
         if (previous != null && previous.has("modules") && previous.get("modules").isJsonArray()) {
             for (JsonElement entry : previous.getAsJsonArray("modules")) {
                 if (!entry.isJsonObject()) continue;
                 JsonObject data = entry.getAsJsonObject();
-                String id = compact(getString(data, "id", ""));
-                if (!id.isEmpty() && written.add(id)) moduleArray.add(data.deepCopy());
+                String name = getString(data, "id", "");
+                Module match = findModule(modules, name);
+                if (!name.isEmpty()) savedModules.putIfAbsent(match == null ? compact(name) : compact(match.name()), data);
             }
         }
+        for (Module module : modules.all) {
+            String id = compact(module.name());
+            written.add(id);
+            JsonObject old = savedModules.get(id);
+            JsonObject data = old == null ? new JsonObject() : old.deepCopy();
+            data.addProperty("id", id);
+            data.addProperty("name", module.name());
+            if (module.enabled() != null) data.addProperty("enabled", module.active());
+            InputConstants.Key key = safeModuleKey(module);
+            if (key != null) {
+                data.addProperty("keyName", key.equals(InputConstants.UNKNOWN) ? "none" : key.getName());
+            }
+            JsonObject settings = data.has("settings") && data.get("settings").isJsonObject()
+                    ? data.getAsJsonObject("settings") : new JsonObject();
+            for (Option option : module.options()) {
+                settings.add(option.label(), writeOption(option));
+            }
+            data.add("settings", settings);
+            if (module == modules.client.chatter) saveChatterRules(data);
+            moduleArray.add(data);
+        }
+        // Preserve modules belonging to optional/unloaded extensions.
+        savedModules.forEach((id, data) -> { if (written.add(id)) moduleArray.add(data.deepCopy()); });
         root.add("modules", moduleArray);
         return root;
     }
 
-    public boolean applyJson(JsonObject root, Modules modules, boolean withKeybinds, boolean withVisuals) {
+    private boolean applyJson(JsonObject root, Modules modules, boolean withKeybinds, boolean withVisuals, boolean local) {
         if (root == null || modules == null) return false;
         loading = true;
         try {
@@ -360,8 +383,12 @@ public final class ClientSettings {
                     if (module == null) continue;
                     if (withKeybinds) applyKeybind(module, data);
                     if (!withVisuals && isVisualModule(modules, module)) continue;
+                    if (local && module == modules.client.chatter) restoreChatterRules(data);
                     if (data.has("settings") && data.get("settings").isJsonObject()) {
                         JsonObject settings = data.getAsJsonObject("settings");
+                        if (module == modules.client.hud && hud != null) {
+                            hud.applyLegacySettings(root.get("hud"), settings);
+                        }
                         for (Option option : module.options()) {
                             JsonElement saved = settings.get(option.label());
                             if (saved == null && option.multi() && "Modes".equals(option.label())) {
@@ -430,7 +457,7 @@ public final class ClientSettings {
         return new JsonPrimitive(option.value());
     }
 
-    private static void readOption(Option option, JsonElement element) {
+    public static void readOption(Option option, JsonElement element) {
         if (element == null || element.isJsonNull()) return;
         try {
             if (option.ranged() && element.isJsonObject()) {
@@ -476,11 +503,33 @@ public final class ClientSettings {
 
     private void applyKeybind(Module module, JsonObject data) {
         try {
-            if (data.has("keyName") && data.get("keyName").isJsonPrimitive()) {
-                InputConstants.Key key = FabricCommands.parseKey(data.get("keyName").getAsString());
-                if (key != null) keybinds.set(module, key);
-            }
+            String name = getString(data, "keyName", "");
+            InputConstants.Key key = name.isEmpty() ? LegacyKeys.key(getInt(data, "key", Integer.MIN_VALUE))
+                    : FabricCommands.parseKey(name);
+            if (key != null) keybinds.set(module, key);
         } catch (RuntimeException ignored) { }
+    }
+
+    private void saveChatterRules(JsonObject data) {
+        ChatterEngine engine = chatter.get();
+        if (engine == null || !engine.available()) return;
+        try {
+            data.addProperty("localRules", engine.snapshotProfile());
+        } catch (IOException error) {
+            LOGGER.debug("Could not checkpoint local Chatter rules", error);
+        }
+    }
+
+    private void restoreChatterRules(JsonObject data) {
+        String rules = getString(data, "localRules", "");
+        if (rules.isEmpty()) return;
+        ChatterEngine engine = chatter.get();
+        if (engine == null) return;
+        try {
+            engine.restoreProfile(rules);
+        } catch (IOException error) {
+            LOGGER.warn("Keeping the current Chatter rules because the profile's local rules could not be read.");
+        }
     }
 
     private void writeProperties(Modules modules, Path destination) throws IOException {

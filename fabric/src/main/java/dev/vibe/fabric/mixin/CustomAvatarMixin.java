@@ -21,6 +21,7 @@ abstract class CustomAvatarMixin {
     private void vibe$avatarModel(SubmitNodeCollector collector, Model<?> model, Object state, PoseStack pose, RenderType type,
                                    int light, int overlay, int tint, UvMapping uv, int outline, Operation<Void> draw) {
         if (!(model instanceof PlayerModel player) || !(state instanceof AvatarRenderState avatar)
+                || dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE.replacesPlayerModel(net.minecraft.client.Minecraft.getInstance(), avatar.id)
                 || !VibeFabric.MODELS.submitPlayer(player, avatar, pose, collector, light, overlay, tint, outline))
             draw.call(collector, model, state, pose, type, light, overlay, tint, uv, outline);
     }

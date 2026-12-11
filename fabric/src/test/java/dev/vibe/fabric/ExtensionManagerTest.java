@@ -79,6 +79,12 @@ public final class ExtensionManagerTest {
 
         manager.tickStart();
         assertEquals(1, TICKS.get());
+        assertEquals("hello-extension", manager.queryService(String.class, value -> value, "vanilla"));
+        assertEquals("vanilla", manager.queryService(String.class, value -> {
+            throw new IllegalStateException("service fault");
+        }, "vanilla"));
+        assertNull(manager.getService(String.class));
+        assertTrue(manager.getStatus().stream().anyMatch(status -> status.contains("Service disabled")));
 
         // Save JSON profile with extension module enabled, unload extension, verify session/profile preserves unknown module
         mod.enabled().set("On");
@@ -100,6 +106,23 @@ public final class ExtensionManagerTest {
         assertTrue(restored.active());
         assertEquals(9, restored.options().get(0).number());
         manager2.close();
+    }
+
+    @Test
+    public void loadsThePackagedMoveFixExampleFromDisk() throws Exception {
+        Path gameDir = temp.newFolder("game-example").toPath();
+        Path extensions = Files.createDirectories(gameDir.resolve("vibe/extensions-jar"));
+        Files.copy(Path.of(System.getProperty("vibe.exampleExtensionJar")), extensions.resolve("example.jar"));
+        Modules modules = new Modules();
+        try (var manager = new ExtensionManager(gameDir, modules, "0.0.8")) {
+            manager.load();
+            assertEquals(List.of("vibe_example"), manager.getLoaded().stream().map(extension -> extension.id).toList());
+            var example = modules.all.stream().filter(module -> module.name().equals("Test")).findFirst().orElseThrow();
+            assertEquals("Movement", example.category());
+            assertFalse(example.active());
+            assertEquals(List.of("Yaw", "Pitch"), example.options().stream().map(Modules.Option::label).toList());
+        }
+        assertTrue(modules.all.stream().noneMatch(module -> module.name().equals("Test")));
     }
 
     @Test

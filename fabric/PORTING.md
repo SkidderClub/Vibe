@@ -4,14 +4,14 @@ This comparison uses the 1.8.9 module registry at `1968377`. A registered counte
 
 ## What remains on main
 
-This audit includes the features merged in [PR #23](https://github.com/SkidderClub/Vibe/pull/23) and the protocol picker from PR #24.
+This audit includes the features from [PR #23](https://github.com/SkidderClub/Vibe/pull/23), the protocol picker from [PR #24](https://github.com/SkidderClub/Vibe/pull/24), and the follow-up Legacy compatibility work.
 
 | Area | Fabric on main | Remaining work |
 | --- | --- | --- |
-| Chat commands | Dot commands, local history, Tab cycling, config and module commands, and the hidden Easter egg command. | Match vanilla completion behavior and port the Scripts commands with their runtime. |
-| Easter eggs | Shared dates and test commands, April 1 startup quiz, Halloween, Christmas, New Year and Lunar New Year, April overlays, and Pirate Token. | Compare each effect with Legacy in game, including triggering conditions and rendering. |
-| Configs | JSON profiles, session recovery, selective loading, and online profiles. Older Fabric properties files can still be imported. | Complete Legacy keybind and HUD layout migration, preserve all unported settings, and integrate local Chatter rules with named profiles. |
-| Extensions | Fabric extension JAR discovery, module registration, cleanup and callbacks, plus skin and friend provider interfaces. | Port the example and Cosmetica extensions, friend cosmetic controls, model and cape handling, resource packs, and activity callbacks. |
+| Chat commands | Dot commands use Minecraft's completion list, Tab cycling and sent history. The hidden Easter egg command suggests events after `.e `. | Port the Janino runtime, event wrappers, and `.script` and `.scripts` commands. |
+| Easter eggs | Shared calendar and startup quiz, first-person Halloween, native Christmas snow and Santa skin, New Year and Lunar New Year fireworks, April effects, and Pirate Token in chest windows. The crash prank checks the actual fullscreen state. | Compare each effect with Legacy in game, including triggering conditions and rendering. |
+| Configs | JSON profiles and sessions, older Fabric properties imports, Legacy numeric bindings and HUD anchors, and online profiles. Local Chatter rules are sealed with the vault key. Unported HUD and module settings survive round trips. | Add migration rules where setting names or types differ. |
+| Extensions | Fabric extension JAR discovery, lifecycle hooks, skin and cape overrides, friend cosmetic presets, and the separately built MoveFix example. | Port Cosmetica and LEGO, custom model providers, resource packs, and Statistics listeners. |
 | ViaFabricPlus | Optional Lavalamp protocol picker in Multiplayer. | Verify connection translation with a 26.4-compatible upstream build. |
 | HUD, menus and ClickGUI | All 34 HUD element names and all 14 ClickGUI theme names are available. | Compare actual settings, geometry and rendering. Priorities are refinements to Adjust, Augustus, Breeze and Wurst controls, HUD glass blur and refraction, full theme editing and previews, and Alt Manager/Multiplayer layout and transitions. |
 
@@ -55,7 +55,6 @@ All Combat, Visual, Movement, World, and Client module registrations from Legacy
 - **DebugInfo.** Uses the Legacy rows, value thresholds, defaults and panel layout. Packet counts use the modern connection's rolling averages.
 - **Menus.** The gamertag screen and language picker use Legacy identity and flag assets. The title screen uses the Legacy language flag and expandable changelog. Theme customization, transitions and per-screen parity in multiplayer and account screens still need work.
 - **Inventory Editor.** Layout rules and saved slot assignments share the Legacy codec. Draw Position depends on Inventory Manager and ChestStealer, which are still missing.
-- **Friend Editor.** The Skeet roster and equipment preview are available. Cosmetic preset selection needs the Legacy extension service to be ported.
 - **Skeet editors and board games.** These screens use Legacy placement, palette and optional particles. Blur is still missing. Chess, Tic Tac Toe and 4 Wins share Legacy's rule engines, move history, robot opponents and invitation text.
 - **Particles.** Legacy's simulation, glyphs and settings are shared. Targets for the missing NES Emulator, Cosmetics Editor and GTA7 screens are retained so those screens can use the same setting when ported.
 - **Waifu.** Uses the Legacy presets, file selection, scale and gravity. The GTA7 screen target awaits its game port.

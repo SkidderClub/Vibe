@@ -4,6 +4,7 @@ import dev.vibe.easter.HolidayCalendar;
 import dev.vibe.easter.HolidayCalendar.Holiday;
 import dev.vibe.easter.HolidayTimeline;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.mixin.FullscreenState;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Random;
@@ -19,6 +20,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
 
 /** Cosmetic, client-owned seasonal events ported from Legacy EasterEggs. */
@@ -54,7 +56,11 @@ public final class FabricEasterEggs {
         if (!christmas() || player == null || original == null) return original;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || player != mc.player) return original;
-        return new PlayerSkin(CHRISTMAS_SKIN, original.cape(), original.elytra(), original.model(), original.secure());
+        return new PlayerSkin(CHRISTMAS_SKIN, original.cape(), original.elytra(), PlayerModelType.WIDE, original.secure());
+    }
+
+    public boolean replacesPlayerModel(Minecraft client, int entityId) {
+        return christmas() && client.player != null && client.player.getId() == entityId;
     }
 
     public void tick(Minecraft mc) {
@@ -139,6 +145,6 @@ public final class FabricEasterEggs {
     }
 
     private static boolean isFullscreen(Minecraft mc) {
-        return mc != null && mc.options != null && Boolean.TRUE.equals(mc.options.fullscreen().get());
+        return mc != null && (Object) mc.getWindow() instanceof FullscreenState window && window.vibe$isFullscreen();
     }
 }

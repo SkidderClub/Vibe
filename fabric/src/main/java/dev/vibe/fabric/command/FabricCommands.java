@@ -20,15 +20,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 
 /** Local dot-prefixed chat commands for Fabric 26.4. Never leaves the client as chat. */
 public final class FabricCommands {
-    private static final String PREFIX = "§8[§bVibe§8] §7";
     private static final String REPOSITORY = "https://github.com/SkidderClub/Vibe";
     private static final List<String> ROOTS = List.of(
             ".toggle", ".t", ".bind", ".b", ".binds", ".config", ".c", ".onlineconfig",
@@ -98,7 +99,7 @@ public final class FabricCommands {
         } else if (".source".equals(command)) {
             say("Vibe: GPLv3. Schizoid Fog, Torus and media HUD: AGPLv3. Open Licenses & credits in the main or pause menu.");
             say("Matching source archive is supplied beside this build by its distributor.");
-            sendComponent(Component.literal(PREFIX).append(
+            sendComponent(prefix().append(
                     Component.literal("Vibe source repository (local builds may differ)")
                             .setStyle(Style.EMPTY.withUnderlined(true)
                                     .withClickEvent(new ClickEvent.OpenUrl(URI.create(REPOSITORY))))));
@@ -642,7 +643,28 @@ public final class FabricCommands {
     }
 
     public static void say(String text) {
-        sendComponent(Component.literal(PREFIX + text));
+        MutableComponent message = prefix();
+        Style base = Style.EMPTY.withColor(ChatFormatting.GRAY), style = base;
+        int start = 0;
+        for (int i = 0; i + 1 < text.length(); i++) {
+            if (text.charAt(i) != '§') continue;
+            ChatFormatting format = ChatFormatting.getByCode(text.charAt(i + 1));
+            if (format == null) continue;
+            if (start < i) message.append(Component.literal(text.substring(start, i)).setStyle(style));
+            style = format == ChatFormatting.RESET ? base : style.applyLegacyFormat(format);
+            start = i + 2;
+            i++;
+        }
+        if (start < text.length()) message.append(Component.literal(text.substring(start)).setStyle(style));
+        sendComponent(message);
+    }
+
+    private static MutableComponent prefix() {
+        return Component.empty()
+                .append(Component.literal("[").withStyle(ChatFormatting.DARK_GRAY))
+                .append(Component.literal("Vibe").withStyle(ChatFormatting.AQUA))
+                .append(Component.literal("] ").withStyle(ChatFormatting.DARK_GRAY))
+                .withStyle(ChatFormatting.GRAY);
     }
 
     private static void sendComponent(Component component) {

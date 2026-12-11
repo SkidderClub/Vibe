@@ -11,11 +11,6 @@ repositories {
         url = 'https://api.modrinth.com/maven'
         content { includeGroup 'maven.modrinth' }
     }
-    maven {
-        name = 'ViaVersion'
-        url = 'https://repo.viaversion.com'
-        content { includeGroup 'com.viaversion' }
-    }
 }
 
 dependencies {
@@ -24,10 +19,6 @@ dependencies {
     implementation 'net.fabricmc.fabric-api:fabric-api:0.169.3+26.4'
     runtimeOnly 'maven.modrinth:AANobbMI:Q5eO2uNw' // Sodium 0.9.4 for Minecraft 26.4
     runtimeOnly 'maven.modrinth:YL57xq9U:ZPKMScvh' // Iris 1.12.4, built for Sodium 0.9.4
-    // ViaFabricPlus 5.2.0 (Minecraft 26.4) is blocked upstream on viaversion-common 5.13.0-mc26.4.
-    // Once published to repo.viaversion.com, uncomment to bundle ViaFabricPlus directly into Vibe:
-    // implementation 'com.viaversion:viafabricplus:5.2.0'
-    // include 'com.viaversion:viafabricplus:5.2.0'
 
     // The existing authentication implementation also supports cookie exports on Legacy.
     implementation 'org.apache.httpcomponents:httpclient:4.5.14'
@@ -123,6 +114,26 @@ sourceSets.test.java {
     include 'dev/vibe/account/FabricAccountsTest.java'
     include 'dev/vibe/account/MicrosoftLoginTest.java'
     include 'dev/vibe/account/MinecraftTokenTest.java'
+}
+
+sourceSets.create('exampleExtension') {
+    java.srcDir '../extensions/example/fabric/src/main/java'
+    resources.srcDir '../extensions/example/fabric/src/main/resources'
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+}
+
+def exampleExtensionJar = tasks.register('exampleExtensionJar', Jar) {
+    group = 'build'
+    description = 'Builds the optional Fabric 26.4 MoveFix test extension.'
+    archiveBaseName = 'Vibe-Example-Fabric-26.4'
+    from sourceSets.exampleExtension.output
+    from '../LICENSE'
+}
+
+tasks.named('test') {
+    dependsOn exampleExtensionJar
+    inputs.file exampleExtensionJar.flatMap { it.archiveFile }
+    systemProperty 'vibe.exampleExtensionJar', exampleExtensionJar.flatMap { it.archiveFile }.get().asFile
 }
 
 processResources {

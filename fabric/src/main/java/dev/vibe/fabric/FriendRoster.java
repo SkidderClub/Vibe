@@ -63,6 +63,16 @@ public final class FriendRoster {
         save(updated);
     }
 
+    public void setCosmeticPreset(String name, String preset) throws IOException {
+        Friend friend = find(name);
+        if (friend == null) throw new IllegalArgumentException("The selected friend is no longer saved.");
+        String value = preset == null ? "" : preset.strip();
+        if (value.equals(friend.cosmeticPreset())) return;
+        var updated = new TreeMap<>(entries);
+        updated.put(key(name), new Friend(friend.name(), friend.alias(), friend.added(), value));
+        save(updated);
+    }
+
     public void remove(Friend friend) throws IOException {
         var updated = new TreeMap<>(entries);
         updated.remove(key(friend.name()));

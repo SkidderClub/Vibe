@@ -281,7 +281,13 @@ public final class ClientModules {
 
     public ChatterEngine chatterEngine() {
         if (chatterEngine == null) {
-            chatterEngine = new ChatterEngine(new ChatterStore(VibeFabric.DIRECTORY.resolve("chatter")));
+            var legacy = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("vibe/chatter");
+            var previous = VibeFabric.DIRECTORY.resolve("chatter");
+            boolean hasLegacy = java.nio.file.Files.exists(legacy.resolve("chatter.key"))
+                    || java.nio.file.Files.exists(legacy.resolve("chatter.vault"));
+            boolean hasPrevious = java.nio.file.Files.exists(previous.resolve("chatter.key"))
+                    || java.nio.file.Files.exists(previous.resolve("chatter.vault"));
+            chatterEngine = new ChatterEngine(new ChatterStore(hasLegacy || !hasPrevious ? legacy : previous));
         }
         return chatterEngine;
     }
