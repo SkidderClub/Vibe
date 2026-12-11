@@ -25,11 +25,12 @@ public final class Modules {
     public final Option moduleSorting = Option.choice("Module Sorting", "Normal", "Normal", "Alphabetic");
     public final Option breezePalette = Option.choice("Breeze Theme", "Default", "Default", "Fancy", "Silence",
             "Flarial", "Leaf", "Pink", "Quantum", "Hello Kitty").when(() -> theme.value().equals("Breeze"));
-    public final Option primaryColor = Option.color("Primary Color", "#2DE2C2").when(() -> theme.value().equals("Adjust"));
-    public final Option secondaryColor = Option.color("Secondary Color", "#A855F7").when(() -> theme.value().equals("Adjust"));
+    public final Option primaryColor = Option.color("Primary Color", "#2DE2C2").when(this::customClickGuiAccent);
+    public final Option secondaryColor = Option.color("Secondary Color", "#A855F7").when(this::customClickGuiAccent);
     public final Option augustusRounded = Option.toggle("Rounded Corners", true).when(() -> theme.value().equals("Augustus"));
     public final Option augustusAlpha = Option.number("Background Alpha", 200, 0, 255, 1).when(augustusRounded::visible);
     public final Option novolineColor = Option.color("Novoline Color", "#8A76FA").when(() -> theme.value().equals("Novoline"));
+    public final Option novolineGlow = Option.toggle("Novoline Glow", false).when(novolineColor::visible);
     public final Option suizideDark = Option.toggle("SuizideX Dark Mode", false).when(() -> theme.value().equals("SuizideX"));
     public final Option suizideColor = Option.color("SuizideX Color", "#FF5038").when(() -> theme.value().equals("SuizideX"));
     public final Option suizideFade = Option.color("SuizideX Fade Color", "#E91476").when(() -> theme.value().equals("SuizideX"));
@@ -45,7 +46,14 @@ public final class Modules {
             List.of(interfaceLanguage));
     public final Module clickGui = new Module("ClickGUI", "Client", "Open the Vibe module manager", null,
             List.of(theme, moduleSorting, breezePalette, primaryColor, secondaryColor, augustusRounded, augustusAlpha,
-                    packetMode, packetColor, packetFade, packetSpeed, novolineColor, suizideDark, suizideColor, suizideFade, hiddenArray));
+                    packetMode, packetColor, packetFade, packetSpeed, novolineColor, novolineGlow, suizideDark, suizideColor, suizideFade, hiddenArray));
+
+    private boolean customClickGuiAccent() {
+        return switch (theme.value()) {
+            case "Skeet", "Futuristic", "NeverLose", "Augustus", "Xanax", "Adjust" -> true;
+            default -> false;
+        };
+    }
 
     public boolean arrayVisible(Module module) {
         return !List.of(hiddenArray.value().split(",")).contains(module.key());

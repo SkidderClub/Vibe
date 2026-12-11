@@ -60,7 +60,7 @@ public final class VibeFabric implements ClientModInitializer {
     public static final dev.vibe.fabric.extension.ExtensionManager EXTENSIONS = new dev.vibe.fabric.extension.ExtensionManager(
             FabricLoader.getInstance().getGameDir(),
             MODULES,
-            FabricLoader.getInstance().getModContainer("vibe").map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("0.0.8"));
+            FabricLoader.getInstance().getModContainer("vibe").orElseThrow().getMetadata().getVersion().getFriendlyString());
     private static final EspRenderer ESP = new EspRenderer();
     public static final VisualWorld VISUAL_WORLD = new VisualWorld();
     public static final VisualFeedback VISUAL_FEEDBACK = new VisualFeedback();

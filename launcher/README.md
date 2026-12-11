@@ -1,10 +1,9 @@
 # Vibe Launcher
 
-`VibeLauncher.jar` downloads, manages and starts Vibe. It needs nothing besides a
-Java runtime that can open the JAR (Java 8 or newer): Minecraft 1.8.9, Forge,
-OptiFine, the libraries, natives and assets, plus the private Java 8 runtime, are
-all prepared on the first start. Vibe itself is downloaded as a ready-made JAR
-from the GitHub releases of `SkidderClub/Vibe`; no source checkout or Gradle is involved.
+`VibeLauncher.jar` runs on Java 8 or newer. For **Vibe 26.4**, it installs Minecraft,
+Fabric Loader, Fabric API, Sodium, Iris and a private Java 25 runtime. **Vibe Legacy**
+uses Forge 1.8.9, OptiFine and a private Java 8 runtime. The launcher downloads
+both editions as ready-made JARs from GitHub Releases.
 
 ## Features
 
@@ -13,8 +12,8 @@ from the GitHub releases of `SkidderClub/Vibe`; no source checkout or Gradle is 
 - **Versions page**: installed builds, every release on GitHub, switching,
   removing, release notes and one **Update to latest** action. The chosen JAR is
   the only Vibe build in `mods/`, so version changes are instant.
-- **Game modes**: Vibe (Forge 1.8.9 + OptiFine), GTA7 and GTA8: Los Vibes. The
-  city modes open straight after the main menu has loaded.
+- **Game modes** include Vibe 26.4, Vibe Legacy, GTA7 and GTA8: Los Vibes.
+  New launcher profiles default to Vibe 26.4.
 - **Accounts** from Vibe's encrypted vault, with skin heads. The launcher only
   reads names and UUIDs; refresh tokens are skipped while parsing and the
   decrypted buffer is wiped. *Add account* starts Vibe directly in its Alt
@@ -22,10 +21,8 @@ from the GitHub releases of `SkidderClub/Vibe`; no source checkout or Gradle is 
   Vibe's Auto Login.
 - **Home** with the account's real skin and cape as a rotating 3D model, framed
   by Vibe's default 2D ESP, plus the release notes of the selected version.
-- **Mods**: drag `.jar` files anywhere onto the window. Names, versions and
-  authors come from `mcmod.info`; mods can be switched off (`.disabled`) or
-  removed. OptiFine, Vibe itself, Fabric and newer-Forge mods are refused, mods
-  for other Minecraft versions are flagged.
+- **Mods** accepts JARs for the selected edition. Mods can be switched off
+  or removed. The launcher manages core Vibe and its bundled dependencies.
 - **Appearance**: the six menu themes are shared with Vibe in both directions.
 - **Extensions**: Cosmetica is enabled by default; the example Test module is optional.
   Use **Add JAR** or drag a custom extension JAR onto the window to install it.
@@ -57,13 +54,16 @@ Windows, `~/Library/Application Support/VibeLauncher` on macOS and
 
 | Path | Contents |
 | --- | --- |
-| `versions/<tag>/` | One downloaded release: `Vibe-1.8.9-<version>.jar`, `release.properties`, `changelog.md`. |
+| `versions/<tag>/` | Downloaded JARs and release notes for the tag. |
 | `minecraft/` | Minecraft 1.8.9, Forge, OptiFine, libraries, natives and assets, prepared once. |
+| `minecraft-26.4/` | Minecraft 26.4, Fabric Loader, libraries and assets. |
 | `minecraft/.stamp` | Marks the prepared game files and their platform/asset index. |
 | `source/run/client/` | Vibe's persistent game profile: worlds, options, accounts, mods, crash reports. |
+| `source/run/client-26.4/` | Fabric's separate game profile, with Vibe settings under `config/vibe/`. |
 | `source/run/client/mods/` | Your custom mods plus the selected Vibe JAR. |
 | `source/run/client/vibe/accounts/` | Account vault (`accounts.vault`) and key (`accounts.key`). |
 | `runtime/temurin-8` | Private Java 8 runtime, SHA-256 verified, started with Minecraft. |
+| `runtime/temurin-25` | Private Java 25 runtime for Minecraft 26.4. |
 | `cache/releases.json` | The last GitHub release list, so versions stay visible offline. |
 | `cache/skins/` | Cached skins and capes. |
 | `logs/launcher.log`, `logs/game/` | Launcher log and one log per game session. |
@@ -73,20 +73,12 @@ The old `source/` checkout is no longer downloaded or updated; only its
 `run/client` folder is reused so worlds, settings and mods stay where they are.
 A leftover checkout can be deleted without losing the game profile.
 
-**Versions.** The launcher asks the GitHub API for the releases of
-`SkidderClub/Vibe`. A release counts when it has a
-`Vibe-1.8.9-*.jar` asset; launcher releases in the same repository are skipped.
-Every commit on `main` is published as a pre-release such as `v0.0.6-dev.42`.
-The launcher follows the newest build by default, including pre-releases.
-Choosing an older build on the Versions page pins it. Select *Follow latest*
-to clear the pin and switch to the newest build. The JAR is verified against the asset's SHA-256
-(`digest`, otherwise a matching `.sha256` file) and opened to check for
-`mcmod.info`, then stored under `versions/<tag>/`. Switching versions removes
-the other managed `Vibe-1.8.9-*.jar` files from `mods/` and hard-links (or
-copies) the chosen one. Release bodies are shown as notes on the Versions and
-Home pages and saved as `changelog.md`.
+**Versions** shows releases with a JAR for the selected edition. The launcher follows
+the newest build, including pre-releases. Choosing an older build pins it for that
+edition. Select *Follow latest* to clear the pin. The launcher checks the JAR
+against GitHub's SHA-256 digest or the matching `.sha256` file before installing it.
 
-**Launch.** The launcher prepares Minecraft once: the Mojang version manifest
+**Legacy launch.** The launcher prepares Minecraft once: the Mojang version manifest
 and 1.8.9 metadata, the client JAR, vanilla libraries, natives and assets, the
 Forge installer profile and universal JAR, and OptiFine. It then starts
 `net.minecraft.launchwrapper.Launch` directly with Java 8, using Forge's
@@ -95,6 +87,9 @@ classpath; the selected one is loaded from `mods/` like any Forge mod. Vibe
 writes `VIBE_LAUNCH_READY_FILE` when its first screen is drawn, which marks the
 game as running. On Java 9+ a restarted launcher reconnects to a running game;
 Stop ends Minecraft on every Java version.
+
+**Fabric launch.** Fabric Loader starts the game using the isolated 26.4 profile.
+The launcher marks it ready once Vibe draws the title screen or opens Alt Manager.
 
 **Bridge.** Before each launch the launcher writes
 `run/client/vibe/launcher.properties` (`mode` = `vibe`, `gta7`, `gta8` or
@@ -107,12 +102,12 @@ Stop ends Minecraft on every Java version.
 
 | Trigger | Release |
 | --- | --- |
-| Every push to `main` | Pre-release `v<version>-dev.<run>` (e.g. `v0.0.6-dev.42`) with `Vibe-1.8.9-<version>-dev.<run>.jar` and its `.sha256`. Only the newest 15 are kept. |
-| Tag `v<version>` matching `version` in `build.gradle` | Full release; notes come from the `## <version>` (or `## Unreleased`) section of `docs/CHANGELOG.md`. |
+| Every push to `main` | Fabric pre-release `v<version>-dev.<run>` with a JAR and SHA-256 checksum. Only the newest 15 development releases are kept. |
+| Tag `v<version>` matching `version` in `fabric/build.gradle` | Full Fabric release with notes from `docs/CHANGELOG.md`. |
 | Tag `launcher-v<version>` matching `VibeLauncher.VERSION` | Launcher release with `VibeLauncher.jar` and `VibeLauncher.jar.sha256`. |
 
-To release Vibe, set `version` in `build.gradle`, merge to `main`, then push the
-tag (`git tag v0.0.8 && git push origin v0.0.8`). To release the launcher, raise
+To release Vibe, set `version` in `fabric/build.gradle`, merge to `main`, then push the
+matching tag. To release the launcher, raise
 `VERSION` in `VibeLauncher.java`, merge, then push `launcher-v<version>`.
 
 ## Launcher releases

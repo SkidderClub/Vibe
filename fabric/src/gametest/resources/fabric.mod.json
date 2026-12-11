@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "vibe-test",
-  "version": "0.0.8",
+  "version": "${version}",
   "environment": "client",
   "entrypoints": {
     "client": ["dev.vibe.fabric.FabricSmokeTest::disableDiscord"],

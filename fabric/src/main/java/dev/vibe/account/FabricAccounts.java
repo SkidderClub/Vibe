@@ -65,14 +65,22 @@ public final class FabricAccounts {
      * The launcher identity is also the fallback when the profile store cannot be read.
      */
     public static GameConfig selectStartupProfile(GameConfig config) {
-        return selectStartupProfile(directory(), config);
+        String selection = dev.vibe.launcher.LauncherBridge.read(
+                net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().toFile()).getProperty("selectedUuid", "");
+        return selectStartupProfile(directory(), config, selection);
     }
 
     static GameConfig selectStartupProfile(Path directory, GameConfig config) {
+        return selectStartupProfile(directory, config, "");
+    }
+
+    private static GameConfig selectStartupProfile(Path directory, GameConfig config, String launcherUuid) {
         try {
             var accounts = new FabricAccounts(directory);
+            Optional<Account> launcherSelection = launcherUuid.isEmpty() ? Optional.empty()
+                    : accounts.accounts.stream().filter(account -> account.getUuid().toString().equalsIgnoreCase(launcherUuid)).findFirst();
             for (Account account : accounts.accounts) {
-                if (!accounts.selected(account)) continue;
+                if (launcherSelection.isPresent() ? account != launcherSelection.get() : !accounts.selected(account)) continue;
                 User user = accounts.resolveUser(account);
                 return new GameConfig(new GameConfig.UserData(user, config.user.proxy), config.display,
                         config.location, config.game, config.quickPlay);

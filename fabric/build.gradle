@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.vibe'
-version = '0.0.8'
+version = '1.0.0'
 
 repositories {
     mavenCentral()
@@ -65,6 +65,7 @@ sourceSets.main.java {
     include 'dev/vibe/debuginfo/DebugInfoSnapshot.java', 'dev/vibe/debuginfo/DebugInfoEntry.java'
     include 'dev/vibe/hud/ArrayListSettings.java', 'dev/vibe/hud/ArrayListStyle.java'
     include 'dev/vibe/ui/menu/VibeChangelog.java'
+    include 'dev/vibe/launcher/LauncherBridge.java'
     include 'dev/vibe/core/startup/GhostFrames.java'
     include 'dev/vibe/features/BobbleheadSpring.java'
     include 'dev/vibe/features/BigbrainProportions.java'
@@ -77,6 +78,7 @@ sourceSets.main.java {
     include 'dev/vibe/game/meme/**'
     include 'dev/vibe/core/DiscordPresence.java'
     include 'dev/vibe/ui/clickgui/BreezePalette.java'
+    include 'dev/vibe/ui/clickgui/BreezeIconArt.java'
     include 'dev/vibe/feedback/ModuleNotifications.java'
     include 'dev/vibe/input/ClickStats.java'
     include 'dev/vibe/input/ClickDeadline.java'
@@ -138,6 +140,11 @@ tasks.named('test') {
 
 processResources {
     from('../src/main/resources') { include 'assets/vibe/waifu/**' }
+    from('../src/main/resources') { include 'assets/vibe/breeze/icons.svg' }
+    from('../src/main/resources/assets/minecraft/client/icons') {
+        include 'combat.png', 'visuals.png', 'movement.png', 'world.png', 'meme.png', 'utilities.png', 'scripts.png'
+        into 'assets/vibe/clickgui/skeet'
+    }
     doLast {
         def names = fileTree('../src/main/resources/assets/vibe/waifu') {
             include '*.png', '*.jpg', '*.jpeg', '*.webp'
@@ -183,4 +190,9 @@ fabricApi {
         enableGameTests = false
         enableClientGameTests = true
     }
+}
+
+tasks.named('processGametestResources') {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand(version: project.version) }
 }

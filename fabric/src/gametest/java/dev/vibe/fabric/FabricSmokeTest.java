@@ -168,6 +168,24 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             click(context, choice);
             if (!choice.equals(VibeFabric.MODULES.theme.value())) throw new AssertionError("ClickGUI theme: " + choice);
             context.waitTicks(7);
+            context.runOnClient(client -> {
+                var screen = (ClickGui)client.gui.screen();
+                var buttons = screen.children().stream().filter(AbstractButton.class::isInstance)
+                        .map(AbstractButton.class::cast).toList();
+                if (choice.equals("Skeet") || choice.equals("Futuristic")) {
+                    var combat = buttons.stream().filter(button -> button.getMessage().getString().equals("Combat")).findFirst().orElseThrow();
+                    var world = buttons.stream().filter(button -> button.getMessage().getString().equals("World")).findFirst().orElseThrow();
+                    if (choice.equals("Skeet") && (combat.getX() != world.getX() || combat.getY() >= world.getY()))
+                        throw new AssertionError("Skeet categories should be stacked in the icon rail");
+                    if (choice.equals("Futuristic") && client.getWindow().getGuiScaledWidth() < 1000 && combat.getY() >= world.getY())
+                        throw new AssertionError("Futuristic panels should wrap on narrower viewports");
+                    if (choice.equals("Futuristic") && buttons.stream().noneMatch(
+                            button -> button.getMessage().getString().equals("Projectile Dodge")))
+                        throw new AssertionError("Futuristic should show a module row even in a short viewport");
+                } else if (choice.equals("NeverLose") && buttons.stream().noneMatch(
+                        button -> button.getMessage().getString().equals("Enabled")))
+                    throw new AssertionError("NeverLose needs a separate enable control in the module card");
+            });
             context.takeScreenshot("vibe-clickgui-" + choice.toLowerCase(java.util.Locale.ROOT));
         }
         context.takeScreenshot("vibe-clickgui");

@@ -8,7 +8,10 @@ import static dev.vibe.fabric.screen.LegacyMenuFont.SMALL;
 import java.awt.Color;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.VisualModules;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.resources.Identifier;
 
 /** Paint rules from Legacy's DropdownStyle, NeverLoseStyle and the individual workspaces. */
 final class ClickThemeDesign {
@@ -17,10 +20,13 @@ final class ClickThemeDesign {
     private static final LegacyMenuFont NOVO_ICONS = LegacyMenuFont.asset("novoline/stylesicons.ttf", 12);
     private static final LegacyMenuFont DIABLO_LABEL = LegacyMenuFont.asset("diablo/sfregular.ttf", 9);
     private static final LegacyMenuFont DIABLO_ICONS = LegacyMenuFont.asset("diablo/guiicons.ttf", 12);
-    private static final LegacyMenuFont ADJUST_LABEL = LegacyMenuFont.asset("adjust/tahoma.ttf", 10);
-    private static final LegacyMenuFont ADJUST_HEADER = LegacyMenuFont.asset("adjust/tahoma-bold.otf", 12);
+    private static final LegacyMenuFont DIABLO_CHECK = LegacyMenuFont.asset("diablo/checkmark.ttf", 10);
+    private static final java.util.Map<Integer, LegacyMenuFont> ADJUST_FONTS = new java.util.HashMap<>();
+    private static final java.util.Map<String, Identifier> SKEET_ICONS = java.util.Map.of(
+            "Combat", skeetTexture("combat"), "Visual", skeetTexture("visuals"), "Movement", skeetTexture("movement"),
+            "World", skeetTexture("world"), "Meme", skeetTexture("meme"), "Client", skeetTexture("utilities"), "Scripts", skeetTexture("scripts"));
     enum Layout { DROPDOWN, SKEET, NEVERLOSE, BREEZE, AUGUSTUS, XANAX, LAVALAMP }
-    enum Role { TOOL, HEADER, TAB, MODULE, VIBE_CARD, TOGGLE, CHOICE, VALUE, ICON, SWATCH, PICK }
+    enum Role { TOOL, HEADER, TAB, MODULE, VIBE_CARD, TOGGLE, CHOICE, VALUE, ICON, SWATCH, PICK, NAV }
 
     final Glass.Theme theme;
     final Layout layout;
@@ -81,33 +87,34 @@ final class ClickThemeDesign {
             case PACKETV3 -> VisualModules.tint(VibeFabric.MODULES.packetColor.value());
             case SUIZIDEX -> VisualModules.tint(VibeFabric.MODULES.suizideColor.value());
             case FAN -> 0xff5865f2;
-            case FUTURISTIC -> 0xff44c7ec;
+            case FUTURISTIC, SKEET -> VibeFabric.MODULES.primaryColor.argb();
             case ADJUST -> VisualModules.tint(VibeFabric.MODULES.primaryColor.value());
             case LAVALAMP -> MenuBackdrops.accent();
             default -> 0xffa2bd68;
         };
     }
 
-    int columnWidth() {
+    int columnWidth(int viewport, int categories) {
         return switch (theme) {
             case DIABLO, NOVOLINE -> 100;
-            case WURST -> 126;
-            case ADJUST -> 132;
-            case FUTURISTIC -> 143;
-            default -> 148;
+            case ADJUST -> adjustSize(132);
+            case FUTURISTIC -> Math.min(176, viewport - 24);
+            default -> Math.clamp((viewport - 24 - 12 * (categories - 1)) / categories, 116,
+                    theme == Glass.Theme.WURST ? 126 : 148);
         };
     }
 
     int columnGap() { return switch (theme) {
         case DIABLO -> 5;
-        case ADJUST -> 4;
+        case ADJUST -> adjustSize(4);
         case NOVOLINE -> 10;
         default -> 12;
     }; }
 
     int headerHeight() { return switch (theme) {
         case DIABLO, WURST, NOVOLINE -> 15;
-        case ADJUST -> 22;
+            case ADJUST -> adjustSize(22);
+            case FUTURISTIC -> 24;
         default -> 25;
     }; }
 
@@ -115,12 +122,15 @@ final class ClickThemeDesign {
         case NOVOLINE -> 14;
         case WURST -> 16;
         case DIABLO -> 17;
+            case FUTURISTIC -> 20;
+            case ADJUST -> adjustSize(22);
         default -> 22;
     }; }
 
     int columnRadius() { return switch (theme) {
         case FAN -> 7;
-        case DIABLO -> 5;
+            case DIABLO -> 5;
+            case FUTURISTIC -> 9;
         case WURST, NOVOLINE, ADJUST -> 0;
         default -> 4;
     }; }
@@ -136,6 +146,19 @@ final class ClickThemeDesign {
         };
     }
 
+    static int adjustSize(int legacySize) {
+        var window = Minecraft.getInstance().getWindow();
+        float physical = Math.max(1, Math.min(2.25f, Math.min(window.getWidth() / 320f, window.getHeight() / 240f)));
+        float scale = (float)Math.max(.55, physical / (2 * window.getGuiScale()));
+        return Math.max(1, Math.round(legacySize * scale));
+    }
+
+    private static LegacyMenuFont adjustFont(boolean bold) {
+        int size = Math.max(6, adjustSize(bold ? 12 : 10));
+        return ADJUST_FONTS.computeIfAbsent(bold ? -size : size,
+                key -> LegacyMenuFont.asset(bold ? "adjust/tahoma-bold.otf" : "adjust/tahoma.ttf", size));
+    }
+
     void frame(GuiGraphicsExtractor g, int x, int y, int w, int h, int rail) {
         int right = x + w, bottom = y + h;
         switch (layout) {
@@ -145,7 +168,10 @@ final class ClickThemeDesign {
                 fill(g, x + 1, y - 4, w - 2, h + 3, 0xff161616);
                 fill(g, x + 1, y, rail - 1, h - 1, 0xff0c0c0c);
                 fill(g, x + rail, y, 1, h - 1, border);
-                spectrum(g, x + 2, y - 3, right - 2, 2);
+                for (int p = x + 1; p < right - 1; p += 3) {
+                    float phase = (p - x - 1) / (float)(w - 2);
+                    fill(g, p, y - 3, Math.min(3, right - 1 - p), 2, mix(legacyAccent(0), legacyAccent(phase + .55f), phase));
+                }
             }
             case NEVERLOSE, BREEZE -> {
                 Glass.round(g, x, y, w, h, layout == Layout.BREEZE ? 22 : 8, border);
@@ -162,10 +188,13 @@ final class ClickThemeDesign {
             }
             case AUGUSTUS -> {
                 int radius = VibeFabric.MODULES.augustusRounded.on() ? 8 : 0;
+                g.enableScissor(x, y, right, y + 27);
+                Glass.round(g, x, y, w, h, radius, alpha(raised, VibeFabric.MODULES.augustusAlpha.number()));
+                g.disableScissor();
+                g.enableScissor(x, y + 27, right, bottom);
                 Glass.round(g, x, y, w, h, radius, surface);
-                Glass.round(g, x, y, w, 20, radius, raised);
-                fill(g, x, y + 20 - radius, w, radius, raised);
-                fill(g, x + rail, y + 20, 1, bottom - y - 20, border);
+                g.disableScissor();
+                fill(g, x + rail - 1, y + 27, 2, bottom - y - 27, border);
             }
             default -> { }
         }
@@ -173,9 +202,36 @@ final class ClickThemeDesign {
 
     void column(GuiGraphicsExtractor g, int x, int y, int w, int h, String category) {
         int radius = columnRadius(), tint = groupAccent(category);
-        Glass.round(g, x, y, w, h, radius, theme == Glass.Theme.DIABLO ? tint : border);
-        Glass.round(g, x + 1, y + 1, w - 2, h - 2, Math.max(0, radius - 1), surface);
-        if (theme == Glass.Theme.FUTURISTIC) fill(g, x, y + headerHeight(), w, 1, tint);
+        switch (theme) {
+            case NOVOLINE -> {
+                if (VibeFabric.MODULES.novolineGlow.on()) {
+                    for (int i = 5; i >= 1; i--) Glass.round(g, x - i, y - i, w + i * 2, h + i * 2, i, alpha(tint, 13));
+                }
+                fill(g, x - 1, y, w + 2, h, surface);
+            }
+            case FUTURISTIC -> {
+                Glass.round(g, x - 2, y - 2, w + 4, h + 4, 11, 0xd5060b14);
+                Glass.round(g, x, y, w, h, 9, 0xff283a58);
+                Glass.round(g, x + 1, y + 1, w - 2, h - 2, 8, 0xc80c172a);
+            }
+            case DIABLO -> {
+                Glass.round(g, x, y, w, h, radius, tint);
+                Glass.round(g, x + 1, y + 1, w - 2, h - 2, radius - 1, surface);
+            }
+            case SUIZIDEX -> {
+                Glass.round(g, x, y, w, h, radius, surface);
+                if (!VibeFabric.MODULES.suizideDark.on() && h > headerHeight()) {
+                    g.enableScissor(x, y, x + w, y + h - radius);
+                    g.fillGradient(x + 1, y + headerHeight(), x + w - 1, y + h, surface, 0xe5c7ffe6);
+                    g.disableScissor();
+                }
+            }
+            case ADJUST -> {
+                fill(g, x, y, w, h, border);
+                fill(g, x + 1, y + 1, w - 2, h - 2, surface);
+            }
+            default -> Glass.round(g, x, y, w, h, radius, surface);
+        }
     }
 
     void button(GuiGraphicsExtractor g, Role role, String label, String detail, int x, int y, int w, int h,
@@ -205,40 +261,76 @@ final class ClickThemeDesign {
             return;
         }
         if (role == Role.HEADER && layout == Layout.DROPDOWN) {
-            columnHeader(g, label, x, y, w, h, tint, group);
+            columnHeader(g, label, detail, x, y, w, h, tint, group);
         } else if (role == Role.MODULE && layout == Layout.DROPDOWN) {
             columnRow(g, label, detail, x, y, w, h, animation, hot, tint);
+        } else if (layout == Layout.BREEZE && role == Role.NAV) {
+            if (on || hot) Glass.round(g, x, y, w, h, 8, on ? tint : alpha(breeze.raised, 180));
+            BreezeIconTextures.draw(g, group, x + 7, y + (h - 17) / 2, 17, on ? 0xffffffff : color);
+            left(g, h <= 22 ? SMALL : BODY, label, x + 26, y, w - 30, h, on ? 0xffffffff : color);
+        } else if (layout == Layout.BREEZE && role == Role.ICON && !group.isEmpty()) {
+            if (hot) Glass.round(g, x, y, w, h, 5, breeze.raised);
+            int size = Math.min(20, Math.min(h, w) - 2);
+            if (size > 0) BreezeIconTextures.draw(g, group, x + (w - size) / 2, y + (h - size) / 2, size, color);
         } else if (layout == Layout.BREEZE && role == Role.VIBE_CARD) {
             Glass.round(g, x, y, w, h, 12, hot ? breeze.raised : raised);
             g.enableScissor(x, y, x + 33, y + h);
             Glass.round(g, x, y, w, h, 12, on ? tint : breeze.raised);
             g.disableScissor();
-            Glass.round(g, x + 13, y + h / 2 - 3, 6, 6, 3, text);
-            if (on) centered(g, BOLD, "✓", x, y, 33, h, text);
+            if (on) {
+                BreezeIconTextures.draw(g, "check-circle", x + 4, y + (h - 25) / 2, 25, text);
+            } else Glass.round(g, x + 14, y + h / 2 - 2, 4, 4, 2, muted);
             left(g, BOLD, label, x + 40, y + 3, w - 66, h / 2, text);
             left(g, SMALL, detail, x + 40, y + h / 2, w - 66, h / 2 - 2, muted);
         } else if (layout == Layout.SKEET && role == Role.MODULE) {
-            fill(g, x, y, w, h, on ? tint : border);
-            fill(g, x + 1, y + 1, w - 2, h - 2, hot ? 0xff242424 : 0xff161616);
-            fill(g, x + 4, y + h / 2 - 2, 4, 4, on ? tint : 0xff5b5b63);
-            left(g, COMPACT, label, x + 12, y, w - 24, h, text);
+            if (hot) fill(g, x + 1, y + 1, w - 2, h - 2, 0xff1b1b1e);
+            var font = Minecraft.getInstance().font;
+            int detailWidth = Math.min(w / 2, font.width(detail));
+            nativeText(g, label, x + 3, y, w - detailWidth - 8, h, on ? text : 0xffc1c3c9);
+            nativeText(g, detail, x + w - detailWidth - 3, y, detailWidth, h, muted);
         } else if (layout == Layout.NEVERLOSE && role == Role.MODULE) {
             Glass.round(g, x, y, w, h, 5, hot ? 0xff1a1d23 : raised);
             left(g, SMALL, label, x + 9, y, w - 44, h, text);
             toggle(g, x + w - 30, y + (h - 13) / 2, 24, 13, animation, tint);
+        } else if (layout == Layout.NEVERLOSE && role == Role.HEADER) {
+            COMPACT.scroll(g, label, x + 1, y, w - 11, h, hot ? text : muted, false);
+            if (!detail.isEmpty()) chevron(g, x + w - 5, y + h / 2, detail.equals("⌃"), muted);
         } else if (role == Role.TOGGLE) {
-            if (layout == Layout.NEVERLOSE || layout == Layout.BREEZE) toggle(g, x, y, w, h, animation, tint);
+            if (layout == Layout.NEVERLOSE || layout == Layout.BREEZE || layout == Layout.DROPDOWN
+                    && (theme == Glass.Theme.SUIZIDEX || theme == Glass.Theme.FAN || theme == Glass.Theme.PACKETV3 || theme == Glass.Theme.WURST)) {
+                toggle(g, x, y, w, h, animation, tint);
+            } else if (theme == Glass.Theme.NOVOLINE || theme == Glass.Theme.DIABLO || layout == Layout.XANAX) {
+                checkbox(g, x, y, Math.min(h, w), on, group);
+            } else if (layout == Layout.SKEET || theme == Glass.Theme.FUTURISTIC) {
+                nativeText(g, label, x, y, w, h, on ? legacyAccent(0) : 0xff667995);
+            } else if (theme == Glass.Theme.ADJUST) {
+                left(g, adjustFont(false), on ? "Yes" : "No", x, y, w, h, on ? text : muted);
+            }
             else {
                 fill(g, x, y, w, h, border);
                 fill(g, x + 1, y + 1, w - 2, h - 2, on ? tint : raised);
             }
+        } else if (role == Role.VALUE && layout == Layout.DROPDOWN) {
+            if (theme == Glass.Theme.ADJUST && (on || hot)) fill(g, x, y, w, h, 0x20ffffff);
+            settingFont().scroll(g, label, x + 3, y, w - 7, h, text, false);
+        } else if (layout == Layout.XANAX && role == Role.MODULE) {
+            if (on || hot) fill(g, x, y, w, h, on ? 0xff1d1a19 : 0xff1a1a1a);
+            checkbox(g, x + 7, y + (h - 8) / 2, 8, animation > .5f, group);
+            left(g, SMALL, label, x + 24, y, w - 28, h, text);
+        } else if (layout == Layout.AUGUSTUS && role == Role.TAB) {
+            if (on) fill(g, x + 1, y + h - 4, w - 2, 2, text);
+            left(g, SMALL, label, x + 1, y - 1, w - 2, h, text);
+        } else if (layout == Layout.AUGUSTUS && role == Role.MODULE) {
+            if (hot) fill(g, x, y, w, h, 0xff222222);
+            if (on) left(g, SMALL, ">", x + 1, y, 10, h, text);
+            SMALL.scroll(g, label, x + 15, y, w - 18, h, animation > .5f ? accent : text, false);
         } else {
             int fill = switch (layout) {
                 case BREEZE -> on ? tint : hot ? breeze.raised : raised;
                 case NEVERLOSE -> on ? 0xff252a31 : hot ? 0xff191e25 : role == Role.TAB ? 0x00101419 : 0xff1b1e26;
                 case AUGUSTUS -> role == Role.TAB ? on ? 0xff3d3d3d : 0xff222222 : on ? 0xff353535 : raised;
                 case XANAX -> on ? 0xff2e2020 : hot ? 0xff252525 : 0xff171717;
-                case SKEET -> on ? 0xff262626 : hot ? 0xff202020 : 0xff161616;
+                case SKEET -> role == Role.TAB ? on ? 0xff161616 : hot ? 0xff131315 : 0 : on ? 0xff262626 : hot ? 0xff202020 : 0xff161616;
                 default -> on ? mix(surface, tint, .5f) : hot ? 0xff303039 : raised;
             };
             int radius = switch (layout) {
@@ -248,28 +340,37 @@ final class ClickThemeDesign {
                 default -> 0;
             };
             Glass.round(g, x, y, w, h, radius, fill);
-            if (on && (role == Role.TAB || role == Role.MODULE) && layout != Layout.BREEZE) fill(g, x, y + h - 1, w, 1, tint);
+            if (on && (role == Role.TAB || role == Role.MODULE) && layout != Layout.BREEZE && layout != Layout.SKEET)
+                fill(g, x, y + h - 1, w, 1, tint);
             if (layout == Layout.SKEET && role == Role.TAB) {
-                categoryGlyph(g, group, x + w / 2, y + h / 2 - (h >= 21 ? 4 : 0), on ? tint : muted);
-                if (h >= 21 && on) centered(g, COMPACT, label, x, y + h - 11, w, 10, text);
+                skeetIcon(g, label, group, x, y, w, h, on);
+            } else if (layout == Layout.NEVERLOSE && role == Role.TAB) {
+                categoryGlyph(g, group, x + 14, y + h / 2, on ? tint : muted);
+                SMALL.scroll(g, label, x + 28, y, w - 32, h, on ? 0xfff0f2f6 : muted, false);
             } else if (role == Role.MODULE) left(g, face, label, x + 6, y, w - 15, h, color);
             else centered(g, face, label, x, y, w, h, color);
         }
     }
 
-    private void columnHeader(GuiGraphicsExtractor g, String title, int x, int y, int w, int h, int tint, String group) {
+    private void columnHeader(GuiGraphicsExtractor g, String title, String detail, int x, int y, int w, int h, int tint, String group) {
+        int radius = detail.equals("+") ? 0 : columnRadius();
+        g.enableScissor(x, y, x + w, y + h);
         switch (theme) {
-            case DIABLO -> Glass.round(g, x, y, w, h + 4, 5, tint);
+            case DIABLO -> Glass.round(g, x, y, w, h + radius, 5, tint);
             case SUIZIDEX -> {
-                Glass.round(g, x, y, w, h + 2, 4, tint);
-                gradient(g, x + 3, y + 1, w - 6, h - 1, tint, VisualModules.tint(VibeFabric.MODULES.suizideFade.value()));
+                Glass.round(g, x, y, w, h + radius, 4, tint);
+                gradient(g, x + 3, y, w - 6, h, tint, VibeFabric.MODULES.suizideFade.argb());
             }
-            case FAN -> Glass.round(g, x, y, w, h + 3, 7, 0xff34385c);
+            case FAN -> {
+                Glass.round(g, x, y, w, h + radius, 7, 0xff34385c);
+                g.fillGradient(x + 6, y, x + w - 6, y + h, 0xff34385c, 0xff2d3150);
+            }
             case ADJUST -> gradient(g, x, y, w, h, mix(tint, -1, .22f),
-                    mix(VisualModules.tint(VibeFabric.MODULES.secondaryColor.value()), 0xff000000, .23f));
-            case FUTURISTIC -> fill(g, x, y, w, h, 0xea142745);
-            default -> fill(g, x, y, w, h, theme == Glass.Theme.NOVOLINE ? 0xff1d1d1d : 0xf7111113);
+                    mix(VibeFabric.MODULES.secondaryColor.argb(), 0xff000000, .23f));
+            case FUTURISTIC -> Glass.round(g, x + 1, y + 1, w - 2, h + radius, 8, 0xd5122845);
+            default -> Glass.round(g, x, y, w, h + radius, columnRadius(), theme == Glass.Theme.NOVOLINE ? 0xff1d1d1d : 0xf7111113);
         }
+        g.disableScissor();
         if (theme == Glass.Theme.FAN) Glass.round(g, x + 8, y + 6, 3, 13, 2, tint);
         if (theme == Glass.Theme.NOVOLINE) {
             String icon = switch (group) {
@@ -292,13 +393,15 @@ final class ClickThemeDesign {
             centered(g, DIABLO_ICONS, icon, x + 1, y, 15, h, text);
         }
         if (theme == Glass.Theme.WURST) {
-            centered(g, COMPACT, "−", x + w - 13, y, 12, h, text);
-            left(g, COMPACT, title, x + 4, y, w - 18, h, text);
+            nativeText(g, detail, x + w - 10, y, 10, h, text);
+            nativeText(g, title, x + 4, y, w - 18, h, text);
         } else if (theme == Glass.Theme.NOVOLINE || theme == Glass.Theme.DIABLO || theme == Glass.Theme.FAN)
             left(g, theme == Glass.Theme.NOVOLINE ? NOVO_HEADER : theme == Glass.Theme.DIABLO ? DIABLO_LABEL : SMALL,
                     title, x + (theme == Glass.Theme.NOVOLINE ? 4 : 16), y, w - 21, h, text);
-        else if (theme == Glass.Theme.ADJUST) centered(g, ADJUST_HEADER, title, x, y, w, h, text);
+        else if (theme == Glass.Theme.ADJUST) centered(g, adjustFont(true), title, x, y, w, h, text);
+        else if (theme == Glass.Theme.FUTURISTIC) nativeText(g, title.toUpperCase(java.util.Locale.ROOT), x + 10, y, w - 17, h, text);
         else centered(g, BOLD, title, x, y, w, h, text);
+        if (theme == Glass.Theme.FAN) chevron(g, x + w - 13, y + h / 2, !detail.equals("+"), muted);
     }
 
     private void columnRow(GuiGraphicsExtractor g, String label, String detail, int x, int y, int w, int h,
@@ -318,10 +421,14 @@ final class ClickThemeDesign {
                 boolean dark = VibeFabric.MODULES.suizideDark.on();
                 int row = dark ? hot ? 0xef30303a : 0xef202027 : hot ? 0xfffaffff : 0xf4f0f3f3;
                 Glass.round(g, x + 4, y + 1, w - 8, h - 3, 5, mix(row, tint, enabled));
+                gradient(g, x + 9, y + 1, w - 18, h - 3, mix(row, tint, enabled),
+                        mix(row, VibeFabric.MODULES.suizideFade.argb(), enabled));
                 color = dark ? text : mix(0xff20272b, text, enabled);
             }
             case FAN -> {
-                Glass.round(g, x + 4, y + 1, w - 8, h - 2, 4, mix(hot ? 0xff363d57 : 0xff292c3d, tint, enabled * .72f));
+                int tile = hot ? 0xff363d57 : 0xff292c3d;
+                Glass.round(g, x + 4, y + 1, w - 8, h - 2, 4, mix(tile, tint, enabled * .72f));
+                gradient(g, x + 8, y + 1, w - 16, h - 2, mix(tile, tint, enabled * .72f), mix(tile, 0xff383e7b, enabled));
                 if (enabled > .02f) fill(g, x + 6, y + 5, 2, h - 10, alpha(tint, Math.round(255 * enabled)));
             }
             case PACKETV3 -> {
@@ -332,8 +439,7 @@ final class ClickThemeDesign {
                 } else if (hot) fill(g, x, y, w, h, 0x0cffffff);
             }
             case FUTURISTIC -> {
-                fill(g, x + 1, y + 1, w - 2, h - 2, mix(0xff1b2b48, tint, enabled * .45f));
-                if (enabled > .02f) fill(g, x + 2, y + 3, 2, h - 6, tint);
+                Glass.round(g, x, y, w, h - 1, 6, enabled > .5f ? alpha(tint, 105) : hot ? 0xff1b304d : 0xf9112036);
             }
             default -> {
                 if (hot) fill(g, x, y, w, h, 0x20ffffff);
@@ -343,17 +449,104 @@ final class ClickThemeDesign {
         var face = switch (theme) {
             case NOVOLINE -> NOVO;
             case DIABLO -> DIABLO_LABEL;
-            case ADJUST -> ADJUST_LABEL;
+            case ADJUST -> adjustFont(false);
             case WURST -> COMPACT;
             default -> SMALL;
         };
-        if (theme == Glass.Theme.WURST) {
-            var font = net.minecraft.client.Minecraft.getInstance().font;
-            g.text(font, font.plainSubstrByWidth(label, w - 16), x + 3, y + (h - 8) / 2, color, false);
-        } else if (theme == Glass.Theme.PACKETV3 || theme == Glass.Theme.SUIZIDEX || theme == Glass.Theme.NOVOLINE)
-            face.scroll(g, label, x + 6, y, w - 12, h, color, true);
-        else face.scroll(g, label, x + (theme == Glass.Theme.FAN ? 12 : 5), y, w - 20, h, color, false);
-        if (!detail.isEmpty()) centered(g, COMPACT, detail, x + w - 15, y, 12, h, muted);
+        if (theme == Glass.Theme.WURST) nativeText(g, label, x + 3, y, w - 7, h, color);
+        else if (theme == Glass.Theme.FUTURISTIC) {
+            int suffix = Minecraft.getInstance().font.width(detail);
+            nativeText(g, label, x + 7, y, w - 14 - suffix, h, color);
+            nativeText(g, detail, x + w - suffix - 5, y, suffix, h, muted);
+        } else if (theme == Glass.Theme.PACKETV3 || theme == Glass.Theme.SUIZIDEX || theme == Glass.Theme.NOVOLINE) {
+            int right = detail.isEmpty() ? 6 : 16;
+            int left = theme == Glass.Theme.NOVOLINE ? right : 6;
+            face.scroll(g, label, x + left, y, w - right - left, h, color, true);
+        } else {
+            int left = theme == Glass.Theme.FAN ? 12 : theme == Glass.Theme.DIABLO ? 3 : 5;
+            int right = theme == Glass.Theme.ADJUST && hot ? adjustSize(42) : detail.isEmpty() ? 5 : 17;
+            face.scroll(g, label, x + left, y, w - left - right, h, color, false);
+        }
+        if (detail.equals("⌄") || detail.equals("⌃")) {
+            if (theme != Glass.Theme.ADJUST || hot || detail.equals("⌃")) chevron(g, x + w - 12, y + h / 2, detail.equals("⌃"), muted);
+        }
+    }
+
+    LegacyMenuFont settingFont() {
+        return switch (theme) {
+            case NOVOLINE -> NOVO;
+            case DIABLO -> DIABLO_LABEL;
+            case ADJUST -> adjustFont(false);
+            default -> layout == Layout.DROPDOWN ? SMALL : COMPACT;
+        };
+    }
+
+    void settingBlock(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        switch (theme) {
+            case SUIZIDEX -> {
+                boolean light = !VibeFabric.MODULES.suizideDark.on();
+                int first = VibeFabric.MODULES.suizideColor.argb(), last = VibeFabric.MODULES.suizideFade.argb();
+                int a = light ? first : mix(surface, first, .16f), b = light ? last : mix(surface, last, .16f);
+                Glass.round(g, x, y, w, h, 6, a);
+                gradient(g, x + 5, y, w - 10, h, a, b);
+            }
+            case PACKETV3 -> Glass.round(g, x, y, w, h, 5, 0xd5111114);
+            case FAN -> Glass.round(g, x, y, w, h, 5, 0xff232637);
+            case FUTURISTIC -> Glass.round(g, x, y, w, h, 5, 0xfa0a1628);
+            default -> fill(g, x, y, w, h, theme == Glass.Theme.NOVOLINE ? 0xff282828
+                    : theme == Glass.Theme.DIABLO ? 0xff252525 : 0xe918181c);
+        }
+    }
+
+    void checkbox(GuiGraphicsExtractor g, int x, int y, int size, boolean on, String group) {
+        fill(g, x, y, size, size, theme == Glass.Theme.NOVOLINE ? 0x32000000 : 0xff434343);
+        if (theme != Glass.Theme.NOVOLINE) fill(g, x + 1, y + 1, size - 2, size - 2, 0xff232323);
+        if (!on) return;
+        if (theme == Glass.Theme.DIABLO) centered(g, DIABLO_CHECK, "a", x - 1, y, size + 2, size, text);
+        else check(g, x + 2, y + 2, size - 4, groupAccent(group));
+    }
+
+    static int legacyAccent(float offset) {
+        float time = (System.currentTimeMillis() % 5500L) / 5500f;
+        float blend = (float)((Math.sin((time + offset) * Math.PI * 2) + 1) * .5);
+        return mix(VibeFabric.MODULES.primaryColor.argb(), VibeFabric.MODULES.secondaryColor.argb(), blend);
+    }
+
+    private static Identifier skeetTexture(String name) {
+        return Identifier.fromNamespaceAndPath("vibe", "clickgui/skeet/" + name + ".png");
+    }
+
+    private void skeetIcon(GuiGraphicsExtractor g, String name, String category, int x, int y, int w, int h, boolean on) {
+        Identifier icon = SKEET_ICONS.get(category);
+        if (icon == null) return;
+        if (on) {
+            fill(g, x, y, w, 1, border);
+            fill(g, x, y + h - 1, w, 1, border);
+        }
+        int size = Math.min(32, Math.max(9, h - (on ? 13 : 10)));
+        g.blit(GuiPipeline.TEXTURED, icon, x + 6, y + 2, 0, 0, size, size, 512, 512, 512, 512,
+                on ? 0xffffffff : 0xff8c8c99);
+        if (on && h >= 19) {
+            int width = Math.min(w, Minecraft.getInstance().font.width(name));
+            nativeText(g, name, x + (w - width) / 2, y + h - 11, width, 11, text);
+        }
+    }
+
+    static void chevron(GuiGraphicsExtractor g, int x, int y, boolean up, int color) {
+        int offset = up ? -2 : 2;
+        HudPrimitives.line(g, x, y, x + 3, y + offset, 1, color);
+        HudPrimitives.line(g, x + 3, y + offset, x + 6, y, 1, color);
+    }
+
+    private static void check(GuiGraphicsExtractor g, int x, int y, int size, int color) {
+        HudPrimitives.line(g, x, y + size * .5f, x + size * .33f, y + size * .8f, 1.2f, color);
+        HudPrimitives.line(g, x + size * .33f, y + size * .8f, x + size, y + size * .12f, 1.2f, color);
+    }
+
+    static void nativeText(GuiGraphicsExtractor g, String value, int x, int y, int w, int h, int color) {
+        if (w <= 1 || value.isEmpty()) return;
+        var font = Minecraft.getInstance().font;
+        g.text(font, font.plainSubstrByWidth(value, w), x, y + Math.max(0, (h - font.lineHeight) / 2), color, true);
     }
 
     private static int packetAccent(float x, int y, long now) {
@@ -373,10 +566,12 @@ final class ClickThemeDesign {
         if (layout == Layout.LAVALAMP) {
             Glass.round(g, x - 2, y - 2, w + 4, h + 4, h / 2 + 2, alpha(tint, Math.round(75 * progress)));
             LegacyMenuPaint.glass(g, x, y, w, h, tint, false, progress);
+        } else if (layout == Layout.NEVERLOSE) {
+            Glass.round(g, x, y, w, h, h / 2, mix(0xff090c10, 0xff214478, progress));
         } else Glass.round(g, x, y, w, h, h / 2, mix(0xff22252f, tint, .65f * progress));
         int size = h - 4;
         Glass.round(g, x + 2 + Math.round((w - h) * progress), y + 2, size, size, size / 2,
-                mix(0xff8e99a7, 0xfff0f6ff, progress));
+                layout == Layout.NEVERLOSE ? mix(0xff7d8792, tint, progress) : mix(0xff8e99a7, 0xfff0f6ff, progress));
     }
 
     static void categoryGlyph(GuiGraphicsExtractor g, String group, int cx, int cy, int color) {

@@ -33,7 +33,7 @@ import javax.swing.SwingUtilities;
  * account to use through a small bridge file.</p>
  */
 public final class VibeLauncher {
-    public static final String VERSION = "2.2.2";
+    public static final String VERSION = "2.3.0";
     public static final String PRODUCT = "Vibe Launcher";
     public static final String OWNER = "SkidderClub";
     public static final String REPOSITORY = "Vibe";

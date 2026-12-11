@@ -7,6 +7,7 @@ import dev.vibe.launcher.core.AppLog;
 import dev.vibe.launcher.core.ErrorCode;
 import dev.vibe.launcher.core.LauncherException;
 import dev.vibe.launcher.core.Settings;
+import dev.vibe.launcher.game.LaunchMode;
 import dev.vibe.launcher.install.ChangelogSection;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -99,6 +100,7 @@ public final class ReleaseTests {
 
             LauncherController controller = new LauncherController(paths, settings, log);
             try {
+                controller.setMode(LaunchMode.VIBE);
                 catalog.set(controller, Arrays.asList(development, stable));
                 Check.equal(development.tag, ((VersionStore.Installed) resolve.invoke(controller)).tag);
                 // An existing launcher has only the last active tag saved.
@@ -234,6 +236,47 @@ public final class ReleaseTests {
             Check.equal(repeat("b", 64), releases.get(0).fabricAsset.sha256);
         });
 
+        check.test("Fabric-only releases are offered independently of Legacy and can be pinned", () -> {
+            Path root = Files.createDirectories(temp.resolve("fabric-version-selection"));
+            System.setProperty("vibe.launcher.home", root.toString());
+            AppPaths paths;
+            try { paths = AppPaths.detect(); }
+            finally { System.clearProperty("vibe.launcher.home"); }
+            AppLog log = new AppLog(root.resolve("logs"));
+            Settings settings = new Settings(paths.settingsFile(), log);
+            Check.equal(LaunchMode.VIBE_26_4, LaunchMode.parse(settings.launchMode()));
+            VersionStore store = new VersionStore(paths, settings, log);
+            ReleaseCatalog.Release legacy = localRelease(paths, "v0.0.8", false);
+            ReleaseCatalog.Asset fabricAsset = new ReleaseCatalog.Asset("Vibe-Fabric-26.4-1.0.0.jar", "", "", null, 0);
+            ReleaseCatalog.Release fabric = new ReleaseCatalog.Release("v1.0.0", "Vibe 1.0.0", "", "", 0, null, fabricAsset, false);
+            ReleaseCatalog.Release oldFabric = new ReleaseCatalog.Release("v0.0.8", "Vibe 0.0.8", "", "", 0, legacy.asset, fabricAsset, false);
+            writeFabricJar(Files.createDirectories(store.directory(fabric.tag)).resolve(fabricAsset.name), "vibe");
+            writeFabricJar(store.directory(legacy.tag).resolve("Vibe-Fabric-26.4-0.0.8.jar"), "vibe");
+            List<ReleaseCatalog.Release> releases = Arrays.asList(fabric, oldFabric);
+            Check.equal(fabric, ReleaseCatalog.latest(releases, true));
+            Check.equal(oldFabric, ReleaseCatalog.latest(releases, false));
+
+            LauncherController controller = new LauncherController(paths, settings, log);
+            try {
+                Field catalog = LauncherController.class.getDeclaredField("releases");
+                catalog.setAccessible(true);
+                catalog.set(controller, releases);
+                Method resolve = LauncherController.class.getDeclaredMethod("resolveVibeVersion", boolean.class);
+                resolve.setAccessible(true);
+                Check.equal(fabric.tag, ((VersionStore.Installed) resolve.invoke(controller, true)).tag);
+                Method select = LauncherController.class.getDeclaredMethod("selectManualVersion", VersionStore.Installed.class);
+                select.setAccessible(true);
+                select.invoke(controller, store.installed(legacy.tag, true));
+                Check.equal(legacy.tag, settings.pinnedVibeVersion(true));
+                Check.equal("", settings.pinnedVibeVersion());
+                Check.equal(legacy.tag, ((VersionStore.Installed) resolve.invoke(controller, true)).tag);
+                store.remove(legacy.tag, true);
+                Check.isTrue(store.installed(legacy.tag) != null, "removing the Fabric edition keeps the Legacy edition");
+            } finally {
+                controller.shutdown();
+            }
+        });
+
         check.test("Fabric activation preserves other mods and refuses a slot occupied by another mod", () -> {
             Path root = Files.createDirectories(temp.resolve("fabric-activation"));
             System.setProperty("vibe.launcher.home", root.toString());
@@ -280,7 +323,8 @@ public final class ReleaseTests {
     private static ReleaseCatalog.Release localRelease(AppPaths paths, String tag, boolean prerelease) throws IOException {
         Path directory = Files.createDirectories(paths.versions().resolve(tag));
         writeJar(directory.resolve("Vibe-1.8.9-" + tag.substring(1) + ".jar"));
-        return new ReleaseCatalog.Release(tag, tag, "", "", 0, null, prerelease);
+        ReleaseCatalog.Asset asset = new ReleaseCatalog.Asset("Vibe-1.8.9-" + tag.substring(1) + ".jar", "", "", null, 0);
+        return new ReleaseCatalog.Release(tag, tag, "", "", 0, asset, prerelease);
     }
 
     private static void writeJar(Path file) throws IOException {

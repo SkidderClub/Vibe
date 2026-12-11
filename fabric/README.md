@@ -1,6 +1,6 @@
-# Vibe 0.0.8 for Fabric
+# Vibe 1.0.0 for Fabric
 
-The Fabric port targets Minecraft 26.4 and Java 25. On the Fabric branch, double-click the repository's `run.bat` to launch it. Gradle loads Sodium 0.9.4 and Iris 1.12.4 in the Fabric development instance in `fabric/run`. You can set `VIBE_FABRIC_JAVA_HOME` to the path to your Java 25 JDK.
+The Fabric port targets Minecraft 26.4 and Java 25. For the released build, download [Vibe Launcher](https://github.com/SkidderClub/Vibe/releases/tag/launcher-v2.3.0) and choose **Vibe 26.4**. To run from source on Windows, double-click the repository's `run.bat`. Gradle loads Sodium 0.9.4 and Iris 1.12.4 in the Fabric development instance in `fabric/run`. You can set `VIBE_FABRIC_JAVA_HOME` to the path to your Java 25 JDK.
 
 ## Controls
 
@@ -26,7 +26,7 @@ Run these commands from `fabric` with Java 25:
 .\gradlew.bat runClientGameTest
 ```
 
-The build produces `build/libs/Vibe-Fabric-26.4-0.0.8.jar`. For a normal Minecraft instance, install Fabric Loader 0.20.1 or later for Minecraft 26.4 and place the Vibe JAR and Fabric API for 26.4 in `mods`.
+The build produces `build/libs/Vibe-Fabric-26.4-1.0.0.jar`. For a normal Minecraft instance, install Fabric Loader 0.20.1 or later for Minecraft 26.4 and place the Vibe JAR and Fabric API for 26.4 in `mods`.
 
 Fabric settings live in `fabric/run/config/vibe`. The Forge 1.8.9 version and launcher are on the [Legacy branch](https://github.com/SkidderClub/Vibe/tree/Legacy).
 

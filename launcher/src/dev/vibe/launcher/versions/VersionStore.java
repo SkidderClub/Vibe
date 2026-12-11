@@ -42,6 +42,7 @@ public final class VersionStore {
                     java.util.regex.Pattern.CASE_INSENSITIVE);
     private static final long DEFAULT_LIMIT = 512L * 1024L * 1024L;
     private static final String PROPERTIES = "release.properties";
+    private static final String FABRIC_PROPERTIES = "fabric-release.properties";
     private static final String NOTES = "changelog.md";
 
     public static final class Installed {
@@ -84,10 +85,14 @@ public final class VersionStore {
     // ---- installed versions ----------------------------------------------
 
     public List<Installed> listInstalled() {
+        return listInstalled(false);
+    }
+
+    public List<Installed> listInstalled(boolean fabric) {
         List<Installed> result = new ArrayList<Installed>();
         for (Path directory : FileUtil.children(paths.versions())) {
             if (!Files.isDirectory(directory)) continue;
-            Installed installed = read(directory);
+            Installed installed = read(directory, fabric);
             if (installed != null) result.add(installed);
         }
         Collections.sort(result, new Comparator<Installed>() {
@@ -100,21 +105,30 @@ public final class VersionStore {
     }
 
     public Installed installed(String tag) {
+        return installed(tag, false);
+    }
+
+    public Installed installed(String tag, boolean fabric) {
         if (tag == null || tag.isEmpty()) return null;
-        for (Installed installed : listInstalled()) if (installed.tag.equalsIgnoreCase(tag)) return installed;
-        return null;
+        return read(directory(tag), fabric);
     }
 
     public Installed selected() { return installed(settings.selectedVibeVersion()); }
 
-    private Installed read(Path directory) {
+    private Installed read(Path directory, boolean fabric) {
         Path jar = null;
+        String metadata = fabric ? FABRIC_PROPERTIES : PROPERTIES;
+        Properties values = FileUtil.readProperties(directory.resolve(metadata));
+        String asset = values.getProperty("asset", "");
         for (Path child : FileUtil.children(directory)) {
             String name = child.getFileName().toString();
-            if (Files.isRegularFile(child) && name.startsWith(JAR_PREFIX) && name.endsWith(".jar")) jar = child;
+            boolean matchingEdition = fabric ? isFabricAssetName(name) : isVibeJar(name);
+            if (Files.isRegularFile(child) && matchingEdition) {
+                jar = child;
+                if (name.equals(asset)) break;
+            }
         }
         if (jar == null) return null;
-        Properties values = FileUtil.readProperties(directory.resolve(PROPERTIES));
         String tag = value(values, "tag", directory.getFileName().toString());
         String version = value(values, "version", tag.startsWith("v") || tag.startsWith("V") ? tag.substring(1) : tag);
         return new Installed(tag, value(values, "name", ""), version,
@@ -143,8 +157,8 @@ public final class VersionStore {
                     I18n.t("Vibe {0} has no checksum, so it cannot be verified and was not installed. Pick another version.", release.tag));
         }
         if (isIntact(target, asset.size, expected)) {
-            writeMeta(release, asset, target, expected);
-            return read(directory);
+            writeMeta(release, asset, target, expected, PROPERTIES);
+            return read(directory, false);
         }
         Files.createDirectories(directory);
         long limit = asset.size > 0 ? asset.size + 1024L * 1024L : DEFAULT_LIMIT;
@@ -169,17 +183,17 @@ public final class VersionStore {
             Files.deleteIfExists(target);
             throw damaged(release);
         }
-        writeMeta(release, asset, target, expected);
+        writeMeta(release, asset, target, expected, PROPERTIES);
         log.info("Installed Vibe " + release.tag + " (" + asset.name + ", " + Text.bytes(size) + ").");
-        return read(directory);
+        return read(directory, false);
     }
 
-    private void writeMeta(ReleaseCatalog.Release release, ReleaseCatalog.Asset asset, Path jar, String sha256) throws IOException {
+    private void writeMeta(ReleaseCatalog.Release release, ReleaseCatalog.Asset asset, Path jar, String sha256, String filename) throws IOException {
         Path directory = jar.getParent();
         if (!Files.exists(directory.resolve(NOTES)) && !Text.blank(release.body)) {
             FileUtil.writeText(directory.resolve(NOTES), release.body);
         }
-        Properties previous = FileUtil.readProperties(directory.resolve(PROPERTIES));
+        Properties previous = FileUtil.readProperties(directory.resolve(filename));
         Properties values = new Properties();
         values.setProperty("tag", release.tag);
         values.setProperty("name", release.name == null ? "" : release.name);
@@ -192,7 +206,7 @@ public final class VersionStore {
         values.setProperty("prerelease", Boolean.toString(release.prerelease));
         long installedAt = number(previous, "installedAt");
         values.setProperty("installedAt", Long.toString(installedAt > 0 ? installedAt : System.currentTimeMillis()));
-        FileUtil.writeProperties(directory.resolve(PROPERTIES), values, "Vibe " + release.tag);
+        FileUtil.writeProperties(directory.resolve(filename), values, "Vibe " + release.tag);
     }
 
     private LauncherException damaged(ReleaseCatalog.Release release) {
@@ -251,16 +265,25 @@ public final class VersionStore {
 
     /** Deletes the downloaded version; the caller picks and activates a replacement. */
     public void remove(String tag) throws IOException {
-        Installed installed = installed(tag);
-        Path directory = installed == null ? directory(tag) : installed.directory;
-        if (!Files.exists(directory)) return;
+        remove(tag, false);
+    }
+
+    public void remove(String tag, boolean fabric) throws IOException {
+        Installed installed = installed(tag, fabric);
+        if (installed == null) return;
+        Path directory = installed.directory;
         try {
-            FileUtil.deleteTree(directory);
+            if (read(directory, !fabric) == null) {
+                FileUtil.deleteTree(directory);
+            } else {
+                Files.deleteIfExists(installed.jar);
+                Files.deleteIfExists(directory.resolve(fabric ? FABRIC_PROPERTIES : PROPERTIES));
+            }
         } catch (IOException error) {
             throw new LauncherException(ErrorCode.FILE_IN_USE,
                     I18n.t("The Vibe {0} files are in use. Close Minecraft and try again.", tag), error);
         }
-        if (tag.equalsIgnoreCase(settings.selectedVibeVersion())) settings.setSelectedVibeVersion("");
+        if (tag.equalsIgnoreCase(settings.selectedVibeVersion(fabric))) settings.setSelectedVibeVersion(fabric, "");
         log.info("Removed Vibe " + tag + ".");
     }
 
@@ -273,9 +296,7 @@ public final class VersionStore {
     // ---- notes and leftovers ----------------------------------------------
 
     public List<ChangelogSection> notes(String tag) {
-        Installed installed = installed(tag);
-        if (installed == null) return Collections.emptyList();
-        return readNotes(installed.directory.resolve(NOTES));
+        return readNotes(directory(tag).resolve(NOTES));
     }
 
     public List<ChangelogSection> selectedNotes() {
@@ -312,9 +333,10 @@ public final class VersionStore {
     public Path modsDirectory() { return paths.profile().resolve("mods"); }
     public Path modsDirectory264() { return paths.profile264().resolve("mods"); }
 
-    /** Installs and activates the Fabric 26.4 Vibe JAR for a release into {@code client-26.4/mods/}. */
-    public Path installFabric(ReleaseCatalog.Release release, Progress progress) throws IOException {
-        if (release == null || release.fabricAsset == null || release.fabricAsset.url.isEmpty()) {
+    /** Downloads and verifies the Fabric edition without changing the active version. */
+    public Installed installFabric(ReleaseCatalog.Release release, Progress progress) throws IOException {
+        if (release == null || release.fabricAsset == null || release.fabricAsset.url.isEmpty()
+                || !isFabricAssetName(release.fabricAsset.name)) {
             throw new LauncherException(ErrorCode.RELEASE_ASSET_MISSING,
                     I18n.t("The release {0} has no Fabric 26.4 JAR yet.", release == null ? "" : release.tag));
         }
@@ -345,8 +367,26 @@ public final class VersionStore {
                 throw damaged(release);
             }
         }
-        activateFabricJar(target, modsDirectory264());
-        return target;
+        writeMeta(release, asset, target, expected, FABRIC_PROPERTIES);
+        return read(directory, true);
+    }
+
+    public void selectFabric(Installed installed) throws IOException {
+        if (!isIntactFabric(installed.jar, installed.size, installed.sha256))
+            throw new LauncherException(ErrorCode.SOURCE_DAMAGED, I18n.t("The Fabric 26.4 Vibe JAR is invalid."));
+        activateFabricJar(installed.jar, modsDirectory264());
+        settings.setSelectedVibeVersion(true, installed.tag);
+    }
+
+    public void clearActiveFabric() throws IOException {
+        Path slot = modsDirectory264().resolve(MANAGED_FABRIC_JAR);
+        if (!Files.isSymbolicLink(slot) && isFabricVibeJar(slot)) Files.delete(slot);
+    }
+
+    private static boolean isFabricAssetName(String name) {
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        return (lower.startsWith("vibe-fabric-26.4-") || lower.startsWith("vibe-26.4-"))
+                && lower.endsWith(".jar") && !lower.contains("sources") && !lower.contains("javadoc");
     }
 
     /** Links or copies a verified Fabric 26.4 Vibe JAR into the 26.4 mods directory. */

@@ -1,5 +1,16 @@
 # Vibe changelog
 
+## 1.0.0
+
+11 December 2026
+
+### Minecraft 26.4
+
+- First full Vibe release for Fabric. Vibe Launcher 2.3.0 installs Minecraft 26.4, Java 25, Fabric API, Sodium and Iris automatically.
+- Updated the ClickGUI layouts from the 1.8.9 source. Skeet uses its original icons and compact settings cards, Futuristic wraps category panels, and NeverLose uses two columns when space allows.
+- Restored theme-specific dropdown controls and settings panels for Novoline, PacketV3, SuizideX, Wurst, Diablo, Adjust and Fan. Breeze uses the original SVG icons.
+- The launcher keeps separate installations and version choices for Fabric 26.4 and Forge 1.8.9.
+
 ## 0.0.8
 
 29 November 2026

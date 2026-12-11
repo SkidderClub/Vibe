@@ -39,7 +39,7 @@ final class VersionsPage extends JPanel {
         refresh = new FlatButton(I18n.t("Refresh"), Icons.REFRESH, FlatButton.Kind.SECONDARY, controller::refreshReleases);
         update = new FlatButton(I18n.t("Update to latest"), Icons.DOWNLOAD, FlatButton.Kind.PRIMARY, controller::updateVibeNow);
         Stack.Panel body = Pages.body(18);
-        body.add(Pages.header(I18n.t("Versions"), I18n.t("Download a Vibe release, switch versions and read what changed. Saves, settings and mods are shared."), update, refresh));
+        body.add(Pages.header(I18n.t("Versions"), I18n.t("Choose a build for the selected game mode."), update, refresh));
         body.add(error);
 
         Stack.Panel installedHeader = Stack.row(8);
@@ -63,9 +63,10 @@ final class VersionsPage extends JPanel {
 
     private void rebuild() {
         boolean idle = controller.state() == LauncherController.State.IDLE;
+        boolean fabric = controller.mode().isFabric264();
         refresh.setEnabled(!controller.releasesBusy() && idle);
         refresh.setText(controller.releasesBusy() ? I18n.t("Refreshing…") : I18n.t("Refresh"));
-        boolean pinned = !controller.settings().pinnedVibeVersion().isEmpty();
+        boolean pinned = !controller.settings().pinnedVibeVersion(fabric).isEmpty();
         update.setText(pinned && controller.settings().autoUpdate() ? I18n.t("Follow latest") : I18n.t("Update to latest"));
         update.setVisible(controller.updateAvailable() || pinned);
         update.setEnabled(idle);
@@ -88,9 +89,9 @@ final class VersionsPage extends JPanel {
         List<ReleaseCatalog.Release> releases = controller.releases();
         int index = 0;
         for (ReleaseCatalog.Release release : releases) {
-            if (release.asset == null) continue;
-            available.add(new ReleaseRow(release, controller.selectedVersion() != null
-                    && release.tag.equals(controller.selectedVersion().tag), idle));
+            ReleaseCatalog.Asset asset = release.asset(fabric);
+            if (asset == null) continue;
+            available.add(new ReleaseRow(release, asset, release.tag.equals(selected), idle));
             index++;
         }
         availableSummary.setText(index == 0 ? I18n.t("Nothing loaded") : I18n.t("{0} releases", index));
@@ -119,7 +120,7 @@ final class VersionsPage extends JPanel {
             title.add(new Label(version.title(), Style.bodyBold(), Label.Tone.TEXT));
             title.add(new Label(version.displayVersion(), Style.small(), Label.Tone.FAINT));
             if (active) title.add(new Label(I18n.t("ACTIVE"), Style.smallBold(), Label.Tone.ACCENT));
-            if (version.tag.equalsIgnoreCase(controller.settings().pinnedVibeVersion())) {
+            if (version.tag.equalsIgnoreCase(controller.settings().pinnedVibeVersion(controller.mode().isFabric264()))) {
                 title.add(new Label(I18n.t("Pinned"), Style.small(), Label.Tone.MUTED));
             }
             if (version.prerelease) title.add(new Label(I18n.t("pre-release"), Style.small(), Label.Tone.WARNING));
@@ -155,7 +156,7 @@ final class VersionsPage extends JPanel {
     private final class ReleaseRow extends Card {
         private static final long serialVersionUID = 1L;
 
-        ReleaseRow(final ReleaseCatalog.Release release, boolean active, boolean idle) {
+        ReleaseRow(final ReleaseCatalog.Release release, ReleaseCatalog.Asset asset, boolean active, boolean idle) {
             super(false, 14, 12, 16);
             fill(() -> active ? Style.mix(Style.surface(), Style.accent(), 0.06) : Style.surface());
             Stack.Panel text = Stack.column(3);
@@ -167,8 +168,8 @@ final class VersionsPage extends JPanel {
             text.add(title);
             String meta = release.tag
                     + (release.published > 0 ? "  ·  " + I18n.ago(release.published) : "")
-                    + (release.asset.size > 0 ? "  ·  " + Text.bytes(release.asset.size) : "")
-                    + "  ·  " + release.asset.name;
+                    + (asset.size > 0 ? "  ·  " + Text.bytes(asset.size) : "")
+                    + "  ·  " + asset.name;
             text.add(new Label(meta, Style.small(), Label.Tone.MUTED));
             add(text, Stack.FILL);
 

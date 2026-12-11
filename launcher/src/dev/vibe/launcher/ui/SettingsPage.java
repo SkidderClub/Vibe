@@ -175,7 +175,7 @@ final class SettingsPage extends JPanel {
         }
         sourceStatus.setText(source.toString());
         sourceStatus.setTone(controller.updateAvailable() || !controller.releasesError().isEmpty() ? Label.Tone.WARNING : Label.Tone.MUTED);
-        updateVibe.setVisible(controller.updateAvailable() && !controller.settings().followsLatestVibeVersion());
+        updateVibe.setVisible(controller.updateAvailable() && !controller.settings().followsLatestVibeVersion(controller.mode().isFabric264()));
         updateVibe.setEnabled(idle);
 
         LauncherUpdater.Release release = controller.launcherUpdate();

@@ -76,6 +76,8 @@ public final class ReleaseCatalog {
 
         /** A short label such as "Vibe 0.0.6"; falls back to the tag. */
         public String title() { return Text.blank(name) ? tag : name; }
+
+        public Asset asset(boolean fabric) { return fabric ? fabricAsset : asset; }
     }
 
     /** A release list plus a warning when it came from the cache instead of GitHub. */
@@ -97,6 +99,13 @@ public final class ReleaseCatalog {
     public ReleaseCatalog(Path cache, AppLog log) {
         this.cache = cache;
         this.log = log;
+    }
+
+    public static Release latest(List<Release> releases, boolean fabric) {
+        for (Release release : releases) {
+            if (release.asset(fabric) != null) return release;
+        }
+        return null;
     }
 
     /** Reads GitHub, falling back to the cached list; throws when nothing can be shown. */

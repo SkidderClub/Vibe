@@ -25,12 +25,23 @@ public final class VibeHome extends TitleScreen {
     private int x, y, w, h, totalSettings, headX, headY, headSize;
     private int drawerX, drawerWidth, drawerOffset, drawerHeight, dragOffset;
     private boolean drawerOpen, drawerOverlay, draggingDrawer;
+    private boolean launcherRequestPending = true;
     private float drawerProgress;
     private long drawerFrame;
     private final List<Note> notes = new ArrayList<>();
     private Glass.Control drawerClose;
 
     @Override public Component getTitle() { return Component.literal("Vibe"); }
+
+    @Override public void tick() {
+        super.tick();
+        if (!launcherRequestPending) return;
+        launcherRequestPending = false;
+        if (dev.vibe.launcher.LauncherBridge.consumeAccountsRequest(FabricLoader.getInstance().getGameDir().toFile())) {
+            dev.vibe.launcher.LauncherBridge.markGameVisible(FabricLoader.getInstance().getGameDir().toFile());
+            minecraft.gui.setScreen(new AccountsScreen(this));
+        }
+    }
 
     @Override protected void init() {
         w = Math.min(360, width - 24);
@@ -115,6 +126,7 @@ public final class VibeHome extends TitleScreen {
                 headX, headY, headSize);
         drawLanguage(graphics);
         drawDrawer(graphics);
+        dev.vibe.launcher.LauncherBridge.markGameVisible(FabricLoader.getInstance().getGameDir().toFile());
     }
 
     private void toggleDrawer(boolean open) {

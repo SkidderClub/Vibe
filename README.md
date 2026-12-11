@@ -2,26 +2,23 @@
 
 <img align="right" src="src/main/resources/assets/vibe/branding/ghost-static.png" alt="Vibe ghost mascot" width="120" height="120">
 
-A client-side utility mod for **Minecraft Forge 1.8.9**, with combat and movement
-modules, ESP, a customizable HUD, cosmetics, an account manager and local Java scripts.
+A client-side mod for **Minecraft 26.4 on Fabric**, with customizable ClickGUI themes,
+HUD elements, ESP and an account manager. The Forge 1.8.9 edition is available as
+**Vibe Legacy**.
 
 [Download launcher](https://github.com/SkidderClub/Vibe/releases) · [Discord](https://dsc.gg/vibe-skidder-club) · [Changelog](docs/CHANGELOG.md)
 
 ## Minecraft 26.4 on Fabric
 
-The Fabric port builds from the [fabric directory](fabric/README.md) using Java 25. Its builds and development instance are separate from the Forge client described below.
+Vibe 1.0.0 targets Fabric. See the [Fabric guide](fabric/README.md) for controls, development and manual installation.
 
 ## Launch with Vibe Launcher (recommended)
 
 1. Open [Releases](https://github.com/SkidderClub/Vibe/releases) and download **`VibeLauncher.jar`** from the launcher release's **Assets**.
 2. Open it with **Java 8 or newer**. You can double-click the JAR or run `java -jar VibeLauncher.jar` from its download folder.
-3. Choose your account and Vibe version, then press **Play**. The launcher downloads the selected client build and prepares Minecraft 1.8.9, Forge, OptiFine and a private Java 8 runtime automatically.
+3. Select **Vibe 26.4** and press **Play**. The launcher installs the selected Vibe build, Minecraft 26.4, Java 25, Fabric Loader, Fabric API, Sodium and Iris. Use **Vibe Legacy** for Forge 1.8.9.
 
-Use the launcher's **Versions** page to switch builds and read their release notes.
-Manage optional **Cosmetica cosmetics** and the **Test example** on its **Extensions**
-page; Cosmetica is selected by default on a fresh launcher profile. **CustomCosmetics
-is included in core Vibe**. See [Launcher details](#launcher-details) and
-[Extensions](docs/EXTENSIONS.md) for more information.
+Use the launcher's **Versions** page to switch builds for the selected game mode and read their release notes. The [Legacy extensions guide](docs/EXTENSIONS.md) covers Cosmetica and the example extension.
 
 ### Manual Forge installation
 
@@ -44,6 +41,8 @@ Use modules only where permitted by the server's rules. Vibe is client-only.
 - **Visual → NoHurtCam**, **Client → ToggleSound**, and movable **HUD notifications**
   provide camera and toggle feedback. See [Controls and settings](docs/TOGGLE_FEEDBACK.md).
 
+The following guides cover Vibe Legacy.
+
 See the [GTA7 guide](docs/GTA7.md) for the expanded map, controls, upgrades, skins and save backups.
 See the [GTA8 guide](docs/GTA8.md) for Los Vibes, an open city game with driving physics, traffic, police, weather and its own shader renderer.
 See the [Battlefront 3 guide](docs/BATTLEFRONT3.md) for Star Wars battles, faction armies, credits and upgrades in the Meme category.
@@ -56,9 +55,8 @@ Effects → Fog**. Fog and CustomCrosshair also work in GTA7.
 ## Launcher details
 
 The launcher downloads ready-made Vibe JARs from this repository's
-[Releases](https://github.com/SkidderClub/Vibe/releases), keeps downloaded versions
-under `versions/` and starts a persistent Forge 1.8.9 profile with OptiFine.
-Minecraft, Forge, OptiFine and the private Java 8 runtime are prepared on first use.
+[Releases](https://github.com/SkidderClub/Vibe/releases) and keeps downloaded builds in
+`versions/`. Fabric and Forge use separate game directories, Java runtimes and mod sets.
 The **Versions** page lists stable releases and development pre-releases.
 With automatic updates enabled, the launcher follows the newest client build,
 including pre-releases, unless you select an older build. **Update to latest**
@@ -67,8 +65,8 @@ clears that selection and returns to the newest available version.
 It reads accounts from Vibe's encrypted vault, opens the Alt Manager for new
 sign-ins, manages custom mods and extensions, shares menu themes with the client,
 can start straight into GTA7 or GTA8, and shows game output in its console.
-By default on Windows, its data is stored under `%APPDATA%\VibeLauncher`, with worlds,
-settings, accounts and mods in `source\run\client\` beneath that folder.
+On Windows, launcher data is stored under `%APPDATA%\VibeLauncher`. Fabric worlds, settings
+and mods are in `source\run\client-26.4\`, and the Legacy profile is in `source\run\client\`.
 
 See [launcher/README.md](launcher/README.md) for features, data locations on other
 platforms and release details. [Launcher error codes](docs/LAUNCHER_ERRORS.md)
@@ -78,48 +76,10 @@ or `sh launcher/buildLauncher.sh` on Linux/macOS.
 
 ## Build and run from source
 
-Use **JDK 21** to build. The mod targets Java 8; launching Minecraft also requires
-a Java 8 runtime.
+Double-click `run.bat` on Windows to start the Fabric development client with Sodium and Iris.
+See the [Fabric build instructions](fabric/README.md#build-and-verification) for Java 25 and Gradle setup.
 
-On Windows, the build and development launch scripts in the project root find JDK 21 automatically.
-Run these commands from the project root, or double-click the scripts:
-
-| Command | Purpose |
-| --- | --- |
-| `.\build.bat` | Build the installable core and public extension JARs plus the matching source archive in `build/libs/`, and run the tests. |
-| `.\run.bat` | Build and launch from source with OptiFine. The startup console closes automatically at the first menu; game data stays in `run/client/`. |
-| `.\run.bat --keep-console --debug` | Keep the console open for the game session and include Gradle's full debug output. |
-| `.\run-fresh.bat` | Launch with a new profile in `run/first-start/session-*/`. |
-
-`run.bat` shows output during startup and closes its console after the Forge
-loading screen, once Minecraft has drawn a menu. Logging continues in a timestamped
-UTF-8 file in `logs/`. Startup failures keep the console open and include stack
-traces. Minecraft also writes `run/client/logs/latest.log`. When invoked from an
-existing terminal, the script returns to the prompt. Set `VIBE_NO_PAUSE=1` when invoking the batch files
-from another script. `run.bat --dry-run` checks the Gradle task setup without
-launching the game.
-
-OptiFine launches use a separate client JAR for each session under `run/launch-artifacts/`.
-Rebuilding or cleaning `build/` therefore cannot remove classes that the running game
-has not loaded yet. The session copy is removed after a normal exit; a failed launch
-can leave its copy for diagnosis. Freecam's production-loading regression check is
-`.\gradlew.bat verifyFreecamProduction`.
-
-The development launch scripts use the actual project path without assigning a drive letter.
-On its first start, `run.bat` copies `options*.txt` and resource packs from
-`%APPDATA%\.minecraft` into `run/client/` once, without overwriting existing files.
-After that, Vibe keeps its own settings in its game directory.
-
-With `JAVA_HOME` set to JDK 21, use `./gradlew build` on Linux/macOS or
-`.\gradlew.bat build` on Windows. The first build or launch downloads dependencies.
-`runClient` accepts `-PvibePersistentRun`, `-PvibeFreshRun`, `-PvibeOptifine` and
-`-PvibeMaxMemory=<MB>`; see [gradle/client-run.gradle](gradle/client-run.gradle).
-
-Vibe bundles SpongePowered Mixin in its standard build for Minecraft 1.8.9.
-Chat completion, title handling, the hotbar caption, tab list filtering,
-block debris, item physics, and first-person blocking animations use Mixins.
-Other hooks use the existing Forge transformers. For development diagnostics,
-add `-PvibeMixinDebug` to export the transformed classes.
+For Forge development, use the [Legacy branch and its build guide](https://github.com/SkidderClub/Vibe/tree/Legacy#build-and-run-from-source).
 
 ## Checks
 

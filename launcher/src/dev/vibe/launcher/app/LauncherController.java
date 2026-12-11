@@ -210,11 +210,12 @@ public final class LauncherController {
             notice(Notice.Level.WARNING, I18n.t("Launcher update failed"),
                     I18n.t("The launcher JAR could not be replaced. You can download the new JAR from GitHub."), null, null);
         }
-        boolean setupNeeded = versionList.isEmpty() || !runtime.isReady();
+        boolean fabric = mode.isFabric264();
+        boolean setupNeeded = versionList.isEmpty() || !(fabric ? fabricRuntime.isReady() : runtime.isReady());
         // Never touch downloaded files while a game started earlier is still using them.
         if (attached == null) {
             submit(I18n.t("Checking for launcher updates"), false, () -> checkLauncherUpdate(!updateFailed),
-                    setupNeeded || settings.followsLatestVibeVersion());
+                    setupNeeded || settings.followsLatestVibeVersion(fabric));
         } else {
             worker.execute(() -> {
                 checkLauncherUpdate(false);
@@ -303,7 +304,9 @@ public final class LauncherController {
     public List<VersionStore.Installed> installedVersions() { return versionList; }
     public String releasesError() { return releasesError; }
     public boolean releasesBusy() { return releasesBusy; }
-    public VersionStore.Installed selectedVersion() { return versions.installed(settings.selectedVibeVersion()); }
+    public VersionStore.Installed selectedVersion() {
+        return versions.installed(settings.selectedVibeVersion(mode.isFabric264()), mode.isFabric264());
+    }
     public Path versionsFolder() { return paths.versions(); }
 
     /** The selected version's display version, or "" when none is installed. */
@@ -331,8 +334,7 @@ public final class LauncherController {
 
     /** The newest playable release, including development builds. */
     public ReleaseCatalog.Release latestRelease() {
-        List<ReleaseCatalog.Release> list = releases;
-        return list.isEmpty() ? null : list.get(0);
+        return ReleaseCatalog.latest(releases, mode.isFabric264());
     }
 
     public ReleaseCatalog.Release release(String tag) {
@@ -357,11 +359,13 @@ public final class LauncherController {
     }
 
     private void refreshVersionList() {
-        versionList = versions.listInstalled();
+        versionList = versions.listInstalled(mode.isFabric264());
     }
 
     private void refreshNotes() {
-        List<ChangelogSection> sections = versions.selectedNotes();
+        VersionStore.Installed selected = selectedVersion();
+        List<ChangelogSection> sections = selected == null
+                ? Collections.<ChangelogSection>emptyList() : versions.notes(selected.tag);
         if (sections.isEmpty()) {
             ReleaseCatalog.Release newest = versionList.isEmpty() ? latestRelease() : release(installedRevision());
             if (newest != null) sections = ReleaseNotes.parse(newest.body);
@@ -400,14 +404,11 @@ public final class LauncherController {
         if (refuseWhileRunning()) return;
         if (state != State.IDLE) return;
         lastFailure = null;
+        boolean fabric = mode.isFabric264();
         setState(State.PREPARING, I18n.t("Downloading Vibe {0}", release.version()), "", -1);
         task = worker.submit(() -> {
             try {
-                VersionStore.Installed installed = versions.installed(release.tag);
-                if (installed == null) {
-                    requireSpace(Collections.singletonMap(paths.versions(), VERSION_SPACE));
-                    installed = versions.install(release, progressRange(0, 0.9));
-                }
+                VersionStore.Installed installed = ensureVersion(release, fabric, 0.9);
                 selectManualVersion(installed);
                 refreshVersionList();
                 refreshNotes();
@@ -430,10 +431,11 @@ public final class LauncherController {
         if (refuseWhileRunning()) return;
         if (state != State.IDLE) return;
         lastFailure = null;
+        boolean fabric = mode.isFabric264();
         setState(State.PREPARING, I18n.t("Switching to Vibe {0}", displayTag(tag)), "", -1);
         task = worker.submit(() -> {
             try {
-                VersionStore.Installed installed = versions.installed(tag);
+                VersionStore.Installed installed = versions.installed(tag, fabric);
                 if (installed == null) throw new LauncherException(ErrorCode.SOURCE_DAMAGED, I18n.t("Vibe {0} is not installed.", tag));
                 selectManualVersion(installed);
                 refreshVersionList();
@@ -448,9 +450,15 @@ public final class LauncherController {
 
     private void selectManualVersion(VersionStore.Installed installed) throws IOException {
         ReleaseCatalog.Release newest = latestRelease();
-        versions.select(installed.tag, modsDir());
+        boolean fabric = mode.isFabric264();
+        selectInstalled(installed, fabric);
         boolean pin = newest == null || Version.isNewer(newest.version(), installed.version);
-        settings.setPinnedVibeVersion(pin ? installed.tag : "");
+        settings.setPinnedVibeVersion(fabric, pin ? installed.tag : "");
+    }
+
+    private void selectInstalled(VersionStore.Installed installed, boolean fabric) throws IOException {
+        if (fabric) versions.selectFabric(installed);
+        else versions.select(installed.tag, modsDir());
     }
 
     /** Deletes a downloaded version; the active one falls back to the newest remaining. */
@@ -459,20 +467,20 @@ public final class LauncherController {
         if (refuseWhileRunning()) return;
         if (state != State.IDLE) return;
         lastFailure = null;
+        boolean fabric = mode.isFabric264();
         setState(State.PREPARING, I18n.t("Removing Vibe {0}", displayTag(tag)), "", -1);
         task = worker.submit(() -> {
             try {
-                boolean active = tag.equalsIgnoreCase(settings.selectedVibeVersion());
-                versions.remove(tag);
-                if (tag.equalsIgnoreCase(settings.pinnedVibeVersion())) settings.setPinnedVibeVersion("");
+                boolean active = tag.equalsIgnoreCase(settings.selectedVibeVersion(fabric));
+                versions.remove(tag, fabric);
+                if (tag.equalsIgnoreCase(settings.pinnedVibeVersion(fabric))) settings.setPinnedVibeVersion(fabric, "");
                 if (active) {
-                    List<VersionStore.Installed> remaining = versions.listInstalled();
+                    List<VersionStore.Installed> remaining = versions.listInstalled(fabric);
                     if (remaining.isEmpty()) {
-                        versions.clearActive(modsDir());
-                        settings.setSelectedVibeVersion("");
+                        if (fabric) versions.clearActiveFabric();
+                        else versions.clearActive(modsDir());
                     } else {
-                        versions.select(remaining.get(0).tag, modsDir());
-                        changelog = versions.selectedNotes();
+                        selectInstalled(remaining.get(0), fabric);
                     }
                 }
                 refreshVersionList();
@@ -491,22 +499,19 @@ public final class LauncherController {
         if (refuseWhileRunning()) return;
         if (state != State.IDLE) return;
         lastFailure = null;
+        boolean fabric = mode.isFabric264();
         setState(State.PREPARING, I18n.t("Updating Vibe"), "", -1);
         task = worker.submit(() -> {
             try {
                 loadReleases();
-                ReleaseCatalog.Release newest = latestRelease();
+                ReleaseCatalog.Release newest = ReleaseCatalog.latest(releases, fabric);
                 if (newest == null) {
                     throw new LauncherException(ErrorCode.VIBE_DOWNLOAD,
                             I18n.t("No Vibe version could be found. Check your internet connection and refresh the version list."));
                 }
-                VersionStore.Installed installed = versions.installed(newest.tag);
-                if (installed == null) {
-                    requireSpace(Collections.singletonMap(paths.versions(), VERSION_SPACE));
-                    installed = versions.install(newest, progressRange(0, 0.9));
-                }
-                versions.select(installed.tag, modsDir());
-                settings.setPinnedVibeVersion("");
+                VersionStore.Installed installed = ensureVersion(newest, fabric, 0.9);
+                selectInstalled(installed, fabric);
+                settings.setPinnedVibeVersion(fabric, "");
                 refreshVersionList();
                 refreshNotes();
                 fire(Event.VERSIONS);
@@ -522,9 +527,10 @@ public final class LauncherController {
 
     /** Downloads the selected version again, e.g. after a damaged file. */
     public void reinstallVersion() {
+        boolean fabric = mode.isFabric264();
         final VersionStore.Installed selected = selectedVersion();
         if (selected == null) {
-            String pinnedTag = settings.pinnedVibeVersion();
+            String pinnedTag = settings.pinnedVibeVersion(fabric);
             if (pinnedTag.isEmpty()) updateVibeNow();
             else installVersion(release(pinnedTag));
             return;
@@ -542,9 +548,9 @@ public final class LauncherController {
                             I18n.t("No Vibe version could be found. Check your internet connection and refresh the version list."));
                 }
                 requireSpace(Collections.singletonMap(paths.versions(), VERSION_SPACE));
-                versions.remove(selected.tag);
-                VersionStore.Installed installed = versions.install(release, progressRange(0, 0.9));
-                versions.select(installed.tag, modsDir());
+                versions.remove(selected.tag, fabric);
+                VersionStore.Installed installed = ensureVersion(release, fabric, 0.9);
+                selectInstalled(installed, fabric);
                 refreshVersionList();
                 refreshNotes();
                 fire(Event.VERSIONS);
@@ -565,9 +571,11 @@ public final class LauncherController {
         setState(State.PREPARING, I18n.t("Repairing game files"), "", -1);
         task = worker.submit(() -> {
             try {
-                requireSpace(Collections.singletonMap(paths.minecraft(), MINECRAFT_SPACE));
-                runtime.repair(progressRange(0, 1));
-                notice(Notice.Level.SUCCESS, I18n.t("Game files repaired"), I18n.t("Minecraft, Forge and OptiFine were downloaded again."), null, null);
+                boolean fabric = mode.isFabric264();
+                requireSpace(Collections.singletonMap(fabric ? paths.minecraft264() : paths.minecraft(), MINECRAFT_SPACE));
+                if (fabric) fabricRuntime.repair(progressRange(0, 1));
+                else runtime.repair(progressRange(0, 1));
+                notice(Notice.Level.SUCCESS, I18n.t("Game files repaired"), null, null, null);
             } catch (Exception error) {
                 if (!LauncherException.cancelled(error) && !Thread.currentThread().isInterrupted()) {
                     fail(I18n.t("The game files could not be repaired"), error, ErrorCode.RUNTIME_INCOMPLETE, true, null, null);
@@ -627,7 +635,11 @@ public final class LauncherController {
     public void setMode(LaunchMode next) {
         mode = next;
         settings.setLaunchMode(next.name());
+        reloadAccounts();
         reloadMods();
+        refreshVersionList();
+        refreshNotes();
+        fire(Event.VERSIONS);
         fire(Event.SETTINGS);
     }
 
@@ -644,7 +656,9 @@ public final class LauncherController {
 
     public void reloadAccounts() {
         try {
-            accounts = AccountVault.read(profile.accounts());
+            accounts = AccountVault.read(mode.isFabric264()
+                    ? paths.profile264().resolve("config").resolve("vibe").resolve("accounts")
+                    : profile.accounts());
             accountsError = "";
             accountsCode = null;
         } catch (IOException error) {
@@ -662,7 +676,7 @@ public final class LauncherController {
 
     public void selectAccount(AccountVault.Account account) {
         settings.setSelectedAccount(account == null ? "" : account.uuid, account == null ? "" : account.name);
-        if (state == State.IDLE) writeBridge(LaunchMode.VIBE);
+        if (state == State.IDLE && !mode.isFabric264()) writeBridge(LaunchMode.VIBE);
         fire(Event.ACCOUNTS);
         refreshSkin();
     }
@@ -686,7 +700,7 @@ public final class LauncherController {
         });
     }
 
-    public void openAltManager() { launch(LaunchMode.ACCOUNTS); }
+    public void openAltManager() { launch(mode.isFabric264() ? LaunchMode.FABRIC_ACCOUNTS : LaunchMode.ACCOUNTS); }
 
     // ---- mods --------------------------------------------------------------
 
@@ -815,7 +829,8 @@ public final class LauncherController {
                     operation = prepareVibe ? I18n.t("Preparing Vibe") : I18n.t("Checking for updates");
                     setProgress(operation, "", -1);
                 }
-                if (prepareVibe) prepare(forLaunch);
+                boolean fabric = (runningMode == null ? mode : runningMode).isFabric264();
+                if (prepareVibe) prepare(forLaunch, fabric);
                 else loadReleases();
                 boolean start;
                 synchronized (queueLock) {
@@ -824,12 +839,16 @@ public final class LauncherController {
                     queueOpen = false;
                 }
                 if (start) {
-                    if (!prepareVibe) prepare(true);
+                    if (!prepareVibe || runningMode.isFabric264() != fabric) prepare(true, runningMode.isFabric264());
                     startGame();
                 }
-                else setState(State.IDLE, "", "", -1);
+                else {
+                    runningMode = null;
+                    setState(State.IDLE, "", "", -1);
+                }
             } catch (Exception error) {
                 closeQueue();
+                runningMode = null;
                 if (Thread.currentThread().isInterrupted() || LauncherException.cancelled(error)) {
                     setState(State.IDLE, "", "", -1);
                     console.append("[Launcher] Cancelled.");
@@ -853,9 +872,8 @@ public final class LauncherController {
      * With automatic updates the selected version is upgraded first; a failed
      * upgrade only warns, so an installed version still starts offline.
      */
-    private void prepare(boolean forLaunch) throws Exception {
-        LaunchMode targetMode = runningMode != null ? runningMode : mode;
-        if (targetMode != null && targetMode.isFabric264()) {
+    private void prepare(boolean forLaunch, boolean fabric) throws Exception {
+        if (fabric) {
             prepareFabric264(forLaunch);
             return;
         }
@@ -881,10 +899,13 @@ public final class LauncherController {
     }
 
     private void prepareFabric264(boolean forLaunch) throws Exception {
-        if (settings.followsLatestVibeVersion() || releases.isEmpty()) loadReleases();
-        ReleaseCatalog.Release fabricRelease = latestFabricRelease();
-        if (fabricRelease != null) {
-            versions.installFabric(fabricRelease, progressRange(0, 0.15));
+        if (settings.followsLatestVibeVersion(true) || releases.isEmpty()) loadReleases();
+        if (ReleaseCatalog.latest(releases, true) != null || !versions.listInstalled(true).isEmpty()
+                || !settings.pinnedVibeVersion(true).isEmpty()) {
+            versions.selectFabric(resolveVibeVersion(true));
+            refreshVersionList();
+            refreshNotes();
+            fire(Event.VERSIONS);
         } else {
             Path localJar = findLocalFabricJar();
             if (localJar != null) {
@@ -906,13 +927,6 @@ public final class LauncherController {
         if (!forLaunch) console.append("[Launcher] Vibe 26.4 (Fabric) is ready.");
     }
 
-    private ReleaseCatalog.Release latestFabricRelease() {
-        for (ReleaseCatalog.Release release : releases) {
-            if (release.fabricAsset != null) return release;
-        }
-        return null;
-    }
-
     private Path findLocalFabricJar() {
         Path[] candidates = new Path[] {
                 Paths.get("fabric", "build", "libs"),
@@ -932,17 +946,21 @@ public final class LauncherController {
     }
 
     private VersionStore.Installed resolveVibeVersion() throws IOException {
-        String pinnedTag = settings.pinnedVibeVersion();
-        String tag = pinnedTag.isEmpty() ? settings.selectedVibeVersion() : pinnedTag;
-        VersionStore.Installed installed = versions.installed(tag);
-        ReleaseCatalog.Release newest = latestRelease();
+        return resolveVibeVersion(false);
+    }
+
+    private VersionStore.Installed resolveVibeVersion(boolean fabric) throws IOException {
+        String pinnedTag = settings.pinnedVibeVersion(fabric);
+        String tag = pinnedTag.isEmpty() ? settings.selectedVibeVersion(fabric) : pinnedTag;
+        VersionStore.Installed installed = versions.installed(tag, fabric);
+        ReleaseCatalog.Release newest = ReleaseCatalog.latest(releases, fabric);
 
         if (installed != null) {
-            if (!settings.followsLatestVibeVersion() || newest == null || !Version.isNewer(newest.version(), installed.version)) {
+            if (!settings.followsLatestVibeVersion(fabric) || newest == null || !Version.isNewer(newest.version(), installed.version)) {
                 return installed;
             }
             try {
-                return ensureLaunchVersion(newest);
+                return ensureVersion(newest, fabric, 0.15);
             } catch (IOException error) {
                 if (LauncherException.cancelled(error)) throw error;
                 log.warn("Automatic Vibe update failed; keeping the installed version: " + Text.describe(error));
@@ -950,12 +968,12 @@ public final class LauncherController {
             }
         }
 
-        ReleaseCatalog.Release target = tag.isEmpty() || (settings.followsLatestVibeVersion() && newest != null)
+        ReleaseCatalog.Release target = tag.isEmpty() || (settings.followsLatestVibeVersion(fabric) && newest != null)
                 ? newest : release(tag);
-        if (target != null) return ensureLaunchVersion(target);
+        if (target != null && target.asset(fabric) != null) return ensureVersion(target, fabric, 0.15);
 
         if (pinnedTag.isEmpty()) {
-            List<VersionStore.Installed> known = versions.listInstalled();
+            List<VersionStore.Installed> known = versions.listInstalled(fabric);
             if (!known.isEmpty()) return known.get(0);
         }
         if (!tag.isEmpty()) {
@@ -968,11 +986,12 @@ public final class LauncherController {
         throw new LauncherException(ErrorCode.VIBE_DOWNLOAD, I18n.t("No Vibe version is installed. Pick one on the Versions page."));
     }
 
-    private VersionStore.Installed ensureLaunchVersion(ReleaseCatalog.Release release) throws IOException {
-        VersionStore.Installed installed = versions.installed(release.tag);
+    private VersionStore.Installed ensureVersion(ReleaseCatalog.Release release, boolean fabric, double progressEnd) throws IOException {
+        VersionStore.Installed installed = versions.installed(release.tag, fabric);
         if (installed != null) return installed;
         requireSpace(Collections.singletonMap(paths.versions(), VERSION_SPACE));
-        return versions.install(release, progressRange(0, 0.15));
+        Progress progress = progressRange(0, progressEnd);
+        return fabric ? versions.installFabric(release, progress) : versions.install(release, progress);
     }
 
     /** The game must not start while the link into mods/ is still being written. */
@@ -1018,6 +1037,7 @@ public final class LauncherController {
         final LaunchMode launchMode = runningMode == null ? LaunchMode.VIBE : runningMode;
         if (launchMode.isFabric264()) {
             Path java25 = Paths.get(settings.java25Home());
+            new GameProfile(paths.profile264()).writeBridge(launchMode, accountUuid(), settings.selectedName());
             GameSession.Request request = new GameSession.Request();
             String stamp = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss").format(new Date());
             request.logFile = paths.gameLogs().resolve(stamp + "-26.4.log");
@@ -1087,7 +1107,8 @@ public final class LauncherController {
                     setState(State.RUNNING, I18n.t("Vibe is running"), "", 1);
                     console.append("[Launcher] Minecraft is ready.");
                 } else {
-                    setState(State.STARTING, I18n.t("Starting Minecraft"), I18n.t("Forge is loading mods"), 0.05);
+                    setState(State.STARTING, I18n.t("Starting Minecraft"),
+                            I18n.t(mode.isFabric264() ? "Fabric is loading mods" : "Forge is loading mods"), 0.05);
                 }
             }
 

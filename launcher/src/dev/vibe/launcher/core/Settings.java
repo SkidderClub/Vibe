@@ -71,7 +71,9 @@ public final class Settings {
     public boolean autoUpdateLauncher() { return !"false".equals(get("autoUpdateLauncher", "true")); }
     public void setAutoUpdateLauncher(boolean value) { set("autoUpdateLauncher", Boolean.toString(value)); }
 
-    public boolean followsLatestVibeVersion() { return autoUpdate() && pinnedVibeVersion().isEmpty(); }
+    public boolean followsLatestVibeVersion() { return followsLatestVibeVersion(false); }
+
+    public boolean followsLatestVibeVersion(boolean fabric) { return autoUpdate() && pinnedVibeVersion(fabric).isEmpty(); }
 
     public boolean animations() { return !"false".equals(get("animations", "true")); }
     public void setAnimations(boolean value) { set("animations", Boolean.toString(value)); }
@@ -79,7 +81,7 @@ public final class Settings {
     public boolean espPreview() { return !"false".equals(get("espPreview", "true")); }
     public void setEspPreview(boolean value) { set("espPreview", Boolean.toString(value)); }
 
-    public String launchMode() { return get("launchMode", "VIBE"); }
+    public String launchMode() { return get("launchMode", "VIBE_26_4"); }
     public void setLaunchMode(String value) { set("launchMode", value); }
 
     public String selectedUuid() { return get("selectedUuid", ""); }
@@ -93,12 +95,16 @@ public final class Settings {
     // ---- installation state ----------------------------------------------
 
     /** Tag of the release currently active in the Minecraft mods directory. */
-    public String selectedVibeVersion() { return get("vibeVersion", ""); }
-    public void setSelectedVibeVersion(String value) { set("vibeVersion", value); }
+    public String selectedVibeVersion() { return selectedVibeVersion(false); }
+    public void setSelectedVibeVersion(String value) { setSelectedVibeVersion(false, value); }
+    public String selectedVibeVersion(boolean fabric) { return get(fabric ? "fabricVibeVersion" : "vibeVersion", ""); }
+    public void setSelectedVibeVersion(boolean fabric, String value) { set(fabric ? "fabricVibeVersion" : "vibeVersion", value); }
 
     /** Explicit selection of an older build, independent of the last installed update. */
-    public String pinnedVibeVersion() { return get("pinnedVibeVersion", ""); }
-    public void setPinnedVibeVersion(String value) { set("pinnedVibeVersion", value); }
+    public String pinnedVibeVersion() { return pinnedVibeVersion(false); }
+    public void setPinnedVibeVersion(String value) { setPinnedVibeVersion(false, value); }
+    public String pinnedVibeVersion(boolean fabric) { return get(fabric ? "pinnedFabricVibeVersion" : "pinnedVibeVersion", ""); }
+    public void setPinnedVibeVersion(boolean fabric, String value) { set(fabric ? "pinnedFabricVibeVersion" : "pinnedVibeVersion", value); }
 
     public String java8Home() { return get("java8Home", ""); }
     public void setJava8Home(String value) { set("java8Home", value); }
