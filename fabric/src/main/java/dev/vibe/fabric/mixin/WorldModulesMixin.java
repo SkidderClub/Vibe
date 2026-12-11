@@ -19,6 +19,12 @@ final class WorldModulesMixin {
     abstract static class Client {
         @Shadow private int rightClickDelay;
 
+        @Inject(method = "startAttack", at = @At("HEAD"))
+        private void vibe$manualAttack(CallbackInfoReturnable<Boolean> ci) { VibeFabric.MODULES.autoFish.manualAction(); }
+
+        @Inject(method = "startUseItem", at = @At("HEAD"))
+        private void vibe$manualUse(CallbackInfo ci) { VibeFabric.MODULES.autoFish.manualAction(); }
+
         @Inject(method = "getTickTargetMillis", at = @At("RETURN"), cancellable = true)
         private void vibe$localTimer(float fallback, CallbackInfoReturnable<Float> callback) {
             Minecraft client = (Minecraft)(Object)this;

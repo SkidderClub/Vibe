@@ -1,11 +1,9 @@
 package dev.vibe.hud;
 
 import dev.vibe.setting.*;
-import dev.vibe.ui.RenderUtils;
 import java.awt.Color;
 import java.util.*;
 import java.util.function.*;
-import net.minecraft.client.gui.FontRenderer;
 
 /** Native font metrics, with the same per-letter colors and soft glow as the ArrayList. */
 public final class HudTextStyle {
@@ -29,10 +27,20 @@ public final class HudTextStyle {
         if(mode.is("Static"))return color.getArgb();
         double phase=Math.floorMod(now,600000L)*speed.getDouble()/6000+index*.065;
         if(mode.is("Rainbow"))return color.getArgb()&0xFF000000|Color.HSBtoRGB((float)(phase%1),saturation.getFloat(),1)&0xFFFFFF;
-        return RenderUtils.blend(color.getArgb(),secondary.getArgb(),(float)(.5+.5*Math.sin(phase*Math.PI*2)));
+        int first = color.getArgb(), second = secondary.getArgb(), result = 0;
+        float amount = (float)(.5 + .5 * Math.sin(phase * Math.PI * 2));
+        for (int shift = 0; shift <= 24; shift += 8) {
+            int start = (first >>> shift) & 255, end = (second >>> shift) & 255;
+            result |= (int)(start + (end - start) * amount) << shift;
+        }
+        return result;
     }
-    public void draw(FontRenderer font,String text,float x,float y,float opacity,boolean shadow,long now){
-        try(TextGlowScope ignored=TextGlowScope.begin(glow.isEnabled()&&font.getClass()==FontRenderer.class)){
+    @FunctionalInterface public interface GlyphDrawer {
+        void draw(String text, float x, float y, int color);
+    }
+
+    public void draw(ToIntFunction<String> width, GlyphDrawer drawer, String text, float x, float y,
+                     float opacity, boolean shadow, long now) {
         for(int pass=0;pass<3;pass++){
             if(pass==0&&!glow.isEnabled()||pass==1&&!shadow)continue;
             float cursor=x;
@@ -40,13 +48,12 @@ public final class HudTextStyle {
                 String letter=text.substring(i,i+1);int base=colorAt(now,i),a=Math.round((base>>>24)*opacity);
                 if(a>=4){
                     if(pass==0){int ga=Math.round(a*glowStrength.getFloat()*.18F);float r=Math.min(1.25F,glowRadius.getFloat()*.35F);
-                        if(ga>=4)for(int n=0;n<4;n++){double angle=n*Math.PI/2;font.drawString(letter,cursor+(float)Math.cos(angle)*r,y+(float)Math.sin(angle)*r,ga<<24|base&0xFFFFFF,false);}
-                    }else if(pass==1)font.drawString(letter,cursor+1,y+1,a<<24|((base&0xFCFCFC)>>2),false);
-                    else font.drawString(letter,cursor,y,a<<24|base&0xFFFFFF,false);
+                        if(ga>=4)for(int n=0;n<4;n++){double angle=n*Math.PI/2;drawer.draw(letter,cursor+(float)Math.cos(angle)*r,y+(float)Math.sin(angle)*r,ga<<24|base&0xFFFFFF);}
+                    }else if(pass==1)drawer.draw(letter,cursor+1,y+1,a<<24|((base&0xFCFCFC)>>2));
+                    else drawer.draw(letter,cursor,y,a<<24|base&0xFFFFFF);
                 }
-                cursor+=font.getStringWidth(letter);
+                cursor+=width.applyAsInt(letter);
             }
-        }
         }
     }
 }

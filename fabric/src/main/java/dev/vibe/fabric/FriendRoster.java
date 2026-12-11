@@ -23,6 +23,7 @@ public final class FriendRoster {
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
     private final NavigableMap<String, Friend> entries = new TreeMap<>(Comparator.naturalOrder());
     private final Path path;
+    private long revision;
 
     FriendRoster(Path directory) { path = directory.resolve("friends.json"); }
 
@@ -45,6 +46,7 @@ public final class FriendRoster {
 
     public Friend find(String name) { return entries.get(key(name)); }
     public List<Friend> list() { return List.copyOf(entries.values()); }
+    public long revision() { return revision; }
 
     public void add(String input, String alias) throws IOException {
         String name = input.strip();
@@ -76,6 +78,7 @@ public final class FriendRoster {
             catch (AtomicMoveNotSupportedException ignored) { Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING); }
             entries.clear();
             entries.putAll(updated);
+            revision++;
         } finally { Files.deleteIfExists(temp); }
     }
 

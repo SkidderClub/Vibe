@@ -12,7 +12,7 @@ import net.minecraft.client.Minecraft;
 import org.lwjgl.input.Keyboard;
 
 /** Configurable on-screen telemetry panel showing Ping, TPS, CPS, BPS and client diagnostics. */
-public final class DebugInfoModule extends Module {
+public final class DebugInfoModule extends Module implements DebugInfoSnapshot.DisplayOptions {
 
     public static final String POS_TOP_LEFT = "Top Left";
     public static final String POS_TOP_RIGHT = "Top Right";
@@ -105,6 +105,16 @@ public final class DebugInfoModule extends Module {
     public BooleanSetting getHideInF3() { return hideInF3; }
     public ColorSetting getAccentColor() { return accentColor; }
     public NumberSetting getBackgroundAlpha() { return backgroundAlpha; }
+
+    @Override public boolean showMetric(String metric) {
+        for (dev.vibe.setting.Setting<?> setting : getSettings()) {
+            if (setting instanceof BooleanSetting && setting.getName().equals(metric))
+                return ((BooleanSetting) setting).isEnabled();
+        }
+        return false;
+    }
+
+    @Override public boolean colorValues() { return colorCoded.isEnabled(); }
 
     private static Minecraft safeMinecraft() {
         try {

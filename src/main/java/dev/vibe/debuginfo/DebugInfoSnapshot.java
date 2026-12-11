@@ -1,6 +1,5 @@
 package dev.vibe.debuginfo;
 
-import dev.vibe.module.impl.client.DebugInfoModule;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -10,6 +9,10 @@ import java.util.Locale;
  * Keeps formatting and color-threshold logic pure and independent of OpenGL.
  */
 public final class DebugInfoSnapshot {
+    public interface DisplayOptions {
+        boolean showMetric(String metric);
+        boolean colorValues();
+    }
 
     public static final int COLOR_NEUTRAL = 0xFFF1F5F9;
     public static final int COLOR_MUTED = 0xFF94A3B8;
@@ -121,78 +124,78 @@ public final class DebugInfoSnapshot {
     }
 
     /** Builds the ordered list of enabled telemetry rows for display. */
-    public List<DebugInfoEntry> buildEntries(DebugInfoModule module) {
+    public List<DebugInfoEntry> buildEntries(DisplayOptions module) {
         List<DebugInfoEntry> entries = new ArrayList<DebugInfoEntry>();
         if (module == null) {
             return entries;
         }
-        boolean colored = module.getColorCoded().isEnabled();
+        boolean colored = module.colorValues();
 
-        if (module.getShowPing().isEnabled()) {
+        if (module.showMetric("Ping")) {
             entries.add(new DebugInfoEntry("PING", formatPing(),
                     colored ? pingColor(singleplayer, pingMs) : COLOR_NEUTRAL));
         }
-        if (module.getShowTps().isEnabled()) {
+        if (module.showMetric("TPS")) {
             entries.add(new DebugInfoEntry("TPS", formatTps(),
                     colored ? tpsColor(tps) : COLOR_NEUTRAL));
         }
-        if (module.getShowCps().isEnabled()) {
+        if (module.showMetric("CPS")) {
             entries.add(new DebugInfoEntry("CPS", leftCps + " | " + rightCps, COLOR_NEUTRAL));
         }
-        if (module.getShowBps().isEnabled()) {
+        if (module.showMetric("BPS")) {
             entries.add(new DebugInfoEntry("BPS", format("%.2f b/s", bps), COLOR_NEUTRAL));
         }
-        if (module.getShowFps().isEnabled()) {
+        if (module.showMetric("FPS")) {
             entries.add(new DebugInfoEntry("FPS", fps + " fps",
                     colored ? fpsColor(fps) : COLOR_NEUTRAL));
         }
-        if (module.getShowCoords().isEnabled()) {
+        if (module.showMetric("Coordinates")) {
             entries.add(new DebugInfoEntry("XYZ", format("%.1f, %.1f, %.1f", posX, posY, posZ), COLOR_NEUTRAL));
         }
-        if (module.getShowFacing().isEnabled()) {
+        if (module.showMetric("Facing")) {
             float wrappedYaw = wrapDegrees(yaw);
             entries.add(new DebugInfoEntry("FACING",
                     cardinalDirection(wrappedYaw) + format(" (%.1f / %.1f)", wrappedYaw, pitch),
                     COLOR_NEUTRAL));
         }
-        if (module.getShowTimer().isEnabled()) {
+        if (module.showMetric("Timer")) {
             entries.add(new DebugInfoEntry("TIMER", format("%.2fx", timerSpeed),
                     colored ? timerColor(timerSpeed) : COLOR_NEUTRAL));
         }
-        if (module.getShowPackets().isEnabled()) {
+        if (module.showMetric("Packets")) {
             entries.add(new DebugInfoEntry("PACKETS",
                     txPackets + " TX / " + rxPackets + " RX", COLOR_NEUTRAL));
         }
-        if (module.getShowMemory().isEnabled()) {
+        if (module.showMetric("Memory")) {
             int percent = (int) Math.min(100L, Math.round(usedMemoryMb * 100.0D / maxMemoryMb));
             entries.add(new DebugInfoEntry("RAM",
                     usedMemoryMb + " / " + maxMemoryMb + " MB (" + percent + "%)",
                     colored ? memoryColor(percent) : COLOR_NEUTRAL));
         }
-        if (module.getShowServer().isEnabled()) {
+        if (module.showMetric("Server")) {
             String host = singleplayer ? "Singleplayer"
                     : (serverAddress.isEmpty() ? "Unknown" : serverAddress);
             entries.add(new DebugInfoEntry("SERVER", host, COLOR_NEUTRAL));
         }
-        if (module.getShowBiome().isEnabled()) {
+        if (module.showMetric("Biome")) {
             entries.add(new DebugInfoEntry("BIOME", biomeName.isEmpty() ? "--" : biomeName, COLOR_NEUTRAL));
         }
-        if (module.getShowEntities().isEnabled()) {
+        if (module.showMetric("Entities")) {
             entries.add(new DebugInfoEntry("ENTITIES",
                     loadedEntities + " (" + loadedPlayers + " players)", COLOR_NEUTRAL));
         }
-        if (module.getShowPlayerState().isEnabled()) {
+        if (module.showMetric("Player State")) {
             String state = (onGround ? "Ground" : "Air")
                     + format(" | Y %+.2f", motionY)
                     + (hurtTime > 0 ? " | Hurt " + hurtTime : "");
             int color = colored && hurtTime > 0 ? COLOR_BAD : COLOR_NEUTRAL;
             entries.add(new DebugInfoEntry("STATE", state, color));
         }
-        if (module.getShowChunk().isEnabled()) {
+        if (module.showMetric("Chunk & Light")) {
             entries.add(new DebugInfoEntry("CHUNK",
                     chunkX + ", " + chunkZ + " | Light " + skyLight + "/" + blockLight, COLOR_NEUTRAL));
         }
-        if (module.getShowModules().isEnabled()) {
+        if (module.showMetric("Active Modules")) {
             entries.add(new DebugInfoEntry("MODULES", enabledModules + " / " + totalModules, COLOR_NEUTRAL));
         }
         return entries;

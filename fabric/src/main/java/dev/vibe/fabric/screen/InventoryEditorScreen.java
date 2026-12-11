@@ -50,7 +50,7 @@ public final class InventoryEditorScreen extends Screen {
         var pose = graphics.pose();
         pose.pushMatrix().translate(left, top).scale(scale);
         try {
-            SkeetToolPaint.window(graphics, font, 0, 0, WIDTH - 4, HEIGHT - 4, "Inventory editor", "drag category • right click clears");
+            SkeetToolPaint.window(graphics, font, 0, 0, WIDTH - 4, HEIGHT - 4, "Inventory editor", "drag category - right click clears");
             text(graphics, "Drag a category into a slot • right click clears • barrier keeps it free", 10, 27, SkeetToolPaint.MUTED);
             SkeetToolPaint.panel(graphics, font, 7, 38, 156, HEIGHT - 48, "Placeholders");
             SkeetToolPaint.panel(graphics, font, 166, 38, 188, 120, "Inventory");

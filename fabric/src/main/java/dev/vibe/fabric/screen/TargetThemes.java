@@ -256,7 +256,8 @@ final class TargetThemes {
             var toward = player.position().subtract(client.player.position());
             float yaw = (float)Math.toDegrees(Math.atan2(toward.z, toward.x)) - 90;
             float angle = Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - client.player.getYRot()));
-            return new Data(player, player.getGameProfile(), player.getName().getString(), player.getHealth(),
+            var name = dev.vibe.fabric.VibeFabric.MODULES.nameProtect.displayName(client, player.getGameProfile().name());
+            return new Data(player, player.getGameProfile(), name, player.getHealth(),
                     player.getMaxHealth(), absorption ? player.getAbsorptionAmount() : 0, player.hurtTime, ping, ratio,
                     client.player.getHealth() + client.player.getAbsorptionAmount(), angle, toward.length());
         }

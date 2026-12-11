@@ -71,6 +71,12 @@ abstract class LocalPlayerMixin {
     private Vec2 vibe$moveInRequestedDirection(Vec2 original) {
         return MoveFix.movement((LocalPlayer) (Object) this, original);
     }
+
+    @ModifyExpressionValue(method = "modifyInput", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;itemUseSpeedMultiplier()F"))
+    private float vibe$itemUseMovement(float original) {
+        return VibeFabric.MODULES.noSlow.multiplier((LocalPlayer)(Object)this, original);
+    }
     @ModifyExpressionValue(method = "sendChanges", at = @At(value = "FIELD",
             target = "Lnet/minecraft/client/player/ClientInput;keyPresses:Lnet/minecraft/world/entity/player/Input;"))
     private Input vibe$correctSentMovement(Input original) {

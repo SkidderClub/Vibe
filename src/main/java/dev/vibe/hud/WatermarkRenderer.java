@@ -53,7 +53,12 @@ final class WatermarkRenderer {
     void draw(HudModule hud,FontRenderer font,Layout layout,float x,float y){
         WatermarkSettings s=hud.watermark;long now=System.currentTimeMillis();
         for(Piece p:layout.pieces){
-            if(p.kind==0)s.client.draw(font,p.text,x+p.x,y+p.y,1,s.shadow.isEnabled(),now);
+            if(p.kind==0){
+                try(TextGlowScope ignored=TextGlowScope.begin(s.client.glow.isEnabled()&&font.getClass()==FontRenderer.class)){
+                    s.client.draw(font::getStringWidth,(glyph,gx,gy,color)->font.drawString(glyph,gx,gy,color,false),
+                            p.text,x+p.x,y+p.y,1,s.shadow.isEnabled(),now);
+                }
+            }
             else{int color=p.kind==1?s.tags.getArgb():s.separatorColor.getArgb();if((color>>>24)>=4)font.drawString(p.text,x+p.x,y+p.y,color,s.shadow.isEnabled());}
         }
     }

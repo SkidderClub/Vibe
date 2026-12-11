@@ -10,6 +10,7 @@ import dev.vibe.fabric.screen.HudLayout.Element;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -26,6 +27,7 @@ public final class HudEditor extends Screen {
     private Element dragging;
     private Slider activeSlider;
     private HudColorPicker colorPicker;
+    private Option expandedOption;
     private Area window, elements, stage, canvas, inspector, scaleCard, themeCard, footer;
     private double startMouseX, startMouseY;
     private float previewScale;
@@ -135,22 +137,35 @@ public final class HudEditor extends Screen {
         int top = inspector.y + IDENTITY + 4;
         if (scaleCard.x == inspector.x) top = themeCard.bottom() + 4;
         var options = hud.options(selected).stream().filter(Option::visible).toList();
-        int height = options.stream().mapToInt(option -> option.numeric() ? 28 : 22).sum();
+        int height = options.stream().mapToInt(option -> optionHeight(option)
+                + (option == expandedOption ? option.choices().size() * 18 : 0)).sum();
         settingsLimit = Math.max(0, height - (inspector.bottom() - top));
         settingsScroll = Math.clamp(settingsScroll, 0, settingsLimit);
         int y = top - settingsScroll;
         for (Option option : options) {
-            int step = option.numeric() ? 28 : 22;
+            int step = optionHeight(option);
             if (y >= top && y + step <= inspector.bottom()) {
                 draws.add(new SettingDraw(option, y, step - 3));
                 if (option.numeric()) sliders.add(new Slider(option, inspector.x + 9, inspector.right() - 11, y + 20));
-                else if (option.color()) {
+                else if (option.editableText()) {
+                    var box = new EditBox(font, inspector.x + 8, y + 15, inspector.w - 20, 15, Component.literal(option.label()));
+                    box.setMaxLength(option.maxLength());
+                    box.setValue(option.value());
+                    box.setResponder(option::set);
+                    addRenderableWidget(box);
+                } else if (option.color()) {
                     int row = y;
                     button(inspector.x, y, inspector.w - 4, step - 3, option.label(), "", false,
                             () -> colorPicker = new HudColorPicker(option, inspector.x + 8,
                                     Math.clamp(row, 30, Math.max(30, height - 108)), inspector.w - 24));
                 }
-                else {
+                else if (option.multi()) {
+                    String label = option.label() + " · " + option.display();
+                    button(inspector.x, y, inspector.w - 4, step - 3, label, label, expandedOption == option, () -> {
+                        expandedOption = expandedOption == option ? null : option;
+                        rebuildWidgets();
+                    });
+                } else {
                     String text = option.choices().equals(List.of("Off", "On"))
                             ? option.label() : option.label() + " · " + option.value();
                     button(inspector.x, y, inspector.w - 4, step - 3, text, text, option.on(),
@@ -158,7 +173,21 @@ public final class HudEditor extends Screen {
                 }
             }
             y += step;
+            if (expandedOption == option) for (String choice : option.choices()) {
+                if (y >= top && y + 17 <= inspector.bottom()) {
+                    boolean checked = option.selected(choice);
+                    button(inspector.x + 6, y, inspector.w - 10, 16, choice, choice, checked, () -> {
+                        option.toggle(choice);
+                        changed();
+                    });
+                }
+                y += 18;
+            }
         }
+    }
+
+    private static int optionHeight(Option option) {
+        return option.editableText() ? 33 : option.numeric() ? 28 : 22;
     }
 
     private void button(int x, int y, int w, int h, String label, String title, boolean active, Runnable action) {
@@ -179,6 +208,7 @@ public final class HudEditor extends Screen {
     private void choose(Element element) {
         if (selected != element) {
             themesOpen = false;
+            expandedOption = null;
             settingsScroll = 0;
         }
         selected = element;
@@ -226,6 +256,10 @@ public final class HudEditor extends Screen {
             left(graphics, COMPACT, draw.option.label(), inspector.x + 8, draw.y, inspector.w - 45, 17, Glass.TEXT);
             left(graphics, COMPACT, draw.option.value(), inspector.right() - 34, draw.y, 27, 17, Glass.MUTED);
         }
+        for (SettingDraw draw : draws) if (draw.option.editableText()) {
+            surface(graphics, new Area(inspector.x, draw.y, inspector.w - 4, draw.height));
+            left(graphics, COMPACT, draw.option.label(), inspector.x + 8, draw.y, inspector.w - 16, 15, Glass.TEXT);
+        }
         for (Slider slider : sliders) drawSlider(graphics, slider);
         surface(graphics, footer);
         int accent = MenuBackdrops.accent();
@@ -250,6 +284,8 @@ public final class HudEditor extends Screen {
     }
 
     private void preview(GuiGraphicsExtractor g) {
+        hud.watermark.measure(minecraft, width, true);
+        hud.array.measure(font, height, true);
         surface(g, stage);
         Glass.round(g, canvas.x - 1, canvas.y - 1, canvas.w + 2, canvas.h + 2, 4, 0x95607989);
         Glass.round(g, canvas.x, canvas.y, canvas.w, canvas.h, 3, 0xe50a131d);
@@ -281,7 +317,8 @@ public final class HudEditor extends Screen {
     private void drawSlider(GuiGraphicsExtractor g, Slider s) {
         int w = s.right - s.left;
         if (w < 3) return;
-        int begun = (int)Math.round(w * (s.option.number() - s.option.minimum()) / Math.max(1, s.option.maximum() - s.option.minimum()));
+        double span = s.option.maximum() - s.option.minimum();
+        int begun = span <= 0 ? 0 : (int)Math.round(w * (s.option.decimal() - s.option.minimum()) / span);
         int accent = MenuBackdrops.accent();
         Glass.round(g, s.left, s.y - 1, w, 3, 1, 0x9d293d4b);
         if (begun > 0) Glass.round(g, s.left, s.y - 1, begun, 3, 1, accent);

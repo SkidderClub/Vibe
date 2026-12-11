@@ -1,6 +1,7 @@
 package dev.vibe.module.impl.meme;
 
 import dev.vibe.features.FeatureModule;
+import dev.vibe.features.BigbrainProportions;
 import dev.vibe.module.Category;
 import dev.vibe.module.Module;
 import net.minecraft.client.model.ModelBiped;
@@ -15,7 +16,7 @@ import net.minecraft.entity.player.EntityPlayer;
 
 /** Render-only proportions; vanilla poses (including Bobblehead) remain intact. */
 public final class BigbrainModule extends Module {
-    public static final float HEAD_SCALE=1.7F, BODY_SCALE=.6F;
+    public static final float HEAD_SCALE=BigbrainProportions.HEAD, BODY_SCALE=BigbrainProportions.BODY;
 
     public BigbrainModule(){super("Bigbrain","Give players and mobs big heads and tiny bodies",Category.MEME,0);}
 
