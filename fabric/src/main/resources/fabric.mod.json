@@ -16,5 +16,8 @@
     "fabric-api": "*",
     "minecraft": "26.4",
     "java": ">=25"
+  },
+  "suggests": {
+    "viafabricplus": "*"
   }
 }

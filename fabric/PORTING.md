@@ -2,6 +2,25 @@
 
 This comparison uses the 1.8.9 module registry at `1968377`. A registered counterpart means Fabric exposes the module under its Legacy name. Settings, modes, rendering and behavior need their own checks.
 
+## What remains on main
+
+This audit includes the features merged in [PR #23](https://github.com/SkidderClub/Vibe/pull/23) and the protocol picker from PR #24.
+
+| Area | Fabric on main | Remaining work |
+| --- | --- | --- |
+| Chat commands | Dot commands, local history, Tab cycling, config and module commands, and the hidden Easter egg command. | Match vanilla completion behavior and port the Scripts commands with their runtime. |
+| Easter eggs | Shared dates and test commands, April 1 startup quiz, Halloween, Christmas, New Year and Lunar New Year, April overlays, and Pirate Token. | Compare each effect with Legacy in game, including triggering conditions and rendering. |
+| Configs | JSON profiles, session recovery, selective loading, and online profiles. Older Fabric properties files can still be imported. | Complete Legacy keybind and HUD layout migration, preserve all unported settings, and integrate local Chatter rules with named profiles. |
+| Extensions | Fabric extension JAR discovery, module registration, cleanup and callbacks, plus skin and friend provider interfaces. | Port the example and Cosmetica extensions, friend cosmetic controls, model and cape handling, resource packs, and activity callbacks. |
+| ViaFabricPlus | Optional Lavalamp protocol picker in Multiplayer. | Verify connection translation with a 26.4-compatible upstream build. |
+| HUD, menus and ClickGUI | All 34 HUD element names and all 14 ClickGUI theme names are available. | Compare actual settings, geometry and rendering. Priorities are refinements to Adjust, Augustus, Breeze and Wurst controls, HUD glass blur and refraction, full theme editing and previews, and Alt Manager/Multiplayer layout and transitions. |
+
+### ViaFabricPlus integration
+
+The Lavalamp **Protocol version** picker is in Multiplayer. Install a 26.4-compatible ViaFabricPlus JAR in the Fabric instance's `mods` directory and restart to enable protocol search and selection. ViaFabricPlus controls the actual translation. The picker shows installation information when the mod is absent.
+
+ViaFabricPlus lists 26.3 as its latest supported client release. The upstream 26.4 build failed to resolve its translation dependencies, so live protocol changes and connections are awaiting a compatible build. [ViaFabricPlus releases](https://github.com/ViaVersion/ViaFabricPlus/releases) · [26.4 build](https://github.com/ViaVersion/ViaFabricPlus/actions/runs/48617152898)
+
 | Category | Legacy registrations | Fabric counterparts | Missing registrations |
 | --- | ---: | ---: | ---: |
 | Combat | 23 | 23 | 0 |
@@ -35,7 +54,6 @@ All Combat, Visual, Movement, World, and Client module registrations from Legacy
 - **NameProtect.** Uses Legacy display aliases and text color settings in vanilla and custom chat, the tab list, the Dynamic Island, the Watermark and TargetHUD. The Watermark animates the text color and glow. Chat colors are chosen when messages are wrapped. ESP, world nameplates and the remaining HUD name labels still need integration.
 - **DebugInfo.** Uses the Legacy rows, value thresholds, defaults and panel layout. Packet counts use the modern connection's rolling averages.
 - **Menus.** The gamertag screen and language picker use Legacy identity and flag assets. The title screen uses the Legacy language flag and expandable changelog. Theme customization, transitions and per-screen parity in multiplayer and account screens still need work.
-- **Profiles.** Fabric stores client options in its own properties format. Legacy profiles and HUD layouts are JSON.
 - **Inventory Editor.** Layout rules and saved slot assignments share the Legacy codec. Draw Position depends on Inventory Manager and ChestStealer, which are still missing.
 - **Friend Editor.** The Skeet roster and equipment preview are available. Cosmetic preset selection needs the Legacy extension service to be ported.
 - **Skeet editors and board games.** These screens use Legacy placement, palette and optional particles. Blur is still missing. Chess, Tic Tac Toe and 4 Wins share Legacy's rule engines, move history, robot opponents and invitation text.

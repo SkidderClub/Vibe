@@ -33,7 +33,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
     private List<ServerSelectionList.Entry> allEntries = List.of();
     private List<ServerSelectionList.Entry> filteredEntries = List.of();
     private String query = "";
-    private int accountX, accountWidth;
+    private int accountX, searchWidth;
 
     public VibeMultiplayer(Screen parent) { super(parent); }
 
@@ -59,11 +59,8 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         search.setValue(query);
         search.setResponder(value -> { query = value; filter(); });
         addRenderableWidget(search);
-        if (!dev.vibe.fabric.miniblox.FabricMiniblox.isViaFabricPlusLoaded()) {
-            viaButton = addRenderableWidget(new Glass.Control(MenuBackdrops.theme(), 0, 0, 132, 27,
-                    "ViaFabricPlus", false, () -> minecraft.gui.setScreen(new MinibloxConnectScreen(this)))
-                    .title("ViaFabricPlus").detail("26.4 pending", 8));
-        }
+        viaButton = addRenderableWidget(new Glass.Control(Glass.Theme.LAVALAMP, 0, 0, 110, 24,
+                "Protocol version", false, () -> minecraft.gui.setScreen(new ViaFabricProtocolScreen(this))));
         accountButton = addRenderableWidget(new Glass.Control(MenuBackdrops.theme(), 0, 0, 200, 27,
                 "Alt Manager", false, () -> minecraft.gui.setScreen(new AccountsScreen(this)))
                 .title(minecraft.getUser().getName()).detail(layout.compact ? "Accounts" : "Switch account", 23));
@@ -79,6 +76,11 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
     @Override protected void repositionElements() {
         layout = new ServerBrowserLayout(width, height);
         super.repositionElements();
+        for (var widget : List.copyOf(children())) {
+            if (widget instanceof Button button && button.getMessage().getString().equals("ViaFabricPlus")) {
+                removeWidget(button);
+            }
+        }
         applyLayout();
     }
 
@@ -91,17 +93,25 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         if (serverSelectionList != null) {
             serverSelectionList.updateSizeAndPosition(layout.listW, layout.listH, layout.listX, layout.listY);
         }
-        if (search != null) {
-            search.setRectangle(layout.listW - 44, 13, layout.listX + 27, layout.listY - 23);
-        }
-        accountWidth = layout.compact ? 128 : 200;
+        int accountWidth = layout.compact ? 128 : 200;
         accountX = layout.x + layout.w - accountWidth - 16;
         if (accountButton != null) {
             accountButton.setRectangle(accountWidth, 27, accountX, layout.y + 8);
         }
+        searchWidth = layout.listW;
         if (viaButton != null) {
-            viaButton.setVisible(!layout.compact);
-            viaButton.setRectangle(132, 27, accountX - 140, layout.y + 8);
+            int buttonWidth = Math.min(110, layout.listW / 2);
+            int buttonX = accountX - buttonWidth - 8;
+            int buttonY = layout.y + 9;
+            if (buttonX < layout.x + 123) {
+                searchWidth -= buttonWidth + 8;
+                buttonX = layout.listX + searchWidth + 8;
+                buttonY = layout.listY - 30;
+            }
+            viaButton.setRectangle(buttonWidth, 24, buttonX, buttonY);
+        }
+        if (search != null) {
+            search.setRectangle(Math.max(1, searchWidth - 44), 13, layout.listX + 27, layout.listY - 23);
         }
     }
 
@@ -146,10 +156,11 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         Glass.panel(graphics, theme, layout.x, layout.y, layout.w, layout.h);
         LegacyMenuFont.TITLE.draw(graphics, "Multiplayer", layout.x + 18, layout.y + 10, Glass.TEXT);
         int searchY = layout.listY - 30;
-        Glass.field(graphics, theme, layout.listX, searchY, layout.listW, 24, search.isFocused());
+        Glass.field(graphics, theme, layout.listX, searchY, searchWidth, 24, search.isFocused());
         LegacyMenuFont.BODY.draw(graphics, "⌕", layout.listX + 10, searchY + 7, Glass.MUTED);
         if (query.isEmpty() && !search.isFocused()) {
-            LegacyMenuFont.BODY.draw(graphics, "Search servers", layout.listX + 28, searchY + 7, Glass.MUTED);
+            LegacyMenuFont.BODY.draw(graphics, LegacyMenuFont.BODY.fit("Search servers", Math.max(0, searchWidth - 34)),
+                    layout.listX + 28, searchY + 7, Glass.MUTED);
         }
         if (filteredEntries.isEmpty()) {
             LegacyMenuFont.BODY.draw(graphics, query.isBlank() ? "Your next world starts here" : "No matching servers",
