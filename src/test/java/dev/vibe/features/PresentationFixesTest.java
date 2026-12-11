@@ -43,7 +43,9 @@ public class PresentationFixesTest {
         }finally{buffer.put(f.mc.gameSettings.keyBindForward.getKeyCode(),previous);PathTestFixture.set(Keyboard.class,null,"created",old);e.setEnabled(false);}
     }}
     @Test public void disablingBobbleheadRestoresHeadAndSkinLayerWithoutAccumulating()throws Exception{try(dev.vibe.inventory.AutomationFixture f=new dev.vibe.inventory.AutomationFixture()){
-        BobbleheadModule b=new BobbleheadModule();f.base.modules.registerDynamic(b);b.setEnabled(true);PathTestFixture.set(BobbleheadModule.class,b,"roll",.3F);
+        BobbleheadModule b=new BobbleheadModule();f.base.modules.registerDynamic(b);b.setEnabled(true);
+        b.tick();f.player.rotationYaw+=35F;b.tick();
+        assertTrue("Turning should move the head", Math.abs(b.roll()) > .01F);
         ModelPlayer model=new ModelPlayer(0,false);model.bipedHead.rotateAngleZ=.04F;
         for(int i=0;i<8;i++){EmotePoses.apply(model);assertEquals(.04F+b.roll(),model.bipedHead.rotateAngleZ,.0001F);EmotePoses.before(model);assertEquals(.04F,model.bipedHead.rotateAngleZ,.0001F);}
         EmotePoses.apply(model);b.setEnabled(false);EmotePoses.before(model);assertEquals(.04F,model.bipedHead.rotateAngleZ,.0001F);assertEquals(.04F,model.bipedHeadwear.rotateAngleZ,.0001F);

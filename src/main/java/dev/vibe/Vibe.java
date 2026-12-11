@@ -12,6 +12,7 @@ import dev.vibe.extension.ExtensionManager;
 import dev.vibe.friend.FriendManager;
 import dev.vibe.hud.HudManager;
 import dev.vibe.identity.ClientIdentity;
+import dev.vibe.language.LanguageManager;
 import dev.vibe.module.Module;
 import dev.vibe.module.ModuleManager;
 import dev.vibe.module.impl.client.ClickGuiModule;
@@ -41,6 +42,18 @@ public final class Vibe {
     public static final String VERSION = BuildInfo.VERSION;
 
     private static Vibe instance;
+
+    static {
+        LanguageManager.bind(() -> {
+            Vibe client = getInstance();
+            if (client == null) return "English";
+            if (client.moduleManager == null) {
+                return client.identity == null ? "English" : client.identity.getLanguage();
+            }
+            LanguageModule language = client.moduleManager.getModule(LanguageModule.class);
+            return language == null ? "English" : language.getLanguage().getValue();
+        });
+    }
 
     private final Minecraft minecraft = Minecraft.getMinecraft();
     private ModuleManager moduleManager;
@@ -81,10 +94,6 @@ public final class Vibe {
         statistics.recordLaunch();
         config = new VibeConfig(event.getModConfigurationDirectory());
         identity = new ClientIdentity(minecraft.mcDataDir);
-        dev.vibe.language.LanguageManager.bind(() -> {
-            LanguageModule selected = moduleManager == null ? null : moduleManager.getModule(LanguageModule.class);
-            return selected == null ? identity.getLanguage() : selected.getLanguage().getValue();
-        });
         friendManager = new FriendManager(event.getModConfigurationDirectory());
         targetManager = new TargetManager(event.getModConfigurationDirectory());
         hudManager = new HudManager(event.getModConfigurationDirectory());

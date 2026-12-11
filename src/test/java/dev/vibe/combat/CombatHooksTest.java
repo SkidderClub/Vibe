@@ -29,6 +29,7 @@ public class CombatHooksTest {
     private static final String LIVING = "net.minecraft.entity.EntityLivingBase";
     private static final String SCAFFOLD = "dev/vibe/module/impl/world/ScaffoldModule";
     private static final String BED_AURA = "dev/vibe/module/impl/world/BedAuraModule";
+    private static final String BED_DEFENDER = "dev/vibe/module/impl/world/BedDefenderModule";
     private static final String RENDERER = "net.minecraft.client.renderer.entity.RenderPlayer";
     private static final String AUTO_TOOL = "dev/vibe/module/impl/world/AutoToolModule";
 
@@ -91,8 +92,9 @@ public class CombatHooksTest {
         assertEquals(2,calls(wrapper,"finishInputHook","dev/vibe/module/impl/combat/AutoBuffModule"));
         MethodNode method = method(node, "vibe$hotbar$"+(obfuscated ? "s" : "runTick"), "()V");
         verify(node, method);
-        assertEquals(2, calls(method, "prepareInputHook"));
+        assertEquals(3, calls(method, "prepareInputHook"));
         assertEquals(1, calls(method, "prepareInputHook", BED_AURA));
+        assertEquals(1, calls(method, "prepareInputHook", BED_DEFENDER));
         assertEquals(1, calls(method, "allowInputHook"));
         assertTrue(calls(method, "guiClickCounterHook") >= 1);
         int hook = callIndex(method, "prepareInputHook");
@@ -123,6 +125,10 @@ public class CombatHooksTest {
         assertTrue(bedPrepare < callIndex(method,obfuscated ? "aw" : "clickMouse",node.name));
         if (!obfuscated) assertTrue(finish < callIndex(method,"updateEntities","net/minecraft/client/multiplayer/WorldClient"));
         AbstractInsnNode next = method.instructions.get(bedPrepare).getNext();
+        assertTrue(next instanceof MethodInsnNode);
+        assertEquals("prepareInputHook", ((MethodInsnNode) next).name);
+        assertEquals(BED_DEFENDER, ((MethodInsnNode) next).owner);
+        next = next.getNext();
         assertTrue(next instanceof MethodInsnNode);
         assertEquals("prepareClickHook", ((MethodInsnNode) next).name);
         assertEquals("dev/vibe/module/impl/movement/AntiAFKModule", ((MethodInsnNode) next).owner);
