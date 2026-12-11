@@ -1,5 +1,6 @@
 package dev.vibe.fabric.render;
 
+import dev.vibe.camera.PerspectiveTransition;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.VisualModules;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
@@ -9,6 +10,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -18,12 +20,10 @@ public final class CameraControls {
     private ClientLevel world;
     private Vec3 position = Vec3.ZERO, previous = Vec3.ZERO;
     private float yaw, pitch;
-    private boolean flying, looking, latched, reviewing;
-    private Vec3 previousOffset, startOffset;
-    private float previousYaw, previousPitch, startYaw, startPitch;
-    private boolean previousDetached;
-    private CameraType previousPerspective;
-    private long started;
+    private boolean flying, looking, reviewing;
+    private Entity lookPlayer;
+    private Entity perspectivePlayer;
+    private final PerspectiveTransition perspective = new PerspectiveTransition();
     private long playbackStarted;
     private java.util.List<CameraRoute.Pose> route = java.util.List.of();
     private final java.util.ArrayDeque<Vec3> trail = new java.util.ArrayDeque<>();
@@ -31,25 +31,39 @@ public final class CameraControls {
     public void tick(Minecraft client) {
         if (world != client.level) {
             world = client.level;
-            flying = looking = latched = reviewing = false;
-            previousOffset = startOffset = null;
-            previousPerspective = null;
+            flying = looking = reviewing = false;
+            perspectivePlayer = null;
             trail.clear();
             stopPath();
         }
-        if (world == null || client.player == null) return;
         var player = client.player;
+        if (lookPlayer != null && player != lookPlayer) {
+            OPTIONS.freeLook.enabled().set("Off");
+            lookPlayer = null;
+        }
+        if (world == null || player == null) return;
         var review = client.gui.screen() instanceof dev.vibe.fabric.screen.WorldTools.DeathReview shown ? shown : null;
         reviewing = review != null && player.isDeadOrDying();
         boolean wantFly = reviewing || OPTIONS.freecam.active() && player.isAlive();
-        boolean wantLook = !wantFly && OPTIONS.freeLook.active()
-                && (OPTIONS.freeLookHold.on() ? VibeFabric.freeLookKeyDown() : latched || VibeFabric.freeLookUnbound());
+        if (OPTIONS.freeLook.active() && client.gui.screen() == null && !client.mouseHandler.isMouseGrabbed()) {
+            OPTIONS.freeLook.enabled().set("Off");
+        }
+        if (OPTIONS.freeLook.active() && lookPlayer == null) {
+            lookPlayer = player;
+            if (!wantFly) {
+                yaw = player.getYRot();
+                pitch = player.getXRot();
+            }
+        } else if (!OPTIONS.freeLook.active()) {
+            lookPlayer = null;
+        }
+        boolean wantLook = !wantFly && lookPlayer == player && client.gui.screen() == null
+                && client.mouseHandler.isMouseGrabbed();
         if (wantFly && !flying || wantLook && !looking) {
             position = previous = client.gameRenderer.mainCamera().position();
             if (position.distanceToSqr(player.getEyePosition()) > 60) position = previous = player.getEyePosition();
             yaw = player.getYRot();
             pitch = player.getXRot();
-            startOffset = previousOffset = null;
             trail.clear();
         }
         flying = wantFly;
@@ -115,7 +129,6 @@ public final class CameraControls {
         while (trail.size() > 44) trail.removeFirst();
     }
 
-    public void toggleLook() { latched = !latched; }
     public boolean flying() { return flying; }
 
     public boolean turn(double x, double y) {
@@ -125,10 +138,15 @@ public final class CameraControls {
         return true;
     }
 
-    public Transform update(Minecraft client, float partial, Vec3 nativePos, float nativeYaw, float nativePitch, boolean detached) {
-        if (client.player == null || client.getCameraEntity() != client.player) return null;
+    public Transform update(Minecraft client, float partial, Vec3 nativePos, float nativeYaw, float nativePitch, float eyeHeight) {
+        var player = client.player;
+        if (player == null || client.getCameraEntity() != player) {
+            perspectivePlayer = null;
+            return null;
+        }
         var type = client.options.getCameraType();
         if (flying) {
+            perspectivePlayer = null;
             Vec3 from = previous.lerp(position, partial);
             float a = yaw, b = pitch;
             if (!reviewing && !type.isFirstPerson()) {
@@ -138,8 +156,9 @@ public final class CameraControls {
             }
             return new Transform(from, a, b, true);
         }
-        Vec3 eyes = client.player.getEyePosition(partial);
+        Vec3 eyes = player.getPosition(partial).add(0, eyeHeight, 0);
         if (looking) {
+            perspectivePlayer = null;
             float a = yaw, b = pitch;
             Vec3 from = eyes;
             if (!reviewing && !type.isFirstPerson()) {
@@ -147,46 +166,38 @@ public final class CameraControls {
                 from = limit(client, eyes, type.isMirrored() ? eyes.add(look.scale(4)) : eyes.subtract(look.scale(4)));
                 if (type.isMirrored()) { a += 180; b = -b; }
             }
-            previousOffset = null;
             return new Transform(from, a, b, !type.isFirstPerson());
         }
 
-        Vec3 dest = nativePos.subtract(eyes);
-        long now = System.nanoTime();
-        if (OPTIONS.smoothF5.active() && previousOffset != null && previousPerspective != type) {
-            startOffset = previousOffset;
-            startYaw = previousYaw;
-            startPitch = previousPitch;
-            started = now;
-        }
-        previousPerspective = type;
-        float t = (now - started) / (OPTIONS.f5Duration.number() * 1_000_000f);
-        if (!OPTIONS.smoothF5.active() || startOffset == null || t >= 1f) {
-            previousOffset = dest;
-            previousYaw = nativeYaw;
-            previousPitch = nativePitch;
-            previousDetached = detached;
-            startOffset = null;
+        int view = perspectiveMode(type);
+        if (!OPTIONS.smoothF5.active() || player.isSleeping()) {
+            perspectivePlayer = null;
             return null;
         }
-        float blend = ease(t);
-        Vec3 transition = startOffset.lerp(dest, blend);
-        float yawDelta = Mth.wrapDegrees(nativeYaw - startYaw);
-        if (Math.abs(yawDelta) > 160 && OPTIONS.f5Direction.value().equals("Right")) yawDelta = Math.abs(yawDelta);
-        if (Math.abs(yawDelta) > 160 && OPTIONS.f5Direction.value().equals("Left")) yawDelta = -Math.abs(yawDelta);
-        if (Math.abs(yawDelta) > 120 && startOffset.lengthSqr() > .3 && dest.lengthSqr() > .3) {
-            double arc = Math.sin(Math.PI * blend) * Math.min(startOffset.length(), dest.length());
-            Vec3 side = switch (OPTIONS.f5Direction.value()) {
-                case "Top" -> new Vec3(0, 1, 0);
-                case "Left" -> new Vec3(startOffset.z, 0, -startOffset.x).normalize();
-                default -> new Vec3(-startOffset.z, 0, startOffset.x).normalize();
-            };
-            transition = transition.add(side.scale(arc));
+        if (perspectivePlayer != player) {
+            perspectivePlayer = player;
+            perspective.reset(view);
         }
-        previousOffset = transition;
-        previousYaw = startYaw + yawDelta * blend;
-        previousPitch = Mth.lerp(blend, startPitch, nativePitch);
-        return new Transform(limit(client, eyes, eyes.add(transition)), previousYaw, previousPitch, detached || previousDetached && t < .85f);
+        if (!perspective.update(view, System.nanoTime(), OPTIONS.f5Speed.decimal(), OPTIONS.f5Ease.value(),
+                OPTIONS.f5Direction.value())) return null;
+        if (type.isFirstPerson()) eyes = nativePos;
+        float playerYaw = nativeYaw - (type.isMirrored() ? 180 : 0), playerPitch = type.isMirrored() ? -nativePitch : nativePitch;
+        double[] frame = perspective.frame(playerYaw, playerPitch);
+        Vec3 offset = new Vec3(frame[0], frame[1], frame[2]);
+        double distance = perspective.distance(), fraction = 1;
+        if (distance > .001) {
+            for (int corner = 0; corner < 8; corner++) {
+                Vec3 ray = eyes.add((corner & 1) == 0 ? -.1 : .1, (corner & 2) == 0 ? -.1 : .1,
+                        (corner & 4) == 0 ? -.1 : .1);
+                var hit = client.level.clip(new ClipContext(ray, ray.add(offset), ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, player));
+                if (hit.getType() != HitResult.Type.MISS) {
+                    fraction = Math.min(fraction, Math.max(0, (hit.getLocation().distanceTo(ray) - .15) / distance));
+                }
+            }
+        }
+        float cameraYaw = (float)Math.toDegrees(Math.atan2(-frame[3], frame[5]));
+        float cameraPitch = (float)-Math.toDegrees(Math.asin(Math.clamp(frame[4], -1, 1)));
+        return new Transform(eyes.add(offset.scale(fraction)), cameraYaw, cameraPitch, distance > .3);
     }
 
     public void submit(LevelSubmitContext context) {
@@ -225,14 +236,8 @@ public final class CameraControls {
         return hit.getType() == HitResult.Type.MISS ? end : hit.getLocation().add(start.subtract(end).normalize().scale(.15));
     }
 
-    private static float ease(float t) {
-        t = Math.clamp(t, 0f, 1f);
-        return switch (OPTIONS.f5Ease.value()) {
-            case "Linear" -> t;
-            case "Sine" -> (float)(.5 - .5 * Math.cos(Math.PI * t));
-            case "Cubic" -> t < .5f ? 4 * t * t * t : 1 - (float)Math.pow(-2 * t + 2, 3) / 2;
-            default -> t * t * (3 - 2 * t);
-        };
+    private static int perspectiveMode(CameraType type) {
+        return type.isFirstPerson() ? 0 : type.isMirrored() ? 2 : 1;
     }
 
     public record Transform(Vec3 position, float yaw, float pitch, boolean detached) { }

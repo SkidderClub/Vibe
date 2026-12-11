@@ -235,7 +235,7 @@ public final class ClientEvents {
     public void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
             dev.vibe.ui.menu.UnsupportedPlatformGui.tick(minecraft);
-            dev.vibe.core.DiscordPresence.tick();
+            dev.vibe.module.impl.client.DiscordRpcModule.tick();
         }
         if (event.phase == TickEvent.Phase.END) {
             dev.vibe.module.impl.meme.DabModule dab=Vibe.getInstance().getModuleManager().getModule(dev.vibe.module.impl.meme.DabModule.class);if(dab!=null)dab.tick();

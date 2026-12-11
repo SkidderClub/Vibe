@@ -20,11 +20,15 @@ public final class Modules {
     public final Option menuColorMode = Option.choice("Color", "Solid", "Solid", "Fade", "Rainbow");
     public final List<Option> menu = List.of(menuBackground, menuStyle, menuColor, menuColorMode);
 
-    public final Option theme = Option.choice("Theme", "Lavalamp", "Lavalamp", "Skeet", "Wurst",
-            "Futuristic", "NeverLose", "Augustus", "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Diablo", "Adjust", "Fan");
+    public final Option theme = Option.choice("Theme", "Skeet", "Skeet", "Futuristic", "NeverLose", "Augustus",
+            "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Lavalamp", "Wurst", "Diablo", "Adjust", "Fan");
     public final Option moduleSorting = Option.choice("Module Sorting", "Normal", "Normal", "Alphabetic");
     public final Option breezePalette = Option.choice("Breeze Theme", "Default", "Default", "Fancy", "Silence",
             "Flarial", "Leaf", "Pink", "Quantum", "Hello Kitty").when(() -> theme.value().equals("Breeze"));
+    public final Option primaryColor = Option.color("Primary Color", "#2DE2C2").when(() -> theme.value().equals("Adjust"));
+    public final Option secondaryColor = Option.color("Secondary Color", "#A855F7").when(() -> theme.value().equals("Adjust"));
+    public final Option augustusRounded = Option.toggle("Rounded Corners", true).when(() -> theme.value().equals("Augustus"));
+    public final Option augustusAlpha = Option.number("Background Alpha", 200, 0, 255, 1).when(augustusRounded::visible);
     public final Option novolineColor = Option.color("Novoline Color", "#8A76FA").when(() -> theme.value().equals("Novoline"));
     public final Option suizideDark = Option.toggle("SuizideX Dark Mode", false).when(() -> theme.value().equals("SuizideX"));
     public final Option suizideColor = Option.color("SuizideX Color", "#FF5038").when(() -> theme.value().equals("SuizideX"));
@@ -32,14 +36,16 @@ public final class Modules {
     public final Option packetMode = Option.choice("Packet Color Mode", "Fade", "Fade", "Static", "Rainbow").when(() -> theme.value().equals("PacketV3"));
     public final Option packetColor = Option.color("Packet Color", "#00B9DF").when(() -> packetMode.visible() && !packetMode.value().equals("Rainbow"));
     public final Option packetFade = Option.color("Packet Fade Color", "#4149CE").when(() -> packetMode.visible() && packetMode.value().equals("Fade"));
+    public final Option packetSpeed = Option.decimal("Packet Fade Speed", .6, .1, 3, .1)
+            .when(() -> packetMode.visible() && !packetMode.value().equals("Static"));
     public final Option hiddenArray = Option.text("Hidden Array List Modules", "").when(() -> false);
     public final Option interfaceLanguage = Option.choice("Language", "English",
             dev.vibe.language.LanguageManager.languages().toArray(String[]::new));
     public final Module language = new Module("Language", "Client", "Choose Vibe's interface language", null,
             List.of(interfaceLanguage));
-    public final Module clickGui = new Module("ClickGUI", "Client", "Select the ClickGUI theme.", null,
-            List.of(theme, moduleSorting, breezePalette, novolineColor, suizideDark, suizideColor, suizideFade,
-                    packetMode, packetColor, packetFade, hiddenArray));
+    public final Module clickGui = new Module("ClickGUI", "Client", "Open the Vibe module manager", null,
+            List.of(theme, moduleSorting, breezePalette, primaryColor, secondaryColor, augustusRounded, augustusAlpha,
+                    packetMode, packetColor, packetFade, packetSpeed, novolineColor, suizideDark, suizideColor, suizideFade, hiddenArray));
 
     public boolean arrayVisible(Module module) {
         return !List.of(hiddenArray.value().split(",")).contains(module.key());
@@ -51,23 +57,71 @@ public final class Modules {
         if (!hidden.remove(module.key())) hidden.add(module.key());
         hiddenArray.set(String.join(",", hidden));
     }
-    public final Option correction = Option.choice("Correct Movement", "Silent", "Silent", "Direct", "Off");
+    public final Option correction = Option.choice("Correct Movement", "Off", "Off", "Prevent Backwards Sprinting", "Direct", "Silent");
+    public final Option rotateModel = Option.toggle("Adjust Third Person Model", true);
+    public final Option rotationRaycast = Option.toggle("Raycast", false);
     public final Option smoothReturn = Option.toggle("Smooth Back Rotate", true);
-    public final Option returnSpeed = Option.number("Return Speed", 45, 5, 180, 5);
-    public final Module moveFix = toggle("MoveFix", "Movement", "Keeps movement aligned with requested rotations.",
-            true, correction, smoothReturn, returnSpeed);
+    public final Option returnSpeed = Option.range("Rotate Back Speed", 8, 14, 0, 180, .25).when(smoothReturn::on);
+    public final Module moveFix = new Module("MoveFix", "Movement", "Corrects movement for fake server rotations",
+            null, List.of(correction, rotateModel, rotationRaycast, smoothReturn, returnSpeed));
     public final Esp players = new Esp("ESP", "Highlights nearby players.", "Cyan");
     public final Esp chests = new Esp("ChestESP", "Highlights nearby chests and ender chests.", "Gold");
     public final Esp items = new Esp("ItemESP", "Highlights nearby dropped items.", "Violet");
-    public final Module noBob = toggle("NoBob", "Visual", "Disables walking camera bob.", false);
-    public final Module noHurtCam = toggle("NoHurtCam", "Visual", "Disables hurt camera tilt.", false);
-    public final Option lightStrength = Option.number("Strength", 100, 10, 100, 10);
-    public final Module fullbright = toggle("FullBright", "Visual", "Brightens the world through the native lightmap.", false, lightStrength);
+    public final Module noBob = toggle("NoBob", "Visual", "Suppress walking camera bobbing", false);
+    public final Module noHurtCam = toggle("NoHurtCam", "Visual", "Remove the camera tilt when taking damage", false);
+    public final Module fullbright = toggle("FullBright", "Visual", "Maximise local brightness", false);
+    public final Module sprint = toggle("Sprint", "Movement", "Sprint while moving forward", false);
+    public final Module noJumpDelay = toggle("NoJumpDelay", "Movement", "Removes the vanilla jump delay", false);
+    public final Module noRotateSet = toggle("NoRotateSet", "Movement", "Keep your camera direction when the server moves you", false);
+    public final Option keepSprintReset = Option.toggle("Remove reset sprint", true);
+    public final Option keepSprintSpeed = Option.toggle("Remove slow down", true);
+    public final Option keepSprintGround = Option.toggle("Only on ground", false);
+    public final Module keepSprint = toggle("KeepSprint", "Combat", "Keep sprint and horizontal speed when a native hit lands",
+            false, keepSprintReset, keepSprintSpeed, keepSprintGround);
+    public final Option ladderMode = Option.choice("Mode", "Motion", "Motion", "Pulse");
+    public final Option ladderUp = Option.decimal("Up Speed", .35, .2, 1, .05);
+    public final Option ladderDown = Option.decimal("Down Speed", .35, .15, 1, .05);
+    public final Option ladderInterval = Option.number("Pulse Interval", 2, 1, 5, 1).when(() -> ladderMode.value().equals("Pulse"));
+    public final Module fastLadder = toggle("Fast Ladder", "Movement",
+            "Motion: smooth ladder speed; Pulse: spaced collision-tested ladder steps", false,
+            ladderMode, ladderUp, ladderDown, ladderInterval);
+    public final Option toggleSoundStyle = Option.choice("Style", "Soft", "Soft", "Pop", "Chime");
+    public final Option toggleSoundVolume = Option.number("Volume", 35, 0, 100, 1);
+    public final Module toggleSound = toggle("ToggleSound", "Client", "Play a soft sound when enabling or disabling modules",
+            false, toggleSoundStyle, toggleSoundVolume);
     public final VisualModules visuals = new VisualModules();
+    public final WorldModules world = new WorldModules();
+    public final MovementModules movement = new MovementModules();
+    public final GuiMove guiMove = new GuiMove();
+    public final Waifu waifu = new Waifu();
+    public final InventoryEditor inventoryEditor = new InventoryEditor();
+    public final FastBreak fastBreak = new FastBreak();
+    public final MemeAnimations meme = new MemeAnimations();
+    public final BoardGames boardGames = new BoardGames();
+    public final GuiParticles guiParticles = new GuiParticles();
+    public final DiscordModule discord = new DiscordModule();
+    public final Killsay killsay = new Killsay();
     public final Module espEditor = new Module("ESP Editor", "Visual", "Edit Player ESP, ChestESP and ItemESP.", null, List.of());
-    public final List<Module> all = java.util.stream.Stream.concat(
-            java.util.stream.Stream.of(espEditor, players.module, chests.module, items.module, noBob, noHurtCam, fullbright),
-            java.util.stream.Stream.concat(visuals.all.stream(), java.util.stream.Stream.of(moveFix, language, clickGui))).toList();
+    public final Module hudEditor = new Module("HUD Editor", "Client", "Move watermark and module list", null, List.of());
+    public final Module keybindEditor = new Module("Keybind Editor", "Client", "Assign module keys using the current keyboard layout", null, List.of());
+    public final Module friendEditor = new Module("Friend Editor", "Client", "Edit friends and view live equipment", null, List.of());
+    // Keep the relative order of ported modules from Legacy's ModuleManager.
+    public final List<Module> all = List.of(
+            visuals.aspectRatio, visuals.beverage, visuals.movementPredictor, visuals.collisions, visuals.glint,
+            visuals.blockDebris, world.noEscMenu, world.timer, movement.reverseStep, movement.parkour, fastLadder, meme.bobblehead,
+            players.module, espEditor, visuals.targetEsp, visuals.arrows,
+            visuals.path, items.module, visuals.tntEsp, visuals.hitmarker, visuals.killEffects, visuals.motionBlur,
+            chests.module, visuals.bedEsp.module, visuals.blockChange, visuals.blocks, visuals.blockOverlay.module,
+            visuals.cute, visuals.trajectories, fullbright, visuals.saturation, visuals.breakProgress,
+            visuals.fovChanger, noHurtCam, noBob, visuals.fakePlayer, visuals.smoothF5, visuals.freeLook,
+            visuals.itemGlow, visuals.itemPhysics, visuals.damageEsp, visuals.crosshair, visuals.cosmetics,
+            visuals.customModels, visuals.chunkAnimation, visuals.animations, visuals.ambience, keepSprint, sprint, guiMove.module, moveFix,
+            visuals.freecam, waifu.module, meme.dab, boardGames.chess, boardGames.ticTacToe, boardGames.fourWins,
+            guiParticles.module, language, discord.module, noRotateSet, noJumpDelay, movement.eagle.module, world.fastPlace, world.autoRespawn,
+            fastBreak.module, toggleSound,
+            hudEditor, inventoryEditor.module, friendEditor, killsay.module, keybindEditor, clickGui);
+
+    public Module killsayModule() { return killsay.module; }
 
     public void visitSettings(Consumer<SettingRef> visitor) {
         for (Option option : menu) visitor.accept(new SettingRef("menu." + key(option.label()), option));
@@ -79,7 +133,7 @@ public final class Modules {
         }
     }
 
-    private static Module toggle(String name, String category, String description, boolean enabled, Option... options) {
+    static Module toggle(String name, String category, String description, boolean enabled, Option... options) {
         return new Module(name, category, description, Option.toggle("Enabled", enabled), List.of(options));
     }
 
@@ -131,6 +185,8 @@ public final class Modules {
         private final double step;
         private double minimum, maximum;
         private boolean color;
+        private dev.vibe.setting.ColorSetting legacyColor;
+        private dev.vibe.setting.ModeSetting legacyMode;
         private RangeSetting range;
         private MultiSelectSetting multiple;
         private boolean editableText;
@@ -160,6 +216,48 @@ public final class Modules {
                     List.of(), 0);
             option.editableText = true;
             return option;
+        }
+
+        /** Present the original setting object through the Fabric controls. */
+        public static Option legacy(dev.vibe.setting.Setting<?> setting) {
+            String label = setting.getRawName();
+            Option option = switch (setting) {
+                case NumberSetting s -> new Option(label, scalar(s.getDouble()), value -> {
+                    s.setValue(parse(value, s.getDouble()));
+                    return scalar(s.getDouble());
+                }, List.of(), s.getIncrement());
+                case dev.vibe.setting.ModeSetting s -> new Option(label, s.getValue(), value -> {
+                    if (s.getModes().contains(value)) s.setValue(value);
+                    return s.getValue();
+                }, s.getModes(), 0);
+                case dev.vibe.setting.BooleanSetting s -> new Option(label, s.isEnabled() ? "On" : "Off", value -> {
+                    if ("On".equals(value) || "Off".equals(value)) s.setEnabled("On".equals(value));
+                    return s.isEnabled() ? "On" : "Off";
+                }, List.of("Off", "On"), 0);
+                case dev.vibe.setting.ColorSetting s -> new Option(label, s.getHex(), value -> {
+                    s.setHex(value);
+                    return s.getHex();
+                }, List.of(), 0);
+                default -> throw new IllegalArgumentException("Unsupported setting " + label);
+            };
+            if (setting instanceof NumberSetting s) {
+                option.minimum = s.getMinimum();
+                option.maximum = s.getMaximum();
+            }
+            if (setting instanceof dev.vibe.setting.ColorSetting s) {
+                option.color = true;
+                option.legacyColor = s;
+            }
+            if (setting instanceof dev.vibe.setting.ModeSetting s) option.legacyMode = s;
+            return option.when(setting::isVisible);
+        }
+
+        public int argb() { return legacyColor == null ? VisualModules.tint(value) : legacyColor.getArgb(); }
+        public boolean hasOpacity() { return legacyColor != null; }
+
+        public void setArgb(int argb) {
+            if (legacyColor == null) set(String.format(Locale.ROOT, "#%06X", argb & 0xFFFFFF));
+            else set(String.format(Locale.ROOT, "#%08X", (argb << 8) | (argb >>> 24)));
         }
 
         public static Option decimal(String label, double initial, double min, double max, double step) {
@@ -226,14 +324,14 @@ public final class Modules {
 
         public String label() { return label; }
         public String value() { return value; }
-        public List<String> choices() { return choices; }
+        public List<String> choices() { return legacyMode == null ? choices : legacyMode.getModes(); }
         public boolean visible() { return visible.getAsBoolean(); }
         public Option when(java.util.function.BooleanSupplier condition) { visible = condition; return this; }
         public boolean on() { return "On".equals(value); }
         public int number() { return (int)Math.round(decimal()); }
         public double decimal() { return Double.parseDouble(value); }
         public boolean numeric() { return step != 0; }
-        public boolean text() { return step == 0 && choices.isEmpty() && !color && !editableText; }
+        public boolean text() { return step == 0 && choices().isEmpty() && !color && !editableText; }
         public boolean editableText() { return editableText; }
         public boolean color() { return color; }
         public boolean ranged() { return range != null; }
@@ -284,7 +382,10 @@ public final class Modules {
             if (ranged()) set(scalar(lower() + step * direction) + ";" + scalar(upper() + step * direction));
             else if (numeric()) set(scalar(decimal() + step * direction));
             else if (multi()) return;
-            else if (!choices.isEmpty()) set(choices.get(Math.floorMod(choices.indexOf(value) + direction, choices.size())));
+            else {
+                var options = choices();
+                if (!options.isEmpty()) set(options.get(Math.floorMod(options.indexOf(value) + direction, options.size())));
+            }
         }
 
         private static double parse(String value, double fallback) {

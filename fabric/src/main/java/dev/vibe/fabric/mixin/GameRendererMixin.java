@@ -11,7 +11,9 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArgs;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
 @Mixin(GameRenderer.class)
 abstract class GameRendererMixin {
@@ -33,6 +35,13 @@ abstract class GameRendererMixin {
 
     @Inject(method = "close", at = @At("HEAD"))
     private void vibe$closeWorldEffects(CallbackInfo ci) { vibe$worldEffects.close(); }
+
+    @ModifyArgs(method = "render3dHud", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/Projection;setupPerspective(FFFFF)V"))
+    private void vibe$handAspect(Args args) {
+        var visual = VibeFabric.MODULES.visuals;
+        if (visual.aspectRatio.active() && visual.aspectHand.on()) args.set(3, (float)args.get(4) * visual.aspect());
+    }
 
     @WrapOperation(method = "render3dHud", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/GameRenderer;renderItemInHand(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lcom/mojang/renderpearl/api/textures/GpuTextureView;)V"))

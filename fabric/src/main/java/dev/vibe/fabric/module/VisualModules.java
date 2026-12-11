@@ -7,10 +7,12 @@ import dev.vibe.fabric.module.Modules.Option;
 /** Native Fabric settings for the world and camera renderers. */
 public final class VisualModules {
     public final Option fov = Option.number("FOV", 105, 30, 130, 1);
-    public final Module fovChanger = visual("FOV Changer", "Set the world field of view.", fov);
+    public final Module fovChanger = visual("FOV Changer", "Set a custom client field of view", fov);
     public final Option ratio = Option.choice("Ratio", "4:3", "4:3", "16:9", "16:10", "21:9", "Custom");
-    public final Option customRatio = Option.number("Ratio × 100", 133, 50, 350, 1).when(() -> ratio.value().equals("Custom"));
-    public final Module aspectRatio = visual("Aspect Ratio", "Change world proportions independently of the HUD.", ratio, customRatio);
+    public final Option customRatio = Option.decimal("Custom Ratio", 1.33, .5, 3.5, .01).when(() -> ratio.value().equals("Custom"));
+    public final Option aspectHand = Option.toggle("Affect Hand", false);
+    public final Module aspectRatio = visual("Aspect Ratio", "Change world proportions independently of the HUD and first-person hand",
+            ratio, customRatio, aspectHand);
 
     public final Option crosshairMode = Option.choice("Shape", "Cross", "Cross", "Dot", "Circle", "Chevron");
     public final Option crosshairColor = color("White");
@@ -66,7 +68,7 @@ public final class VisualModules {
     public final Option arrowRange = Option.number("Range", 55, 16, 96, 3);
     public final Module arrows = visual("OOF Arrows", "Show off-screen directions to players and projectiles.", arrowMode, arrowColor, arrowRange);
     public final Option breakColor = color("Mint");
-    public final Module breakProgress = visual("Break Progress", "Show the mining percentage at the block being broken.", breakColor);
+    public final Module breakProgress = visual("BreakProgress", "Show mining progress above the block", breakColor);
     public final Option debrisCount = Option.number("Count", 14, 4, 32, 2);
     public final Module blockDebris = visual("Block Debris", "Show material fragments when a nearby solid block breaks.", debrisCount);
 
@@ -102,12 +104,12 @@ public final class VisualModules {
             beverageChat, beverageNotification, beverageApples);
     public final Module fakePlayer = visual("Fake Player", "Spawn a local player dummy to preview rendering and HUD elements.");
 
-    public final Option f5Duration = Option.number("Duration ms", 280, 100, 800, 10);
-    public final Option f5Ease = Option.choice("Easing", "Smoothstep", "Smoothstep", "Sine", "Cubic", "Linear");
+    public final Option f5Speed = Option.decimal("Speed", 4, 1, 12, .25);
+    public final Option f5Ease = Option.choice("Easing", "Sine", "Linear", "Sine", "Cubic", "Quintic");
     public final Option f5Direction = Option.choice("Direction", "Top", "Top", "Left", "Right");
-    public final Module smoothF5 = visual("SmoothF5", "Ease the world camera between first and third person.", f5Duration, f5Ease, f5Direction);
+    public final Module smoothF5 = visual("SmoothF5", "Smooth perspective transitions around the player", f5Speed, f5Ease, f5Direction);
     public final Option freeLookHold = Option.toggle("Hold", true);
-    public final Module freeLook = visual("FreeLook", "Look around without changing player yaw and pitch. Bind FreeLook in Controls.", freeLookHold);
+    public final Module freeLook = visual("FreeLook", "Look around independently of player aim; Hold uses this module's keybind", freeLookHold);
     public final Option freecamSpeed = Option.number("Speed", 9, 2, 30, 1);
     public final Option freecamCollision = Option.toggle("Camera collision", false);
     public final Option droneModel = Option.toggle("Third-person drone", true);
@@ -118,14 +120,18 @@ public final class VisualModules {
     public final Module freecam = visual("Freecam", "Fly a detached camera or play a saved camera route.",
             freecamSpeed, freecamCollision, droneModel, droneTrail, droneColor, cameraRoute, cameraSegment);
 
-    public final Option saturationStrength = Option.number("Saturation", 125, 0, 240, 5);
-    public final Option contrast = Option.number("Contrast", 100, 50, 180, 5);
-    public final Option exposure = Option.number("Exposure", 100, 50, 180, 5);
-    public final Module saturation = visual("Saturation", "Adjust world color, contrast, and exposure.", saturationStrength, contrast, exposure);
-    public final Option blurStrength = Option.number("Strength", 58, 0, 85, 1);
-    public final Module motionBlur = visual("MotionBlur", "Blend consecutive world frames before rendering the HUD.", blurStrength);
-    public final Option itemSpin = Option.number("Air rotation", 10, 0, 30, 1);
-    public final Module itemPhysics = visual("Item Physics", "Rest dropped items flat on the ground and tumble them through the air.", itemSpin);
+    public final Option saturationStrength = Option.decimal("Saturation", 1, -1, 5, .05);
+    public final Module saturation = visual("Saturation", "Adjust world colour saturation", saturationStrength);
+    public final Option blurStrength = Option.decimal("Strength", .65, 0, .95, .01);
+    public final Option blurTurningOnly = Option.toggle("Only While Turning", false);
+    public final Option blurTurnThreshold = Option.decimal("Turn Threshold", .3, 0, 5, .1).when(blurTurningOnly::on);
+    public final Module motionBlur = visual("MotionBlur", "Temporal world blur with a sharp HUD",
+            blurStrength, blurTurningOnly, blurTurnThreshold);
+    public final Option itemSpin = Option.decimal("Rotation Speed", 1, 0, 3, .05);
+    public final Option itemSettle = Option.number("Settling Speed", 12, 2, 30, 1);
+    public final Option itemAirSpin = Option.toggle("Spin In Air", true);
+    public final Module itemPhysics = visual("Item Physics", "Dropped items tumble in the air and settle flat on the ground",
+            itemSpin, itemSettle, itemAirSpin);
     public final Option ambiTime = Option.toggle("Time", false);
     public final Option time = Option.number("Time ticks", 6000, 0, 23900, 100).when(ambiTime::on);
     public final Option ambiWeather = Option.toggle("Weather", false);
@@ -205,10 +211,6 @@ public final class VisualModules {
     public final Module customModels = visual("CustomModelRenderer", "Load local OBJ, GLB and glTF meshes from Vibe tools.",
             customSwords, customAvatar, swordFile, avatarFile, swordScale, modelInventory, modelOtherPlayers);
 
-    final List<Module> all = List.of(fovChanger, aspectRatio, crosshair, blockOverlay.module, bedEsp.module, blocks, collisions, blockChange,
-            tntEsp, targetEsp, trajectories, movementPredictor, path, arrows, breakProgress, blockDebris,
-            hitmarker, damageEsp, killEffects, beverage, fakePlayer, smoothF5, freeLook, freecam, saturation, motionBlur, itemPhysics, ambience, glint, itemGlow, chunkAnimation, animations, cosmetics, cute, customModels);
-
     public static final class Paint {
         public final Option color, style, throughWalls, width, opacity, colorMode;
         public final Module module;
@@ -265,7 +267,7 @@ public final class VisualModules {
             case "16:9" -> 16 / 9f;
             case "16:10" -> 1.6f;
             case "21:9" -> 21 / 9f;
-            case "Custom" -> customRatio.number() / 100f;
+            case "Custom" -> (float)customRatio.decimal();
             default -> 4 / 3f;
         };
     }

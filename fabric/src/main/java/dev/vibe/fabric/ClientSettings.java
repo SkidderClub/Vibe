@@ -17,6 +17,7 @@ final class ClientSettings {
     private static final String EXT = ".properties";
     private final Path path, profiles;
     private final HudLayout hud;
+    private boolean loading;
 
     ClientSettings(Path directory, HudLayout hud) {
         path = directory.resolve("client.properties");
@@ -40,6 +41,8 @@ final class ClientSettings {
             VibeFabric.LOGGER.warn("Could not save the Vibe Fabric settings", error);
         }
     }
+
+    boolean loading() { return loading; }
 
     List<String> profiles() throws IOException {
         if (!Files.isDirectory(profiles)) return List.of();
@@ -72,8 +75,22 @@ final class ClientSettings {
     private void read(Modules modules, Path source) throws IOException {
         Properties data = new Properties();
         try (var input = Files.newInputStream(source)) { data.load(input); }
-        modules.visitSettings(setting -> setting.read(data));
-        hud.load(data);
+        for (String key : List.of("color", "enabled")) {
+            String former = data.getProperty("break_progress." + key);
+            if (former != null) data.putIfAbsent("breakprogress." + key, former);
+        }
+        if (!data.containsKey("settings.units")) {
+            convertPercent(data, "aspect_ratio.ratio_×_100", "aspect_ratio.custom_ratio");
+            convertPercent(data, "saturation.saturation", "saturation.saturation");
+            convertPercent(data, "motionblur.strength", "motionblur.strength");
+        }
+        loading = true;
+        try {
+            modules.visitSettings(setting -> setting.read(data));
+            hud.load(data);
+        } finally {
+            loading = false;
+        }
     }
 
     private void write(Modules modules, Path destination) throws IOException {
@@ -81,6 +98,7 @@ final class ClientSettings {
         Path temp = Files.createTempFile(destination.getParent(), "client-", ".tmp");
         try {
             Properties data = new Properties();
+            data.setProperty("settings.units", "legacy");
             modules.visitSettings(setting -> setting.write(data));
             hud.save(data);
             try (var output = Files.newOutputStream(temp)) { data.store(output, "Vibe Fabric settings"); }
@@ -91,6 +109,16 @@ final class ClientSettings {
             }
         } finally {
             Files.deleteIfExists(temp);
+        }
+    }
+
+    private static void convertPercent(Properties data, String source, String destination) {
+        String old = data.getProperty(source);
+        if (old == null || !source.equals(destination) && data.containsKey(destination)) return;
+        try {
+            data.setProperty(destination, Double.toString(Integer.parseInt(old) / 100d));
+        } catch (NumberFormatException ignored) {
+            data.remove(source);
         }
     }
 }

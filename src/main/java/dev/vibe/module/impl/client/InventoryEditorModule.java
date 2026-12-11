@@ -2,6 +2,7 @@ package dev.vibe.module.impl.client;
 
 import dev.vibe.Vibe;
 import dev.vibe.inventory.InventoryLayout;
+import static dev.vibe.inventory.InventorySlots.MUSIC_RULE_VERSION;
 import dev.vibe.module.Category;
 import dev.vibe.module.Module;
 import dev.vibe.setting.StringSetting;
@@ -14,7 +15,6 @@ import org.lwjgl.input.Keyboard;
 /** Opens the persisted drag-and-drop layout editor used by Inventory Manager. */
 public final class InventoryEditorModule extends Module {
 
-    private static final String MUSIC_RULE_VERSION = "music-rules=1;";
     private final StringSetting layoutData = addSetting(new StringSetting("Layout Data", MUSIC_RULE_VERSION + "40=DISK", 4096, () -> false));
     private final BooleanSetting drawPosition = addSetting(new BooleanSetting("Draw Position", true));
     private final ColorSetting positionColor = addSetting(new ColorSetting("Position Color", 0xFF2DE2C2,

@@ -45,7 +45,7 @@ public final class GamertagSetup extends Screen {
         addRenderableWidget(new Glass.Control(theme, x + 24 + half, y + actionsY, inner - half - 8, buttonHeight,
                 "Themes", false, () -> minecraft.gui.setScreen(new MenuThemeScreen(this))));
         addRenderableWidget(new Glass.Control(theme, x + 16, y + languageY + 14, inner, 28, "Language", false,
-                () -> minecraft.gui.setScreen(new VibeLanguages(this, minecraft)))
+                () -> minecraft.gui.setScreen(new VibeLanguages(this)))
                 .title(LanguageManager.displayName(LanguageManager.selectedLanguage())));
     }
 

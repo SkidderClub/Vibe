@@ -20,6 +20,11 @@ import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 
 public final class FabricSmokeTest implements FabricClientGameTest {
+    public static void disableDiscord() {
+        VibeFabric.MODULES.all.stream().filter(module -> module.name().equals("Discord Rich Presence"))
+                .findFirst().orElseThrow().enabled().set("Off");
+    }
+
     @Override public void runTest(ClientGameTestContext context) {
         var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
         if (!loader.isModLoaded("sodium") || !loader.isModLoaded("iris"))
@@ -105,10 +110,38 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitForScreen(VibeHome.class);
         context.runOnClient(client -> client.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_RSHIFT, 0, 0, false)));
         context.waitForScreen(ClickGui.class);
+        if (!VibeFabric.MODULES.theme.value().equals("Lavalamp")) {
+            click(context, VibeFabric.MODULES.theme.value());
+            click(context, "Lavalamp");
+        }
         context.waitTicks(7);
         context.takeScreenshot("vibe-clickgui-lavalamp");
         context.runOnClient(client -> {
-            var screen = client.gui.screen();
+            var particles = VibeFabric.MODULES.guiParticles;
+            particles.modes.set("Stars");
+            particles.module.enabled().set("On");
+        });
+        context.takeScreenshot("vibe-clickgui-particles");
+        context.runOnClient(client -> VibeFabric.MODULES.guiParticles.module.enabled().set("Off"));
+        context.runOnClient(client -> {
+            var waifu = VibeFabric.MODULES.waifu;
+            waifu.module.options().stream().filter(option -> option.label().equals("Waifu"))
+                    .findFirst().orElseThrow().set("Yoshi.webp");
+            if (waifu.selectedFile() == null || !java.nio.file.Files.isRegularFile(waifu.selectedFile()))
+                throw new AssertionError("The Legacy Waifu preset is missing");
+            waifu.module.enabled().set("On");
+        });
+        context.waitTicks(16);
+        context.takeScreenshot("vibe-clickgui-waifu");
+        context.runOnClient(client -> VibeFabric.MODULES.waifu.module.enabled().set("Off"));
+        context.runOnClient(client -> {
+            var screen = (ClickGui)client.gui.screen();
+            var search = screen.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                    .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
+            screen.setFocused(search);
+            if (!screen.blocksMovementInput()) throw new AssertionError("GUI Move would consume the ClickGUI search keys");
+            screen.setFocused(null);
+            search.setValue("ChestESP");
             var row = screen.children().stream().filter(AbstractButton.class::isInstance)
                     .map(AbstractButton.class::cast).filter(button -> button.getMessage().getString().equals("ChestESP")).findFirst().orElseThrow();
             if (!screen.mouseClicked(new MouseButtonEvent(row.getX() + 8, row.getY() + 5, new MouseButtonInfo(3, 0)), false))
@@ -116,6 +149,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             if (VibeFabric.MODULES.chests.module.active() || screen.children().stream().noneMatch(
                     child -> child instanceof AbstractButton button && button.getMessage().getString().equals("Disabled")))
                 throw new AssertionError("Selecting Lavalamp settings unexpectedly toggled the module");
+            search.setValue("");
         });
         for (String choice : VibeFabric.MODULES.theme.choices()) {
             String current = VibeFabric.MODULES.theme.value();
@@ -137,6 +171,43 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitTicks(2);
         context.takeScreenshot("vibe-block-editor");
         click(context, "Back");
+        click(context, "Keybind Editor");
+        context.runOnClient(client -> {
+            if (!(client.gui.screen() instanceof dev.vibe.fabric.screen.KeybindScreen))
+                throw new AssertionError("Keybind Editor did not open");
+        });
+        var z = com.mojang.blaze3d.platform.InputConstants.Type.KEYBOARD
+                .getOrCreate(com.mojang.blaze3d.platform.InputConstants.KEY_Z);
+        click(context, z.getDisplayName().getString());
+        click(context, "Aspect Ratio");
+        if (!z.equals(VibeFabric.moduleKey(VibeFabric.MODULES.visuals.aspectRatio)))
+            throw new AssertionError("Keybind Editor did not assign Z");
+        click(context, "Unbind all");
+        if (!com.mojang.blaze3d.platform.InputConstants.UNKNOWN.equals(VibeFabric.moduleKey(VibeFabric.MODULES.visuals.aspectRatio)))
+            throw new AssertionError("Keybind Editor did not clear Z");
+        context.takeScreenshot("vibe-keybind-editor");
+        context.runOnClient(client -> client.gui.screen().onClose());
+        click(context, "Inventory Editor");
+        context.runOnClient(client -> {
+            if (!(client.gui.screen() instanceof dev.vibe.fabric.screen.InventoryEditorScreen screen))
+                throw new AssertionError("Inventory Editor did not open");
+            var window = client.getWindow();
+            int width = window.getGuiScaledWidth(), height = window.getGuiScaledHeight();
+            float scale = Math.min(1, Math.min((width - 16) / 510f, (height - 28) / 344f));
+            float x = (width - 510 * scale) / 2, y = (height - 344 * scale) / 2;
+            var down = new net.minecraft.client.input.MouseButtonInfo(1, 0);
+            screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x + 22 * scale, y + 71 * scale, down), false);
+            screen.mouseReleased(new net.minecraft.client.input.MouseButtonEvent(x + 177 * scale, y + 142 * scale, down));
+            if (VibeFabric.MODULES.inventoryEditor.layout().get(0) != dev.vibe.fabric.module.InventoryEditor.Type.SWORD)
+                throw new AssertionError("Inventory Editor did not assign the hotbar slot");
+            var right = new net.minecraft.client.input.MouseButtonInfo(3, 0);
+            screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x + 177 * scale, y + 142 * scale, right), false);
+            if (VibeFabric.MODULES.inventoryEditor.layout().get(0) != null)
+                throw new AssertionError("Inventory Editor did not clear the hotbar slot");
+        });
+        context.takeScreenshot("vibe-inventory-editor");
+        context.runOnClient(client -> client.gui.screen().onClose());
+        boardGames(context);
         click(context, "Config Profiles");
         context.runOnClient(client -> {
             var input = client.gui.screen().children().stream()
@@ -162,14 +233,14 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.takeScreenshot("vibe-friend-editor");
         click(context, "Remove");
         if (VibeFabric.FRIENDS.find("VibePreview") != null) throw new AssertionError("Friend was not removed");
-        click(context, "Back");
+        context.runOnClient(client -> client.gui.screen().onClose());
         click(context, "Back");
         click(context, "HUD Editor");
         context.waitForScreen(HudEditor.class);
         for (String widget : java.util.List.of("Custom Chat", "Custom Hotbar", "Custom Health", "Custom Tab",
                 "Target HUD", "Scoreboard", "Notifications", "Custom GUIs")) {
             chooseHudElement(context, widget);
-            click(context, "Off");
+            if (!widget.equals("Scoreboard") && !widget.equals("Notifications")) click(context, "Off");
         }
         chooseHudElement(context, "Target HUD");
         click(context, "Novoline");
@@ -190,6 +261,19 @@ public final class FabricSmokeTest implements FabricClientGameTest {
 
         try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
             context.waitFor(client -> client.player != null && client.level != null && client.gui.screen() == null, 300);
+            double oldX = context.computeOnClient(client -> {
+                client.player.setYRot(20);
+                client.player.setXRot(10);
+                VibeFabric.MODULES.noRotateSet.enabled().set("On");
+                return client.player.getX();
+            });
+            session.getServer().runCommand("execute at @p run tp @p ~1 ~ ~ 150 45");
+            context.waitFor(client -> Math.abs(client.player.getX() - oldX - 1) < .001, 120);
+            context.runOnClient(client -> {
+                if (Math.abs(client.player.getYRot() - 20) > .001 || Math.abs(client.player.getXRot() - 10) > .001)
+                    throw new AssertionError("NoRotateSet failed to preserve the view after a server teleport");
+                VibeFabric.MODULES.noRotateSet.enabled().set("Off");
+            });
             session.getServer().runCommand("execute at @p run fill ~-4 ~-1 ~-4 ~4 ~-1 ~8 minecraft:stone");
             session.getServer().runCommand("execute at @p run setblock ~1 ~ ~4 minecraft:chest");
             session.getServer().runCommand("give @p minecraft:diamond_sword[minecraft:enchantments={sharpness:1}]");
@@ -319,7 +403,11 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 visual.tntEsp.enabled().set("On");
                 visual.fakePlayer.enabled().set("On");
                 visual.saturation.enabled().set("On");
+                visual.saturationStrength.set("1.45");
                 visual.motionBlur.enabled().set("On");
+                visual.aspectRatio.enabled().set("On");
+                visual.aspectHand.set("On");
+                visual.fovChanger.enabled().set("On");
                 visual.itemPhysics.enabled().set("On");
                 visual.glint.enabled().set("On");
                 visual.chunkAnimation.enabled().set("On");
@@ -334,6 +422,21 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             context.waitFor(client -> VibeFabric.MODELS.status(true).contains("triangles")
                     && VibeFabric.MODELS.status(false).contains("triangles"), 100);
             context.takeScreenshot("vibe-world-visuals");
+            context.runOnClient(client -> {
+                var hud = new java.util.Properties();
+                hud.setProperty("hud.clock.shown", "On");
+                hud.setProperty("hud.clock.Clock Display", "Analog");
+                hud.setProperty("hud.clock.Clock Seconds", "On");
+                hud.setProperty("hud.clock.Clock Face", "#304051CC");
+                hud.setProperty("hud.ghosts.shown", "On");
+                hud.setProperty("hud.ghosts.theme", "Animated");
+                hud.setProperty("hud.ghosts.Ghosts Flip Horizontally", "On");
+                hud.setProperty("hud.ghosts.Ghosts Color Override", "On");
+                hud.setProperty("hud.ghosts.Ghosts Color", "#FFAA66FF");
+                VibeFabric.HUD.load(hud);
+            });
+            context.waitTicks(4);
+            context.takeScreenshot("vibe-clock-and-ghosts");
             context.runOnClient(client -> {
                 client.options.keyUse.setDown(false);
                 VibeFabric.MODULES.visuals.freecam.enabled().set("On");
@@ -380,8 +483,37 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             });
             context.takeScreenshot("vibe-death-explorer");
             click(context, "Back to death screen");
+            context.runOnClient(client -> {
+                var world = VibeFabric.MODULES.world;
+                world.respawnDelay.set("0;0");
+                world.autoRespawn.enabled().set("On");
+            });
+            context.waitFor(client -> client.player != null && client.player.isAlive() && client.gui.screen() == null, 100);
         }
     }
+    private static void boardGames(ClientGameTestContext context) {
+        var games = VibeFabric.MODULES.boardGames;
+        var modules = games.launchers();
+        var moves = java.util.List.of("e4", "b2", "4");
+        for (int i = 0; i < modules.size(); i++) {
+            var module = modules.get(i);
+            var game = games.forModule(module);
+            String move = moves.get(i);
+            context.runOnClient(client -> client.gui.setScreen(
+                    new dev.vibe.fabric.screen.BoardGameScreen(client.gui.screen(), game)));
+            if (i == 0) context.takeScreenshot("vibe-games-lobby");
+            context.runOnClient(client -> {
+                game.startRobot(true);
+                if (!game.play(move)) throw new AssertionError("Legacy game rejected opening move " + move);
+            });
+            context.takeScreenshot("vibe-game-" + game.getType().getWireName());
+            context.runOnClient(client -> {
+                game.cancel();
+                client.gui.screen().onClose();
+            });
+        }
+    }
+
     private static void chooseHudElement(ClientGameTestContext context, String label) {
         context.runOnClient(client -> {
             var screen = client.gui.screen();

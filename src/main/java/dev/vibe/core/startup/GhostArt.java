@@ -9,7 +9,7 @@ import org.lwjgl.opengl.*;
 /** Resource-pack-independent artwork shared by the early splash and HUD. No Minecraft initialization. */
 public final class GhostArt implements AutoCloseable {
     public static final String ROOT="/assets/vibe/branding/";
-    public static final int FRAMES=15,COLUMNS=4,CELL=256;
+    public static final int FRAMES=GhostFrames.FRAMES,COLUMNS=GhostFrames.COLUMNS,CELL=GhostFrames.CELL;
     private int still,animated,program;
     private int tintedStill,tintedAnimated,tintedColor;
     private boolean hasTint;
@@ -17,7 +17,7 @@ public final class GhostArt implements AutoCloseable {
     public static BufferedImage image(String name)throws IOException{try(InputStream in=GhostArt.class.getResourceAsStream(ROOT+name)){if(in==null)throw new FileNotFoundException(name);BufferedImage result=ImageIO.read(in);if(result==null)throw new IOException("Invalid ghost image: "+name);return result;}}
     public static ByteBuffer rgba(BufferedImage image){ByteBuffer data=ByteBuffer.allocateDirect(image.getWidth()*image.getHeight()*4);for(int y=0;y<image.getHeight();y++)for(int x=0;x<image.getWidth();x++){int p=image.getRGB(x,y);data.put((byte)(p>>16)).put((byte)(p>>8)).put((byte)p).put((byte)(p>>>24));}data.flip();return data;}
     public static int upload(BufferedImage image){int id=GL11.glGenTextures();GL11.glBindTexture(GL11.GL_TEXTURE_2D,id);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MIN_FILTER,GL11.GL_LINEAR);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MAG_FILTER,GL11.GL_LINEAR);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_S,GL12.GL_CLAMP_TO_EDGE);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_T,GL12.GL_CLAMP_TO_EDGE);GL11.glTexImage2D(GL11.GL_TEXTURE_2D,0,GL11.GL_RGBA8,image.getWidth(),image.getHeight(),0,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,rgba(image));return id;}
-    public static int frame(long millis,double fps){return (int)Math.floorMod((long)Math.floor(millis*Math.max(1,Math.min(30,fps))/1000),(long)FRAMES);}
+    public static int frame(long millis,double fps){return GhostFrames.frame(millis,fps);}
     public void draw(float x,float y,float width,float height,boolean animate,boolean flipX,boolean flipY,boolean override,int color,float opacity,long millis,double fps){
         int active=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE),oldProgram=GLContext.getCapabilities().OpenGL20?GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM):0;GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);GL13.glActiveTexture(GL13.GL_TEXTURE0);int oldTexture=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         try{

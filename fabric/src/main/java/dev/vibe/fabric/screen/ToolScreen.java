@@ -1,6 +1,5 @@
 package dev.vibe.fabric.screen;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.module.BlockPalette;
@@ -9,12 +8,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -88,12 +85,13 @@ abstract class ToolScreen extends Screen {
             button(x + 12, y + 41, col, "ESP Editor", false, () -> minecraft.gui.setScreen(new Esp(this)));
             button(x + col + 18, y + 41, col, "Block ESP Editor", false, () -> minecraft.gui.setScreen(new Blocks(this)));
             button(x + 12, y + 65, col, "Config Profiles", false, () -> minecraft.gui.setScreen(new Profiles(this)));
-            button(x + col + 18, y + 65, col, "Keybind Editor", false, () -> minecraft.gui.setScreen(new Keys(this)));
+            button(x + col + 18, y + 65, col, "Keybind Editor", false, () -> minecraft.gui.setScreen(new KeybindScreen(this)));
             button(x + 12, y + 89, col, "Statistics", false, () -> minecraft.gui.setScreen(new Activity(this, false)));
             button(x + col + 18, y + 89, col, "Session Timeline", false, () -> minecraft.gui.setScreen(new Activity(this, true)));
             button(x + 12, y + 113, col, "Custom Models", false, () -> minecraft.gui.setScreen(new Models(this)));
             button(x + col + 18, y + 113, col, "Camera Rig", false, () -> minecraft.gui.setScreen(new Rig(this)));
             button(x + 12, y + 137, col, "Friend Editor", false, () -> minecraft.gui.setScreen(new FriendScreen(this)));
+            button(x + col + 18, y + 137, col, "Inventory Editor", false, () -> minecraft.gui.setScreen(new InventoryEditorScreen(this)));
         }
     }
 
@@ -443,34 +441,6 @@ abstract class ToolScreen extends Screen {
         private int capacity() { return Math.max(1, (h - 110) / 20); }
         @Override public boolean mouseScrolled(double mx, double my, double dx, double dy) {
             wheel(files.size(), capacity(), dy);
-            return true;
-        }
-    }
-
-    static final class Keys extends ToolScreen {
-        private KeyMapping editing;
-        Keys(Screen parent) { super(parent, "Keybind Editor"); }
-
-        @Override void build() {
-            int row = y + 39;
-            for (var key : VibeFabric.keybinds()) {
-                String name = Component.translatable(key.getName()).getString();
-                String value = editing == key ? "Press a key" : key.getTranslatedKeyMessage().getString();
-                button(x + 12, row, w - 24, name + " · " + value, editing == key, () -> {
-                    editing = key;
-                    rebuildWidgets();
-                });
-                row += 23;
-            }
-        }
-
-        @Override public boolean keyPressed(KeyEvent event) {
-            if (editing == null) return super.keyPressed(event);
-            editing.setKey(event.key() == InputConstants.KEY_ESCAPE ? InputConstants.UNKNOWN : InputConstants.getKey(event));
-            KeyMapping.resetMapping();
-            minecraft.options.save();
-            editing = null;
-            rebuildWidgets();
             return true;
         }
     }

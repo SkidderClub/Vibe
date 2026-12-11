@@ -2,27 +2,21 @@ package dev.vibe.fabric.screen;
 
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Option;
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.GuiPipeline;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.effect.MobEffectInstance;
 
 public final class HudLayout {
-    private static final Identifier GHOST = Identifier.fromNamespaceAndPath("vibe", "branding/ghost-static.png");
-    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
     public final Element chat = new Element("Custom Chat", 4, -1, 244, 90, false);
     public final Element hotbar = new Element("Custom Hotbar", -1, -1, 182, 22, false,
             "Lavalamp", "Minecraft", "Fortnite", "Skeet", "Vibe", "LiquidGlass", "Lavalamp");
     public final Element health = new Element("Custom Health", -1, -1, 182, 20, false,
             "Fancy", "Fancy", "Recolor", "Fortnite");
-    public final Element tab = new Element("Custom Tab", -1, 10, 168, 64, false);
+    public final Element tab = new Element("Custom Tab", -1, 12, 168, 64, false);
     final Option chatWidth = Option.number("Width", 244, 100, 520, 20);
     final Option chatHeight = Option.number("Height", 90, 36, 240, 9);
     final Option chatHistory = Option.toggle("Extended history", true);
@@ -34,24 +28,31 @@ public final class HudLayout {
     final HudSession dashboard = new HudSession();
     final HudInstruments instruments = new HudInstruments();
     final HudMusic music = new HudMusic();
+    final HudClock clock = new HudClock();
+    final HudGhosts ghosts = new HudGhosts();
     final HudIsland island = new HudIsland();
     final ThemedContainers containers = new ThemedContainers();
-    public final List<Element> elements = List.of(chat, hotbar, health, tab,
-            extras.target, extras.scoreboard, extras.notifications,
-            containers.element, radar.element, dashboard.killFeed, dashboard.timeline, dashboard.session, dashboard.stalker,
-            extras.network, extras.health, extras.cps, extras.cpsGraph,
-            instruments.bar, instruments.candle, instruments.bindList, instruments.countdown, music.element, island.element,
+    // Same picker order as the 1.8.9 HudManager.
+    public final List<Element> elements = List.of(
             new Element("Watermark", 9, 9, 115, 18, true),
-            new Element("Array List", 205, 9, 94, 92, false),
-            new Element("Coordinates", 9, 35, 128, 18, false),
-            new Element("Clock", 9, 60, 53, 18, false),
-            new Element("Ghosts", 9, 88, 42, 42, false),
-            new Element("Keystrokes", 9, 144, 82, 61, false),
-            new Element("Effects", 205, 114, 110, 53, false),
-            new Element("Armor", 105, 174, 84, 22, false),
-            new Element("Inventory", 115, 59, 182, 63, false),
-            new Element("Block Counter", 10, 178, 78, 22, false),
-            new Element("Motion Graph", 10, 100, 112, 43, false)
+            new Element("Array List", -2, 9, 94, 92, true),
+            new Element("Coordinates", 9, 42, 128, 18, true),
+            extras.scoreboard,
+            clock.element,
+            dashboard.session,
+            new Element("Motion Graph", 9, 120, 112, 43, false),
+            dashboard.stalker,
+            new Element("Armor", -2, -1, 84, 22, false),
+            new Element("Inventory", 9, -1, 182, 63, false),
+            extras.health, extras.cps, extras.cpsGraph, extras.target, extras.notifications, music.element,
+            ghosts.element,
+            chat, hotbar, health, tab,
+            new Element("Block Counter", 9, 145, 78, 22, false),
+            instruments.bar, island.element,
+            new Element("Effects", -2, 60, 110, 53, false),
+            containers.element, new Element("Keystrokes", 9, 200, 82, 61, false),
+            radar.element, extras.network, dashboard.killFeed, dashboard.timeline,
+            instruments.candle, instruments.bindList, instruments.countdown
     );
 
     public HudLayout() { updateBounds(); }
@@ -95,6 +96,8 @@ public final class HudLayout {
     }
 
     List<Option> options(Element element) {
+        if (element == clock.element) return clock.options;
+        if (element == ghosts.element) return ghosts.options;
         if (element == chat) return List.of(chatWidth, chatHeight, chatHistory, smoothChat);
         if (element == tab) return List.of(tabToggle, smoothTab);
         if (element == containers.element) return containers.options();
@@ -138,6 +141,7 @@ public final class HudLayout {
             java.util.Arrays.fill(speedHistory, 0);
         }
         if (client.player == null) return;
+        if (client.player.tickCount % 20 == 0) clock.updateBounds();
         var position = client.player.position();
         float speed = lastPosition == null ? 0
                 : (float)Math.min(40, position.subtract(lastPosition).horizontalDistance() * 20);
@@ -152,6 +156,8 @@ public final class HudLayout {
         extras.updateBounds();
         dashboard.updateBounds();
         instruments.updateBounds();
+        clock.updateBounds();
+        ghosts.updateBounds();
     }
 
     private static int integer(String value, int fallback) {
@@ -171,13 +177,17 @@ public final class HudLayout {
         }
 
         Element(String name, int x, int y, int width, int height, boolean shown, String initial, String... themes) {
+            this(name, x, y, width, height, shown, Option.choice("Theme", initial, themes));
+        }
+
+        Element(String name, int x, int y, int width, int height, boolean shown, Option style) {
             this.name = name;
             this.x = x;
             this.y = y;
             this.width = width;
             this.height = height;
             this.shown = Option.toggle("Visible", shown);
-            style = Option.choice("Theme", initial, themes);
+            this.style = style;
             scale = Option.number("Scale", 100, 50, 250, 5);
         }
 
@@ -201,6 +211,9 @@ public final class HudLayout {
                 case "Custom Chat" -> 48;
                 case "Custom Health" -> 29;
                 case "Notifications" -> 46;
+                case "Armor" -> 9;
+                case "Inventory" -> 46;
+                case "Ghosts" -> 142;
                 default -> 0;
             };
             int limit = Math.max(0, viewport - Math.round(baseHeight * scale()));
@@ -225,8 +238,8 @@ public final class HudLayout {
                         single(graphics, client, pos == null ? "X 124   Y 70   Z −32"
                                 : "X " + pos.getX() + "   Y " + pos.getY() + "   Z " + pos.getZ());
                     }
-                    case "Clock" -> single(graphics, client, LocalTime.now().format(CLOCK));
-                    case "Ghosts" -> graphics.blit(GuiPipeline.TEXTURED, GHOST, 0, 0, 0, 0, 42, 42, 42, 42);
+                    case "Clock" -> VibeFabric.HUD.clock.draw(graphics, client.font);
+                    case "Ghosts" -> VibeFabric.HUD.ghosts.draw(graphics);
                     case "Array List" -> arrayList(graphics, client, preview);
                     case "Keystrokes" -> keys(graphics, client);
                     case "Effects" -> effects(graphics, client, preview);

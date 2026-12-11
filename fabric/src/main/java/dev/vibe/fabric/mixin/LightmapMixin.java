@@ -12,12 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class LightmapMixin {
     @Inject(method = "extract", at = @At("TAIL"))
     private void vibe$brighten(LightmapRenderState state, float partialTick, CallbackInfo callback) {
-        if (state.needsUpdate && VibeFabric.MODULES.fullbright.active()) {
-            float strength = VibeFabric.MODULES.lightStrength.number() / 100f;
-            if (strength > state.nightVisionEffectIntensity) {
-                state.nightVisionEffectIntensity = strength;
-                state.nightVisionColor = LightmapRenderStateExtractor.WHITE;
-            }
-        }
+        if (state.needsUpdate && VibeFabric.MODULES.fullbright.active()) state.brightness = 1000f;
     }
 }

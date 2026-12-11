@@ -41,14 +41,27 @@ sourceSets.main.java {
     srcDir '../src/main/java'
     include 'dev/vibe/fabric/**'
     include 'dev/vibe/combat/RotationMath.java'
+    include 'dev/vibe/aiaura/MouseMath.java'
+    include 'dev/vibe/camera/PerspectiveTransition.java'
     include 'dev/vibe/ui/menu/MenuPalette.java'
     include 'dev/vibe/ui/menu/AprilColorPlates.java'
     include 'dev/vibe/ui/menu/LanguageFlagArt.java'
+    include 'dev/vibe/ui/render/MotionBlurCurve.java'
+    include 'dev/vibe/ui/render/DroppedItemPose.java'
+    include 'dev/vibe/ui/render/GuiParticleField.java'
     include 'dev/vibe/identity/ClientIdentity.java'
     include 'dev/vibe/language/LanguageManager.java'
     include 'dev/vibe/chat/ChatTranslator.java'
+    include 'dev/vibe/chat/KillsayMessages.java'
     include 'dev/vibe/setting/Setting.java', 'dev/vibe/setting/NumberSetting.java'
     include 'dev/vibe/setting/RangeSetting.java', 'dev/vibe/setting/MultiSelectSetting.java'
+    include 'dev/vibe/setting/ModeSetting.java', 'dev/vibe/setting/BooleanSetting.java', 'dev/vibe/setting/ColorSetting.java'
+    include 'dev/vibe/hud/ClockSettings.java', 'dev/vibe/hud/ClockFace.java', 'dev/vibe/hud/GhostSettings.java'
+    include 'dev/vibe/core/startup/GhostFrames.java'
+    include 'dev/vibe/features/BobbleheadSpring.java'
+    include 'dev/vibe/inventory/InventorySlots.java'
+    include 'dev/vibe/game/meme/**'
+    include 'dev/vibe/core/DiscordPresence.java'
     include 'dev/vibe/ui/clickgui/BreezePalette.java'
     include 'dev/vibe/feedback/ModuleNotifications.java'
     include 'dev/vibe/input/ClickStats.java'
@@ -83,12 +96,26 @@ sourceSets.test.java {
 }
 
 processResources {
+    from('../src/main/resources') { include 'assets/vibe/waifu/**' }
+    doLast {
+        def names = fileTree('../src/main/resources/assets/vibe/waifu') {
+            include '*.png', '*.jpg', '*.jpeg', '*.webp'
+        }.files.collect { it.name }.sort()
+        def manifest = file("${destinationDir}/assets/vibe/waifu/presets.txt")
+        manifest.parentFile.mkdirs()
+        manifest.setText(names.join('\n') + '\n', 'UTF-8')
+    }
+    from('../src/main/resources') {
+        include 'assets/vibe/chess/*.png'
+        eachFile { it.name = it.name.toLowerCase(java.util.Locale.ROOT) }
+    }
     from(['../docs/CHANGELOG.md', '../LICENSES/THIRD_PARTY_NOTICES.md']) { into 'assets/vibe/docs' }
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand(version: project.version) }
     from('../src/main/resources') {
-        include 'assets/vibe/branding/ghost-static.png'
+        include 'assets/vibe/branding/ghost-static.png', 'assets/vibe/branding/ghost-animation.png'
         include 'assets/vibe/lang/*.lang'
+        include 'assets/vibe/sounds/toggle/*.ogg'
     }
     from('../src/main/resources/assets/vibe/novoline/pixel.png') { into 'assets/vibe/textures/font'; rename { 'novoline.png' } }
     from('../src/main/resources') { include 'assets/vibe/targethud/thunderhack/thud.png', 'assets/vibe/media/**' }

@@ -14,11 +14,14 @@ import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.VisualModules;
+import dev.vibe.ui.render.MotionBlurCurve;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.system.MemoryStack;
 
@@ -34,11 +37,16 @@ public final class WorldPostEffects {
     private ClientLevel world;
     private long previousFrame;
     private Vec3 previousCamera;
-    private boolean historyReady;
+    private Entity previousView;
+    private float previousYaw, previousPitch;
 
     public void draw(RenderTarget main) {
         Minecraft client = Minecraft.getInstance();
-        if (client.level == null || !OPTIONS.saturation.active() && !OPTIONS.motionBlur.active()) {
+        var camera = client.gameRenderer.mainCamera();
+        boolean saturationActive = OPTIONS.saturation.active();
+        boolean blurActive = OPTIONS.motionBlur.active() && OPTIONS.blurStrength.decimal() > 0
+                && client.gui.screen() == null && !client.isPaused() && camera.entity() != null;
+        if (client.level == null || !saturationActive && !blurActive) {
             close();
             return;
         }
@@ -48,30 +56,41 @@ public final class WorldPostEffects {
             var format = main.getColorTexture().getFormat();
             input = new TextureTarget("Vibe world color", main.width, main.height, format, null);
         }
-        if (OPTIONS.motionBlur.active() && history == null)
+        if (blurActive && history == null)
             history = new TextureTarget("Vibe world history", main.width, main.height, main.getColorTexture().getFormat(), null);
-        else if (!OPTIONS.motionBlur.active() && history != null) {
+        else if (!blurActive && history != null) {
             history.destroyBuffers();
             history = null;
-            historyReady = false;
+            resetHistory();
         }
-        long time = System.nanoTime();
-        Vec3 camera = client.gameRenderer.mainCamera().position();
         float blur = 0f;
-        if (historyReady && previousCamera != null && previousCamera.distanceToSqr(camera) < 16
-                && time - previousFrame < 200_000_000L) {
-            float strength = OPTIONS.blurStrength.number() / 100f;
-            blur = (float)Math.pow(strength, Math.max(.35, (time - previousFrame) / 16_666_667.0));
+        if (blurActive) {
+            long time = System.nanoTime();
+            Vec3 position = camera.position();
+            float yaw = camera.yRot(), pitch = camera.xRot();
+            double elapsed = (time - previousFrame) / 1e9;
+            float yawDelta = Math.abs(Mth.wrapDegrees(yaw - previousYaw));
+            boolean cut = previousCamera == null || previousView != camera.entity() || elapsed > .25
+                    || previousCamera.distanceToSqr(position) > 64 || yawDelta > 100;
+            float rotation = yawDelta + Math.abs(pitch - previousPitch);
+            if (!cut && (!OPTIONS.blurTurningOnly.on() || rotation >= OPTIONS.blurTurnThreshold.decimal())) {
+                blur = MotionBlurCurve.historyWeight(OPTIONS.blurStrength.decimal(), elapsed);
+            }
+            previousFrame = time;
+            previousCamera = position;
+            previousView = camera.entity();
+            previousYaw = yaw;
+            previousPitch = pitch;
         }
-        previousFrame = time;
-        previousCamera = camera;
+        float saturation = saturationActive ? (float)OPTIONS.saturationStrength.decimal() : 1f;
+        if (saturation == 1f && blur == 0f) {
+            if (history != null) history.copyColorFrom(main);
+            return;
+        }
         input.copyColorFrom(main);
         try (var stack = MemoryStack.stackPush()) {
             var encoder = RenderSystem.getDevice().createCommandEncoder();
-            float saturation = OPTIONS.saturation.active() ? OPTIONS.saturationStrength.number() / 100f : 1f;
-            float contrast = OPTIONS.saturation.active() ? OPTIONS.contrast.number() / 100f : 1f;
-            float exposure = OPTIONS.saturation.active() ? OPTIONS.exposure.number() / 100f : 1f;
-            var parameters = Std140Builder.onStack(stack, 16).putVec4(saturation, contrast, exposure, blur).get();
+            var parameters = Std140Builder.onStack(stack, 16).putVec4(saturation, blur, 0, 0).get();
             var uniform = encoder.transientMemory().uploadGpu(parameters,
                     RenderSystem.getDevice().getDeviceInfo().limits().minUniformOffsetAlignment(), GpuBuffer.USAGE_UNIFORM);
             var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
@@ -84,10 +103,7 @@ public final class WorldPostEffects {
                 pass.draw(3, 1, 0, 0);
             }
         }
-        if (history != null) {
-            history.copyColorFrom(main);
-            historyReady = true;
-        }
+        if (history != null) history.copyColorFrom(main);
     }
 
     public void close() {
@@ -95,8 +111,12 @@ public final class WorldPostEffects {
         if (history != null) history.destroyBuffers();
         input = history = null;
         world = null;
-        historyReady = false;
+        resetHistory();
+    }
+
+    private void resetHistory() {
         previousFrame = 0;
         previousCamera = null;
+        previousView = null;
     }
 }

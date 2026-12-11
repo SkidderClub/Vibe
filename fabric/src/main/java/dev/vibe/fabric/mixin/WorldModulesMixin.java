@@ -1,0 +1,63 @@
+package dev.vibe.fabric.mixin;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.vibe.fabric.VibeFabric;
+import dev.vibe.input.ClickStats;
+import net.minecraft.client.KeyboardHandler;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.LivingEntity;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+final class WorldModulesMixin {
+    @Mixin(Minecraft.class)
+    abstract static class Client {
+        @Shadow private int rightClickDelay;
+
+        @Inject(method = "getTickTargetMillis", at = @At("RETURN"), cancellable = true)
+        private void vibe$localTimer(float fallback, CallbackInfoReturnable<Float> callback) {
+            Minecraft client = (Minecraft)(Object)this;
+            var world = VibeFabric.MODULES.world;
+            if (world.timer.active() && client.player != null && client.level != null && client.player.level() == client.level)
+                callback.setReturnValue((float)(callback.getReturnValueF() / world.timerSpeed.decimal()));
+        }
+
+        @Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;handleKeybinds()V"))
+        private void vibe$fastPlace(CallbackInfo ci) {
+            int cooldown = VibeFabric.MODULES.world.placeCooldown((Minecraft)(Object)this, rightClickDelay);
+            if (cooldown < rightClickDelay) {
+                rightClickDelay = cooldown;
+                ClickStats.recordRight();
+            }
+        }
+
+        @WrapOperation(method = "pauseIfInactive", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;pauseGame(Z)V"))
+        private void vibe$automaticPause(Minecraft client, boolean pauseOnly, Operation<Void> pause) {
+            if (!VibeFabric.MODULES.world.blockPause(client, false)) pause.call(client, pauseOnly);
+        }
+    }
+
+    @Mixin(KeyboardHandler.class)
+    abstract static class Keyboard {
+        @WrapOperation(method = "keyPress", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;pauseGame(Z)V"))
+        private void vibe$manualPause(Minecraft client, boolean pauseOnly, Operation<Void> pause) {
+            if (!VibeFabric.MODULES.world.blockPause(client, true)) pause.call(client, pauseOnly);
+        }
+    }
+
+    @Mixin(LivingEntity.class)
+    abstract static class JumpDelay {
+        @Shadow private int noJumpDelay;
+
+        @Inject(method = "aiStep", at = @At("HEAD"))
+        private void vibe$noJumpDelay(CallbackInfo ci) {
+            Minecraft client = Minecraft.getInstance();
+            if ((Object)this == client.player && client.gui.screen() == null && VibeFabric.MODULES.noJumpDelay.active()) noJumpDelay = 0;
+        }
+    }
+}

@@ -22,9 +22,10 @@ public final class HudEditor extends Screen {
     private final HudLayout hud = VibeFabric.HUD;
     private final List<SettingDraw> draws = new ArrayList<>();
     private final List<Slider> sliders = new ArrayList<>();
-    private Element selected = hud.elements.getFirst();
+    private Element selected = hud.elements.stream().filter(Element::enabled).findFirst().orElse(hud.elements.getFirst());
     private Element dragging;
     private Slider activeSlider;
+    private HudColorPicker colorPicker;
     private Area window, elements, stage, canvas, inspector, scaleCard, themeCard, footer;
     private double startMouseX, startMouseY;
     private float previewScale;
@@ -143,6 +144,12 @@ public final class HudEditor extends Screen {
             if (y >= top && y + step <= inspector.bottom()) {
                 draws.add(new SettingDraw(option, y, step - 3));
                 if (option.numeric()) sliders.add(new Slider(option, inspector.x + 9, inspector.right() - 11, y + 20));
+                else if (option.color()) {
+                    int row = y;
+                    button(inspector.x, y, inspector.w - 4, step - 3, option.label(), "", false,
+                            () -> colorPicker = new HudColorPicker(option, inspector.x + 8,
+                                    Math.clamp(row, 30, Math.max(30, height - 108)), inspector.w - 24));
+                }
                 else {
                     String text = option.choices().equals(List.of("Off", "On"))
                             ? option.label() : option.label() + " · " + option.value();
@@ -212,7 +219,8 @@ public final class HudEditor extends Screen {
                 scaleCard.w - 12, scaleCard.h - 8, Glass.MUTED);
         else left(graphics, COMPACT, "Scale " + selected.scale.number() + "%", scaleCard.x + 8, scaleCard.y + 1,
                 scaleCard.w - 16, 15, Glass.TEXT);
-        left(graphics, COMPACT, "Theme", themeCard.x + 8, themeCard.y, themeCard.w - 16, 14, Glass.TEXT);
+        left(graphics, COMPACT, selected == hud.ghosts.element ? "Mode" : "Theme",
+                themeCard.x + 8, themeCard.y, themeCard.w - 16, 14, Glass.TEXT);
         for (SettingDraw draw : draws) if (draw.option.numeric()) {
             surface(graphics, new Area(inspector.x, draw.y, inspector.w - 4, draw.height));
             left(graphics, COMPACT, draw.option.label(), inspector.x + 8, draw.y, inspector.w - 45, 17, Glass.TEXT);
@@ -225,6 +233,12 @@ public final class HudEditor extends Screen {
         left(graphics, SMALL, "Drag elements · Esc to save and return", footer.x + 19, footer.y, footer.w - 26, footer.h, Glass.MUTED);
         scrollbar(graphics, elements, listScroll, hud.elements.size() - listRoom);
         super.extractRenderState(graphics);
+        for (SettingDraw draw : draws) if (draw.option.color()) {
+            left(graphics, COMPACT, draw.option.label(), inspector.x + 8, draw.y, inspector.w - 35, draw.height, Glass.TEXT);
+            Glass.round(graphics, inspector.right() - 26, draw.y + 4, 14, 11, 3, 0xffd4d7db);
+            Glass.round(graphics, inspector.right() - 25, draw.y + 5, 12, 9, 2, draw.option.argb());
+        }
+        if (colorPicker != null) colorPicker.draw(graphics);
     }
 
     private void columnTitle(GuiGraphicsExtractor g, Area column, String title) {
@@ -291,6 +305,7 @@ public final class HudEditor extends Screen {
     }
 
     @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        if (colorPicker != null) return true;
         int direction = (int)Math.signum(vertical);
         if (elements.has(x, y)) {
             listScroll = Math.clamp(listScroll - direction * 2, 0, Math.max(0, hud.elements.size() - listRoom));
@@ -305,6 +320,10 @@ public final class HudEditor extends Screen {
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double x = event.x(), y = event.y();
         if (event.buttonInfo().isLeftMouse()) {
+            if (colorPicker != null) {
+                if (!colorPicker.click(x, y)) colorPicker = null;
+                return true;
+            }
             for (Slider slider : sliders) if (x >= slider.left - 3 && x <= slider.right + 3 && Math.abs(y - slider.y) <= 5) {
                 activeSlider = slider;
                 slider.sample(x);
@@ -344,6 +363,10 @@ public final class HudEditor extends Screen {
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        if (colorPicker != null) {
+            colorPicker.drag(event.x(), event.y());
+            return true;
+        }
         if (activeSlider != null) {
             activeSlider.sample(event.x());
             hud.updateBounds();
@@ -390,6 +413,11 @@ public final class HudEditor extends Screen {
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if (colorPicker != null) {
+            colorPicker.release();
+            VibeFabric.saveSettings();
+            return true;
+        }
         if (dragging == null && activeSlider == null) return super.mouseReleased(event);
         dragging = null;
         activeSlider = null;
@@ -400,6 +428,7 @@ public final class HudEditor extends Screen {
 
     @Override public void onClose() {
         VibeFabric.saveSettings();
+        if (colorPicker != null) { colorPicker = null; return; }
         minecraft.gui.setScreen(parent);
     }
 

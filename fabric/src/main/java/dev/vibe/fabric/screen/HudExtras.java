@@ -34,8 +34,8 @@ final class HudExtras {
     final Element target = new Element("Target HUD", -1, 68, 148, 40, false,
             "Novoline", "Novoline", "Diablo", "Adjust", "Tenacity", "Zeroday", "Rise", "LiquidGlass", "Lavalamp",
             "ThunderHack", "NurikZapen", "NurikZapen Mini", "CelkaPasta", "LiquidBounce", "Vibe", "Skeet");
-    final Element scoreboard = new Element("Scoreboard", -2, -2, 140, 110, false);
-    final Element notifications = new Element("Notifications", 8, -1, 126, 32, false,
+    final Element scoreboard = new Element("Scoreboard", -2, -2, 140, 110, true);
+    final Element notifications = new Element("Notifications", -2, -1, 126, 32, true,
             "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Novoline");
     final Element network = new Element("Network Graph", 10, 178, 126, 48, false);
     final Element health = new Element("Health", -1, 110, 63, 18, false);

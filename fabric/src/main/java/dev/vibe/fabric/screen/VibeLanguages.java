@@ -2,7 +2,6 @@ package dev.vibe.fabric.screen;
 
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.language.LanguageManager;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -13,7 +12,7 @@ final class VibeLanguages extends Screen {
     private static final int TILE_HEIGHT = 27, GAP = 7, STEP = 32;
     private int x, y, w, h, tileWidth, columns, gridTop, gridBottom, first;
 
-    VibeLanguages(Screen parent, Minecraft client) {
+    VibeLanguages(Screen parent) {
         super(Component.literal("Language selector"));
         this.parent = parent;
     }
@@ -38,7 +37,7 @@ final class VibeLanguages extends Screen {
             int xx = tileX(i);
             addRenderableWidget(new Glass.Control(theme, xx, yy, tileWidth, TILE_HEIGHT, name,
                     name.equals(LanguageManager.selectedLanguage()), () -> choose(name))
-                    .title(LanguageManager.displayName(name)).font(LegacyMenuFont.SMALL));
+                    .title(""));
         }
     }
 
@@ -77,7 +76,10 @@ final class VibeLanguages extends Screen {
         for (int i = first * columns; i < languages.size(); i++) {
             int yy = tileY(i);
             if (yy + TILE_HEIGHT > gridBottom) break;
-            LanguageFlagTextures.draw(graphics, languages.get(i), tileX(i) + 7, yy + 5);
+            String name = languages.get(i);
+            LanguageFlagTextures.draw(graphics, name, tileX(i) + 7, yy + 5);
+            ClickThemeDesign.left(graphics, LegacyMenuFont.SMALL, LanguageManager.displayName(name),
+                    tileX(i) + 37, yy, tileWidth - 44, TILE_HEIGHT, Glass.TEXT);
         }
         int limit = maxScroll();
         if (limit > 0) {

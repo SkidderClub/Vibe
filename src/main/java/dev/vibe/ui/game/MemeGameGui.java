@@ -1,6 +1,7 @@
 package dev.vibe.ui.game;
 
 import com.mojang.authlib.GameProfile;
+import dev.vibe.game.meme.BoardGameMatch;
 import dev.vibe.game.meme.ChessGameState;
 import dev.vibe.game.meme.ConnectFourState;
 import dev.vibe.game.meme.GameType;
@@ -30,7 +31,8 @@ public final class MemeGameGui extends GuiScreen {
     private static final int CHESS_LIGHT = 0xFFF0D9B5;
     private static final int CHESS_DARK = 0xFF789656;
 
-    private final MemeGameModule module;
+    private final MemeGameModule owner;
+    private final BoardGameMatch module;
     private int left, top, panelWidth, panelHeight;
     private int listLeft, listRight, listTop, listBottom, sideLeft, contentRight;
     private String selectedPlayer;
@@ -42,7 +44,7 @@ public final class MemeGameGui extends GuiScreen {
     private boolean draggingPlayers, draggingMatch;
     private char promotion = 'Q';
 
-    public MemeGameGui(MemeGameModule module) { this.module = module; }
+    public MemeGameGui(MemeGameModule owner) { this.owner = owner; this.module = owner.getMatch(); }
 
     @Override public void initGui() {
         layout();
@@ -515,6 +517,6 @@ public final class MemeGameGui extends GuiScreen {
     private boolean hit(int x, int y, int right, int bottom, int mouseX, int mouseY) { return mouseX >= x && mouseX < right && mouseY >= y && mouseY < bottom; }
     private String trim(String text, int available) { return fontRendererObj.trimStringToWidth(text == null ? "" : text, Math.max(0, available)); }
     @Override protected void keyTyped(char typedChar, int keyCode) throws IOException { if (keyCode == Keyboard.KEY_ESCAPE) { mc.displayGuiScreen(null); return; } super.keyTyped(typedChar, keyCode); }
-    @Override public void onGuiClosed() { if (module.isEnabled()) module.setEnabled(false); super.onGuiClosed(); }
+    @Override public void onGuiClosed() { if (owner.isEnabled()) owner.setEnabled(false); super.onGuiClosed(); }
     @Override public boolean doesGuiPauseGame() { return false; }
 }

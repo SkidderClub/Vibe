@@ -159,7 +159,16 @@ final class HudSession {
             iterator.remove();
             break;
         }
-        if (confirmed && client.player.getUUID().equals(actorId) && !actorId.equals(victimId)) confirmedKills++;
+        var own = client.player.getUUID();
+        boolean localKill = !own.equals(victimId)
+                && (actorId != null ? own.equals(actorId) : actor.equalsIgnoreCase(client.player.getGameProfile().name()));
+        if (localKill) {
+            if (confirmed) {
+                confirmedKills++;
+                VibeFabric.MODULES.meme.confirmedKill(client.player);
+            }
+            VibeFabric.MODULES.killsay.kill(client.player, victim, time);
+        }
         add(new Event(Kind.KILL, actor, victim, actorId, victimId, stack, confirmed, time));
     }
 

@@ -6,8 +6,6 @@ import com.sun.jna.Native;
 import com.sun.jna.Pointer;
 import com.sun.jna.WString;
 import com.sun.jna.ptr.IntByReference;
-import dev.vibe.Vibe;
-import dev.vibe.module.impl.client.DiscordRpcModule;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,7 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import net.minecraft.client.Minecraft;
+import java.util.function.Supplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -77,21 +75,13 @@ public final class DiscordPresence {
     }
 
     /** Starts reporting after the profile has been restored and only while the module is enabled. */
-    public static void tick() {
-        Vibe vibe = Vibe.getInstance();
-        DiscordRpcModule module = vibe == null || vibe.getModuleManager() == null ? null
-                : vibe.getModuleManager().getModule(DiscordRpcModule.class);
-        if (module == null || !module.isEnabled()) {
-            disable();
-            return;
-        }
-        boolean showServer = module.showServer();
+    public static void tick(boolean showServer, Supplier<String> describeGame, Supplier<int[]> countModules) {
         Activity previous = INSTANCE.activity;
         long now = System.currentTimeMillis();
         if (previous != null && previous.showServer == showServer && now - INSTANCE.lastGameCheck < 5000L) return;
         INSTANCE.lastGameCheck = now;
-        String details = currentDetails(Minecraft.getMinecraft(), showServer);
-        int[] modules = moduleCounts(vibe);
+        String details = describeGame.get();
+        int[] modules = countModules.get();
         String nextState = modules[0] + "/" + modules[1] + " modules enabled · skidderclub.xyz";
         if (previous == null || previous.showServer != showServer || !previous.details.equals(details)
                 || !previous.state.equals(nextState)) {
@@ -112,47 +102,13 @@ public final class DiscordPresence {
         if (toggled) notifyAll();
     }
 
-    private static int[] moduleCounts(Vibe vibe) {
-        int enabled = 0;
-        int total = 0;
-        for (dev.vibe.module.Module module : vibe.getModuleManager().getModules()) {
-            total++;
-            if (module.isEnabled()) enabled++;
-        }
-        return new int[]{enabled, total};
-    }
-
-    private static String currentDetails(Minecraft minecraft, boolean showServer) {
-        if (minecraft == null || minecraft.theWorld == null || minecraft.thePlayer == null) return "In the menus";
-        String game;
-        switch (dev.vibe.features.ServerGameMode.current()) {
-            case BEDWARS:
-                game = "Playing BedWars";
-                break;
-            case SKYWARS:
-            case SKYWARS_TEAMS:
-                game = "Playing SkyWars";
-                break;
-            default:
-                game = "Playing Minecraft";
-        }
-        String server = showServer ? visibleServer(minecraft) : null;
-        return server == null ? game : game + " on " + server;
-    }
-
-    private static String visibleServer(Minecraft minecraft) {
-        if (minecraft.isIntegratedServerRunning()) return "Singleplayer";
-        net.minecraft.client.multiplayer.ServerData data = minecraft.getCurrentServerData();
-        return data == null || data.serverIP == null ? null : visibleHost(data.serverIP);
-    }
-
     /**
      * Proxy relays and raw addresses stay private. LiquidProxy hands out
      * {@code xxxx.<region>.liquidproxy.net} hostnames and fisproxy uses
      * {@code xxxx.fisx.uk}; the region segment changes per node, so only the
      * registrable suffix is matched.
      */
-    static String visibleHost(String address) {
+    public static String visibleHost(String address) {
         String host = address.trim();
         if (host.startsWith("[")) return null;
         int colon = host.indexOf(':');

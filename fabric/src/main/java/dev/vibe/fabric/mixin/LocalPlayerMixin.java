@@ -1,15 +1,59 @@
 package dev.vibe.fabric.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.module.MovementModules;
 import dev.vibe.fabric.rotation.MoveFix;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec2;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LocalPlayer.class)
 abstract class LocalPlayerMixin {
+    @Inject(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;tick()V",
+            shift = At.Shift.AFTER))
+    private void vibe$movementModules(CallbackInfo ci) {
+        var player = (LocalPlayer)(Object)this;
+        VibeFabric.MODULES.movement.input(player);
+        if (VibeFabric.MODULES.sprint.active() && player.input.hasForwardImpulse()
+                && !player.isShiftKeyDown() && !player.horizontalCollision && MoveFix.permitsSprint(player)) player.setSprinting(true);
+        if (VibeFabric.MODULES.fastLadder.active()) vibe$fastLadder(player);
+    }
+
+    @Unique
+    private void vibe$fastLadder(LocalPlayer player) {
+        var client = Minecraft.getInstance();
+        var modules = VibeFabric.MODULES;
+        if (client.gui.screen() != null || !client.mouseHandler.isMouseGrabbed() || player.isPassenger()
+                || !player.isAlive() || VibeFabric.CAMERA.flying() || !player.onClimbable()) return;
+        int interval = modules.ladderMode.value().equals("Pulse") ? modules.ladderInterval.number() : 1;
+        if (player.tickCount % interval != 0) return;
+        Input keys = player.input.keyPresses;
+        float forward = player.input.getMoveVector().y;
+        boolean descending = keys.shift() || forward < 0;
+        boolean ascending = !descending && (forward > 0 || keys.jump());
+        if (!descending && !ascending) return;
+        double extra = descending ? -Math.max(0, modules.ladderDown.decimal() - (keys.shift() ? 0 : .15))
+                : Math.max(0, modules.ladderUp.decimal() - .2);
+        if (extra == 0) return;
+        if (MovementModules.loaded(player, player.getBoundingBox())) {
+            player.move(MoverType.SELF, new Vec3(0, extra * interval, 0));
+        }
+    }
+
     @ModifyExpressionValue(method = "sendPosition", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/player/LocalPlayer;getYRot()F"))
     private float vibe$sendYaw(float original) {
@@ -31,5 +75,33 @@ abstract class LocalPlayerMixin {
             target = "Lnet/minecraft/client/player/ClientInput;keyPresses:Lnet/minecraft/world/entity/player/Input;"))
     private Input vibe$correctSentMovement(Input original) {
         return MoveFix.input((LocalPlayer) (Object) this, original);
+    }
+
+    @ModifyExpressionValue(method = {"canStartSprinting", "shouldStopRunSprinting", "shouldStopSwimSprinting"},
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;hasForwardImpulse()Z"))
+    private boolean vibe$sprintDirection(boolean forward) {
+        return forward && MoveFix.permitsSprint((LocalPlayer)(Object)this);
+    }
+
+    @WrapOperation(method = "pick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;pick(DFZ)Lnet/minecraft/world/phys/HitResult;"))
+    private static HitResult vibe$blockRaycast(Entity view, double distance, float partial, boolean fluids, Operation<HitResult> vanilla) {
+        if (view instanceof LocalPlayer player) {
+            var rotation = MoveFix.raycast(player);
+            if (rotation != null) {
+                Vec3 eyes = view.getEyePosition(partial);
+                Vec3 end = eyes.add(Vec3.directionFromRotation(rotation.pitch(), rotation.yaw()).scale(distance));
+                return view.level().clip(new ClipContext(eyes, end, ClipContext.Block.OUTLINE,
+                        fluids ? ClipContext.Fluid.ANY : ClipContext.Fluid.NONE, view));
+            }
+        }
+        return vanilla.call(view, distance, partial, fluids);
+    }
+
+    @WrapOperation(method = "pick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;getViewVector(F)Lnet/minecraft/world/phys/Vec3;"))
+    private static Vec3 vibe$entityRaycast(Entity view, float partial, Operation<Vec3> vanilla) {
+        var rotation = view instanceof LocalPlayer player ? MoveFix.raycast(player) : null;
+        return rotation == null ? vanilla.call(view, partial) : Vec3.directionFromRotation(rotation.pitch(), rotation.yaw());
     }
 }

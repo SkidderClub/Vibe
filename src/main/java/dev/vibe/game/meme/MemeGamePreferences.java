@@ -4,7 +4,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.util.Properties;
-import net.minecraft.client.Minecraft;
 
 /**
  * Per-client game-table preferences.  They intentionally live outside module
@@ -24,9 +23,9 @@ public final class MemeGamePreferences {
         load();
     }
 
-    public static synchronized MemeGamePreferences get() {
+    public static synchronized MemeGamePreferences get(File file) {
         if (instance == null) {
-            instance = new MemeGamePreferences(new File(Minecraft.getMinecraft().mcDataDir, "vibe/game-table.properties"));
+            instance = new MemeGamePreferences(file);
         }
         return instance;
     }

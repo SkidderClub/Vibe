@@ -14,6 +14,16 @@ final class HudPrimitives {
         graphics.pose().popMatrix();
     }
 
+    static void line(GuiGraphicsExtractor graphics, float x, float y, float toX, float toY, float thickness, int color) {
+        float dx = toX - x, dy = toY - y;
+        float length = (float)Math.hypot(dx, dy);
+        if (length <= 0) return;
+        graphics.pose().pushMatrix().translate(x, y).rotate((float)Math.atan2(dy, dx))
+                .translate(0, -thickness / 2).scale(length, thickness);
+        graphics.fill(0, 0, 1, 1, color);
+        graphics.pose().popMatrix();
+    }
+
     static void ring(GuiGraphicsExtractor graphics, int x, int y, int radius, int color) {
         float previousX = x + radius, previousY = y;
         for (int i = 1; i <= 32; i++) {

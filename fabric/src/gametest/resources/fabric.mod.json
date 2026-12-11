@@ -4,6 +4,7 @@
   "version": "0.0.8",
   "environment": "client",
   "entrypoints": {
+    "client": ["dev.vibe.fabric.FabricSmokeTest::disableDiscord"],
     "fabric-client-gametest": ["dev.vibe.fabric.FabricSmokeTest"]
   },
   "depends": {

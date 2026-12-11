@@ -10,7 +10,6 @@ import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
-import dev.vibe.fabric.module.VisualModules;
 import dev.vibe.fabric.screen.ClickThemeDesign.Layout;
 import dev.vibe.fabric.screen.ClickThemeDesign.Role;
 import java.util.ArrayList;
@@ -44,6 +43,7 @@ public final class ClickGui extends Screen {
     private final List<Caption> labels = new ArrayList<>();
     private final List<Gauge> gauges = new ArrayList<>();
     private final List<Area> panels = new ArrayList<>();
+    private final List<Area> choiceGroups = new ArrayList<>();
     private final List<Control> controls = new ArrayList<>();
     private final Map<Area, Integer> scrollLimits = new java.util.LinkedHashMap<>();
     private final Map<Object, Float> motion = new HashMap<>();
@@ -73,6 +73,7 @@ public final class ClickGui extends Screen {
         labels.clear();
         gauges.clear();
         panels.clear();
+        choiceGroups.clear();
         controls.clear();
         scrollLimits.clear();
         list = inspector = searchBox = account = profileBox = null;
@@ -123,27 +124,27 @@ public final class ClickGui extends Screen {
         int x = frame.x, y = frame.y, w = frame.w;
         int side = Math.max(108, Math.min(190, w * 28 / 100));
         boolean compact = frame.h < 285;
-        int body = y + (compact ? 49 : 61), bottom = frame.bottom() - 13;
+        int body = y + (compact ? 49 : 61), bottom = frame.bottom() - 17;
         int cx = x + side + 18, cw = w - side - 34;
         label(BOLD, "Vibe", x + 17, y + 10, 52, 29, design.text);
         control(ICON, "×", "", frame.right() - 35, y + 12, 23, 24, false, false, "", this::onClose);
-        int first = x + 69, last = frame.right() - 45, count = Modules.CATEGORIES.size();
-        int min = Modules.CATEGORIES.stream().mapToInt(group -> (int)Math.ceil(SMALL.width(group)) + 11).max().orElse(52);
-        int gap = 4;
+        int first = x + 74, last = frame.right() - 47, count = Modules.CATEGORIES.size();
+        int min = Modules.CATEGORIES.stream().mapToInt(group -> (int)Math.ceil(SMALL.width(group)) + 18).max().orElse(52);
+        int gap = 5;
         boolean overflow = last - first < count * min + (count - 1) * gap;
         if (overflow) {
-            int tabLimit = Math.max(0, count * min + (count - 1) * gap - (last - first - 15));
-            control(ICON, "‹", "", first - 12, y + 13, 17, 22, false, false, "", () -> panTabs(-70, tabLimit));
-            control(ICON, "›", "", last - 4, y + 13, 17, 22, false, false, "", () -> panTabs(70, tabLimit));
-            first += 8;
-            last -= 7;
+            int tabLimit = Math.max(0, count * min + (count - 1) * gap - (last - first - 44));
+            control(ICON, "‹", "", first - 2, y + 11, 20, 29, false, false, "", () -> panTabs(-85, tabLimit));
+            control(ICON, "›", "", last - 18, y + 11, 20, 29, false, false, "", () -> panTabs(85, tabLimit));
+            first += 22;
+            last -= 22;
         } else tabOffset = 0;
         for (int i = 0; i < count; i++) {
             int a = overflow ? first - tabOffset + i * (min + gap) : first + i * (last - first) / count;
             int b = overflow ? a + min : first + (i + 1) * (last - first) / count - (i + 1 < count ? gap : 0);
             a = Math.max(a, first);
             b = Math.min(b, last);
-            if (b - a > 10) tab(Modules.CATEGORIES.get(i), a, y + 11, b - a, 26, false);
+            if (b - a > 10) tab(Modules.CATEGORIES.get(i), a, y + 11, b - a, 29, false);
         }
         search(new Area(x + 15, body, side - 23, compact ? 22 : 30, "Search"), "Search");
         list = new Area(x + 15, searchBox.bottom() + 8, side - 23, bottom - searchBox.bottom() - 8, "List");
@@ -158,20 +159,23 @@ public final class ClickGui extends Screen {
             return;
         }
         int titleH = compact ? 20 : 28, toggleW = Math.min(100, cw / 2 - 4);
-        label(BOLD, module.name(), cx, body, cw - toggleW - 8, titleH, design.text);
-        if (module.enabled() == null) button("Open editor", cx + cw - toggleW, body, toggleW, titleH, () -> openModule(module));
-        else control(CHOICE, module.active() ? "Enabled" : "Disabled", "", cx + cw - toggleW, body, toggleW, titleH,
+        boolean actionable = module.enabled() != null || hasEditor(module);
+        label(BOLD, module.name(), cx, body, actionable ? cw - toggleW - 8 : cw, titleH, design.text);
+        if (module.enabled() == null && actionable) button("Open editor", cx + cw - toggleW, body, toggleW, titleH, () -> openModule(module));
+        else if (module.enabled() != null) control(CHOICE, module.active() ? "Enabled" : "Disabled", "", cx + cw - toggleW, body, toggleW, titleH,
                 module.active(), false, "", () -> toggle(module));
         label(SMALL, module.description(), cx, body + titleH + 2, cw, 13, design.muted);
-        int bindY = body + titleH + 17;
+        int bindY = compact ? body + titleH + 17 : body + 61;
         if (module.enabled() != null) {
-            label(SMALL, "Keybind", cx, bindY, cw - 82, 18, design.muted);
-            keyButton(module, cx + cw - 78, bindY, 78, 18);
+            int bindWidth = compact ? 78 : 104, bindHeight = compact ? 18 : 26;
+            label(SMALL, "Keybind", cx, bindY, cw - bindWidth - 4, bindHeight, design.muted);
+            keyButton(module, cx + cw - bindWidth, bindY, bindWidth, bindHeight);
         }
-        if (hasEditor(module) && module != modules.espEditor && cw >= 176)
+        if (hasEditor(module) && module.enabled() != null && cw >= 176)
             button("Open editor", cx + 48, bindY, 64, 18, () -> openModule(module));
-        inspector = new Area(cx, bindY + 23, cw, Math.max(1, bottom - bindY - 23), "Settings");
-        settingsPane(module, inspector, compact ? 23 : 28, false);
+        int settingsTop = compact ? bindY + 23 : body + 96;
+        inspector = new Area(cx, settingsTop, cw, Math.max(1, bottom - settingsTop), "Settings");
+        settingsPane(module, inspector, compact ? 23 : 35, false);
     }
 
     private void panTabs(int amount, int limit) {
@@ -393,11 +397,13 @@ public final class ClickGui extends Screen {
 
     private void search(Area area, String hint) {
         searchBox = area;
+        int textLeft = design.layout == Layout.LAVALAMP ? 28 : 9;
+        int textWidth = Math.max(8, area.w - textLeft - 8);
         int textY = area.y + Math.max(3, (area.h - 12) / 2);
         boolean reuse = priorSearch != null && priorSearch.getValue().equals(query) && priorSearch.getMessage().getString().equals(hint);
         search = addRenderableWidget(reuse ? priorSearch
-                : new EditBox(font, area.x + 9, textY, area.w - 17, 12, Component.literal(hint)));
-        search.setRectangle(area.w - 17, 12, area.x + 9, textY);
+                : new EditBox(font, area.x + textLeft, textY, textWidth, 12, Component.literal(hint)));
+        search.setRectangle(textWidth, 12, area.x + textLeft, textY);
         search.setBordered(false);
         search.setTextShadow(false);
         search.setTextColor(design.text);
@@ -459,7 +465,7 @@ public final class ClickGui extends Screen {
                 && design.theme != Glass.Theme.WURST && design.theme != Glass.Theme.PACKETV3 && !module.options().isEmpty()
                 ? state.expanded.contains(module) ? "⌃" : "⌄" : "";
         Control row = control(role, label, detail, x, y, w, h, selected, module.active(), module.category(), () -> {
-            if (module == modules.espEditor) openModule(module);
+            if (module.enabled() == null && hasEditor(module)) openModule(module);
             else if (!selectOnPress || lava) toggle(module);
             else showModule(module);
         });
@@ -475,7 +481,10 @@ public final class ClickGui extends Screen {
     }
 
     private void showModule(Module module) {
-        if (module == modules.espEditor) { openModule(module); return; }
+        if (module.enabled() == null && hasEditor(module) && module.options().stream().noneMatch(Option::visible)) {
+            openModule(module);
+            return;
+        }
         state.selected = module;
         expanded = null;
         if (design.layout == Layout.DROPDOWN || design.layout == Layout.SKEET || design.layout == Layout.NEVERLOSE)
@@ -538,8 +547,13 @@ public final class ClickGui extends Screen {
             if (area.row(y, step - 1)) setting(option, area.x + 3, y, area.w - 6, step - 1, narrow);
             y += step;
             if (option != expanded) continue;
+            boolean lava = design.layout == Layout.LAVALAMP;
+            if (lava) {
+                int start = Math.max(area.y, y), end = Math.min(area.bottom(), y + step * option.choices().size());
+                if (end > start) choiceGroups.add(new Area(area.x, start, area.w, end - start, "Choices"));
+            }
             for (String value : option.choices()) {
-                if (area.row(y, step - 1)) control(CHOICE, value, "", area.x + 5, y, area.w - 10, step - 2,
+                if (area.row(y, step - 1)) control(lava ? PICK : CHOICE, value, "", area.x + 5, y, area.w - 10, step - 2,
                         option.selected(value), false, "", () -> {
                             option.toggle(value);
                             if (!option.multi()) expanded = null;
@@ -553,7 +567,9 @@ public final class ClickGui extends Screen {
 
     private void setting(Option option, int x, int y, int w, int h, boolean narrow) {
         var face = !narrow && design.layout == Layout.LAVALAMP ? SMALL : COMPACT;
-        int controlW = Math.min(102, Math.max(32, w / 2));
+        int controlW = design.layout == Layout.LAVALAMP
+                ? Math.min(w / 2, Math.min(190, Math.max(90, Math.round(w * .46F))))
+                : Math.min(102, Math.max(32, w / 2));
         if (option.editableText()) {
             label(face, option.label(), x + 1, y, w - controlW - 4, h, design.text);
             var edit = new EditBox(font, x + w - controlW, y + Math.max(0, (h - 14) / 2), controlW, 14,
@@ -565,9 +581,11 @@ public final class ClickGui extends Screen {
         } else if (option.color()) {
             label(face, option.label(), x + 1, y, w - 31, h, design.text);
             var swatch = control(SWATCH, option.label(), "", x + w - 28, y + 1, 28, h - 2,
-                    false, false, "", () -> picker = new ColorPicker(option,
-                            new Area(Math.clamp(x + w - 166, 6, Math.max(6, width - 173)),
-                                    Math.clamp(y + h + 4, 6, Math.max(6, height - 122)), 166, 116, "Color picker")));
+                    false, false, "", () -> {
+                        int height = option.hasOpacity() ? 132 : 116;
+                        picker = new ColorPicker(option, new Area(Math.clamp(x + w - 166, 6, Math.max(6, width - 173)),
+                                Math.clamp(y + h + 4, 6, Math.max(6, this.height - height - 6)), 166, height, "Color picker"));
+                    });
             swatch.swatch = option;
         } else if (option.numeric()) {
             int trackLeft = narrow ? x : x + Math.max(40, w * 43 / 100);
@@ -598,17 +616,27 @@ public final class ClickGui extends Screen {
         control(VALUE, label, "", x, y, w, h, bindCapture == module, false, "", () -> { bindCapture = module; rebuildWidgets(); });
     }
 
+    public boolean blocksMovementInput() {
+        return bindCapture != null || dev.vibe.fabric.module.GuiMove.typing(this);
+    }
+
     private boolean hasEditor(Module module) {
-        return module == modules.espEditor || module == modules.visuals.blocks || module == modules.visuals.customModels
-                || module == modules.visuals.freecam;
+        return module == modules.espEditor || module == modules.hudEditor || module == modules.keybindEditor || module == modules.inventoryEditor.module
+                || module == modules.friendEditor || module == modules.visuals.blocks || module == modules.visuals.customModels
+                || module == modules.visuals.freecam || modules.boardGames.forModule(module) != null;
     }
 
     private void openModule(Module module) {
         Screen screen;
         if (module == modules.espEditor) screen = new ToolScreen.Esp(this);
+        else if (module == modules.hudEditor) screen = new HudEditor(this);
+        else if (module == modules.keybindEditor) screen = new KeybindScreen(this);
+        else if (module == modules.inventoryEditor.module) screen = new InventoryEditorScreen(this);
+        else if (module == modules.friendEditor) screen = new FriendScreen(this);
         else if (module == modules.visuals.blocks) screen = new ToolScreen.Blocks(this);
         else if (module == modules.visuals.customModels) screen = new ToolScreen.Models(this);
         else if (module == modules.visuals.freecam) screen = new ToolScreen.Rig(this);
+        else if (modules.boardGames.forModule(module) != null) screen = new BoardGameScreen(this, modules.boardGames.forModule(module));
         else return;
         minecraft.gui.setScreen(screen);
     }
@@ -716,19 +744,29 @@ public final class ClickGui extends Screen {
                 fill(g, searchBox.x, searchBox.y, searchBox.w, searchBox.h, design.border);
                 fill(g, searchBox.x + 1, searchBox.y + 1, searchBox.w - 2, searchBox.h - 2, design.surface);
             }
+            int textInset = design.layout == Layout.LAVALAMP ? 28 : 9;
+            if (design.layout == Layout.LAVALAMP) {
+                int x = searchBox.x + 13, y = searchBox.y + searchBox.h / 2 - 1;
+                HudPrimitives.ring(g, x, y, 4, design.muted);
+                HudPrimitives.line(g, x + 3, y + 3, x + 7, y + 7, 1, design.muted);
+            }
             if (query.isBlank() && !search.isFocused())
-                left(g, SMALL, search.getMessage().getString(), searchBox.x + 9, searchBox.y, searchBox.w - 16, searchBox.h, design.muted);
+                left(g, SMALL, search.getMessage().getString(), searchBox.x + textInset, searchBox.y,
+                        searchBox.w - textInset - 7, searchBox.h, design.muted);
         }
         if (design.layout == Layout.LAVALAMP) {
-            fill(g, frame.x + 16, frame.y + 44, frame.w - 32, 1, ClickThemeDesign.alpha(design.accent, 86));
+            fill(g, frame.x + 16, frame.y + 46, frame.w - 32, 1, ClickThemeDesign.alpha(design.accent, 65));
             if (list != null) fill(g, list.right() + 13, searchBox.y + 2, 1, frame.bottom() - searchBox.y - 17,
                     ClickThemeDesign.alpha(design.accent, 65));
             if (inspector != null) fill(g, inspector.x, inspector.y - 4, inspector.w, 1, ClickThemeDesign.alpha(design.accent, 55));
+            for (Area group : choiceGroups)
+                Glass.field(g, design.theme, group.x, group.y, group.w, group.h, false);
         }
         if (design.layout == Layout.BREEZE) g.blit(GuiPipeline.TEXTURED, GHOST, frame.x + 11, frame.y + 10, 0, 0, 26, 26, 26, 26);
         if (account != null) {
             Glass.round(g, account.x, account.y, account.w, account.h, 6, design.raised);
-            left(g, COMPACT, minecraft.getUser().getName(), account.x + 7, account.y, account.w - 14, account.h, design.text);
+            String username = VibeFabric.IDENTITY.isConfigured() ? VibeFabric.IDENTITY.getGamertag() : minecraft.getUser().getName();
+            left(g, COMPACT, username, account.x + 7, account.y, account.w - 14, account.h, design.text);
         }
         if (design.layout == Layout.XANAX) {
             paintXanaxPane(g, list);
@@ -799,7 +837,7 @@ public final class ClickGui extends Screen {
         if (picker != null) {
             if (!picker.area.contains(mx, my) || !event.buttonInfo().isLeftMouse()) closePicker();
             else {
-                colorDrag = picker.hueArea().contains(mx, my) ? 2 : picker.saturationArea().contains(mx, my) ? 1 : 0;
+                colorDrag = picker.dragControl(mx, my);
                 if (colorDrag != 0) picker.sample(mx, my, colorDrag);
             }
             return true;
@@ -942,7 +980,7 @@ public final class ClickGui extends Screen {
         @Override protected void extractContents(GuiGraphicsExtractor g) {
             if (swatch != null) {
                 Glass.round(g, getX(), getY(), width, height, 4, design.border);
-                Glass.round(g, getX() + 1, getY() + 1, width - 2, height - 2, 3, VisualModules.tint(swatch.value()));
+                Glass.round(g, getX() + 1, getY() + 1, width - 2, height - 2, 3, swatch.argb());
                 return;
             }
             float animation = on ? 1 : 0;
@@ -978,16 +1016,25 @@ public final class ClickGui extends Screen {
         final Option option;
         final Area area;
         final float[] hsv;
+        int alpha;
 
         ColorPicker(Option option, Area area) {
             this.option = option;
             this.area = area;
-            int color = VisualModules.tint(option.value());
+            int color = option.argb();
+            alpha = color >>> 24;
             hsv = java.awt.Color.RGBtoHSB(color >> 16 & 255, color >> 8 & 255, color & 255, null);
         }
 
         Area saturationArea() { return new Area(area.x + 8, area.y + 21, area.w - 16, 70, "Saturation"); }
         Area hueArea() { return new Area(area.x + 8, area.y + 97, area.w - 16, 10, "Hue"); }
+        Area opacityArea() { return new Area(area.x + 8, area.y + 113, area.w - 16, 10, "Opacity"); }
+
+        int dragControl(double x, double y) {
+            if (saturationArea().contains(x, y)) return 1;
+            if (hueArea().contains(x, y)) return 2;
+            return option.hasOpacity() && opacityArea().contains(x, y) ? 3 : 0;
+        }
 
         void draw(GuiGraphicsExtractor g, ClickThemeDesign design) {
             Glass.round(g, area.x, area.y, area.w, area.h, 8, design.border);
@@ -1001,19 +1048,36 @@ public final class ClickGui extends Screen {
             }
             int cursorX = sat.x + Math.round((sat.w - 1) * hsv[1]), cursorY = sat.y + Math.round((sat.h - 1) * (1 - hsv[2]));
             Glass.round(g, cursorX - 3, cursorY - 3, 6, 6, 3, 0xfff0f3f5);
-            Glass.round(g, cursorX - 2, cursorY - 2, 4, 4, 2, VisualModules.tint(option.value()));
+            Glass.round(g, cursorX - 2, cursorY - 2, 4, 4, 2, option.argb() | 0xff000000);
             fill(g, hue.x + Math.round((hue.w - 1) * hsv[0]), hue.y - 2, 2, hue.h + 4, 0xfff0f3f5);
+            if (option.hasOpacity()) {
+                Area opacity = opacityArea();
+                for (int i = 0; i < opacity.w; i += 5) {
+                    int x = opacity.x + i, w = Math.min(5, opacity.w - i);
+                    boolean light = i / 5 % 2 == 0;
+                    fill(g, x, opacity.y, w, 5, light ? 0xffb4b4b4 : 0xff606060);
+                    fill(g, x, opacity.y + 5, w, 5, light ? 0xff606060 : 0xffb4b4b4);
+                    int segment = Math.round(255f * i / (opacity.w - 1));
+                    fill(g, x, opacity.y, w, 10, (segment << 24) | (option.argb() & 0xFFFFFF));
+                }
+                fill(g, opacity.x + Math.round((opacity.w - 1) * alpha / 255f), opacity.y - 2, 2, opacity.h + 4, 0xfff0f3f5);
+            }
         }
 
         void sample(double x, double y, int control) {
-            Area region = control == 1 ? saturationArea() : hueArea();
+            Area region = switch (control) {
+                case 1 -> saturationArea();
+                case 2 -> hueArea();
+                default -> opacityArea();
+            };
             float value = (float)Math.clamp((x - region.x) / (region.w - 1), 0, 1);
             if (control == 2) hsv[0] = Math.min(value, .99999f);
+            else if (control == 3) alpha = Math.round(value * 255);
             else {
                 hsv[1] = value;
                 hsv[2] = 1 - (float)Math.clamp((y - region.y) / (region.h - 1), 0, 1);
             }
-            option.set(String.format(Locale.ROOT, "#%06X", java.awt.Color.HSBtoRGB(hsv[0], hsv[1], hsv[2]) & 0x00ffffff));
+            option.setArgb((alpha << 24) | (java.awt.Color.HSBtoRGB(hsv[0], hsv[1], hsv[2]) & 0xFFFFFF));
         }
     }
 

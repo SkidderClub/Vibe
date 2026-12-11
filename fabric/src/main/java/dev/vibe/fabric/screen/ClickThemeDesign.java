@@ -20,7 +20,7 @@ final class ClickThemeDesign {
     private static final LegacyMenuFont ADJUST_LABEL = LegacyMenuFont.asset("adjust/tahoma.ttf", 10);
     private static final LegacyMenuFont ADJUST_HEADER = LegacyMenuFont.asset("adjust/tahoma-bold.otf", 12);
     enum Layout { DROPDOWN, SKEET, NEVERLOSE, BREEZE, AUGUSTUS, XANAX, LAVALAMP }
-    enum Role { TOOL, HEADER, TAB, MODULE, VIBE_CARD, TOGGLE, CHOICE, VALUE, ICON, SWATCH }
+    enum Role { TOOL, HEADER, TAB, MODULE, VIBE_CARD, TOGGLE, CHOICE, VALUE, ICON, SWATCH, PICK }
 
     final Glass.Theme theme;
     final Layout layout;
@@ -49,7 +49,7 @@ final class ClickThemeDesign {
             case ADJUST -> 0xed121419;
             case FUTURISTIC -> 0xe9182240;
             case NEVERLOSE -> 0xff0d1015;
-            case AUGUSTUS -> 0xc8181818;
+            case AUGUSTUS -> alpha(0x181818, VibeFabric.MODULES.augustusAlpha.number());
             case XANAX -> 0xff141414;
             case BREEZE -> alpha(breeze.background, 229);
             default -> 0xff161616;
@@ -82,7 +82,7 @@ final class ClickThemeDesign {
             case SUIZIDEX -> VisualModules.tint(VibeFabric.MODULES.suizideColor.value());
             case FAN -> 0xff5865f2;
             case FUTURISTIC -> 0xff44c7ec;
-            case ADJUST -> 0xff835bea;
+            case ADJUST -> VisualModules.tint(VibeFabric.MODULES.primaryColor.value());
             case LAVALAMP -> MenuBackdrops.accent();
             default -> 0xffa2bd68;
         };
@@ -161,9 +161,10 @@ final class ClickThemeDesign {
                 spectrum(g, x + 7, y + 28, right - 7, 1);
             }
             case AUGUSTUS -> {
-                Glass.round(g, x, y, w, h, 5, surface);
-                Glass.round(g, x, y, w, 20, 5, raised);
-                fill(g, x, y + 14, w, 6, raised);
+                int radius = VibeFabric.MODULES.augustusRounded.on() ? 8 : 0;
+                Glass.round(g, x, y, w, h, radius, surface);
+                Glass.round(g, x, y, w, 20, radius, raised);
+                fill(g, x, y + 20 - radius, w, radius, raised);
                 fill(g, x + rail, y + 20, 1, bottom - y - 20, border);
             }
             default -> { }
@@ -188,6 +189,14 @@ final class ClickThemeDesign {
                 left(g, BODY, label, x + 9, y, w - 23, h, animation > .5f || on ? text : muted);
                 Glass.round(g, x + w - 14, y + h / 2 - 4, 8, 8, 4, alpha(tint, Math.round(78 * animation)));
                 Glass.round(g, x + w - 12, y + h / 2 - 2, 4, 4, 2, mix(0xff566575, tint, animation));
+            } else if (role == Role.PICK) {
+                if (on || hot) Glass.round(g, x, y, w, h, 5, alpha(tint, on ? 115 : 30));
+                if (on) {
+                    Glass.round(g, x + 7, y + h / 2 - 5, 10, 10, 5, alpha(tint, 78));
+                    Glass.round(g, x + 9, y + h / 2 - 3, 6, 6, 3, tint);
+                    centered(g, SMALL, "✓", x + w - 24, y, 20, h, text);
+                }
+                left(g, on ? BOLD : face, label, x + 23, y, w - 53, h, on ? text : muted);
             } else if (role == Role.TOGGLE) toggle(g, x, y, w, h, animation, tint);
             else {
                 LegacyMenuPaint.glass(g, x, y, w, h, tint, false, on ? .6f : hot ? .27f : 0);
@@ -256,7 +265,8 @@ final class ClickThemeDesign {
                 gradient(g, x + 3, y + 1, w - 6, h - 1, tint, VisualModules.tint(VibeFabric.MODULES.suizideFade.value()));
             }
             case FAN -> Glass.round(g, x, y, w, h + 3, 7, 0xff34385c);
-            case ADJUST -> g.fillGradient(x, y, x + w, y + h, mix(tint, -1, .22f), mix(tint, 0xff000000, .24f));
+            case ADJUST -> gradient(g, x, y, w, h, mix(tint, -1, .22f),
+                    mix(VisualModules.tint(VibeFabric.MODULES.secondaryColor.value()), 0xff000000, .23f));
             case FUTURISTIC -> fill(g, x, y, w, h, 0xea142745);
             default -> fill(g, x, y, w, h, theme == Glass.Theme.NOVOLINE ? 0xff1d1d1d : 0xf7111113);
         }
@@ -315,15 +325,11 @@ final class ClickThemeDesign {
                 if (enabled > .02f) fill(g, x + 6, y + 5, 2, h - 10, alpha(tint, Math.round(255 * enabled)));
             }
             case PACKETV3 -> {
-                float phase = System.nanoTime() % 6_000_000_000L / 6e9f;
-                String mode = VibeFabric.MODULES.packetMode.value();
-                int secondary = VisualModules.tint(VibeFabric.MODULES.packetFade.value());
-                float fade = (float)(.5 - .5 * Math.cos(phase * 2 * Math.PI));
-                int first = mode.equals("Rainbow") ? Color.HSBtoRGB(phase, .72f, 1)
-                        : mode.equals("Static") ? tint : mix(tint, secondary, fade);
-                int second = mode.equals("Rainbow") ? Color.HSBtoRGB((phase + .16f) % 1, .72f, 1)
-                        : mode.equals("Static") ? tint : mix(secondary, tint, fade);
-                gradient(g, x, y, w, h, mix(surface, first, enabled), mix(surface, second, enabled));
+                if (enabled > .01f) {
+                    long now = System.currentTimeMillis();
+                    gradient(g, x, y, w, h, mix(surface, packetAccent(0, y, now), enabled),
+                            mix(surface, packetAccent(1, y, now), enabled));
+                } else if (hot) fill(g, x, y, w, h, 0x0cffffff);
             }
             case FUTURISTIC -> {
                 fill(g, x + 1, y + 1, w - 2, h - 2, mix(0xff1b2b48, tint, enabled * .45f));
@@ -348,6 +354,18 @@ final class ClickThemeDesign {
             face.scroll(g, label, x + 6, y, w - 12, h, color, true);
         else face.scroll(g, label, x + (theme == Glass.Theme.FAN ? 12 : 5), y, w - 20, h, color, false);
         if (!detail.isEmpty()) centered(g, COMPACT, detail, x + w - 15, y, 12, h, muted);
+    }
+
+    private static int packetAccent(float x, int y, long now) {
+        var modules = VibeFabric.MODULES;
+        int first = VisualModules.tint(modules.packetColor.value());
+        double phase = now / 10000.0 * modules.packetSpeed.decimal();
+        return switch (modules.packetMode.value()) {
+            case "Static" -> first;
+            case "Rainbow" -> Color.HSBtoRGB((float)((phase + x * .12 + y * .0004) % 1), .72f, 1);
+            default -> mix(first, VisualModules.tint(modules.packetFade.value()),
+                    (float)(.5 - .5 * Math.cos(phase * 2 * Math.PI + x * Math.PI + y * .002)));
+        };
     }
 
     void toggle(GuiGraphicsExtractor g, int x, int y, int w, int h, float progress, int tint) {

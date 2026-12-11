@@ -87,7 +87,7 @@ public final class VibeHome extends TitleScreen {
         notes.clear();
         if (drawerOpen) toggleDrawer(true);
         add("Language", 8, height - 32, 34, 24, false,
-                () -> minecraft.gui.setScreen(new VibeLanguages(this, minecraft))).title("").setTooltip(
+                () -> minecraft.gui.setScreen(new VibeLanguages(this))).title("").setTooltip(
                         net.minecraft.client.gui.components.Tooltip.create(Component.literal("Language")));
         totalSettings = 0;
         VibeFabric.MODULES.visitSettings(setting -> totalSettings++);
