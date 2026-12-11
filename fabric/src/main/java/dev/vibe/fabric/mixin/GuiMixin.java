@@ -5,7 +5,11 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.platform.Window;
 import dev.vibe.fabric.easter.FabricEasterEggs;
 import dev.vibe.fabric.screen.AprilColorQuiz;
+import dev.vibe.fabric.screen.AccountsScreen;
+import dev.vibe.fabric.screen.GamertagSetup;
 import dev.vibe.fabric.screen.VibeHome;
+import dev.vibe.launcher.LauncherBridge;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -45,5 +49,9 @@ abstract class GuiMixin {
     private void vibe$easterOverlays(GuiGraphicsExtractor graphics, Window window, Operation<Void> original) {
         FabricEasterEggs.INSTANCE.renderTop(minecraft, graphics);
         original.call(graphics, window);
+        if (screen instanceof VibeHome || screen instanceof GamertagSetup
+                || screen instanceof AprilColorQuiz || screen instanceof AccountsScreen) {
+            LauncherBridge.markGameVisible(FabricLoader.getInstance().getGameDir().toFile());
+        }
     }
 }

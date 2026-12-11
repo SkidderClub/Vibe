@@ -38,7 +38,6 @@ public final class VibeHome extends TitleScreen {
         if (!launcherRequestPending) return;
         launcherRequestPending = false;
         if (dev.vibe.launcher.LauncherBridge.consumeAccountsRequest(FabricLoader.getInstance().getGameDir().toFile())) {
-            dev.vibe.launcher.LauncherBridge.markGameVisible(FabricLoader.getInstance().getGameDir().toFile());
             minecraft.gui.setScreen(new AccountsScreen(this));
         }
     }
@@ -126,7 +125,6 @@ public final class VibeHome extends TitleScreen {
                 headX, headY, headSize);
         drawLanguage(graphics);
         drawDrawer(graphics);
-        dev.vibe.launcher.LauncherBridge.markGameVisible(FabricLoader.getInstance().getGameDir().toFile());
     }
 
     private void toggleDrawer(boolean open) {

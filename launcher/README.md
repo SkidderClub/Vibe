@@ -89,7 +89,7 @@ game as running. On Java 9+ a restarted launcher reconnects to a running game;
 Stop ends Minecraft on every Java version.
 
 **Fabric launch.** Fabric Loader starts the game using the isolated 26.4 profile.
-The launcher marks it ready once Vibe draws the title screen or opens Alt Manager.
+The launcher marks it ready once Vibe draws its first interactive screen.
 
 **Bridge.** Before each launch the launcher writes
 `run/client/vibe/launcher.properties` (`mode` = `vibe`, `gta7`, `gta8` or
@@ -108,7 +108,8 @@ The launcher marks it ready once Vibe draws the title screen or opens Alt Manage
 
 To release Vibe, set `version` in `fabric/build.gradle`, merge to `main`, then push the
 matching tag. To release the launcher, raise
-`VERSION` in `VibeLauncher.java`, merge, then push `launcher-v<version>`.
+`VERSION` in `VibeLauncher.java`, merge, then push `launcher-v<version>`. The newest
+launcher release also updates the fixed download link used by the website.
 
 ## Launcher releases
 
