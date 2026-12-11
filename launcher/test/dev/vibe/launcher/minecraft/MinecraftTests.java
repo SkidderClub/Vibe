@@ -1,7 +1,10 @@
 package dev.vibe.launcher.minecraft;
 
 import dev.vibe.launcher.Check;
+import dev.vibe.launcher.core.ErrorCode;
+import dev.vibe.launcher.core.Http;
 import dev.vibe.launcher.core.Json;
+import dev.vibe.launcher.core.LauncherException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -19,6 +22,26 @@ import java.util.zip.ZipOutputStream;
 /** Maven coordinates, library rules, natives and the generated Java command. */
 public final class MinecraftTests {
     public static void run(Check check, Path temp) throws Exception {
+
+        check.test("Fabric only reuses cached dependencies that match a trusted checksum", () -> {
+            Path artifact = temp.resolve("fabric-cache.jar");
+            Files.write(artifact, new byte[] {1, 2, 3});
+            String expected = Http.sha256(artifact);
+            FabricRuntime.downloadChecked(artifact, "", 3, "", expected, ErrorCode.MINECRAFT_DOWNLOAD, null, null);
+            Files.write(artifact, new byte[] {8, 2, 3});
+            try {
+                FabricRuntime.downloadChecked(artifact, "", 3, "", expected, ErrorCode.MINECRAFT_DOWNLOAD, null, null);
+                throw new AssertionError("modified cached dependency was accepted");
+            } catch (LauncherException error) {
+                Check.equal(ErrorCode.MINECRAFT_DOWNLOAD, error.code);
+            }
+            try {
+                FabricRuntime.downloadChecked(artifact, "", 3, "", "", ErrorCode.MINECRAFT_DOWNLOAD, null, null);
+                throw new AssertionError("dependency without a trusted digest was accepted");
+            } catch (LauncherException error) {
+                Check.equal(ErrorCode.MINECRAFT_DOWNLOAD, error.code);
+            }
+        });
 
         check.test("Maven coordinates map to library paths", () -> {
             Check.equal("com/mojang/brigadier/1.0.6/brigadier-1.0.6.jar", MavenLibrary.path("com.mojang:brigadier:1.0.6"));

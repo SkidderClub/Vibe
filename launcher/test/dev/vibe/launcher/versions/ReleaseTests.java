@@ -233,6 +233,48 @@ public final class ReleaseTests {
             Check.equal("Vibe-Fabric-26.4-0.0.8.jar", releases.get(0).fabricAsset.name);
             Check.equal(repeat("b", 64), releases.get(0).fabricAsset.sha256);
         });
+
+        check.test("Fabric activation preserves other mods and refuses a slot occupied by another mod", () -> {
+            Path root = Files.createDirectories(temp.resolve("fabric-activation"));
+            System.setProperty("vibe.launcher.home", root.toString());
+            AppPaths paths;
+            try { paths = AppPaths.detect(); }
+            finally { System.clearProperty("vibe.launcher.home"); }
+            AppLog log = new AppLog(root.resolve("logs"));
+            VersionStore store = new VersionStore(paths, new Settings(paths.settingsFile(), log), log);
+            Path mods = Files.createDirectories(store.modsDirectory264());
+            Path other = mods.resolve("vibe-add-on.jar");
+            Path similarlyNamed = mods.resolve("Vibe-Fabric-26.4-0.0.5.jar");
+            Path obsolete = mods.resolve("vibe-0.0.7.jar");
+            Path slot = mods.resolve("Vibe-Fabric-26.4-Launcher.jar");
+            Path release = temp.resolve("fabric-release.jar");
+            writeFabricJar(other, "extra");
+            writeFabricJar(similarlyNamed, "extra");
+            writeFabricJar(obsolete, "vibe");
+            writeFabricJar(release, "vibe");
+            writeFabricJar(slot, "extra");
+            try {
+                store.activateFabricJar(release, mods);
+                throw new AssertionError("an unrelated mod occupies the destination");
+            } catch (LauncherException error) {
+                Check.equal(ErrorCode.MOD_NAME_TAKEN, error.code);
+            }
+            Check.isTrue(!VersionStore.isFabricVibeJar(slot), "the destination was kept");
+            Check.isTrue(Files.isRegularFile(obsolete), "the old core was kept until a replacement is ready");
+            Files.delete(slot);
+            store.activateFabricJar(release, mods);
+            store.activateFabricJar(slot, mods);
+            Check.isTrue(VersionStore.isFabricVibeJar(slot), "the core is active");
+            Check.isTrue(!Files.exists(obsolete), "the stale core is removed");
+            Check.isTrue(Files.isRegularFile(other) && Files.isRegularFile(similarlyNamed), "unrelated mods survived");
+        });
+    }
+
+    private static void writeFabricJar(Path file, String id) throws IOException {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(file))) {
+            zip.putNextEntry(new ZipEntry("fabric.mod.json"));
+            zip.write(("{\"id\":\"" + id + "\"}").getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     private static ReleaseCatalog.Release localRelease(AppPaths paths, String tag, boolean prerelease) throws IOException {

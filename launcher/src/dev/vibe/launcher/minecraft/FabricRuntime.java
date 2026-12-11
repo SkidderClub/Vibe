@@ -21,7 +21,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -39,6 +38,7 @@ public final class FabricRuntime {
     public static final String FABRIC_API_VERSION = "0.169.3+26.4";
     public static final String SODIUM_MODRINTH = "https://api.modrinth.com/maven/maven/modrinth/AANobbMI/Q5eO2uNw/AANobbMI-Q5eO2uNw.jar";
     public static final String IRIS_MODRINTH = "https://api.modrinth.com/maven/maven/modrinth/YL57xq9U/ZPKMScvh/YL57xq9U-ZPKMScvh.jar";
+    private static final String FABRIC_LOADER_SHA256 = "d0c5a082e07410aaff9de7ab196aa6b4236002870f9ba3ad5c1260fcce5110ad";
     private static final String FABRIC_API_MAVEN = "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/"
             + FABRIC_API_VERSION + "/fabric-api-" + FABRIC_API_VERSION + ".jar";
     private static final String VERSION_MANIFEST = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json";
@@ -49,6 +49,26 @@ public final class FabricRuntime {
     private static final String MAVEN_CENTRAL = "https://repo1.maven.org/maven2/";
     private static final long LIBRARY_LIMIT = 256L * 1024L * 1024L;
     private static final String MAIN_CLASS = "net.fabricmc.loader.impl.launch.knot.KnotClient";
+
+    // Fabric Maven publishes the API checksum. The Modrinth JAR hashes were
+    // pinned after verifying each file against the release's published SHA-512.
+    private enum BundledMod {
+        FABRIC_API("fabric-api-" + FABRIC_API_VERSION + ".jar", FABRIC_API_MAVEN,
+                "53b9c4db99453483854381d6147f1ae4865aed50c348a38c3108765e04cdf926", "Downloading Fabric API"),
+        SODIUM("sodium-0.9.4+mc26.4.jar", SODIUM_MODRINTH,
+                "bc0ba7ee823b83b141064d7cc6a6c4ad1c364675ca9004d0bfa39dcb3e1004ce", "Downloading Sodium"),
+        IRIS("iris-1.12.4+mc26.4.jar", IRIS_MODRINTH,
+                "e9110a5cff5a9529d022bf94e36a9fdcb531fea31d7c647147a480ed40eebc45", "Downloading Iris");
+
+        final String filename, url, sha256, message;
+
+        BundledMod(String filename, String url, String sha256, String message) {
+            this.filename = filename;
+            this.url = url;
+            this.sha256 = sha256;
+            this.message = message;
+        }
+    }
 
     public static final class Prepared {
         public final Path gameDir, minecraft, clientJar, assets, assetIndex;
@@ -95,9 +115,12 @@ public final class FabricRuntime {
             String assetIndex = Json.string(stamp, "assetIndex");
             if (assetIndex.isEmpty() || !Files.isRegularFile(root().resolve("assets").resolve("indexes").resolve(assetIndex + ".json"))) return false;
             Path mods = paths.profile264().resolve("mods");
-            return Files.isRegularFile(mods.resolve("fabric-api-" + FABRIC_API_VERSION + ".jar"))
-                    && Files.isRegularFile(mods.resolve("sodium-0.9.4+mc26.4.jar"))
-                    && Files.isRegularFile(mods.resolve("iris-1.12.4+mc26.4.jar"));
+            for (BundledMod mod : BundledMod.values()) {
+                if (!isChecked(mods.resolve(mod.filename), 0, "", mod.sha256)) return false;
+            }
+            verifiedClasspath(readJson(versionJson(), ErrorCode.RUNTIME_INCOMPLETE),
+                    readJson(fabricProfileJson(), ErrorCode.RUNTIME_INCOMPLETE));
+            return true;
         } catch (IOException | RuntimeException ignored) {
             return false;
         }
@@ -154,15 +177,12 @@ public final class FabricRuntime {
     }
 
     private List<Path> downloadLibraries(Map<String, Object> version, Map<String, Object> fabric, Progress progress) throws IOException {
-        Map<String, Library> merged = new LinkedHashMap<String, Library>();
-        collectLibraries(Json.array(version, "libraries"), false, merged);
-        collectLibraries(Json.array(fabric, "libraries"), true, merged);
-        List<Library> libraries = new ArrayList<Library>(merged.values());
+        List<Library> libraries = libraries(version, fabric);
         List<Path> files = new ArrayList<Path>();
         int index = 0;
         for (Library library : libraries) {
             index++;
-            Path target = root().resolve("libraries").resolve(library.path);
+            Path target = FileUtil.resolveInside(root().resolve("libraries"), library.path);
             progress.update(I18n.t("Downloading Minecraft 26.4 libraries"), index + " / " + libraries.size() + "  ·  " + library.fileName,
                     (double) index / Math.max(1, libraries.size()));
             downloadLibrary(library, target);
@@ -171,7 +191,14 @@ public final class FabricRuntime {
         return files;
     }
 
-    private void collectLibraries(List<Object> items, boolean override, Map<String, Library> into) {
+    private static List<Library> libraries(Map<String, Object> version, Map<String, Object> fabric) {
+        Map<String, Library> merged = new LinkedHashMap<String, Library>();
+        collectLibraries(Json.array(version, "libraries"), false, merged);
+        collectLibraries(Json.array(fabric, "libraries"), true, merged);
+        return new ArrayList<Library>(merged.values());
+    }
+
+    private static void collectLibraries(List<Object> items, boolean override, Map<String, Library> into) {
         for (Object item : items) {
             Map<String, Object> entry = Json.object(item);
             if (!MavenLibrary.allowed(Json.array(entry, "rules"))) continue;
@@ -186,6 +213,13 @@ public final class FabricRuntime {
             library.path = path.isEmpty() ? MavenLibrary.path(coordinate) : path;
             library.sha1 = Json.string(artifact, "sha1");
             library.size = Json.number(artifact, "size", 0);
+            library.sha256 = Json.string(artifact, "sha256");
+            if (override) {
+                library.sha1 = Json.string(entry, "sha1");
+                library.sha256 = Json.string(entry, "sha256");
+                library.size = Json.number(entry, "size", library.size);
+                if (("net.fabricmc:fabric-loader:" + FABRIC_LOADER).equals(coordinate)) library.sha256 = FABRIC_LOADER_SHA256;
+            }
             library.baseUrl = Json.string(entry, "url");
             if (library.baseUrl.isEmpty()) library.baseUrl = Json.string(artifact, "url");
             if (override) into.put(key, library);
@@ -196,18 +230,12 @@ public final class FabricRuntime {
     private void downloadBundledMods(Progress progress) throws IOException {
         Path mods = paths.profile264().resolve("mods");
         Files.createDirectories(mods);
-        downloadModIfMissing(mods.resolve("fabric-api-" + FABRIC_API_VERSION + ".jar"), FABRIC_API_MAVEN,
-                I18n.t("Downloading Fabric API"), progress.range(0, 0.4));
-        downloadModIfMissing(mods.resolve("sodium-0.9.4+mc26.4.jar"), SODIUM_MODRINTH,
-                I18n.t("Downloading Sodium"), progress.range(0.4, 0.7));
-        downloadModIfMissing(mods.resolve("iris-1.12.4+mc26.4.jar"), IRIS_MODRINTH,
-                I18n.t("Downloading Iris"), progress.range(0.7, 1.0));
-    }
-
-    private void downloadModIfMissing(Path target, String url, String message, Progress progress) throws IOException {
-        if (Files.isRegularFile(target) && Files.size(target) > 0) return;
-        progress.update(message, null, -1);
-        Http.download(url, target, 64L * 1024L * 1024L, progress.bytes(message));
+        BundledMod[] entries = BundledMod.values();
+        for (int i = 0; i < entries.length; i++) {
+            BundledMod mod = entries[i];
+            downloadChecked(mods.resolve(mod.filename), mod.url, 0, "", mod.sha256, ErrorCode.MINECRAFT_DOWNLOAD,
+                    I18n.t(mod.message), progress.range((double)i / entries.length, (double)(i + 1) / entries.length));
+        }
     }
 
     private void downloadAssets(Map<String, Object> index, Progress progress) throws IOException {
@@ -261,17 +289,29 @@ public final class FabricRuntime {
         Map<String, Object> fabric = readJson(fabricProfileJson(), ErrorCode.RUNTIME_INCOMPLETE);
         String assetIndexName = Json.string(Json.object(version, "assetIndex"), "id");
         if (assetIndexName.isEmpty()) assetIndexName = Json.string(stampValues(), "assetIndex");
-        String mainClass = Json.string(fabric, "mainClass");
-        if (mainClass.isEmpty()) mainClass = MAIN_CLASS;
         String versionName = Json.string(fabric, "id");
         if (versionName.isEmpty()) versionName = "fabric-loader-" + FABRIC_LOADER + "-" + MC_VERSION;
-        List<Path> classpath = new ArrayList<Path>();
-        collectJars(root().resolve("libraries"), classpath, 0);
-        Collections.sort(classpath);
-        classpath.add(clientJar());
+        List<Path> classpath = verifiedClasspath(version, fabric);
         return new Prepared(paths.profile264(), root(), clientJar(), root().resolve("assets"),
                 root().resolve("assets").resolve("indexes").resolve(assetIndexName + ".json"),
-                assetIndexName, versionName, mainClass, classpath);
+                assetIndexName, versionName, MAIN_CLASS, classpath);
+    }
+
+    private List<Path> verifiedClasspath(Map<String, Object> version, Map<String, Object> fabric) throws IOException {
+        List<Library> declared = libraries(version, fabric);
+        if (declared.isEmpty()) throw new LauncherException(ErrorCode.RUNTIME_INCOMPLETE, I18n.t("No Minecraft libraries were declared."));
+        List<Path> classpath = new ArrayList<Path>();
+        for (Library library : declared) {
+            Path file = FileUtil.resolveInside(root().resolve("libraries"), library.path);
+            if (!isChecked(file, library.size, library.sha1, library.sha256))
+                throw new LauncherException(ErrorCode.RUNTIME_INCOMPLETE, I18n.t("The Minecraft library {0} is missing or damaged.", library.fileName));
+            classpath.add(file);
+        }
+        Map<String, Object> client = Json.object(Json.object(version, "downloads"), "client");
+        if (!isChecked(clientJar(), Json.number(client, "size", 0), Json.string(client, "sha1"), ""))
+            throw new LauncherException(ErrorCode.RUNTIME_INCOMPLETE, I18n.t("The Minecraft client JAR is missing or damaged."));
+        classpath.add(clientJar());
+        return classpath;
     }
 
     public LaunchCommand.Launch launch(Path javaHome, int memoryMb, String name, String uuid, Path readyFile) throws IOException {
@@ -320,12 +360,12 @@ public final class FabricRuntime {
     }
 
     private static final class Library {
-        String fileName, path, sha1, baseUrl;
+        String fileName, path, sha1, sha256, baseUrl;
         long size;
     }
 
     private void downloadLibrary(Library library, Path target) throws IOException {
-        if (isChecked(target, library.size, library.sha1)) return;
+        if (isChecked(target, library.size, library.sha1, library.sha256)) return;
         List<String> urls = new ArrayList<String>();
         if (library.baseUrl != null && !library.baseUrl.isEmpty()) {
             String base = library.baseUrl.trim();
@@ -339,7 +379,7 @@ public final class FabricRuntime {
         IOException last = null;
         for (String url : urls) {
             try {
-                downloadChecked(target, url, library.size, library.sha1, ErrorCode.MINECRAFT_DOWNLOAD, null, null);
+                downloadChecked(target, url, library.size, library.sha1, library.sha256, ErrorCode.MINECRAFT_DOWNLOAD, null, null);
                 return;
             } catch (IOException error) { last = error; }
         }
@@ -349,24 +389,36 @@ public final class FabricRuntime {
 
     private void downloadChecked(Path target, String url, long size, String sha1, ErrorCode fallback,
             String message, Progress progress) throws IOException {
-        if (isChecked(target, size, sha1)) return;
+        downloadChecked(target, url, size, sha1, "", fallback, message, progress);
+    }
+
+    static void downloadChecked(Path target, String url, long size, String sha1, String sha256, ErrorCode fallback,
+            String message, Progress progress) throws IOException {
+        if (isChecked(target, size, sha1, sha256)) return;
+        if (!sha256.matches("[0-9a-fA-F]{64}") && !sha1.matches("[0-9a-fA-F]{40}"))
+            throw new LauncherException(fallback, I18n.t("No trusted checksum was provided for {0}.", target.getFileName()));
         if (url == null || url.isEmpty()) throw new LauncherException(fallback, I18n.t("A Minecraft file has no download address."));
-        Files.createDirectories(target.toAbsolutePath().getParent());
-        Files.deleteIfExists(target);
+        Path directory = target.toAbsolutePath().getParent();
+        Files.createDirectories(directory);
         if (message != null && progress != null) progress.update(message, null, -1);
-        Http.download(url, target, size > 0 ? size + 1024L * 1024L : LIBRARY_LIMIT,
-                message == null || progress == null ? null : progress.bytes(message));
-        if (!isChecked(target, size, sha1)) {
-            Files.deleteIfExists(target);
-            throw new LauncherException(fallback, I18n.t("A downloaded Minecraft file is damaged."));
+        Path staging = Files.createTempFile(directory, ".vibe-download-", ".tmp");
+        try {
+            Http.download(url, staging, size > 0 ? size + 1024L * 1024L : LIBRARY_LIMIT,
+                    message == null || progress == null ? null : progress.bytes(message));
+            if (!isChecked(staging, size, sha1, sha256))
+                throw new LauncherException(fallback, I18n.t("The download for {0} did not match its checksum.", target.getFileName()));
+            FileUtil.move(staging, target);
+        } finally {
+            Files.deleteIfExists(staging);
         }
     }
 
-    private static boolean isChecked(Path file, long size, String sha1) {
-        if (!Files.isRegularFile(file)) return false;
+    private static boolean isChecked(Path file, long size, String sha1, String sha256) {
+        if (!Files.isRegularFile(file) || Files.isSymbolicLink(file)) return false;
         try {
             if (size > 0 && Files.size(file) != size) return false;
-            return sha1 == null || sha1.isEmpty() || sha1.equalsIgnoreCase(Http.sha1(file));
+            if (sha256.matches("[0-9a-fA-F]{64}")) return sha256.equalsIgnoreCase(Http.sha256(file));
+            return sha1.matches("[0-9a-fA-F]{40}") && sha1.equalsIgnoreCase(Http.sha1(file));
         } catch (IOException ignored) { return false; }
     }
 
@@ -408,12 +460,4 @@ public final class FabricRuntime {
         FileUtil.writeText(stamp(), json.toString());
     }
 
-    private static void collectJars(Path directory, List<Path> into, int depth) {
-        if (depth > 8 || !Files.isDirectory(directory)) return;
-        for (Path child : FileUtil.children(directory)) {
-            String name = child.getFileName().toString().toLowerCase(Locale.ROOT);
-            if (Files.isDirectory(child)) collectJars(child, into, depth + 1);
-            else if (name.endsWith(".jar") && Files.isRegularFile(child)) into.add(child);
-        }
-    }
 }

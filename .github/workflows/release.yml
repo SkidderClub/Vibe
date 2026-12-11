@@ -94,7 +94,7 @@ jobs:
           (cd dist && sha256sum "$jar" > "$jar.sha256")
           cat "dist/$jar.sha256"
           fjar="Vibe-Fabric-26.4-${{ steps.version.outputs.version }}.jar"
-          cp "fabric/build/libs/vibe-${{ steps.version.outputs.base }}.jar" "dist/$fjar"
+          cp "fabric/build/libs/Vibe-Fabric-26.4-${{ steps.version.outputs.base }}.jar" "dist/$fjar"
           (cd dist && sha256sum "$fjar" > "$fjar.sha256")
           cat "dist/$fjar.sha256"
 
