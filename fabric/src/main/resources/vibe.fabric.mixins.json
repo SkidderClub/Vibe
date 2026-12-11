@@ -75,6 +75,12 @@
     "BigbrainRenderMixin$Heads",
     "BigbrainRenderMixin$Headwear",
     "MoveFixAvatarMixin",
+    "MovementCollisionMixin$StepHeight",
+    "MovementCollisionMixin$LiquidShape",
+    "MovementCollisionMixin$PhaseShape",
+    "CombatMixin$Reach",
+    "CombatMixin$Attack",
+    "CombatMixin$Velocity",
     "LocalPlayerMixin",
     "MainMixin"
   ],

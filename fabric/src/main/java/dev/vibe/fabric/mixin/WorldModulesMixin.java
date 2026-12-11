@@ -29,8 +29,9 @@ final class WorldModulesMixin {
         private void vibe$localTimer(float fallback, CallbackInfoReturnable<Float> callback) {
             Minecraft client = (Minecraft)(Object)this;
             var world = VibeFabric.MODULES.world;
-            if (world.timer.active() && client.player != null && client.level != null && client.player.level() == client.level)
-                callback.setReturnValue((float)(callback.getReturnValueF() / world.timerSpeed.decimal()));
+            double speed = world.effectiveTimerSpeed();
+            if (speed != 1.0 && client.player != null && client.level != null && client.player.level() == client.level)
+                callback.setReturnValue((float)(callback.getReturnValueF() / speed));
         }
 
         @Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;handleKeybinds()V"))

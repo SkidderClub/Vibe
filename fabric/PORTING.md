@@ -4,42 +4,26 @@ This comparison uses the 1.8.9 module registry at `1968377`. A registered counte
 
 | Category | Legacy registrations | Fabric counterparts | Missing registrations |
 | --- | ---: | ---: | ---: |
-| Combat | 23 | 1 | 22 |
+| Combat | 23 | 23 | 0 |
 | Visual | 42 | 42 | 0 |
-| Movement | 23 | 10 | 13 |
-| World | 16 | 6 | 10 |
+| Movement | 23 | 23 | 0 |
+| World | 16 | 16 | 0 |
 | Meme | 17 | 6 | 11 |
-| Client | 27 | 13 | 14 |
+| Client | 27 | 27 | 0 |
 | Scripts | 1 | 0 | 1 |
-| **Total** | **149** | **78** | **71** |
+| **Total** | **149** | **137** | **12** |
 
 ## Missing registrations
-
-### Combat
-
-Projectile Dodge, Criticals, Pearl Catcher, Targets, AimAssist, Anti Fireball, Bow Aimbot, Projectile Aura, Backtrack, LagRange, TickBase, TimerRange, W-Tab, Sprint Reset, Reach, Velocity, LeftClicker, Killaura, AIAura, AIAura V2, AutoBuff, Picken Switch.
-
-### Movement
-
-Targetstrafe, Step, AntiVoid, Jesus, Phase, AutoWalk, Teleport, AntiAFK, Speed, Fly, LongJump, NoFall, AntiAim.
-
-### World
-
-Auto Water, Scaffold, Block In, Bed Defender, Inventory Manager, Crafter, ChestStealer, AutoTool, BedAura, NoteBot.
 
 ### Meme
 
 Emote Wheel, Pocket Pets, NES Emulator, GTA7, GTA8, Battlefront 3, Girlfriend, Slots, Phone, Hypixel, Rewound Pit.
 
-### Client
-
-Music, Disabler, Blur, Statistics, Flag Detector, Debug, QOL, Shop Saver, Join Claim, RawMouseInput, Friends, HUD, Config Editor, Chatter.
-
 ### Scripts
 
 Scripts.
 
-The client can open the HUD editor, manage local profiles and friends, and play music in the HUD. Those paths cover some of the Client modules listed above. Legacy cloud configs, module settings and their full workspaces still need to be ported.
+All Combat, Visual, Movement, World, and Client module registrations from Legacy are now present on Fabric 26.4. Legacy mini-games, dedicated standalone GUI workspaces (such as the AIAura Recorder GUI, Bed Defense Layout GUI, and Chatter Rule Editor GUI), and the Janino Scripts runtime remain to be ported.
 
 ## Differences in existing features
 

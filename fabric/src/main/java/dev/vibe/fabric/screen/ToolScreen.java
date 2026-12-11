@@ -17,7 +17,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 /** Vibe's shared tool panels and their native settings. */
-abstract class ToolScreen extends Screen {
+public abstract class ToolScreen extends Screen {
+    public static Screen profilesScreen(Screen parent) { return new Profiles(parent); }
+    public static Screen statisticsScreen(Screen parent) { return new Activity(parent, false); }
     static final Glass.Theme THEME = Glass.Theme.LAVALAMP;
     final Screen parent;
     int x, y, w, h, scroll;

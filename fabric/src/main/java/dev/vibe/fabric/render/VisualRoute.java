@@ -14,10 +14,10 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-final class VisualRoute {
+public final class VisualRoute {
     private VisualRoute() { }
 
-    static List<Vec3> find(ClientLevel world, Player player, BlockPos goal, int range, boolean partial) {
+    public static List<Vec3> find(ClientLevel world, Player player, BlockPos goal, int range, boolean partial) {
         var start = player.blockPosition();
         var nodes = new PriorityQueue<Node>(Comparator.comparingDouble(n -> n.cost + estimate(n.pos, goal)));
         var costs = new HashMap<BlockPos, Double>();

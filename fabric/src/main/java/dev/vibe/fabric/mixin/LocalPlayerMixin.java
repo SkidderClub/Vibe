@@ -1,6 +1,7 @@
 package dev.vibe.fabric.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.vibe.fabric.VibeFabric;
@@ -28,6 +29,8 @@ abstract class LocalPlayerMixin {
     private void vibe$movementModules(CallbackInfo ci) {
         var player = (LocalPlayer)(Object)this;
         VibeFabric.MODULES.movement.input(player);
+        VibeFabric.MODULES.combat.input(player);
+        VibeFabric.MODULES.world.scaffoldAndBlockIn.input(player);
         if (VibeFabric.MODULES.sprint.active() && player.input.hasForwardImpulse()
                 && !player.isShiftKeyDown() && !player.horizontalCollision && MoveFix.permitsSprint(player)) player.setSprinting(true);
         if (VibeFabric.MODULES.fastLadder.active()) vibe$fastLadder(player);
@@ -52,6 +55,41 @@ abstract class LocalPlayerMixin {
         if (MovementModules.loaded(player, player.getBoundingBox())) {
             player.move(MoverType.SELF, new Vec3(0, extra * interval, 0));
         }
+    }
+
+    @Inject(method = "sendPosition", at = @At("HEAD"))
+    private void vibe$beforeSendPosition(CallbackInfo ci) {
+        VibeFabric.MODULES.movement.noFall.beforeSendPosition((LocalPlayer) (Object) this);
+    }
+
+    @ModifyExpressionValue(method = "sendPosition", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;onGround()Z"))
+    private boolean vibe$sendOnGround(boolean original) {
+        boolean ground = VibeFabric.MODULES.combat.critAndReset.overridePacketOnGround(original);
+        return VibeFabric.MODULES.movement.noFall.packetOnGround((LocalPlayer) (Object) this, ground);
+    }
+
+    @Inject(method = "sendPosition", at = @At("TAIL"))
+    private void vibe$afterSendPosition(CallbackInfo ci) {
+        VibeFabric.MODULES.movement.noFall.afterSendPosition();
+    }
+
+    @WrapMethod(method = "move")
+    private void vibe$movementMove(MoverType type, Vec3 movement, Operation<Void> vanilla) {
+        var player = (LocalPlayer) (Object) this;
+        var move = VibeFabric.MODULES.movement;
+        Vec3 adjusted = type == MoverType.SELF ? move.jesus.move(player, movement) : movement;
+        if (type == MoverType.SELF) move.step.beforeMove(player);
+        try {
+            vanilla.call(type, adjusted);
+        } finally {
+            if (type == MoverType.SELF) move.step.afterMove(player);
+        }
+    }
+
+    @Inject(method = "moveTowardsClosestSpace", at = @At("HEAD"), cancellable = true)
+    private void vibe$cancelPhasePush(double x, double z, CallbackInfo ci) {
+        if (VibeFabric.MODULES.movement.phase.cancelPush((LocalPlayer) (Object) this)) ci.cancel();
     }
 
     @ModifyExpressionValue(method = "sendPosition", at = @At(value = "INVOKE",

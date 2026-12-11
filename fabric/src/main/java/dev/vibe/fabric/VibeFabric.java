@@ -120,8 +120,9 @@ public final class VibeFabric implements ClientModInitializer {
         keys = java.util.List.of(clickGui, hudEditor, bookmark, freeLookKey);
         var moduleCategory = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("vibe", "modules"));
         for (var module : MODULES.all) if (module.enabled() != null) {
+            int defaultKey = module == MODULES.movement.teleport.module ? InputConstants.KEY_G : InputConstants.UNKNOWN.getValue();
             moduleKeys.put(module, module == MODULES.visuals.freeLook ? freeLookKey
-                    : KeyMappingHelper.registerKeyMapping(new KeyMapping(module.name(), InputConstants.UNKNOWN.getValue(), moduleCategory)));
+                    : KeyMappingHelper.registerKeyMapping(new KeyMapping(module.name(), defaultKey, moduleCategory)));
         }
         moduleKeys.put(MODULES.clickGui, clickGui);
         moduleKeys.put(MODULES.hudEditor, hudEditor);
@@ -129,6 +130,8 @@ public final class VibeFabric implements ClientModInitializer {
         var actions = new java.util.LinkedHashMap<Modules.Module, java.util.function.Supplier<net.minecraft.client.gui.screens.Screen>>();
         actions.put(MODULES.inventoryEditor.module, () -> new InventoryEditorScreen(null));
         actions.put(MODULES.friendEditor, () -> new FriendScreen(null));
+        actions.put(MODULES.client.statistics, () -> dev.vibe.fabric.screen.ToolScreen.statisticsScreen(null));
+        actions.put(MODULES.client.configEditor, () -> dev.vibe.fabric.screen.ToolScreen.profilesScreen(null));
         for (var module : MODULES.boardGames.launchers())
             actions.put(module, () -> new BoardGameScreen(null, MODULES.boardGames.forModule(module)));
         for (var module : actions.keySet()) {
@@ -158,6 +161,9 @@ public final class VibeFabric implements ClientModInitializer {
         ClientTickEvents.START_CLIENT_TICK.register(MoveFix::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             MODULES.world.tick(client);
+            MODULES.movement.tick(client);
+            MODULES.combat.tick(client);
+            MODULES.client.tick(client);
             MODULES.autoFish.tick(client);
             MODULES.nameProtect.tick(client);
             MODULES.debugInfo.tick(client);
@@ -215,6 +221,12 @@ public final class VibeFabric implements ClientModInitializer {
         LevelRenderEvents.BEFORE_GIZMOS.register(VISUAL_FEEDBACK::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(CAMERA::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(DECORATIONS::submit);
+        LevelRenderEvents.BEFORE_GIZMOS.register(context -> {
+            MODULES.movement.render();
+            MODULES.combat.render(Minecraft.getInstance());
+            MODULES.world.render();
+            MODULES.targets.render();
+        });
         LOGGER.info("Vibe {} loaded", FabricLoader.getInstance().getModContainer("vibe").orElseThrow().getMetadata().getVersion().getFriendlyString());
     }
 

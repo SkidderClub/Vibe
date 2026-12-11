@@ -561,7 +561,327 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 world.autoRespawn.enabled().set("On");
             });
             context.waitFor(client -> client.player != null && client.player.isAlive() && client.gui.screen() == null, 100);
+            portedModules(context, session);
         }
+    }
+
+    private static void portedModules(ClientGameTestContext context,
+            net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext session) {
+        // Prepare a clean flat stone arena for live module tests
+        session.getServer().runCommand("tp @p 30.5 -60 30.5 0 0");
+        session.getServer().runCommand("fill 22 -61 22 40 -61 40 minecraft:stone");
+        session.getServer().runCommand("fill 22 -60 22 40 -54 40 minecraft:air");
+        session.getServer().runCommand("clear @p");
+        context.waitTicks(10);
+
+        // 1. Reach mixin verification
+        context.runOnClient(client -> {
+            double baseEntity = client.player.entityInteractionRange();
+            double baseBlock = client.player.blockInteractionRange();
+            var rv = VibeFabric.MODULES.combat.reachAndVelocity;
+            rv.reachExtension.set("1.5;1.5");
+            rv.blockReachExtension.set("2.0;2.0");
+            rv.reach.enabled().set("On");
+            rv.tick(client);
+            if (Math.abs(client.player.entityInteractionRange() - (baseEntity + 1.5)) > 0.05)
+                throw new AssertionError("Reach did not extend entityInteractionRange: " + client.player.entityInteractionRange());
+            if (Math.abs(client.player.blockInteractionRange() - (baseBlock + 2.0)) > 0.05)
+                throw new AssertionError("Reach did not extend blockInteractionRange: " + client.player.blockInteractionRange());
+            rv.reach.enabled().set("Off");
+        });
+
+        // 2. Step mixin verification
+        context.runOnClient(client -> {
+            var step = VibeFabric.MODULES.movement.step;
+            step.mode.set("Vanilla");
+            step.height.set("1.5");
+            step.module.enabled().set("On");
+            if (Math.abs(client.player.maxUpStep() - 1.5f) > 0.01f)
+                throw new AssertionError("Step Vanilla did not update maxUpStep: " + client.player.maxUpStep());
+            step.module.enabled().set("Off");
+        });
+
+        // 3. Velocity mixin verification (Cancel + Normal 50%)
+        context.runOnClient(client -> {
+            var rv = VibeFabric.MODULES.combat.reachAndVelocity;
+            client.player.setDeltaMovement(0, 0, 0);
+            rv.velocityModes.set("Cancel");
+            rv.velocity.enabled().set("On");
+            client.getConnection().handleSetEntityMotion(
+                    new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(
+                            client.player.getId(), new net.minecraft.world.phys.Vec3(1.0, 0.8, 0.0)));
+            if (client.player.getDeltaMovement().lengthSqr() > 1e-4)
+                throw new AssertionError("Velocity Cancel did not block knockback: " + client.player.getDeltaMovement());
+            rv.velocityModes.set("Normal");
+            rv.horizontal.set("50");
+            rv.vertical.set("50");
+            client.getConnection().handleSetEntityMotion(
+                    new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(
+                            client.player.getId(), new net.minecraft.world.phys.Vec3(1.0, 0.8, 0.0)));
+            var v = client.player.getDeltaMovement();
+            if (Math.abs(v.x - 0.5) > 0.05 || Math.abs(v.y - 0.4) > 0.05)
+                throw new AssertionError("Velocity Normal 50% did not scale knockback: " + v);
+            client.player.setDeltaMovement(0, 0, 0);
+            rv.velocity.enabled().set("Off");
+        });
+
+        // 4. Fly verification
+        context.runOnClient(client -> {
+            var fly = VibeFabric.MODULES.movement.fly;
+            fly.mode.set("Basic");
+            fly.module.enabled().set("On");
+        });
+        context.waitTicks(4);
+        context.runOnClient(client -> {
+            if (!client.player.getAbilities().flying)
+                throw new AssertionError("Fly Basic did not enable player flying");
+            VibeFabric.MODULES.movement.fly.module.enabled().set("Off");
+        });
+        context.waitTicks(3);
+        context.runOnClient(client -> {
+            if (client.player.getAbilities().flying)
+                throw new AssertionError("Fly disable did not restore flying state");
+        });
+
+        // 5. NoFall + AntiAim verification
+        context.runOnClient(client -> {
+            var noFall = VibeFabric.MODULES.movement.noFall;
+            noFall.mode.set("No Ground");
+            noFall.module.enabled().set("On");
+            if (noFall.packetOnGround(client.player, true))
+                throw new AssertionError("NoFall No Ground did not spoof false");
+            noFall.mode.set("Always On Ground");
+            if (!noFall.packetOnGround(client.player, false))
+                throw new AssertionError("NoFall Always On Ground did not spoof true");
+            noFall.module.enabled().set("Off");
+
+            client.player.setYRot(0f);
+            client.player.setXRot(5f);
+            var antiAim = VibeFabric.MODULES.movement.antiAim;
+            antiAim.yaw.set("Backwards");
+            antiAim.pitch.set("Down");
+            antiAim.module.enabled().set("On");
+        });
+        context.waitTicks(3);
+        context.runOnClient(client -> {
+            var sent = MoveFix.angles(client.player);
+            if (Math.abs(sent.pitch() - 90f) > 1f || Math.abs(client.player.getXRot() - 5f) > 0.1f)
+                throw new AssertionError("AntiAim did not apply silent MoveFix pitch (sent=" + sent + ", local=" + client.player.getXRot() + ")");
+            VibeFabric.MODULES.movement.antiAim.module.enabled().set("Off");
+        });
+        context.waitTicks(2);
+
+        // 6. Teleport verification
+        session.getServer().runCommand("setblock 30 -60 36 minecraft:stone");
+        context.waitFor(client -> client.level.getBlockState(new net.minecraft.core.BlockPos(30, -60, 36))
+                .is(net.minecraft.world.level.block.Blocks.STONE), 80);
+        context.runOnClient(client -> {
+            client.player.setYRot(0f);
+            client.player.setXRot(12f);
+            VibeFabric.MODULES.movement.teleport.cooldown.set("100");
+            if (!VibeFabric.MODULES.movement.teleport.activate(client))
+                throw new AssertionError("Teleport failed to teleport onto visible stone block");
+            if (client.player.getZ() < 35.0)
+                throw new AssertionError("Teleport did not move player onto destination block: " + client.player.position());
+        });
+        session.getServer().runCommand("setblock 30 -60 36 minecraft:air");
+        session.getServer().runCommand("tp @p 30.5 -60 30.5 0 0");
+        context.waitTicks(6);
+
+        // 7. Killaura + Targets live combat verification
+        session.getServer().runCommand("summon minecraft:pig 30.5 -60 32.8 {NoAI:1b,CustomName:'\"VibeTarget\"'}");
+        context.waitFor(client -> {
+            for (var e : client.level.entitiesForRendering()) {
+                if (e instanceof net.minecraft.world.entity.animal.pig.Pig) return true;
+            }
+            return false;
+        }, 80);
+        context.runOnClient(client -> {
+            VibeFabric.MODULES.targets.animals.set("On");
+            var ka = VibeFabric.MODULES.combat.killAura;
+            ka.reach.set("3.5;3.5");
+            ka.clickingRange.set("3.5");
+            ka.aimThroughWalls.set("On");
+            ka.piercing.set("On");
+            ka.rotationSpeed.set("180;180");
+            ka.normalCps.set("15;15");
+            ka.module.enabled().set("On");
+        });
+        context.waitFor(client -> {
+            for (var e : client.level.entitiesForRendering()) {
+                if (e instanceof net.minecraft.world.entity.animal.pig.Pig pig && pig.getHealth() < pig.getMaxHealth()) return true;
+            }
+            return false;
+        }, 80);
+        context.runOnClient(client -> VibeFabric.MODULES.combat.killAura.module.enabled().set("Off"));
+        context.waitTicks(3);
+
+        // 8. AimAssist live camera-turn verification
+        session.getServer().runCommand("tp @p 30.5 -60 30.5 40 0");
+        context.waitTicks(4);
+        float yawBeforeAim = context.computeOnClient(client -> {
+            var aa = VibeFabric.MODULES.combat.aimAssist;
+            aa.requireMouseDown.set("Off");
+            aa.distance.set("6.0");
+            aa.horizontalSpeed.set("10.0");
+            aa.throughWalls.set("On");
+            aa.module.enabled().set("On");
+            return client.player.getYRot();
+        });
+        context.waitTicks(6);
+        context.runOnClient(client -> {
+            float yawAfter = client.player.getYRot();
+            if (Math.abs(yawAfter - yawBeforeAim) < 2.0f)
+                throw new AssertionError("AimAssist did not rotate toward target (before=" + yawBeforeAim + ", after=" + yawAfter + ")");
+            VibeFabric.MODULES.combat.aimAssist.module.enabled().set("Off");
+            VibeFabric.MODULES.targets.animals.set("Off");
+        });
+        session.getServer().runCommand("kill @e[type=minecraft:pig]");
+        context.waitTicks(4);
+
+        // 9. Block In live block placement verification
+        session.getServer().runCommand("tp @p 30.5 -60 30.5 0 0");
+        session.getServer().runCommand("item replace entity @p hotbar.0 with minecraft:cobblestone 64");
+        context.waitFor(client -> client.player.getInventory().getItem(0).is(net.minecraft.world.item.Items.COBBLESTONE), 80);
+        context.runOnClient(client -> {
+            var bi = VibeFabric.MODULES.world.scaffoldAndBlockIn;
+            bi.biDelay.set("0");
+            bi.biRotSpeed.set("180");
+            bi.blockIn.enabled().set("On");
+        });
+        context.waitFor(client -> {
+            var base = client.player.blockPosition();
+            int placed = 0;
+            for (var dir : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                if (client.level.getBlockState(base.relative(dir)).is(net.minecraft.world.level.block.Blocks.COBBLESTONE)) placed++;
+            }
+            return placed > 0;
+        }, 100);
+        context.runOnClient(client -> VibeFabric.MODULES.world.scaffoldAndBlockIn.blockIn.enabled().set("Off"));
+        session.getServer().runCommand("fill 28 -60 28 33 -55 33 minecraft:air");
+        context.waitTicks(4);
+
+        // 10. AutoTool live hotbar tool selection verification
+        session.getServer().runCommand("setblock 30 -59 32 minecraft:stone");
+        session.getServer().runCommand("item replace entity @p hotbar.0 with minecraft:stick");
+        session.getServer().runCommand("item replace entity @p hotbar.3 with minecraft:diamond_pickaxe");
+        context.waitFor(client -> client.player.getInventory().getItem(3).is(net.minecraft.world.item.Items.DIAMOND_PICKAXE)
+                && client.level.getBlockState(new net.minecraft.core.BlockPos(30, -59, 32)).is(net.minecraft.world.level.block.Blocks.STONE), 80);
+        context.runOnClient(client -> {
+            client.player.getInventory().setSelectedSlot(0);
+            client.player.setYRot(0f);
+            client.player.setXRot(0f);
+            var at = VibeFabric.MODULES.world.autoToolAndWater;
+            at.startDelay.set("0;0");
+            at.toolSwitching.mode.setValue("Basic");
+            at.autoTool.enabled().set("On");
+            client.options.keyAttack.setDown(true);
+        });
+        context.waitFor(client -> client.player.getInventory().getSelectedSlot() == 3, 80);
+        context.runOnClient(client -> {
+            client.options.keyAttack.setDown(false);
+            VibeFabric.MODULES.world.autoToolAndWater.autoTool.enabled().set("Off");
+        });
+        session.getServer().runCommand("setblock 30 -59 32 minecraft:air");
+        context.waitTicks(4);
+
+        // 11. ChestStealer live container looting verification
+        session.getServer().runCommand("setblock 30 -60 32 minecraft:chest");
+        session.getServer().runCommand("item replace block 30 -60 32 container.0 with minecraft:diamond_sword");
+        context.waitFor(client -> client.level.getBlockEntity(new net.minecraft.core.BlockPos(30, -60, 32)) instanceof ChestBlockEntity, 80);
+        context.runOnClient(client -> {
+            var inv = VibeFabric.MODULES.world.inventory;
+            inv.csStartDelay.set("0;0");
+            inv.csStealDelay.set("0;0");
+            inv.csCloseDelay.set("0;0");
+            inv.csAutoClose.set("On");
+            inv.csTitleCheck.set("On");
+            inv.chestStealer.enabled().set("On");
+            var hit = new net.minecraft.world.phys.BlockHitResult(
+                    new net.minecraft.world.phys.Vec3(30.5, -59.5, 32.0),
+                    net.minecraft.core.Direction.NORTH,
+                    new net.minecraft.core.BlockPos(30, -60, 32), false);
+            client.gameMode.useItemOn(client.player, net.minecraft.world.InteractionHand.MAIN_HAND, hit);
+        });
+        context.waitFor(client -> {
+            for (int i = 0; i < 36; i++) {
+                if (client.player.getInventory().getItem(i).is(net.minecraft.world.item.Items.DIAMOND_SWORD)) return true;
+            }
+            return false;
+        }, 120);
+        context.runOnClient(client -> {
+            VibeFabric.MODULES.world.inventory.chestStealer.enabled().set("Off");
+            if (client.gui.screen() != null) client.gui.screen().onClose();
+        });
+        context.waitTicks(4);
+
+        // 12. Flag Detector + Statistics & Config Editor screens verification
+        context.runOnClient(client -> VibeFabric.MODULES.client.flagDetector.enabled().set("On"));
+        context.waitTicks(22);
+        session.getServer().runCommand("tp @p 30.8 -60 30.5");
+        context.waitTicks(4);
+        context.runOnClient(client -> {
+            VibeFabric.MODULES.client.flagDetector.enabled().set("Off");
+            client.gui.setScreen(dev.vibe.fabric.screen.ToolScreen.statisticsScreen(null));
+        });
+        context.waitTicks(2);
+        context.runOnClient(client -> client.gui.setScreen(dev.vibe.fabric.screen.ToolScreen.profilesScreen(null)));
+        context.waitTicks(2);
+        context.runOnClient(client -> client.gui.setScreen(null));
+
+        // 13. Live tick & render soak across all remaining newly ported modules (zero crashes/NPEs)
+        var soak = java.util.List.of(
+                VibeFabric.MODULES.movement.speed.module,
+                VibeFabric.MODULES.movement.longJump.module,
+                VibeFabric.MODULES.movement.antiVoid.module,
+                VibeFabric.MODULES.movement.jesus.module,
+                VibeFabric.MODULES.movement.phase.module,
+                VibeFabric.MODULES.movement.autoWalk.module,
+                VibeFabric.MODULES.movement.antiAfk.module,
+                VibeFabric.MODULES.movement.targetStrafe.module,
+                VibeFabric.MODULES.combat.critAndReset.criticals,
+                VibeFabric.MODULES.combat.critAndReset.wtap,
+                VibeFabric.MODULES.combat.critAndReset.sprintReset,
+                VibeFabric.MODULES.combat.leftClicker.module,
+                VibeFabric.MODULES.combat.aiAura.aiAura,
+                VibeFabric.MODULES.combat.aiAura.aiAuraV2,
+                VibeFabric.MODULES.combat.projectiles.antiFireball,
+                VibeFabric.MODULES.combat.projectiles.bowAimbot,
+                VibeFabric.MODULES.combat.projectiles.projectileAura,
+                VibeFabric.MODULES.combat.projectiles.projectileDodge,
+                VibeFabric.MODULES.combat.projectiles.pearlCatcher,
+                VibeFabric.MODULES.combat.buffAndPicken.autoBuff,
+                VibeFabric.MODULES.combat.buffAndPicken.pickenSwitch,
+                VibeFabric.MODULES.combat.network.backtrack,
+                VibeFabric.MODULES.combat.network.lagRange,
+                VibeFabric.MODULES.combat.network.tickBase,
+                VibeFabric.MODULES.combat.network.timerRange,
+                VibeFabric.MODULES.world.autoToolAndWater.autoWater,
+                VibeFabric.MODULES.world.scaffoldAndBlockIn.scaffold,
+                VibeFabric.MODULES.world.bed.bedAura,
+                VibeFabric.MODULES.world.bed.bedDefender,
+                VibeFabric.MODULES.world.inventory.inventoryManager,
+                VibeFabric.MODULES.world.inventory.crafter,
+                VibeFabric.MODULES.world.noteBot.module,
+                VibeFabric.MODULES.client.music,
+                VibeFabric.MODULES.client.disabler,
+                VibeFabric.MODULES.client.blur,
+                VibeFabric.MODULES.client.debug,
+                VibeFabric.MODULES.client.qol,
+                VibeFabric.MODULES.client.shopSaver,
+                VibeFabric.MODULES.client.joinClaim,
+                VibeFabric.MODULES.client.rawMouseInput,
+                VibeFabric.MODULES.client.hud,
+                VibeFabric.MODULES.client.chatter
+        );
+        context.runOnClient(client -> {
+            for (var m : soak) m.enabled().set("On");
+        });
+        context.waitTicks(12);
+        context.runOnClient(client -> {
+            for (var m : soak) m.enabled().set("Off");
+        });
+        context.waitTicks(3);
     }
     private static void boardGames(ClientGameTestContext context) {
         var games = VibeFabric.MODULES.boardGames;

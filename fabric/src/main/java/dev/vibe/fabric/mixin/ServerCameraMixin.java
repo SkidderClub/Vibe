@@ -9,6 +9,8 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerRotationPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -21,8 +23,31 @@ abstract class ServerCameraMixin {
     private void vibe$serverTime(ClientboundSetTimePacket packet, CallbackInfo ci) {
         ServerTickRate.observe(this, packet.gameTime(), System.nanoTime() / 1_000_000L);
     }
+    @Inject(method = "setTitleText", at = @At("HEAD"))
+    private void vibe$phaseTitle(ClientboundSetTitleTextPacket packet, CallbackInfo ci) {
+        if (packet.text() != null) {
+            String plain = packet.text().getString();
+            VibeFabric.MODULES.movement.phase.onTitleText(plain);
+            VibeFabric.MODULES.client.onTitleMessage(Minecraft.getInstance(), plain);
+        }
+    }
+
+    @Inject(method = "handleSystemChat", at = @At("HEAD"))
+    private void vibe$phaseChat(ClientboundSystemChatPacket packet, CallbackInfo ci) {
+        if (!packet.overlay() && packet.content() != null) {
+            String plain = packet.content().getString();
+            VibeFabric.MODULES.movement.phase.onSystemChat(plain);
+            VibeFabric.MODULES.client.onChatMessage(Minecraft.getInstance(), plain);
+        }
+    }
+
     @WrapMethod(method = "handleMovePlayer")
     private void vibe$keepCamera(ClientboundPlayerPositionPacket packet, Operation<Void> vanilla) {
+        var client = Minecraft.getInstance();
+        if (client.isSameThread()) {
+            VibeFabric.MODULES.movement.phase.onServerCorrection();
+            VibeFabric.MODULES.client.observePositionCorrection(client, packet);
+        }
         vibe$keepCamera(() -> vanilla.call(packet));
     }
 
