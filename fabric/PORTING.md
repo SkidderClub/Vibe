@@ -4,63 +4,45 @@ This comparison uses the 1.8.9 module registry at `1968377`. A registered counte
 
 ## What remains on main
 
-This audit compares GitHub main at `62b4e89` with Legacy. PR #23 was reviewed separately at `108ef8d`. Its files do not count as shipped parity.
+This audit includes the features merged in [PR #23](https://github.com/SkidderClub/Vibe/pull/23) and the protocol picker from PR #24.
 
 | Area | Fabric on main | Remaining work |
 | --- | --- | --- |
-| Chat commands | Vanilla slash commands. Menus provide some of the underlying local actions. | Port the dot-command dispatcher, aliases, module settings and Vibe chat feedback. Preserve local history and repeated Tab cycling. Cover profiles, friends, targets, waypoints, inventory dropping, models, NoteBot, scripts, extension status and source links. Keep `.e` hidden at the command root and in help. |
-| Easter eggs | The April 1 startup color quiz is ported. | Port the date scheduler and hidden test commands, first-person Halloween pumpkin using the bundled vanilla texture, Christmas snow and Santa skin override, New Year and Lunar New Year fireworks with the midnight burst, April ambient creeper and game-window overlays, and the 1-in-1,000 chest Pirate Token effect with sound. Check that the effects stop on disconnect. |
-| Configs | Atomic local properties profiles and HUD options. | Restore Legacy JSON import, save and preview, active profile and session recovery, local rename and folder access, selective visual/keybind loading, online profiles, and per-feature data such as Chatter rules and inventory layouts. Test a real Legacy profile and preservation of settings with no Fabric counterpart. |
-| Extensions | Fabric mods load through Fabric Loader. There is no Fabric build of the Vibe extension API on main. | Restore Vibe descriptor discovery and validation, extension cleanup, module registration, activity/render callbacks, resources and player skin/model/cape and friend services. Port and test the actual example and Cosmetica extensions against Fabric. Forge binaries need a Fabric build. |
-| ViaFabricPlus | No integration on main. | Add an optional integration and a Lavalamp protocol picker in Multiplayer. Verify connection translation after a 26.4-compatible upstream build is available. |
+| Chat commands | Dot commands, local history, Tab cycling, config and module commands, and the hidden Easter egg command. | Match vanilla completion behavior and port the Scripts commands with their runtime. |
+| Easter eggs | Shared dates and test commands, April 1 startup quiz, Halloween, Christmas, New Year and Lunar New Year, April overlays, and Pirate Token. | Compare each effect with Legacy in game, including triggering conditions and rendering. |
+| Configs | JSON profiles, session recovery, selective loading, and online profiles. Older Fabric properties files can still be imported. | Complete Legacy keybind and HUD layout migration, preserve all unported settings, and integrate local Chatter rules with named profiles. |
+| Extensions | Fabric extension JAR discovery, module registration, cleanup and callbacks, plus skin and friend provider interfaces. | Port the example and Cosmetica extensions, friend cosmetic controls, model and cape handling, resource packs, and activity callbacks. |
+| ViaFabricPlus | Optional Lavalamp protocol picker in Multiplayer. | Verify connection translation with a 26.4-compatible upstream build. |
 | HUD, menus and ClickGUI | All 34 HUD element names and all 14 ClickGUI theme names are available. | Compare actual settings, geometry and rendering. Priorities are refinements to Adjust, Augustus, Breeze and Wurst controls, HUD glass blur and refraction, full theme editing and previews, and Alt Manager/Multiplayer layout and transitions. |
-
-[PR #23](https://github.com/SkidderClub/Vibe/pull/23) proposes major portions of the first four ports and additional modules. Its extension services and chat command coverage are partial. Its release packaging and launcher installation need correction before relying on the branch for distribution.
 
 ### ViaFabricPlus integration
 
-The local Fabric work adds a Lavalamp **Protocol version** picker to Multiplayer. Install a 26.4-compatible ViaFabricPlus JAR in the Fabric instance's `mods` directory and restart to enable protocol search and selection. ViaFabricPlus controls the actual translation. The picker shows installation information when the mod is absent.
+The Lavalamp **Protocol version** picker is in Multiplayer. Install a 26.4-compatible ViaFabricPlus JAR in the Fabric instance's `mods` directory and restart to enable protocol search and selection. ViaFabricPlus controls the actual translation. The picker shows installation information when the mod is absent.
 
 ViaFabricPlus lists 26.3 as its latest supported client release. The upstream 26.4 build failed to resolve its translation dependencies, so live protocol changes and connections are awaiting a compatible build. [ViaFabricPlus releases](https://github.com/ViaVersion/ViaFabricPlus/releases) · [26.4 build](https://github.com/ViaVersion/ViaFabricPlus/actions/runs/48617152898)
 
 | Category | Legacy registrations | Fabric counterparts | Missing registrations |
 | --- | ---: | ---: | ---: |
-| Combat | 23 | 1 | 22 |
+| Combat | 23 | 23 | 0 |
 | Visual | 42 | 42 | 0 |
-| Movement | 23 | 10 | 13 |
-| World | 16 | 6 | 10 |
+| Movement | 23 | 23 | 0 |
+| World | 16 | 16 | 0 |
 | Meme | 17 | 6 | 11 |
-| Client | 27 | 13 | 14 |
+| Client | 27 | 27 | 0 |
 | Scripts | 1 | 0 | 1 |
-| **Total** | **149** | **78** | **71** |
+| **Total** | **149** | **137** | **12** |
 
 ## Missing registrations
-
-### Combat
-
-Projectile Dodge, Criticals, Pearl Catcher, Targets, AimAssist, Anti Fireball, Bow Aimbot, Projectile Aura, Backtrack, LagRange, TickBase, TimerRange, W-Tab, Sprint Reset, Reach, Velocity, LeftClicker, Killaura, AIAura, AIAura V2, AutoBuff, Picken Switch.
-
-### Movement
-
-Targetstrafe, Step, AntiVoid, Jesus, Phase, AutoWalk, Teleport, AntiAFK, Speed, Fly, LongJump, NoFall, AntiAim.
-
-### World
-
-Auto Water, Scaffold, Block In, Bed Defender, Inventory Manager, Crafter, ChestStealer, AutoTool, BedAura, NoteBot.
 
 ### Meme
 
 Emote Wheel, Pocket Pets, NES Emulator, GTA7, GTA8, Battlefront 3, Girlfriend, Slots, Phone, Hypixel, Rewound Pit.
 
-### Client
-
-Music, Disabler, Blur, Statistics, Flag Detector, Debug, QOL, Shop Saver, Join Claim, RawMouseInput, Friends, HUD, Config Editor, Chatter.
-
 ### Scripts
 
 Scripts.
 
-The client can open the HUD editor, manage local profiles and friends, and play music in the HUD. Those paths cover some of the Client modules listed above. Legacy cloud configs, module settings and their full workspaces still need to be ported.
+All Combat, Visual, Movement, World, and Client module registrations from Legacy are now present on Fabric 26.4. Legacy mini-games, dedicated standalone GUI workspaces (such as the AIAura Recorder GUI, Bed Defense Layout GUI, and Chatter Rule Editor GUI), and the Janino Scripts runtime remain to be ported.
 
 ## Differences in existing features
 
@@ -72,7 +54,6 @@ The client can open the HUD editor, manage local profiles and friends, and play 
 - **NameProtect.** Uses Legacy display aliases and text color settings in vanilla and custom chat, the tab list, the Dynamic Island, the Watermark and TargetHUD. The Watermark animates the text color and glow. Chat colors are chosen when messages are wrapped. ESP, world nameplates and the remaining HUD name labels still need integration.
 - **DebugInfo.** Uses the Legacy rows, value thresholds, defaults and panel layout. Packet counts use the modern connection's rolling averages.
 - **Menus.** The gamertag screen and language picker use Legacy identity and flag assets. The title screen uses the Legacy language flag and expandable changelog. Theme customization, transitions and per-screen parity in multiplayer and account screens still need work.
-- **Profiles.** Fabric stores client options in its own properties format. Legacy profiles and HUD layouts are JSON.
 - **Inventory Editor.** Layout rules and saved slot assignments share the Legacy codec. Draw Position depends on Inventory Manager and ChestStealer, which are still missing.
 - **Friend Editor.** The Skeet roster and equipment preview are available. Cosmetic preset selection needs the Legacy extension service to be ported.
 - **Skeet editors and board games.** These screens use Legacy placement, palette and optional particles. Blur is still missing. Chess, Tic Tac Toe and 4 Wins share Legacy's rule engines, move history, robot opponents and invitation text.

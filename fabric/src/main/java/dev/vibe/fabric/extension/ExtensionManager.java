@@ -1,0 +1,203 @@
+package dev.vibe.fabric.extension;
+
+import dev.vibe.fabric.module.Modules;
+import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+import java.util.jar.JarFile;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Discovers optional extension JARs from <gameDir>/vibe/extensions-jar once at startup, before config restoration. */
+public final class ExtensionManager implements AutoCloseable {
+    private static final Logger LOG = LoggerFactory.getLogger("Vibe extensions");
+
+    final Path gameDirectory;
+    final Modules modules;
+    final String vibeVersion;
+    final List<Guarded<Runnable>> tickStartCallbacks = new CopyOnWriteArrayList<>();
+    final List<Guarded<Consumer<Minecraft>>> tickEndCallbacks = new CopyOnWriteArrayList<>();
+    final List<Guarded<Consumer<GuiGraphicsExtractor>>> hudCallbacks = new CopyOnWriteArrayList<>();
+    final List<Guarded<Consumer<LevelSubmitContext>>> worldCallbacks = new CopyOnWriteArrayList<>();
+    final Map<Class<?>, Object> services = new HashMap<>();
+
+    private final List<ExtensionContext> contexts = new ArrayList<>();
+    private final List<String> status = new ArrayList<>();
+    private final List<ExtensionDescriptor> loaded = new ArrayList<>();
+    private final Set<String> reported = new HashSet<>();
+    private boolean discovered;
+
+    public ExtensionManager(Path gameDirectory, Modules modules, String vibeVersion) {
+        this.gameDirectory = gameDirectory;
+        this.modules = modules;
+        this.vibeVersion = vibeVersion;
+    }
+
+    public Path extensionsDirectory() {
+        return gameDirectory.resolve("vibe").resolve("extensions-jar");
+    }
+
+    public void load() {
+        if (discovered) return;
+        discovered = true;
+        Path dir = extensionsDirectory();
+        if (!Files.isDirectory(dir)) return;
+
+        List<Path> jars = new ArrayList<>();
+        try (var stream = Files.list(dir)) {
+            stream.filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
+                    .sorted(Comparator.comparing(p -> p.toAbsolutePath().toString(), String.CASE_INSENSITIVE_ORDER))
+                    .forEach(jars::add);
+        } catch (IOException error) {
+            report("extensions-jar", "Cannot scan extension directory", error);
+            return;
+        }
+
+        Map<Path, ExtensionDescriptor> candidates = new LinkedHashMap<>();
+        Map<String, Integer> ids = new HashMap<>();
+        Map<String, Integer> entrypoints = new HashMap<>();
+        for (Path jar : jars) {
+            try (JarFile archive = new JarFile(jar.toFile())) {
+                ExtensionDescriptor descriptor = ExtensionDescriptor.read(archive, vibeVersion);
+                if (descriptor == null) continue;
+                candidates.put(jar, descriptor);
+                ids.merge(descriptor.id, 1, Integer::sum);
+                entrypoints.merge(descriptor.entrypoint, 1, Integer::sum);
+            } catch (Exception error) {
+                report(jar.getFileName().toString(), "Cannot read extension", error);
+            }
+        }
+
+        for (var entry : candidates.entrySet()) {
+            Path jar = entry.getKey();
+            ExtensionDescriptor descriptor = entry.getValue();
+            if (ids.getOrDefault(descriptor.id, 0) > 1 || entrypoints.getOrDefault(descriptor.entrypoint, 0) > 1) {
+                report(jar.getFileName().toString(), "Duplicate extension id or entrypoint: " + descriptor.id, null);
+                continue;
+            }
+            ExtensionContext context = new ExtensionContext(this, descriptor, jar);
+            URLClassLoader loader = null;
+            try {
+                loader = new URLClassLoader(new URL[] { jar.toUri().toURL() }, ExtensionManager.class.getClassLoader());
+                URLClassLoader toClose = loader;
+                context.addCleanup(() -> {
+                    try { toClose.close(); } catch (IOException ignored) { }
+                });
+                Class<?> type = Class.forName(descriptor.entrypoint, false, loader);
+                if (!VibeExtension.class.isAssignableFrom(type)) {
+                    throw new IllegalArgumentException("Entrypoint must implement dev.vibe.fabric.extension.VibeExtension");
+                }
+                VibeExtension extension = (VibeExtension) type.getConstructor().newInstance();
+                extension.initialize(context);
+                contexts.add(context);
+                loaded.add(descriptor);
+                String message = descriptor.name + " " + descriptor.version + " loaded";
+                status.add(message);
+                LOG.info(message);
+            } catch (Exception | LinkageError | AssertionError error) {
+                context.close();
+                if (loader != null) {
+                    try { loader.close(); } catch (IOException ignored) { }
+                }
+                report(descriptor.id, "Initialization failed", error);
+            }
+        }
+    }
+
+    public List<ExtensionDescriptor> getLoaded() { return Collections.unmodifiableList(loaded); }
+    public List<String> getStatus() { return Collections.unmodifiableList(status); }
+    public <T> T getService(Class<T> type) { return type.cast(services.get(type)); }
+
+    public void tickStart() {
+        for (Guarded<Runnable> cb : tickStartCallbacks) {
+            if (cb.failed) continue;
+            try { cb.target.run(); }
+            catch (RuntimeException | LinkageError | AssertionError error) {
+                cb.failed = true;
+                report(cb.id, "Tick callback disabled after an error", error);
+            }
+        }
+    }
+
+    public void tickEnd(Minecraft client) {
+        for (Guarded<Consumer<Minecraft>> cb : tickEndCallbacks) {
+            if (cb.failed) continue;
+            try { cb.target.accept(client); }
+            catch (RuntimeException | LinkageError | AssertionError error) {
+                cb.failed = true;
+                report(cb.id, "Tick callback disabled after an error", error);
+            }
+        }
+    }
+
+    public void renderHud(GuiGraphicsExtractor graphics) {
+        for (Guarded<Consumer<GuiGraphicsExtractor>> cb : hudCallbacks) {
+            if (cb.failed) continue;
+            try { cb.target.accept(graphics); }
+            catch (RuntimeException | LinkageError | AssertionError error) {
+                cb.failed = true;
+                report(cb.id, "HUD callback disabled after an error", error);
+            }
+        }
+    }
+
+    public void renderWorld(LevelSubmitContext context) {
+        for (Guarded<Consumer<LevelSubmitContext>> cb : worldCallbacks) {
+            if (cb.failed) continue;
+            try { cb.target.accept(context); }
+            catch (RuntimeException | LinkageError | AssertionError error) {
+                cb.failed = true;
+                report(cb.id, "World render callback disabled after an error", error);
+            }
+        }
+    }
+
+    public void shutdown() {
+        for (ExtensionContext context : contexts) context.shutdown();
+    }
+
+    @Override
+    public void close() {
+        for (int i = contexts.size() - 1; i >= 0; i--) contexts.get(i).close();
+        contexts.clear();
+        loaded.clear();
+    }
+
+    void report(String id, String message, Throwable error) {
+        String detail = id + ": " + message + (error == null ? "" : " (" + error + ")");
+        if (reported.add(detail)) {
+            status.add(detail);
+            if (error == null) LOG.error(detail);
+            else LOG.error(detail, error);
+        }
+    }
+
+    static final class Guarded<T> {
+        final String id;
+        final T target;
+        boolean failed;
+
+        Guarded(String id, T target) {
+            this.id = id;
+            this.target = target;
+        }
+    }
+}

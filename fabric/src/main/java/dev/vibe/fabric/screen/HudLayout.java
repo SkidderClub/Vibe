@@ -99,6 +99,49 @@ public final class HudLayout {
         }
     }
 
+    public com.google.gson.JsonObject toJson() {
+        var root = new com.google.gson.JsonObject();
+        for (Element element : elements) {
+            var item = new com.google.gson.JsonObject();
+            item.addProperty("shown", element.shown.on());
+            item.addProperty("theme", element.style.value());
+            item.addProperty("scale", element.scale.value());
+            item.addProperty("x", element.x);
+            item.addProperty("y", element.y);
+            var opts = new com.google.gson.JsonObject();
+            for (Option option : options(element)) opts.addProperty(option.label(), option.value());
+            if (!opts.isEmpty()) item.add("options", opts);
+            root.add(element.key(), item);
+        }
+        return root;
+    }
+
+    public void fromJson(com.google.gson.JsonObject root) {
+        if (root == null) return;
+        for (Element element : elements) {
+            var entry = root.get(element.key());
+            if (entry == null || !entry.isJsonObject()) continue;
+            var item = entry.getAsJsonObject();
+            if (item.has("shown") && item.get("shown").isJsonPrimitive()) {
+                var prim = item.getAsJsonPrimitive("shown");
+                element.shown.set(prim.isBoolean() ? (prim.getAsBoolean() ? "On" : "Off") : prim.getAsString());
+            }
+            if (item.has("theme") && item.get("theme").isJsonPrimitive()) element.style.set(item.get("theme").getAsString());
+            if (item.has("scale") && item.get("scale").isJsonPrimitive()) element.scale.set(item.get("scale").getAsString());
+            if (item.has("x") && item.get("x").isJsonPrimitive()) element.x = integer(item.get("x").getAsString(), element.x);
+            if (item.has("y") && item.get("y").isJsonPrimitive()) element.y = integer(item.get("y").getAsString(), element.y);
+            if (item.has("options") && item.get("options").isJsonObject()) {
+                var opts = item.getAsJsonObject("options");
+                for (Option option : options(element)) {
+                    if (opts.has(option.label()) && opts.get(option.label()).isJsonPrimitive()) {
+                        option.set(opts.get(option.label()).getAsString());
+                    }
+                }
+            }
+        }
+        updateBounds();
+    }
+
     List<Option> options(Element element) {
         if (element == clock.element) return clock.options;
         if (element == watermark.element) return watermark.options;

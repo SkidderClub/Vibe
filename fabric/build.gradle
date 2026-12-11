@@ -11,6 +11,11 @@ repositories {
         url = 'https://api.modrinth.com/maven'
         content { includeGroup 'maven.modrinth' }
     }
+    maven {
+        name = 'ViaVersion'
+        url = 'https://repo.viaversion.com'
+        content { includeGroup 'com.viaversion' }
+    }
 }
 
 dependencies {
@@ -19,6 +24,10 @@ dependencies {
     implementation 'net.fabricmc.fabric-api:fabric-api:0.169.3+26.4'
     runtimeOnly 'maven.modrinth:AANobbMI:Q5eO2uNw' // Sodium 0.9.4 for Minecraft 26.4
     runtimeOnly 'maven.modrinth:YL57xq9U:ZPKMScvh' // Iris 1.12.4, built for Sodium 0.9.4
+    // ViaFabricPlus 5.2.0 (Minecraft 26.4) is blocked upstream on viaversion-common 5.13.0-mc26.4.
+    // Once published to repo.viaversion.com, uncomment to bundle ViaFabricPlus directly into Vibe:
+    // implementation 'com.viaversion:viafabricplus:5.2.0'
+    // include 'com.viaversion:viafabricplus:5.2.0'
 
     // The existing authentication implementation also supports cookie exports on Legacy.
     implementation 'org.apache.httpcomponents:httpclient:4.5.14'
@@ -41,6 +50,9 @@ sourceSets.main.java {
     srcDir '../src/main/java'
     include 'dev/vibe/fabric/**'
     include 'dev/vibe/combat/RotationMath.java'
+    include 'dev/vibe/combat/AuraClickScheduler.java'
+    include 'dev/vibe/combat/AuraRotation.java'
+    include 'dev/vibe/combat/SprintResetCycle.java'
     include 'dev/vibe/aiaura/MouseMath.java'
     include 'dev/vibe/camera/PerspectiveTransition.java'
     include 'dev/vibe/ui/menu/MenuPalette.java'
@@ -67,11 +79,17 @@ sourceSets.main.java {
     include 'dev/vibe/features/BigbrainProportions.java'
     include 'dev/vibe/inventory/InventorySlots.java'
     include 'dev/vibe/inventory/ItemSwitching.java'
+    include 'dev/vibe/notebot/**'
+    include 'dev/vibe/chatter/ChatterData.java'
+    include 'dev/vibe/chatter/ChatterStore.java'
+    include 'dev/vibe/chatter/ChatterEngine.java'
     include 'dev/vibe/game/meme/**'
     include 'dev/vibe/core/DiscordPresence.java'
     include 'dev/vibe/ui/clickgui/BreezePalette.java'
     include 'dev/vibe/feedback/ModuleNotifications.java'
     include 'dev/vibe/input/ClickStats.java'
+    include 'dev/vibe/input/ClickDeadline.java'
+    include 'dev/vibe/input/IdleActionSchedule.java'
     include 'dev/vibe/media/MediaTrack.java', 'dev/vibe/media/AudioSpectrum.java', 'dev/vibe/media/WindowsMediaBridge.java'
     include 'dev/vibe/media/RadioPlayer.java', 'dev/vibe/media/IcyInputStream.java'
     include 'dev/vibe/model/BodyPart.java', 'dev/vibe/model/MeshData.java', 'dev/vibe/model/Matrix.java'
@@ -92,6 +110,10 @@ sourceSets.main.java {
     include 'dev/vibe/account/MicrosoftLogin.java'
     include 'dev/vibe/account/MicrosoftCookies.java'
     include 'dev/vibe/account/MicrosoftCookieLogin.java'
+    include 'dev/vibe/config/OnlineConfigService.java'
+    include 'dev/vibe/easter/HolidayCalendar.java'
+    include 'dev/vibe/easter/HolidayTimeline.java'
+    include 'dev/vibe/miniblox/MinibloxRuntime.java'
     include 'dev/vibe/account/InvalidCookiesException.java'
 }
 
@@ -124,6 +146,11 @@ processResources {
         include 'assets/vibe/branding/ghost-static.png', 'assets/vibe/branding/ghost-animation.png'
         include 'assets/vibe/lang/*.lang'
         include 'assets/vibe/sounds/toggle/*.ogg'
+        include 'assets/vibe/sounds/easter/pirat_token.ogg'
+        include 'assets/vibe/easter/pirat_token.zip'
+        include 'assets/vibe/textures/entity/santaclaus.png'
+        include 'assets/vibe/miniblox/bridge.cjs'
+        include 'dev/vibe/easter/chinese-new-year.txt'
     }
     from('../src/main/resources/assets/vibe/novoline/pixel.png') { into 'assets/vibe/textures/font'; rename { 'novoline.png' } }
     from('../src/main/resources') { include 'assets/vibe/targethud/thunderhack/thud.png', 'assets/vibe/media/**' }

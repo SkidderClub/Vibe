@@ -1,0 +1,124 @@
+package dev.vibe.fabric;
+
+import dev.vibe.fabric.module.CombatSupport;
+import dev.vibe.fabric.module.Modules;
+import dev.vibe.fabric.module.Modules.Module;
+import dev.vibe.fabric.rotation.MoveFix;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import static org.junit.Assert.*;
+
+public class PortedModulesTest {
+    @Rule public final TemporaryFolder temporary = new TemporaryFolder();
+
+    @Test public void allRegisteredModulesHaveUniqueKeysAndExpectedCategoryParity() {
+        var modules = new Modules();
+        Set<String> keys = new HashSet<>();
+        Map<String, Integer> counts = new HashMap<>();
+        for (Module module : modules.all) {
+            assertTrue("Duplicate module key: " + module.key(), keys.add(module.key()));
+            assertTrue("Unknown category: " + module.category(), Modules.CATEGORIES.contains(module.category()));
+            counts.merge(module.category(), 1, Integer::sum);
+        }
+        assertEquals(Integer.valueOf(23), counts.get("Combat"));
+        assertEquals(Integer.valueOf(42), counts.get("Visual"));
+        assertEquals(Integer.valueOf(23), counts.get("Movement"));
+        assertEquals(Integer.valueOf(16), counts.get("World"));
+        assertEquals(Integer.valueOf(6), counts.get("Meme"));
+        assertEquals(Integer.valueOf(27), counts.get("Client"));
+        assertEquals(137, modules.all.size());
+    }
+
+    @Test public void portedModulesPersistThroughClientSettings() {
+        var directory = temporary.getRoot().toPath();
+        var store = new ClientSettings(directory, new dev.vibe.fabric.screen.HudLayout());
+        var modules = new Modules();
+        modules.movement.speed.module.enabled().set("On");
+        modules.movement.speed.mode.set("Rewound");
+        modules.combat.killAura.module.enabled().set("On");
+        modules.combat.killAura.targetMode.set("Distance");
+        modules.world.scaffoldAndBlockIn.scaffold.enabled().set("On");
+        modules.client.flagDetector.enabled().set("On");
+        modules.client.flagTicks.set("45");
+        store.save(modules);
+
+        var restored = new Modules();
+        store.load(restored);
+        assertTrue(restored.movement.speed.module.active());
+        assertEquals("Rewound", restored.movement.speed.mode.value());
+        assertTrue(restored.combat.killAura.module.active());
+        assertEquals("Distance", restored.combat.killAura.targetMode.value());
+        assertTrue(restored.world.scaffoldAndBlockIn.scaffold.active());
+        assertTrue(restored.client.flagDetector.active());
+        assertEquals(45, restored.client.flagTicks.number());
+    }
+
+    @Test public void killauraAndAiAuraEnforceMutualExclusion() {
+        var modules = new Modules();
+        modules.combat.killAura.module.enabled().set("On");
+        assertTrue(modules.combat.killAura.module.active());
+        modules.combat.aiAura.aiAuraV2.enabled().set("On");
+        assertFalse(modules.combat.killAura.module.active());
+        assertTrue(modules.combat.aiAura.aiAuraV2.active());
+        modules.combat.aiAura.aiAura.enabled().set("On");
+        assertFalse(modules.combat.aiAura.aiAuraV2.active());
+        assertTrue(modules.combat.aiAura.aiAura.active());
+    }
+
+    @Test public void targetsAreaHandlesBoundsAndInversion() {
+        var modules = new Modules();
+        var targets = modules.targets;
+        targets.targetArea.set("On");
+        targets.setCorner(1, new BlockPos(10, 60, -5));
+        targets.setCorner(2, new BlockPos(0, 70, 5));
+        assertTrue(targets.inTargetArea(5.0, 65.0, 0.0));
+        assertFalse(targets.inTargetArea(15.0, 65.0, 0.0));
+        targets.invertArea.set("On");
+        assertFalse(targets.inTargetArea(5.0, 65.0, 0.0));
+        assertTrue(targets.inTargetArea(15.0, 65.0, 0.0));
+    }
+
+    @Test public void noFallGroundSpoofModesFollowLegacyContract() {
+        var modules = new Modules();
+        var noFall = modules.movement.noFall;
+        noFall.module.enabled().set("On");
+        noFall.mode.set("No Ground");
+        assertFalse(noFall.spoofGround(true));
+        noFall.mode.set("Always On Ground");
+        assertTrue(noFall.spoofGround(false));
+        noFall.module.enabled().set("Off");
+        assertTrue(noFall.spoofGround(true));
+        assertTrue(noFall.packetOnGround(null, true));
+    }
+
+    @Test public void moveFixForcedMovementTracksOwnershipAndClears() {
+        MoveFix.clearForcedMovement("targetstrafe");
+        assertFalse(MoveFix.hasForcedMovement());
+        MoveFix.setForcedMovement("targetstrafe", 1.0f, 0.5f, true);
+        assertTrue(MoveFix.hasForcedMovement());
+        assertTrue(MoveFix.ownsForcedMovement("targetstrafe"));
+        assertFalse(MoveFix.ownsForcedMovement("other"));
+        assertTrue(MoveFix.forcedJump());
+        assertEquals(0.5f, MoveFix.forcedVector().x, 0.0001f);
+        assertEquals(1.0f, MoveFix.forcedVector().y, 0.0001f);
+        MoveFix.clearForcedMovement("targetstrafe");
+        assertFalse(MoveFix.hasForcedMovement());
+    }
+
+    @Test public void combatSupportComputesBoxDistanceAndRotations() {
+        AABB box = new AABB(2, 0, 2, 3, 2, 3);
+        assertEquals(0.0, CombatSupport.distanceToBoxFrom(new Vec3(2.5, 1.0, 2.5), box), 1e-6);
+        assertEquals(2.0, CombatSupport.distanceToBoxFrom(new Vec3(0, 1.0, 2.5), box), 1e-6);
+        float[] rot = CombatSupport.rotationsTo(new Vec3(0, 0, 0), new Vec3(0, 0, 5));
+        assertEquals(0.0f, rot[0], 0.01f);
+        assertEquals(0.0f, rot[1], 0.01f);
+    }
+}

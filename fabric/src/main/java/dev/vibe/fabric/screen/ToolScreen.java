@@ -17,7 +17,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 /** Vibe's shared tool panels and their native settings. */
-abstract class ToolScreen extends Screen {
+public abstract class ToolScreen extends Screen {
+    public static Screen profilesScreen(Screen parent) { return new Profiles(parent); }
+    public static Screen statisticsScreen(Screen parent) { return new Activity(parent, false); }
     static final Glass.Theme THEME = Glass.Theme.LAVALAMP;
     final Screen parent;
     int x, y, w, h, scroll;
@@ -261,37 +263,122 @@ abstract class ToolScreen extends Screen {
     static final class Profiles extends ToolScreen {
         private EditBox nameBox;
         private String name = "", selected, status = "";
+        private boolean onlineTab;
+        private boolean loadKeybinds;
+        private boolean loadVisuals = true;
         private List<String> profiles = List.of();
+        private List<String> onlineEntries = List.of();
+        private boolean fetchingOnline;
 
         Profiles(Screen parent) { super(parent, "Config Profiles"); }
 
         @Override void build() {
+            button(x + 12, y + 32, 74, "Local", !onlineTab, () -> { onlineTab = false; scroll = 0; rebuildWidgets(); });
+            button(x + 90, y + 32, 74, "Online", onlineTab, () -> {
+                onlineTab = true;
+                scroll = 0;
+                if (onlineEntries.isEmpty() && !fetchingOnline) refreshOnline(false);
+                rebuildWidgets();
+            });
+            button(x + 170, y + 32, 78, "Keys: " + (loadKeybinds ? "On" : "Off"), loadKeybinds, () -> {
+                loadKeybinds = !loadKeybinds;
+                rebuildWidgets();
+            });
+            button(x + 252, y + 32, 86, "Visuals: " + (loadVisuals ? "On" : "Off"), loadVisuals, () -> {
+                loadVisuals = !loadVisuals;
+                rebuildWidgets();
+            });
+            if (onlineTab) {
+                button(x + w - 74, y + 32, 62, "Refresh", false, () -> refreshOnline(true));
+                onlineEntries = VibeFabric.onlineConfigs().getEntries().stream()
+                        .map(dev.vibe.config.OnlineConfigService.Entry::getName).toList();
+                nameBox = null;
+                scroll = Math.clamp(scroll, 0, Math.max(0, onlineEntries.size() - capacity()));
+                int row = y + 58;
+                for (String entry : onlineEntries.stream().skip(scroll).limit(capacity()).toList()) {
+                    button(x + 12, row, w - 24, entry, entry.equals(selected), () -> {
+                        selected = entry;
+                        rebuildWidgets();
+                    });
+                    row += 20;
+                }
+                if (selected != null && onlineEntries.contains(selected)) {
+                    button(x + 12, y + h - 45, 96, "Load online", true, () -> loadOnline(selected));
+                }
+                return;
+            }
             try { profiles = VibeFabric.profiles(); }
             catch (IOException error) { status = "Could not read the profiles folder"; }
-            nameBox = input(x + 12, y + 36, w - 125, "Profile name", name, 32);
+            nameBox = input(x + 12, y + 56, w - 125, "Profile name", name, 48);
             nameBox.setResponder(text -> name = text);
-            button(x + w - 105, y + 36, 93, "Save current", true, this::save);
-            scroll = Math.clamp(scroll, 0, Math.max(0, profiles.size() - capacity()));
-            int row = y + 62;
-            for (String profile : profiles.stream().skip(scroll).limit(capacity()).toList()) {
-                button(x + 12, row, w - 24, profile, profile.equals(selected), () -> {
+            button(x + w - 105, y + 56, 93, "Save current", true, this::save);
+            scroll = Math.clamp(scroll, 0, Math.max(0, profiles.size() - localCapacity()));
+            int row = y + 82;
+            for (String profile : profiles.stream().skip(scroll).limit(localCapacity()).toList()) {
+                String label = profile.equalsIgnoreCase(VibeFabric.activeProfile()) ? "●  " + profile : profile;
+                button(x + 12, row, w - 24, label, profile.equals(selected), () -> {
                     selected = profile;
                     name = profile;
                     rebuildWidgets();
                 });
                 row += 20;
             }
+            int bottomY = y + h - 45;
+            int bx = x + 12;
             if (selected != null && profiles.contains(selected)) {
-                button(x + 12, y + h - 45, 70, "Load", true, () -> run("Loaded " + selected, () -> VibeFabric.loadProfile(selected)));
-                button(x + 88, y + h - 45, 70, "Delete", false, () -> confirm("Delete " + selected + "?",
+                button(bx, bottomY, 64, "Load", true, () -> run("Loaded " + selected, () -> VibeFabric.loadProfile(selected, loadKeybinds, loadVisuals)));
+                bx += 69;
+                button(bx, bottomY, 68, "Rename", false, () -> {
+                    String next = name.strip();
+                    if (next.isEmpty() || next.equals(selected)) { status = "Type a new name above to rename."; rebuildWidgets(); return; }
+                    run("Renamed to " + next, () -> {
+                        if (!VibeFabric.renameProfile(selected, next)) throw new IOException("Rename failed");
+                        selected = next;
+                    });
+                });
+                bx += 73;
+                button(bx, bottomY, 64, "Delete", false, () -> confirm("Delete " + selected + "?",
                         () -> run("Deleted " + selected, () -> {
                             VibeFabric.deleteProfile(selected);
                             selected = null;
                         })));
+                bx += 69;
             }
+            button(bx, bottomY, 84, "Open folder", false, () -> {
+                status = VibeFabric.openConfigDirectory() ? "Opened config folder." : "Could not open config folder.";
+                rebuildWidgets();
+            });
         }
 
-        private int capacity() { return Math.max(1, (h - 113) / 20); }
+        private void refreshOnline(boolean force) {
+            fetchingOnline = true;
+            status = "Fetching online configs...";
+            VibeFabric.onlineConfigs().refresh(force).whenComplete((entries, error) -> minecraft.execute(() -> {
+                fetchingOnline = false;
+                if (error != null) status = dev.vibe.config.OnlineConfigService.errorMessage(error);
+                else {
+                    onlineEntries = entries.stream().map(dev.vibe.config.OnlineConfigService.Entry::getName).toList();
+                    status = onlineEntries.isEmpty() ? "No online configs found." : "Loaded " + onlineEntries.size() + " online configs.";
+                }
+                if (minecraft.gui.screen() == this) rebuildWidgets();
+            }));
+        }
+
+        private void loadOnline(String entry) {
+            status = "Loading " + entry + "...";
+            rebuildWidgets();
+            VibeFabric.onlineConfigs().fetch(entry).whenComplete((root, error) -> minecraft.execute(() -> {
+                if (error != null) status = dev.vibe.config.OnlineConfigService.errorMessage(error);
+                else {
+                    boolean ok = VibeFabric.loadOnlineProfile(entry, root, loadKeybinds, loadVisuals);
+                    status = ok ? "Loaded online/" + entry + " (save locally to keep a copy)" : "Could not apply online config.";
+                }
+                if (minecraft.gui.screen() == this) rebuildWidgets();
+            }));
+        }
+
+        private int capacity() { return Math.max(1, (h - 109) / 20); }
+        private int localCapacity() { return Math.max(1, (h - 133) / 20); }
 
         private void save() {
             String entered = name.strip();
@@ -318,12 +405,19 @@ abstract class ToolScreen extends Screen {
         }
 
         @Override void decorate(GuiGraphicsExtractor graphics) {
-            Glass.field(graphics, THEME, x + 12, y + 36, w - 125, 18, nameBox.isFocused());
-            Glass.text(graphics, font, status.isEmpty() && profiles.isEmpty() ? "No saved profiles" : status, x + 12, y + h - 20, Glass.MUTED);
+            if (!onlineTab && nameBox != null) {
+                Glass.field(graphics, THEME, x + 12, y + 56, w - 125, 18, nameBox.isFocused());
+            }
+            String footer = status.isEmpty()
+                    ? (onlineTab ? (fetchingOnline ? "Fetching online configs..." : "Active: " + VibeFabric.activeProfile())
+                        : (profiles.isEmpty() ? "No saved profiles · Active: " + VibeFabric.activeProfile() : "Active: " + VibeFabric.activeProfile()))
+                    : status;
+            graphics.text(font, Glass.fit(font, footer, w - 24), x + 12, y + h - 20, Glass.MUTED, false);
         }
 
         @Override public boolean mouseScrolled(double mx, double my, double dx, double dy) {
-            wheel(profiles.size(), capacity(), dy);
+            if (onlineTab) wheel(onlineEntries.size(), capacity(), dy);
+            else wheel(profiles.size(), localCapacity(), dy);
             return true;
         }
 

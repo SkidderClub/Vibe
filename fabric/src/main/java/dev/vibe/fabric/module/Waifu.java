@@ -66,6 +66,8 @@ public final class Waifu {
         } else if (System.currentTimeMillis() >= nextScan) scan();
     }
 
+    public Path folder() { return folder; }
+
     public Path selectedFile() {
         return folder == null || choices.is("None") ? null : folder.resolve(choices.getValue());
     }

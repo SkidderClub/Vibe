@@ -626,7 +626,8 @@ public final class ClickGui extends Screen {
 
     private boolean hasEditor(Module module) {
         return module == modules.espEditor || module == modules.hudEditor || module == modules.keybindEditor || module == modules.inventoryEditor.module
-                || module == modules.friendEditor || module == modules.visuals.blocks || module == modules.visuals.customModels
+                || module == modules.friendEditor || module == modules.client.statistics || module == modules.client.configEditor
+                || module == modules.visuals.blocks || module == modules.visuals.customModels
                 || module == modules.visuals.freecam || modules.boardGames.forModule(module) != null;
     }
 
@@ -637,6 +638,8 @@ public final class ClickGui extends Screen {
         else if (module == modules.keybindEditor) screen = new KeybindScreen(this);
         else if (module == modules.inventoryEditor.module) screen = new InventoryEditorScreen(this);
         else if (module == modules.friendEditor) screen = new FriendScreen(this);
+        else if (module == modules.client.statistics) screen = ToolScreen.statisticsScreen(this);
+        else if (module == modules.client.configEditor) screen = ToolScreen.profilesScreen(this);
         else if (module == modules.visuals.blocks) screen = new ToolScreen.Blocks(this);
         else if (module == modules.visuals.customModels) screen = new ToolScreen.Models(this);
         else if (module == modules.visuals.freecam) screen = new ToolScreen.Rig(this);

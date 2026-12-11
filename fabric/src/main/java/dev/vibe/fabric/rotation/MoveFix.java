@@ -15,9 +15,13 @@ import net.minecraft.world.phys.Vec2;
 public final class MoveFix {
     public record Angles(float yaw, float pitch) { }
     private record Request(String owner, int priority, long expires, Angles angles) { }
+    private record ForcedMove(String owner, float forward, float strafe, boolean jump, long expires) { }
+
+    public static final int FALLBACK_PRIORITY = Integer.MIN_VALUE + 1;
 
     private static LocalPlayer player;
     private static Request request;
+    private static ForcedMove forcedMove;
     private static Angles returning;
     private static Angles previous;
     private static long tick;
@@ -39,6 +43,22 @@ public final class MoveFix {
         return true;
     }
 
+    public static boolean requestFallback(LocalPlayer source, String owner, float yaw, float pitch) {
+        return request(source, owner, FALLBACK_PRIORITY, yaw, pitch);
+    }
+
+    public static boolean hasOtherRotationOwner(String owner) {
+        return request != null && !request.owner().equals(owner);
+    }
+
+    public static void discardOwnedState(String owner) {
+        if (request != null && request.owner().equals(owner)) {
+            request = null;
+            returning = null;
+            backTicks = 0;
+        }
+    }
+
     public static void release(String owner) {
         if (request != null && request.owner().equals(owner)) {
             returning = VibeFabric.MODULES.smoothReturn.on() ? request.angles() : null;
@@ -47,12 +67,38 @@ public final class MoveFix {
         }
     }
 
+    public static void setForcedMovement(String owner, float forward, float strafe, boolean jump) {
+        if (owner == null) return;
+        forcedMove = new ForcedMove(owner, forward, strafe, jump, tick + 1);
+    }
+
+    public static void clearForcedMovement(String owner) {
+        if (forcedMove != null && forcedMove.owner().equals(owner)) forcedMove = null;
+    }
+
+    public static boolean hasForcedMovement() {
+        return forcedMove != null && tick <= forcedMove.expires();
+    }
+
+    public static boolean ownsForcedMovement(String owner) {
+        return forcedMove != null && forcedMove.owner().equals(owner) && tick <= forcedMove.expires();
+    }
+
+    public static Vec2 forcedVector() {
+        return hasForcedMovement() ? new Vec2(forcedMove.strafe(), forcedMove.forward()) : null;
+    }
+
+    public static boolean forcedJump() {
+        return hasForcedMovement() && forcedMove.jump();
+    }
+
     public static void tick(Minecraft client) {
         tick++;
         if (player != client.player || client.level == null || client.player == null || client.player.isPassenger()
                 || !VibeFabric.MODULES.guiMove.permitsRotation(client.gui.screen())) {
             player = client.player;
             request = null;
+            forcedMove = null;
             returning = null;
             previous = null;
             backTicks = 0;
@@ -60,6 +106,7 @@ public final class MoveFix {
         }
         previous = active();
         if (request != null && tick > request.expires()) release(request.owner());
+        if (forcedMove != null && tick > forcedMove.expires()) forcedMove = null;
         if (returning == null) return;
         if (!VibeFabric.MODULES.smoothReturn.on()) { returning = null; return; }
         var limits = VibeFabric.MODULES.returnSpeed;

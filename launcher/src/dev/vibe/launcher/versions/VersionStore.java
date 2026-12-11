@@ -6,6 +6,7 @@ import dev.vibe.launcher.core.ErrorCode;
 import dev.vibe.launcher.core.FileUtil;
 import dev.vibe.launcher.core.Http;
 import dev.vibe.launcher.core.I18n;
+import dev.vibe.launcher.core.Json;
 import dev.vibe.launcher.core.LauncherException;
 import dev.vibe.launcher.core.Progress;
 import dev.vibe.launcher.core.Settings;
@@ -34,6 +35,11 @@ import java.util.zip.ZipFile;
  */
 public final class VersionStore {
     public static final String JAR_PREFIX = "Vibe-1.8.9-";
+    public static final String FABRIC_JAR_PREFIX = "Vibe-Fabric-26.4-";
+    private static final String MANAGED_FABRIC_JAR = FABRIC_JAR_PREFIX + "Launcher.jar";
+    private static final java.util.regex.Pattern OLDER_FABRIC_NAME =
+            java.util.regex.Pattern.compile("(?:Vibe-Fabric-26\\.4-|vibe-)[0-9][A-Za-z0-9.+_-]*\\.jar",
+                    java.util.regex.Pattern.CASE_INSENSITIVE);
     private static final long DEFAULT_LIMIT = 512L * 1024L * 1024L;
     private static final String PROPERTIES = "release.properties";
     private static final String NOTES = "changelog.md";
@@ -304,6 +310,110 @@ public final class VersionStore {
     }
 
     public Path modsDirectory() { return paths.profile().resolve("mods"); }
+    public Path modsDirectory264() { return paths.profile264().resolve("mods"); }
+
+    /** Installs and activates the Fabric 26.4 Vibe JAR for a release into {@code client-26.4/mods/}. */
+    public Path installFabric(ReleaseCatalog.Release release, Progress progress) throws IOException {
+        if (release == null || release.fabricAsset == null || release.fabricAsset.url.isEmpty()) {
+            throw new LauncherException(ErrorCode.RELEASE_ASSET_MISSING,
+                    I18n.t("The release {0} has no Fabric 26.4 JAR yet.", release == null ? "" : release.tag));
+        }
+        ReleaseCatalog.Asset asset = release.fabricAsset;
+        Path directory = directory(release.tag);
+        Path target = FileUtil.resolveInside(directory, asset.name);
+        String expected = asset.sha256;
+        if (expected.isEmpty() && asset.sumUrl != null) expected = fetchSum(asset.sumUrl);
+        if (expected.isEmpty()) {
+            throw new LauncherException(ErrorCode.RELEASE_CHECKSUM,
+                    I18n.t("Vibe {0} (Fabric 26.4) has no checksum and was not installed.", release.tag));
+        }
+        if (!isIntactFabric(target, asset.size, expected)) {
+            Files.createDirectories(directory);
+            long limit = asset.size > 0 ? asset.size + 1024L * 1024L : DEFAULT_LIMIT;
+            String message = I18n.t("Downloading Vibe {0} (Fabric 26.4)", release.version());
+            progress.update(message, asset.name, -1);
+            try {
+                Http.download(asset.url, target, limit, progress.bytes(message));
+            } catch (IOException error) {
+                Files.deleteIfExists(target);
+                throw LauncherException.wrap(error, ErrorCode.VIBE_DOWNLOAD, I18n.t("Vibe {0} could not be downloaded.", release.version()));
+            }
+            if ((asset.size > 0 && safeSize(target) != asset.size)
+                    || !expected.equals(Http.sha256(target))
+                    || !isFabricVibeJar(target)) {
+                Files.deleteIfExists(target);
+                throw damaged(release);
+            }
+        }
+        activateFabricJar(target, modsDirectory264());
+        return target;
+    }
+
+    /** Links or copies a verified Fabric 26.4 Vibe JAR into the 26.4 mods directory. */
+    public void activateFabricJar(Path jar, Path modsDir) throws IOException {
+        if (!isFabricVibeJar(jar)) {
+            throw new LauncherException(ErrorCode.SOURCE_DAMAGED, I18n.t("The Fabric 26.4 Vibe JAR is invalid."));
+        }
+        Files.createDirectories(modsDir);
+        Path destination = modsDir.resolve(MANAGED_FABRIC_JAR);
+        if (Files.exists(destination, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            if (Files.isSymbolicLink(destination) || !isFabricVibeJar(destination)) {
+                throw new LauncherException(ErrorCode.MOD_NAME_TAKEN,
+                        I18n.t("The file {0} already occupies the launcher's Vibe slot.", MANAGED_FABRIC_JAR));
+            }
+        }
+        if (!Files.exists(destination) || !Files.isSameFile(jar, destination)) {
+            Path staging = Files.createTempFile(modsDir, ".vibe-install-", ".tmp");
+            try {
+                Files.copy(jar, staging, StandardCopyOption.REPLACE_EXISTING);
+                FileUtil.move(staging, destination);
+            } finally {
+                Files.deleteIfExists(staging);
+            }
+        }
+        for (Path child : FileUtil.children(modsDir)) {
+            if (OLDER_FABRIC_NAME.matcher(child.getFileName().toString()).matches()
+                    && !Files.isSymbolicLink(child) && isFabricVibeJar(child)) {
+                Files.delete(child);
+            }
+        }
+    }
+
+    private static boolean isIntactFabric(Path jar, long size, String sha256) {
+        if (!Files.isRegularFile(jar)) return false;
+        if (size > 0 && safeSize(jar) != size) return false;
+        if (!sha256.isEmpty()) {
+            try { if (!sha256.equals(Http.sha256(jar))) return false; }
+            catch (IOException ignored) { return false; }
+        }
+        return isFabricVibeJar(jar);
+    }
+
+    /** Checks the mod ID before replacing or removing a candidate Vibe core JAR. */
+    public static boolean isFabricVibeJar(Path jar) {
+        if (!Files.isRegularFile(jar)) return false;
+        try {
+            ZipFile zip = new ZipFile(jar.toFile());
+            try {
+                java.util.zip.ZipEntry metadata = zip.getEntry("fabric.mod.json");
+                if (metadata == null || metadata.getSize() < 0 || metadata.getSize() > 64 * 1024) return false;
+                try (java.io.InputStream input = zip.getInputStream(metadata)) {
+                    java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                    byte[] buffer = new byte[4096];
+                    for (int count; (count = input.read(buffer)) != -1; ) {
+                        if (bytes.size() + count > 64 * 1024) return false;
+                        bytes.write(buffer, 0, count);
+                    }
+                    return "vibe".equals(Json.string(Json.object(Json.parse(
+                            new String(bytes.toByteArray(), StandardCharsets.UTF_8))), "id"));
+                }
+            } finally {
+                zip.close();
+            }
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
+    }
 
     // ---- helpers ---------------------------------------------------------
 

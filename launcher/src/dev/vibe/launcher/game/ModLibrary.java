@@ -73,8 +73,14 @@ public final class ModLibrary {
     private static final String DISABLED = ".disabled";
 
     private final Path folder;
+    private final boolean fabricMode;
 
-    public ModLibrary(Path folder) { this.folder = folder; }
+    public ModLibrary(Path folder) { this(folder, false); }
+
+    public ModLibrary(Path folder, boolean fabricMode) {
+        this.folder = folder;
+        this.fabricMode = fabricMode;
+    }
 
     public Path folder() { return folder; }
 
@@ -94,7 +100,7 @@ public final class ModLibrary {
             if (!Files.isRegularFile(file) || (!enabled && !disabled)) continue;
             // The launcher manages Vibe itself; it must not appear as a user mod.
             ModInfo info = read(file);
-            if (info.id.equalsIgnoreCase("vibe") || name.startsWith("vibe-1.8.9-")) continue;
+            if (info.id.equalsIgnoreCase("vibe") || name.startsWith("vibe-1.8.9-") || name.startsWith("vibe-fabric-26.4-")) continue;
             long size = file.toFile().length();
             result.add(new Mod(file, info, enabled, size));
         }
@@ -125,8 +131,9 @@ public final class ModLibrary {
             }
             if (info.optifine) { reject(result, ErrorCode.MOD_OPTIFINE, I18n.t("{0}: OptiFine is already included with Vibe", name)); continue; }
             if ("vibe".equalsIgnoreCase(info.id)) { reject(result, ErrorCode.MOD_VIBE, I18n.t("{0}: Vibe is loaded automatically", name)); continue; }
-            if (info.fabric) { reject(result, ErrorCode.MOD_FABRIC, I18n.t("{0}: Fabric mods do not work with Forge 1.8.9", name)); continue; }
-            if (info.modernForge) { reject(result, ErrorCode.MOD_NEWER_FORGE, I18n.t("{0}: made for a newer Minecraft version", name)); continue; }
+            if (!fabricMode && info.fabric) { reject(result, ErrorCode.MOD_FABRIC, I18n.t("{0}: Fabric mods do not work with Forge 1.8.9", name)); continue; }
+            if (fabricMode && !info.fabric && !info.extension) { reject(result, ErrorCode.MOD_NEWER_FORGE, I18n.t("{0}: not a Fabric mod for Minecraft 26.4", name)); continue; }
+            if (!fabricMode && info.modernForge) { reject(result, ErrorCode.MOD_NEWER_FORGE, I18n.t("{0}: made for a newer Minecraft version", name)); continue; }
             if (info.extension && !lower.endsWith(".jar")) {
                 reject(result, ErrorCode.MOD_NOT_JAR, I18n.t("{0}: Vibe extensions must be .jar files", name)); continue;
             }
@@ -188,6 +195,13 @@ public final class ModLibrary {
             info.optifine = zip.getEntry("optifine/OptiFineTweaker.class") != null || zip.getEntry("optifine/Installer.class") != null;
             info.fabric = zip.getEntry("fabric.mod.json") != null;
             info.modernForge = zip.getEntry("META-INF/mods.toml") != null;
+            ZipEntry fabricEntry = zip.getEntry("fabric.mod.json");
+            if (fabricEntry != null && fabricEntry.getSize() < 256 * 1024) {
+                InputStream input = zip.getInputStream(fabricEntry);
+                byte[] data;
+                try { data = readAll(input, 256 * 1024); } finally { input.close(); }
+                parseFabricModJson(new String(data, StandardCharsets.UTF_8), info);
+            }
             ZipEntry entry = zip.getEntry("mcmod.info");
             if (entry != null && entry.getSize() < 256 * 1024) {
                 InputStream input = zip.getInputStream(entry);
@@ -226,6 +240,20 @@ public final class ModLibrary {
         if (!(value instanceof String) || ((String) value).trim().isEmpty() || ((String) value).length() > 255)
             throw new IOException("Invalid extension field: " + key);
         return ((String) value).trim();
+    }
+
+    static void parseFabricModJson(String text, ModInfo info) {
+        try {
+            Map<String, Object> mod = Json.object(Json.parse(text.trim()));
+            if (mod.isEmpty()) return;
+            info.id = Json.string(mod, "id");
+            info.name = clean(Json.string(mod, "name"));
+            info.version = clean(Json.string(mod, "version"));
+            info.description = clean(Json.string(mod, "description"));
+            Map<String, Object> depends = Json.object(mod, "depends");
+            String mc = Json.string(depends, "minecraft");
+            if (!mc.isEmpty()) info.minecraftVersion = clean(mc);
+        } catch (IOException ignored) { }
     }
 
     /** Accepts both the plain array format and version 2's {@code {"modList": [...]}}. */

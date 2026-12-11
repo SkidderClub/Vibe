@@ -50,9 +50,12 @@ public final class AppPaths {
     public Path sessionFile() { return root.resolve("session.properties"); }
     /** Minecraft, Forge, OptiFine, libraries, natives and assets prepared by this launcher. */
     public Path minecraft() { return root.resolve("minecraft"); }
+    /** Minecraft 26.4, Fabric Loader, libraries and assets prepared by this launcher. */
+    public Path minecraft264() { return root.resolve("minecraft-26.4"); }
     /** Downloaded Vibe releases, one folder per tag. */
     public Path versions() { return root.resolve("versions"); }
     /** The last GitHub release list, kept so versions stay visible offline. */
     public Path releasesCache() { return cache().resolve("releases.json"); }
     public Path profile() { return source().resolve("run").resolve("client"); }
+    public Path profile264() { return source().resolve("run").resolve("client-26.4"); }
 }

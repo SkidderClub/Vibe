@@ -240,5 +240,8 @@ public final class CameraControls {
         return type.isFirstPerson() ? 0 : type.isMirrored() ? 2 : 1;
     }
 
+    public Vec3 position() { return position; }
+    public float yaw() { return yaw; }
+
     public record Transform(Vec3 position, float yaw, float pitch, boolean detached) { }
 }

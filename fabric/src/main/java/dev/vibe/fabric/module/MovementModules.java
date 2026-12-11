@@ -25,10 +25,45 @@ public final class MovementModules {
     public final Module parkour = Modules.toggle("Parkour", "Movement",
             "Jump at unsupported edges using Eagle's future-footprint collision check", false, edgeDistance);
     final Eagle eagle = new Eagle();
+    public final StepModule step = new StepModule();
+    public final NoFallModule noFall = new NoFallModule();
+    public final AntiVoidModule antiVoid = new AntiVoidModule();
+    public final JesusModule jesus = new JesusModule();
+    public final PhaseModule phase = new PhaseModule();
+    public final SpeedModule speed = new SpeedModule();
+    public final FlyModule fly = new FlyModule();
+    public final LongJumpModule longJump = new LongJumpModule();
+    public final AntiAimModule antiAim = new AntiAimModule();
+    public final TeleportModule teleport = new TeleportModule();
+    public final AntiAFKModule antiAfk = new AntiAFKModule();
+    public final AutoWalkModule autoWalk = new AutoWalkModule();
+    public final TargetStrafeModule targetStrafe = new TargetStrafeModule();
 
     private LocalPlayer descentPlayer;
     private boolean grounded;
     private int sinceGround;
+
+    public void tick(Minecraft client) {
+        step.tick(client);
+        noFall.tick(client);
+        antiVoid.tick(client);
+        jesus.tick(client);
+        phase.tick(client);
+        speed.tick(client);
+        fly.tick(client);
+        longJump.tick(client);
+        antiAim.tick(client);
+        teleport.tick(client);
+        antiAfk.tick(client);
+        autoWalk.tick(client);
+        targetStrafe.tick(client);
+    }
+
+    public void render() {
+        targetStrafe.render();
+        teleport.render();
+        autoWalk.render();
+    }
 
     public void input(LocalPlayer player) {
         var client = Minecraft.getInstance();
@@ -42,7 +77,11 @@ public final class MovementModules {
             reverseStep(player);
         }
         if (controlling && parkour.active()) parkour(player);
+        step.input(player, controlling);
         eagle.input(player, controlling);
+        antiAfk.input(player);
+        autoWalk.input(player);
+        targetStrafe.input(player, controlling);
     }
 
     private void reverseStep(LocalPlayer player) {

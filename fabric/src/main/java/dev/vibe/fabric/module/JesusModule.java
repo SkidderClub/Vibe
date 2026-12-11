@@ -1,0 +1,109 @@
+package dev.vibe.fabric.module;
+
+import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.module.Modules.Module;
+import dev.vibe.fabric.module.Modules.Option;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+/** Port of Legacy's JesusModule: Rewound, RewoundNovoline, and RewoundAdjust. */
+public final class JesusModule {
+    public final Option mode = Option.choice("Mode", "Rewound", "Rewound", "RewoundNovoline", "RewoundAdjust");
+    public final Module module = Modules.toggle("Jesus", "Movement",
+            "Maintain the Rewound water movement vector", false, mode);
+
+    private int adjustTicks;
+
+    public void tick(Minecraft client) {
+        if (!module.active() || !MovementSupport.playing(client)) {
+            adjustTicks = 0;
+            return;
+        }
+        LocalPlayer player = client.player;
+        if (player.isPassenger() || player.isShiftKeyDown()) return;
+        String m = mode.value();
+        if ("RewoundNovoline".equals(m) && (player.isInWater() || player.isInLava())) {
+            BlockState state = player.level().getBlockState(player.blockPosition());
+            if (state.getBlock() instanceof LiquidBlock) {
+                int level = state.getValue(LiquidBlock.LEVEL);
+                int maxLevel = VibeFabric.MODULES.movement.speed.module.active() ? 2 : 4;
+                if (level < maxLevel) {
+                    Vec3 v = player.getDeltaMovement();
+                    player.setDeltaMovement(v.x, 0.12, v.z);
+                }
+            }
+        } else if ("RewoundAdjust".equals(m)) {
+            if (supportsFeet(player)) {
+                adjustTicks++;
+                if (player.onGround() && adjustTicks % 2 == 0) {
+                    Vec3 v = player.getDeltaMovement();
+                    player.setDeltaMovement(v.x, 0.005, v.z);
+                }
+            } else {
+                adjustTicks = 0;
+            }
+        }
+    }
+
+    public Vec3 move(LocalPlayer player, Vec3 movement) {
+        if (!module.active() || !mode.value().equals("Rewound") || player == null || !player.isAlive()
+                || player.isSpectator() || player.isPassenger() || !player.isInWater() || player.onGround()) {
+            return movement;
+        }
+        var client = Minecraft.getInstance();
+        if (client.options.keyJump.isDown() || client.options.keyShift.isDown()) return movement;
+        double speed = 0.12 * MovementSupport.speedPotionMultiplier(player);
+        double[] orbit = VibeFabric.MODULES.movement.targetStrafe.speedDirection();
+        double x, z;
+        if (orbit != null) {
+            x = orbit[0] * speed;
+            z = orbit[1] * speed;
+        } else {
+            var move = player.input.getMoveVector();
+            double forward = move.y;
+            double strafe = move.x;
+            float yaw = player.getYRot();
+            if (forward != 0.0) {
+                if (strafe > 0.0) yaw += forward > 0.0 ? -45.0f : 45.0f;
+                else if (strafe < 0.0) yaw += forward > 0.0 ? 45.0f : -45.0f;
+                strafe = 0.0;
+                forward = Math.signum(forward);
+            }
+            strafe = Math.signum(strafe);
+            double cos = Math.cos(Math.toRadians(yaw + 90.0));
+            double sin = Math.sin(Math.toRadians(yaw + 90.0));
+            x = forward * speed * cos + strafe * speed * sin;
+            z = forward * speed * sin - strafe * speed * cos;
+        }
+        double y = 1.0E-5;
+        player.setDeltaMovement(x, y, z);
+        return new Vec3(x, y, z);
+    }
+
+    public VoxelShape liquidCollision(BlockPos pos, VoxelShape vanilla) {
+        if (!module.active() || !mode.value().equals("RewoundAdjust")) return vanilla;
+        var client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
+        if (player == null || player.isShiftKeyDown() || player.isInWater() || player.isInLava() || player.fallDistance > 3.0) {
+            return vanilla;
+        }
+        if (player.getY() >= pos.getY() + 0.99) {
+            return Shapes.block();
+        }
+        return vanilla;
+    }
+
+    public boolean supportsFeet(LocalPlayer player) {
+        if (!module.active() || !mode.value().equals("RewoundAdjust") || player == null || player.level() == null) {
+            return false;
+        }
+        BlockPos below = BlockPos.containing(player.getX(), player.getY() - 0.1, player.getZ());
+        return !player.level().getBlockState(below).getFluidState().isEmpty() && !player.isInWater() && !player.isInLava();
+    }
+}

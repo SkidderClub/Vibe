@@ -22,11 +22,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The private Eclipse Temurin 8 runtime that starts Minecraft 1.8.9.
- *
- * <p>Downloads come from the Adoptium API and are verified against the SHA-256
- * checksum it publishes before they are unpacked. Minecraft 1.8.9 only runs on
- * Java 8, so that is the only runtime the launcher keeps.</p>
+ * Private Eclipse Temurin runtimes managed by the launcher:
+ * Java 8 for Forge 1.8.9 and Java 25 for Fabric 26.4.
  */
 public final class RuntimeManager {
     private final AppPaths paths;
@@ -44,14 +41,29 @@ public final class RuntimeManager {
         return usable(settings.java8Home(), false, 8) != null;
     }
 
+    /** Whether Java 25 (required for Minecraft 26.4) is present, without touching the network. */
+    public boolean isReady25() {
+        return usable(settings.java25Home(), false, 25) != null;
+    }
+
     public Path ensure(Progress progress) throws IOException {
         Path java8 = usable(settings.java8Home(), false, 8);
         if (java8 == null) {
             warnIfWrongVersion(settings.java8Home(), 8);
-            java8 = install(progress);
+            java8 = install(progress, 8);
             settings.setJava8Home(java8.toString());
         }
         return java8;
+    }
+
+    public Path ensure25(Progress progress) throws IOException {
+        Path java25 = usable(settings.java25Home(), false, 25);
+        if (java25 == null) {
+            warnIfWrongVersion(settings.java25Home(), 25);
+            java25 = install(progress, 25);
+            settings.setJava25Home(java25.toString());
+        }
+        return java25;
     }
 
     /** A runtime configured by hand that has the wrong version is replaced by the launcher's own. */
@@ -61,30 +73,39 @@ public final class RuntimeManager {
             int actual = majorVersion(Paths.get(configured.trim()));
             if (actual > 0 && actual != expected) {
                 log.warn(ErrorCode.WRONG_JAVA.id() + " The configured Java " + expected + " at " + configured + " is Java " + actual
-                        + "; the launcher installs its own Java 8 instead.");
+                        + "; the launcher installs its own Java " + expected + " instead.");
             }
         } catch (Exception ignored) {
             // Not a valid path: install() replaces it anyway.
         }
     }
 
-    /** Deletes the private runtime and downloads it again. */
+    /** Deletes the private Java 8 runtime and downloads it again. */
     public Path reinstall(Progress progress) throws IOException {
         settings.setJava8Home("");
         FileUtil.deleteTree(paths.runtimes().resolve("temurin-8"));
         return ensure(progress);
     }
 
-    private Path install(Progress progress) throws IOException {
-        Path output = paths.runtimes().resolve("temurin-8");
-        Path existing = findHome(output, false, 8);
+    /** Deletes the private Java 25 runtime and downloads it again. */
+    public Path reinstall25(Progress progress) throws IOException {
+        settings.setJava25Home("");
+        FileUtil.deleteTree(paths.runtimes().resolve("temurin-25"));
+        return ensure25(progress);
+    }
+
+    private Path install(Progress progress, int major) throws IOException {
+        String folderName = "temurin-" + major;
+        Path output = paths.runtimes().resolve(folderName);
+        Path existing = findHome(output, false, major);
         if (existing != null) return existing;
 
-        String label = "Java 8";
+        String label = "Java " + major;
         progress.update(I18n.t("Looking up {0}", label), null, -1);
         // Minecraft 1.8.9's LWJGL 2 has no Apple Silicon natives; Java 8 runs under Rosetta there.
-        String arch = Platform.os() == Platform.Os.MAC ? "x64" : Platform.architecture();
-        String query = "https://api.adoptium.net/v3/assets/latest/8/hotspot?architecture=" + arch
+        // Minecraft 26.4 on Java 25 runs natively on Apple Silicon.
+        String arch = (major == 8 && Platform.os() == Platform.Os.MAC) ? "x64" : Platform.architecture();
+        String query = "https://api.adoptium.net/v3/assets/latest/" + major + "/hotspot?architecture=" + arch
                 + "&image_type=jre&os=" + Platform.adoptiumOs() + "&vendor=eclipse";
         List<Object> assets = Json.array(Json.parse(Http.getText(query, 4 * 1024 * 1024)));
         if (assets.isEmpty()) {
@@ -101,8 +122,8 @@ public final class RuntimeManager {
         }
 
         Files.createDirectories(paths.runtimes());
-        Path archive = paths.runtimes().resolve(name.isEmpty() ? "temurin-8.zip" : name.replaceAll("[^A-Za-z0-9._-]", "_"));
-        Path temporary = paths.runtimes().resolve("temurin-8.partial");
+        Path archive = paths.runtimes().resolve(name.isEmpty() ? folderName + ".zip" : name.replaceAll("[^A-Za-z0-9._-]", "_"));
+        Path temporary = paths.runtimes().resolve(folderName + ".partial");
         try {
             String message = I18n.t("Downloading {0}", label);
             Http.download(link, archive, Math.max(size * 2, 600L * 1024L * 1024L), progress.range(0, 0.85).bytes(message));
@@ -119,7 +140,7 @@ public final class RuntimeManager {
             }
             FileUtil.deleteTree(output);
             Files.move(temporary, output);
-            Path home = findHome(output, false, 8);
+            Path home = findHome(output, false, major);
             if (home == null) {
                 throw new LauncherException(ErrorCode.JAVA_BROKEN, I18n.t("The {0} download does not contain a usable Java installation.", label));
             }
