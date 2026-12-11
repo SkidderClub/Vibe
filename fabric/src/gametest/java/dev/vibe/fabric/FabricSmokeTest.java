@@ -100,7 +100,11 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             if (list.children().size() != 1) throw new AssertionError("Search did not restore the matching server");
             search.setValue("");
             var rows = list.children();
-            if (rows.size() != 7 || rows.getFirst().getY() < list.getY() || rows.getFirst().getX() < list.getX())
+            long bridgeRows = rows.stream().filter(entry -> entry instanceof net.minecraft.client.gui.screens.multiplayer.ServerSelectionList.OnlineServerEntry online
+                    && dev.vibe.fabric.miniblox.FabricMiniblox.isMiniblox(online.getServerData(), null)).count();
+            if (rows.size() != 8 || bridgeRows != 1)
+                throw new AssertionError("Expected the seven saved servers and exactly one Miniblox entry, got " + rows.size());
+            if (rows.getFirst().getY() < list.getY() || rows.getFirst().getX() < list.getX())
                 throw new AssertionError("Saved server rows are not positioned inside the list");
             for (int i = 1; i < rows.size(); i++)
                 if (rows.get(i).getY() - rows.get(i - 1).getY() != screen.rowStep())
