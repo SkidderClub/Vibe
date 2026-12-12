@@ -1,0 +1,193 @@
+package dev.vibe.fabric.module;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.math.Axis;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import dev.vibe.fabric.companion.CompanionSkin;
+import dev.vibe.fabric.companion.CompanionFollower;
+import dev.vibe.fabric.companion.CompanionModel;
+import dev.vibe.setting.*;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
+import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemUseAnimation;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+public final class GirlfriendModule {
+    private final java.util.List<Modules.Option> options = new java.util.ArrayList<>();
+    private <T extends Setting<?>> T addSetting(T setting) {
+        options.add(Modules.Option.legacy(setting));
+        return setting;
+    }
+    public final NumberSetting volume = addSetting(new NumberSetting("Volume", 100, 0, 100, 1));
+    public final NumberSetting followDistance=addSetting(new NumberSetting("Follow Distance",2,1,3.5,.1));
+    public final NumberSetting closeRadius=addSetting(new NumberSetting("Stay Within",6,3,12,.5));
+    public final NumberSetting followSpeed=addSetting(new NumberSetting("Follow Speed",1,.6,1.6,.05));
+    public final NumberSetting modelScale=addSetting(new NumberSetting("Model Scale",.95,.8,1.1,.05));
+    public final ModeSetting outfit=addSetting(new ModeSetting("Outfit","Goth","Goth","Chic","Casual"));
+    public final ColorSetting hairColor=addSetting(new ColorSetting("Hair Color",0xFF684332));
+    public final ColorSetting outfitColor=addSetting(new ColorSetting("Outfit Color",0xFF507C79));
+    public final ColorSetting accentColor=addSetting(new ColorSetting("Accent Color",0xFFD9C5DF));
+    public final ColorSetting eyeColor=addSetting(new ColorSetting("Eye Color",0xFF5F9C91));
+    public final Modules.Module module = Modules.toggle("Girlfriend","Meme",
+            "A nearby companion with local positional voice reactions",false,options.toArray(Modules.Option[]::new));
+    private static final Identifier SKIN = Identifier.fromNamespaceAndPath("vibe","companion/girlfriend");
+    private final CompanionFollower follower = new CompanionFollower();
+    private final java.util.Random random = new java.util.Random();
+    private CompanionModel model;
+    private Object world;
+    private int skinKey, hitCooldown;
+    private boolean wasDead, wasEating;
+    private float previousHealth = -1;
+    private Voice voice;
+    private long voiceStarted;
+
+    public void tick(Minecraft mc) {
+        var p = mc.player;
+        if (world != mc.level || !module.active() || p == null) {
+            if (world != null) clear(mc);
+            if (!module.active() || p == null || mc.level == null) return;
+            world = mc.level;
+        }
+        if (hitCooldown>0) hitCooldown--;
+        if (p.isAlive()) follower.tick(mc.level,p,followDistance.getDouble(),
+                Math.max(closeRadius.getDouble(),followDistance.getDouble()+1),followSpeed.getDouble(),modelScale.getDouble());
+        boolean dead = !p.isAlive();
+        if (dead && !wasDead) play("dying");
+        wasDead = dead;
+        float health=p.getHealth();
+        if (health<previousHealth && health<p.getMaxHealth()*.5f && random.nextBoolean()) play("hurt");
+        previousHealth=health;
+        var stack=p.getUseItem();
+        boolean eating=p.isUsingItem() && stack.getUseAnimation()==ItemUseAnimation.EAT;
+        if (eating && !wasEating) {
+            var food=stack.getItem();
+            boolean vegan=food==Items.CARROT || food==Items.POTATO || food==Items.BAKED_POTATO
+                    || food==Items.APPLE || food==Items.GOLDEN_APPLE || food==Items.MELON_SLICE;
+            play(vegan?"eating_vegan":"eating_other");
+        }
+        wasEating=eating;
+    }
+
+    public void broken(boolean bed) {
+        if (bed || random.nextInt(10)==0) play(bed?"breaking_bed":"breaking_other");
+    }
+
+    public boolean hit(Minecraft mc) {
+        var p=mc.player;
+        if (!module.active() || p==null || !p.isAlive() || mc.level!=world || mc.gui.screen()!=null
+                || !follower.active || mc.getCameraEntity()!=p) return false;
+        Vec3 eyes=p.getEyePosition();
+        Vec3 end=eyes.add(p.getLookAngle().scale(p.isCreative()?6:3));
+        var point=follower.bounds().inflate(.1).clip(eyes,end);
+        if (point.isEmpty() || mc.hitResult!=null && mc.hitResult.getType()!=HitResult.Type.MISS
+                && mc.hitResult.getLocation().distanceToSqr(eyes)<point.get().distanceToSqr(eyes)) {
+            if (mc.hitResult instanceof EntityHitResult && random.nextInt(100)==0) play("attacking");
+            return false;
+        }
+        p.swing(InteractionHand.MAIN_HAND,net.minecraft.world.item.component.SwingAnimation.DEFAULT,true);
+        if (hitCooldown>0) return true;
+        double yaw=Math.toRadians(p.getYRot());
+        double dx=p.getX()-follower.x, dz=p.getZ()-follower.z;
+        if (dx*dx+dz*dz<.0001) { dx=Math.sin(yaw)*.01; dz=-Math.cos(yaw)*.01; }
+        double amount=.4/Math.hypot(dx,dz);
+        int bonus=p.isSprinting()?1:0;
+        var knockback=mc.level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                .get(net.minecraft.world.item.enchantment.Enchantments.KNOCKBACK);
+        if (knockback.isPresent()) bonus+=p.getMainHandItem().getEnchantments().getLevel(knockback.get());
+        follower.impact(follower.motionX()*.5-dx*amount-Math.sin(yaw)*bonus*.5,
+                Math.min(.4,follower.motionY()*.5+.4)+(bonus>0?.1:0),
+                follower.motionZ()*.5-dz*amount+Math.cos(yaw)*bonus*.5);
+        hitCooldown=10;
+        return true;
+    }
+
+    private void play(String event) {
+        var mc=Minecraft.getInstance();
+        if (!module.active() || !follower.active || volume.getInt()==0) return;
+        long now=System.currentTimeMillis();
+        if (voice!=null && (now-voiceStarted<500 || mc.getSoundManager().isActive(voice))) return;
+        voice=new Voice(event);
+        voiceStarted=now;
+        mc.getSoundManager().play(voice);
+    }
+
+    private final class Voice extends AbstractTickableSoundInstance {
+        Voice(String event) {
+            super(SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("vibe","girlfriend."+event)),
+                    SoundSource.PLAYERS,RandomSource.create());
+            tick();
+        }
+        @Override public void tick() {
+            if (!module.active() || !follower.active || Minecraft.getInstance().level!=world) { stop(); return; }
+            x=follower.x; y=follower.y+1.55*modelScale.getFloat(); z=follower.z;
+            volume=GirlfriendModule.this.volume.getFloat()/100;
+        }
+    }
+
+    public void clear(Minecraft mc) {
+        if (voice!=null) mc.getSoundManager().stop(voice);
+        if (model!=null) mc.getTextureManager().release(SKIN);
+        model=null; voice=null; world=null;
+        hitCooldown=0; wasEating=wasDead=false; previousHealth=-1;
+        follower.clear();
+    }
+
+    private void skin(Minecraft mc) {
+        int key=java.util.Objects.hash(hairColor.getArgb(),outfitColor.getArgb(),accentColor.getArgb(),eyeColor.getArgb(),outfit.getValue());
+        if (model!=null && key==skinKey) return;
+        var image=CompanionSkin.create(hairColor.getArgb(),outfitColor.getArgb(),accentColor.getArgb(),eyeColor.getArgb(),outfit.getValue());
+        try (NativeImage pixels=new NativeImage(image.getWidth(),image.getHeight(),false)) {
+            for (int y=0;y<image.getHeight();y++) for (int x=0;x<image.getWidth();x++) pixels.setPixel(x,y,image.getRGB(x,y));
+            if (model!=null) mc.getTextureManager().release(SKIN);
+            var texture=TextureResources.from2dImage(SKIN::toString,pixels,RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+            mc.getTextureManager().registerProvider(SKIN,new ExternalTextureProvider(texture));
+        }
+        model=new CompanionModel(outfit.getValue());
+        skinKey=key;
+    }
+
+    public void submit(LevelSubmitContext context) {
+        var mc=Minecraft.getInstance();
+        if (!module.active() || !follower.active || mc.level!=world || mc.player==null) return;
+        skin(mc);
+        float partial=context.levelState().cameraRenderState.cameraEntityPartialTicks;
+        var f=follower;
+        var at=new Vec3(f.previousX,f.previousY,f.previousZ).lerp(new Vec3(f.x,f.y,f.z),partial)
+                .subtract(mc.gameRenderer.mainCamera().position());
+        float yaw=Mth.rotLerp(partial,f.previousYaw,f.yaw);
+        float head=Mth.rotLerp(partial,f.previousHeadYaw,f.headYaw);
+        float amount=Mth.lerp(partial,f.previousWalkAmount,f.walkAmount);
+        var root=model.animate(f.limbSwing-amount*(1-partial),amount,mc.player.tickCount+partial,
+                Mth.wrapDegrees(head-yaw),Mth.lerp(partial,f.previousPitch,f.pitch),voice!=null && mc.getSoundManager().isActive(voice));
+        int overlay=net.minecraft.client.renderer.texture.OverlayTexture.pack(0,hitCooldown>0?3:10);
+        var pose=context.poseStack();
+        pose.pushPose();
+        try {
+            pose.translate(at.x,at.y,at.z);
+            pose.rotateDegrees(Axis.YP,180-yaw);
+            float scale=modelScale.getFloat();
+            pose.scale(-scale,-scale,scale);
+            pose.translate(0,-1.5078125f,0);
+            context.submitNodeCollector().submitCustomGeometry(pose,RenderTypes.entityCutout(SKIN,false),(matrix,vertices)->{
+                var local=new com.mojang.blaze3d.vertex.PoseStack();
+                local.mulPose(matrix.pose());
+                root.render(local,vertices,LightCoordsUtil.pack(15,15),overlay);
+            });
+        } finally { pose.popPose(); }
+    }
+}

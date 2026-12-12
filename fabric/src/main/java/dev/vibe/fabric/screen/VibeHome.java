@@ -116,8 +116,8 @@ public final class VibeHome extends TitleScreen {
                 .getMetadata().getVersion().getFriendlyString();
         LegacyMenuFont.BODY.draw(graphics, version, x + 68, y + 22, 0xa0000000);
         LegacyMenuFont.BODY.draw(graphics, version, x + 68, y + 21, Glass.TEXT);
-        String counts = VibeFabric.MODULES.all.size() + " modules  ·  " + totalSettings + " settings";
-        graphics.text(font, counts, width - font.width(counts) - 8, 8, 0xffffffff, true);
+        String counts = VibeFabric.MODULES.all.size() + " modules and " + totalSettings + " settings loaded";
+        graphics.text(font, counts, width - font.width(counts) - 9, 6, 0xffffffff, true);
         for (var widget : children()) {
             if (widget != drawerClose && widget instanceof Renderable renderable) renderable.extractRenderState(graphics);
         }

@@ -44,6 +44,12 @@ public final class FlyModule {
     private long rewoundStartMs;
     private LocalPlayer owner;
 
+    public float rewoundTimerProgress(LocalPlayer player) {
+        if (!module.active() || player == null || owner != player || !mode.value().equals("Rewound") || !rewoundTimer.on()) return -1;
+        long elapsed = System.nanoTime() / 1_000_000L - rewoundStartMs;
+        return elapsed >= 0 && elapsed < rewoundTimerTime.number() ? elapsed / (float) rewoundTimerTime.number() : -1;
+    }
+
     public void tick(Minecraft client) {
         LocalPlayer p = client.player;
         if (!module.active()) {

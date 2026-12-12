@@ -72,6 +72,8 @@ vec3 skyRadiance(vec3 dir) {
     return sky + uLightning * vec3(.8, .85, 1.0) * saturate(dir.y + .3);
 }
 // Reflection environment: sky above, a darkened skyline with scattered lit windows at night below.
+// fwidth is only available to fragment shaders, even for an unused function.
+#ifndef VIBE_VERTEX
 vec3 environment(vec3 R, float rough, float city) {
     vec3 sky = skyRadiance(normalize(vec3(R.x, max(R.y, .02), R.z)));
     vec2 cell = vec2(atan(R.z, R.x) * 90.0, R.y * 120.0);
@@ -84,6 +86,7 @@ vec3 environment(vec3 R, float rough, float city) {
     vec3 diffuse = mix(uGroundAmbient, uSkyAmbient, R.y * .5 + .5);
     return mix(env, diffuse, saturate(rough * rough * 1.2));
 }
+#endif
 
 // Exponential height fog, coloured by the sky in the view direction (aerial perspective).
 vec3 applyFog(vec3 color, vec3 world) {

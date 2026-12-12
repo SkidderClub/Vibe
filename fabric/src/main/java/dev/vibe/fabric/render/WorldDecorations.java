@@ -2,6 +2,7 @@ package dev.vibe.fabric.render;
 
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.VisualModules;
+import dev.vibe.fabric.module.Ambience;
 import java.awt.Color;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ import net.minecraft.world.phys.Vec3;
 
 public final class WorldDecorations {
     private static final VisualModules OPTIONS = VibeFabric.MODULES.visuals;
+    private static final Ambience ATMOSPHERE = OPTIONS.atmosphere;
     private static final double STEP = 2 * Math.PI / 26;
     private final ArrayDeque<Mark> trail = new ArrayDeque<>(), jumps = new ArrayDeque<>(), steps = new ArrayDeque<>(),
             hearts = new ArrayDeque<>(), bedBursts = new ArrayDeque<>();
@@ -34,6 +36,7 @@ public final class WorldDecorations {
     private Meteor meteor;
 
     public void tick(Minecraft client) {
+        ATMOSPHERE.tick(client.level, OPTIONS.ambience.active());
         if (world != client.level) {
             clear();
             world = client.level;
@@ -101,20 +104,22 @@ public final class WorldDecorations {
             return;
         }
         var anchor = client.player.position();
-        if (OPTIONS.fireflies.on()) {
+        if (ATMOSPHERE.has(Ambience.FIREFLIES)) {
             var random = world.getRandom();
-            flies.removeIf(fly -> fly.anchor.distanceToSqr(anchor) > 20 * 20);
-            int count = OPTIONS.fireflyCount.number();
+            var settings = ATMOSPHERE.fireflies;
+            double radius = settings.radius.getDouble();
+            flies.removeIf(fly -> fly.anchor.distanceToSqr(anchor) > radius * radius);
+            int count = settings.count.getInt();
             while (flies.size() > count) flies.removeLast();
             int attempt = 0;
             while (attempt++ < 10 && flies.size() < count) {
-                Vec3 at = anchor.add((random.nextDouble() - .5) * 29, random.nextDouble() * 5 - .5,
-                        (random.nextDouble() - .5) * 29);
-                if (world.getBlockState(BlockPos.containing(at)).isAir())
+                Vec3 at = anchor.add((random.nextDouble() - .5) * radius * 2, random.nextDouble() * 5 - .5,
+                        (random.nextDouble() - .5) * radius * 2);
+                if (at.distanceToSqr(anchor) < radius * radius && world.getBlockState(BlockPos.containing(at)).isAir())
                     flies.add(new Firefly(at, at, random.nextDouble() * 20));
             }
             for (Firefly fly : flies) {
-                double t = now / 1250.0 + fly.seed;
+                double t = now * settings.speed.getDouble() / 1250.0 + fly.seed;
                 Vec3 dest = fly.anchor.add(Math.sin(t * .81) * .96, Math.sin(t * .52) * .52, Math.cos(t * .74) * .96);
                 Vec3 offset = dest.subtract(fly.position);
                 if (offset.lengthSqr() > .36) dest = fly.position.add(offset.normalize().scale(.6));
@@ -122,17 +127,20 @@ public final class WorldDecorations {
                 if (hit.getType() == HitResult.Type.MISS) {
                     fly.position = dest;
                     fly.tail.addLast(dest);
-                    while (fly.tail.size() > 5) fly.tail.removeFirst();
+                    while (fly.tail.size() > Math.round(settings.trail.getFloat() * 6)) fly.tail.removeFirst();
                 }
             }
         } else flies.clear();
-        if (OPTIONS.shootingStars.on() && now >= nextMeteor) {
+        if (ATMOSPHERE.has(Ambience.STARS) && now >= nextMeteor) {
             var random = world.getRandom();
-            nextMeteor = now + (int)(2500 + random.nextDouble() * 6000);
+            nextMeteor = now + (long)(ATMOSPHERE.stars.interval.getDouble() * (750 + random.nextDouble() * 500));
             Vec3 start = anchor.add((random.nextDouble() - .5) * 115, 44 + random.nextDouble() * 24,
                     (random.nextDouble() - .5) * 115);
             meteor = new Meteor(start, new Vec3(random.nextBoolean() ? 23 : -23, -10, random.nextDouble() * 13 - 6), now);
-        } else if (!OPTIONS.shootingStars.on()) meteor = null;
+        } else if (!ATMOSPHERE.has(Ambience.STARS)) {
+            meteor = null;
+            nextMeteor = 0;
+        }
     }
 
     private void updateDust(Minecraft client, long now) {
@@ -256,63 +264,88 @@ public final class WorldDecorations {
     }
 
     private void sky(LevelSubmitContext context, Minecraft client, long now) {
-        int color = VisualModules.tint(OPTIONS.skyColor.value());
-        if (OPTIONS.fireflies.on()) for (Firefly fly : flies) {
+        if (!OPTIONS.ambience.active()) return;
+        boolean night = context.levelState().skyRenderState.starBrightness > .12;
+        var fire = ATMOSPHERE.fireflies;
+        if (ATMOSPHERE.has(Ambience.FIREFLIES) && (night || !fire.nightOnly.isEnabled())) for (Firefly fly : flies) {
             float glow = (float)(.45 + .55 * Math.pow(.5 + .5 * Math.sin(now / 320.0 + fly.seed), 1.6));
+            float size = fire.size.getFloat() * 65f;
             Vec3 p = null;
             int index = 0;
             for (Vec3 tail : fly.tail) {
-                if (p != null) Gizmos.line(p, tail, VisualWorld.alpha(color, glow * .30f * index / fly.tail.size()), 1.25f);
+                if (p != null) Gizmos.line(p, tail, ambienceAlpha(fire.trailColor.getArgb(), glow * .30f * index / fly.tail.size()), Math.max(1, size * .4f));
                 p = tail;
                 index++;
             }
-            Gizmos.point(fly.position, VisualWorld.alpha(color, glow), 2 + glow * 2);
-            Gizmos.point(fly.position, VisualWorld.alpha(color, glow * .22f), 7 + glow * 3);
+            int color = fire.color.getArgb();
+            Gizmos.point(fly.position, ambienceAlpha(color, glow), size * (.75f + glow * .25f));
+            if (fire.glow.getFloat() > 0) Gizmos.point(fly.position, ambienceAlpha(color, glow * .28f * fire.glow.getFloat()), size * 2.8f);
         }
-        boolean night = context.levelState().skyRenderState.starBrightness > .12;
-        if (OPTIONS.shootingStars.on() && meteor != null && night) {
-            float t = (now - meteor.time) / 1550f;
+        var stars = ATMOSPHERE.stars;
+        if (ATMOSPHERE.has(Ambience.STARS) && meteor != null && (night || !stars.nightOnly.isEnabled())) {
+            float t = (now - meteor.time) * stars.speed.getFloat() / 1550f;
             if (t >= 0 && t < 1) {
                 Vec3 head = meteor.origin.add(meteor.direction.scale(t));
                 float a = (float)Math.sin(t * Math.PI);
+                Vec3 step = meteor.direction.normalize().scale(stars.length.getDouble() / 10);
+                float width = Math.max(.5f, stars.width.getFloat() * 18);
+                int color = stars.color.getArgb();
                 for (int i = 0; i < 10; i++) {
-                    var first = head.subtract(meteor.direction.scale(i * .025));
-                    var end = head.subtract(meteor.direction.scale((i + 1) * .025));
-                    Gizmos.line(first, end, VisualWorld.alpha(0xffc7e9fd, a * (1 - i / 10f)), 2.2f - i * .12f);
+                    var first = head.subtract(step.scale(i));
+                    var end = head.subtract(step.scale(i + 1));
+                    float fade = a * (1 - i / 10f);
+                    if (stars.glow.getFloat() > 0)
+                        Gizmos.line(first, end, ambienceAlpha(color, fade * .19f * stars.glow.getFloat()), width * 2.8f);
+                    Gizmos.line(first, end, ambienceAlpha(color, fade), width * (1 - i * .055f));
                 }
             }
         }
-        if (OPTIONS.aurora.on() && night) {
-            // Fixed east-west curtain, sampled in strips with a transparent upper edge.
+        var aurora = ATMOSPHERE.aurora;
+        if (ATMOSPHERE.has(Ambience.AURORA) && (night || !aurora.nightOnly.isEnabled())) {
             Vec3 p = context.levelState().cameraRenderState.pos;
-            double anchorX = Math.floor(p.x / 96) * 96;
-            double anchorZ = Math.floor(p.z / 96) * 96 - 77;
+            Vec3 anchor = new Vec3(Math.floor(p.x / 96) * 96, p.y + 35 * aurora.height.getDouble(), Math.floor(p.z / 96) * 96);
+            float direction = (float)Math.toRadians(aurora.direction.getDouble());
+            int segments = switch (aurora.quality.getValue()) { case "Low" -> 16; case "High" -> 48; default -> 28; };
+            double strip = 2.25 * aurora.height.getDouble();
             for (int run = 0; run < 3; run++) {
                 Vec3 prev = null;
-                for (int i = 0; i <= 28; i++) {
-                    double stage = now / 4650.0 + i * .25 + run * .66;
-                    var edge = new Vec3(anchorX - 40 + i * 4, p.y + 35 + Math.cos(stage * .63) * 3,
-                            anchorZ + run * 7 + Math.sin(stage) * 8);
+                for (int i = 0; i <= segments; i++) {
+                    double along = i * 28.0 / segments;
+                    double stage = now * aurora.speed.getDouble() / 1630.0 + along * .25 + run * .66;
+                    var edge = anchor.add(new Vec3(-56 + along * 4, Math.cos(stage * .63) * 3,
+                            -77 + run * 7 + Math.sin(stage) * 8).yRot(direction));
                     if (prev != null) for (int band = 0; band < 5; band++) {
-                        int tint = band <= 2 ? color : 0xffaa8fff;
-                        float strength = (1 - band / 5f) * .092f * (float)(.65 + .35 * Math.sin(stage));
-                        Gizmos.rect(prev.add(0, band * 2.25, 0), edge.add(0, band * 2.25, 0), edge.add(0, (band + 1) * 2.25, 0),
-                                prev.add(0, (band + 1) * 2.25, 0), GizmoStyle.fill(VisualWorld.alpha(tint, strength)));
+                        int tint = band <= 2 ? aurora.lower.getArgb() : aurora.upper.getArgb();
+                        float strength = (1 - band / 5f) * .17f * aurora.brightness.getFloat() * (float)(.65 + .35 * Math.sin(stage));
+                        Gizmos.rect(prev.add(0, band * strip, 0), edge.add(0, band * strip, 0), edge.add(0, (band + 1) * strip, 0),
+                                prev.add(0, (band + 1) * strip, 0), GizmoStyle.fill(ambienceAlpha(tint, strength)));
                     }
                     prev = edge;
                 }
             }
         }
-        if (OPTIONS.shine.on() && !client.options.getCameraType().isFirstPerson()) {
+        if (ATMOSPHERE.has(Ambience.SHINE) && !client.options.getCameraType().isFirstPerson()) {
+            var shine = ATMOSPHERE.shine;
+            int color = shine.color.getArgb();
             var at = client.player.position().add(0, client.player.getBbHeight() + .24, 0);
-            Gizmos.circle(at, .34f, GizmoStyle.stroke(color, 2.7f));
+            if (shine.halo.isEnabled()) {
+                var radius = shine.haloRadius.getFloat();
+                var tint = shine.haloColor.getArgb();
+                Gizmos.circle(at, radius, GizmoStyle.stroke(tint, 2f));
+                Gizmos.circle(at, radius, GizmoStyle.stroke(ambienceAlpha(tint, .22f * shine.haloGlow.getFloat()), 7f));
+            }
             for (int i = 0; i < 15; i++) {
                 double angle = now / 2400.0 + i * 2.39996;
-                var point = at.add(Math.cos(angle) * (.36 + .05 * i), Math.sin(angle * 2) * .62 - .6, Math.sin(angle) * (.36 + .05 * i));
-                Gizmos.point(point, VisualWorld.alpha(color, .76f), 3f);
-                Gizmos.point(point, VisualWorld.alpha(color, .24f), 7f);
+                double radius = (.36 + .05 * i) * shine.radius.getDouble() / 10;
+                var point = at.add(Math.cos(angle) * radius, Math.sin(angle * 2) * .62 - .6, Math.sin(angle) * radius);
+                Gizmos.point(point, ambienceAlpha(color, .48f * shine.brightness.getFloat()), 3f);
+                Gizmos.point(point, ambienceAlpha(color, .15f * shine.brightness.getFloat()), 7f);
             }
         }
+    }
+
+    private static int ambienceAlpha(int color, float fade) {
+        return VisualWorld.alpha(color, Math.clamp(fade * (color >>> 24) / 255f, 0, 1));
     }
 
     private void clear() {

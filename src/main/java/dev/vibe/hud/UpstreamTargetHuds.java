@@ -18,7 +18,7 @@ final class UpstreamTargetHuds {
     private final dev.vibe.ui.menu.MenuFont lbName=new dev.vibe.ui.menu.MenuFont(java.awt.Font.PLAIN,16),lbStats=new dev.vibe.ui.menu.MenuFont(java.awt.Font.PLAIN,14);
     private static final ResourceLocation ART=new ResourceLocation("vibe","targethud/thunderhack/thud.png");
     private ItemStack[] samples;
-    static boolean supports(String mode){return mode.equals("ThunderHack")||mode.equals("NurikZapen")||mode.equals("NurikZapen Mini")||mode.equals("CelkaPasta")||mode.equals("LiquidBounce");}
+    static boolean supports(String mode){return TargetHudSettings.supportsUpstream(mode);}
     private static float baseWidth(String mode){return mode.equals("NurikZapen")?137:mode.equals("NurikZapen Mini")?95:mode.equals("CelkaPasta")?160:150;}
     private static float baseHeight(String mode){return mode.equals("NurikZapen")?47.5F:mode.equals("NurikZapen Mini")?35.5F:mode.equals("CelkaPasta")?47:50;}
     static int height(TargetHudSettings s){return (int)Math.ceil((s.mode.is("LiquidBounce")?78*.5F:baseHeight(s.mode.getValue()))*s.width.getFloat()/154);}

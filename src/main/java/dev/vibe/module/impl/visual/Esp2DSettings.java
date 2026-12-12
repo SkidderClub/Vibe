@@ -24,7 +24,7 @@ public final class Esp2DSettings {
     public Esp2DSettings(Consumer<Setting<?>> register, BooleanSupplier visible,String keyPrefix) {
         this(register, visible, keyPrefix, () -> false);
     }
-    Esp2DSettings(Consumer<Setting<?>> register, BooleanSupplier visible, String keyPrefix, BooleanSupplier shaderGradient) {
+    public Esp2DSettings(Consumer<Setting<?>> register, BooleanSupplier visible, String keyPrefix, BooleanSupplier shaderGradient) {
         this.register = register;
         this.visible = visible;
         this.keyPrefix=keyPrefix;

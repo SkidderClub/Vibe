@@ -74,7 +74,8 @@ public final class VisualOverlay {
             if (length < .001f) { ax = 0; ay = 1; length = 1; }
             int radius = Math.max(12, Math.min(centerX, centerY) - 25);
             int x = centerX + Math.round(ax / length * radius), y = centerY + Math.round(ay / length * radius);
-            int color = projectile ? 0xffffce72 : VisualModules.tint(OPTIONS.arrowColor.value());
+            int murderer = entity instanceof Player player ? VibeFabric.MODULES.hypixel.murdererColor(player) : 0;
+            int color = murderer != 0 ? murderer : projectile ? 0xffffce72 : VisualModules.tint(OPTIONS.arrowColor.value());
             graphics.pose().pushMatrix().translate(x, y).rotate((float)Math.atan2(ax, -ay));
             line(graphics, -4, 4, 0, -5, 2, color);
             line(graphics, 0, -5, 4, 4, 2, color);

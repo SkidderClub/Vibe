@@ -16,6 +16,7 @@ final class ViaFabricProtocolScreen extends ToolScreen {
     private String query = "", error = "";
     private EditBox search;
     private int capacity;
+    private List<String> notice = List.of();
 
     ViaFabricProtocolScreen(VibeMultiplayer parent) {
         super(parent, "Protocol version");
@@ -26,6 +27,7 @@ final class ViaFabricProtocolScreen extends ToolScreen {
     @Override void build() {
         rows.clear();
         if (!protocols.unavailable.isEmpty()) {
+            notice = LegacyMenuFont.BODY.wrap(protocols.unavailable, w - 24);
             button(x + 12, y + h - 31, 134, "View downloads", true,
                     () -> ConfirmLinkScreen.confirmLinkNow(this, URI.create(ViaFabricProtocols.DOWNLOADS)));
             return;
@@ -72,9 +74,9 @@ final class ViaFabricProtocolScreen extends ToolScreen {
     @Override void decorate(GuiGraphicsExtractor graphics) {
         if (!protocols.unavailable.isEmpty()) {
             int row = y + 44;
-            for (var line : font.split(Glass.label(protocols.unavailable), w - 24)) {
-                graphics.text(font, line, x + 12, row, Glass.MUTED, false);
-                row += 13;
+            for (String line : notice) {
+                LegacyMenuFont.BODY.draw(graphics, line, x + 12, row, Glass.MUTED);
+                row += 17;
             }
             return;
         }

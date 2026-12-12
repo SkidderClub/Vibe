@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyArgs;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
@@ -19,6 +20,8 @@ import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 abstract class GameRendererMixin {
     @org.spongepowered.asm.mixin.Unique
     private final dev.vibe.fabric.render.WorldPostEffects vibe$worldEffects = new dev.vibe.fabric.render.WorldPostEffects();
+    @org.spongepowered.asm.mixin.Unique
+    private final dev.vibe.fabric.render.DepthFog vibe$depthFog = new dev.vibe.fabric.render.DepthFog();
 
     @Inject(method = "shouldRenderBlockOutline", at = @At("HEAD"), cancellable = true)
     private void vibe$blockOutline(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> ci) {
@@ -28,13 +31,30 @@ abstract class GameRendererMixin {
     @Inject(method = "renderLevel", at = @At("HEAD"))
     private void vibe$beginChunkFrame(CallbackInfo ci) { dev.vibe.fabric.render.ChunkMotion.frame(); }
 
+    // Tell LevelRenderer that a post effect needs the scene depth. Otherwise even a
+    // single always-on-top gizmo clears it to zero before renderLevel returns.
+    @ModifyArg(method = "renderLevel", index = 4, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;render(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;ZLnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Z)V"))
+    private boolean vibe$preserveSceneDepth(boolean postEffects) {
+        return postEffects || dev.vibe.fabric.render.DepthFog.active();
+    }
+
+    // render3dHud may clear the main depth attachment for the first-person hand.
+    @Inject(method = "renderLevel", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GameRenderer;render3dHud(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/OptionsRenderState;Z)V"))
+    private void vibe$worldFog(CallbackInfo ci) {
+        var renderer = (GameRenderer)(Object)this;
+        vibe$depthFog.draw(renderer.mainRenderTarget(), renderer.gameRenderState().levelRenderState.cameraRenderState);
+    }
+
     @Inject(method = "renderLevel", at = @At("RETURN"))
     private void vibe$worldEffects(CallbackInfo ci) {
         vibe$worldEffects.draw(((GameRenderer)(Object)this).mainRenderTarget());
+        dev.vibe.phone.FabricPhoneRenderer.INSTANCE.captureWorld(net.minecraft.client.Minecraft.getInstance());
     }
 
     @Inject(method = "close", at = @At("HEAD"))
-    private void vibe$closeWorldEffects(CallbackInfo ci) { vibe$worldEffects.close(); }
+    private void vibe$closeWorldEffects(CallbackInfo ci) { vibe$depthFog.close(); vibe$worldEffects.close(); }
 
     @ModifyArgs(method = "render3dHud", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/Projection;setupPerspective(FFFFF)V"))

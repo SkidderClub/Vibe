@@ -1,3 +1,4 @@
+#define VIBE_VERTEX
 #include "common.glsl"
 attribute vec3 aPos;   // seed in the unit cube
 attribute vec2 aUV;    // x: side, y: along the streak

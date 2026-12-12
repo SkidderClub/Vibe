@@ -26,6 +26,7 @@ abstract class ShaderEspLevelMixin {
             target = "Lnet/minecraft/client/renderer/ShaderManager;getPostChain(Lnet/minecraft/resources/Identifier;Ljava/util/Set;)Lnet/minecraft/client/renderer/PostChain;"))
     private PostChain vibe$shaderOutline(ShaderManager shaders, Identifier vanilla, Set<Identifier> targets) {
         if (ShaderEsp.active()) {
+            dev.vibe.fabric.render.EspMaterials.update();
             PostChain effect = shaders.getPostChain(ShaderEsp.CHAIN,
                     Set.of(LevelTargetBundle.ENTITY_OUTLINE_TARGET_ID, LevelTargetBundle.MAIN_TARGET_ID));
             if (effect != null) return effect;

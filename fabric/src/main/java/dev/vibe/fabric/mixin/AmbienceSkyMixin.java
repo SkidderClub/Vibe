@@ -1,19 +1,21 @@
 package dev.vibe.fabric.mixin;
 
 import dev.vibe.fabric.VibeFabric;
-import dev.vibe.fabric.module.VisualModules;
+import dev.vibe.fabric.module.Ambience;
+import dev.vibe.fabric.render.CelestialSky;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import net.minecraft.world.level.MoonPhase;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
-import org.joml.Vector4f;
+import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
-import org.spongepowered.asm.mixin.injection.ModifyArgs;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
 @Mixin(SkyRenderer.class)
 abstract class AmbienceSkyMixin {
@@ -21,47 +23,44 @@ abstract class AmbienceSkyMixin {
     private void vibe$skyTime(ClientLevel level, float partial, Camera camera, SkyRenderState state, CallbackInfo ci) {
         var v = VibeFabric.MODULES.visuals;
         if (!v.ambience.active()) return;
-        if (v.ambiTime.on()) {
-            float angle = ((v.time.number() - 6000) / 24000f) * 2f * (float)Math.PI;
+        var a = v.atmosphere;
+        if (a.timeActive()) {
+            double fraction = Math.floorMod(a.ticks() - 6000, 24000L) / 24000.0;
+            double eased = fraction + ((.5 - Math.cos(fraction * Math.PI) / 2) - fraction) / 3;
+            float angle = (float)(eased * 2 * Math.PI);
             state.sunAngle = angle;
             state.moonAngle = angle + (float)Math.PI;
             state.starAngle = angle;
             state.starBrightness = Math.clamp((1 - (float)Math.cos(angle)) * .7f - .35f, 0f, 1f);
         }
-        if (v.ambiWeather.on()) state.rainBrightness = v.weather.value().equals("Clear") ? 1f : .45f;
+        if (a.has(Ambience.WEATHER)) state.rainBrightness = 1 - a.rainStrength();
     }
 
-    @ModifyArg(method = "renderSun", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/DynamicGpuData;writeTransform(Lorg/joml/Matrix4f;Lorg/joml/Vector4f;)Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;"), index = 1)
-    private Vector4f vibe$sunTint(Vector4f original) {
+    @Shadow private Matrix4f applyCelestialBodyTransform(PoseStack pose, float distance, float radius) {
+        throw new AssertionError();
+    }
+
+    @Inject(method = "renderSun", at = @At("HEAD"), cancellable = true)
+    private void vibe$sun(RenderPass pass, float visibility, PoseStack pose, CallbackInfo ci) {
         var v = VibeFabric.MODULES.visuals;
-        return tint(original, v.ambience.active() && v.customSun.on(), v.sunColor.value());
+        if (!v.ambience.active() || !v.atmosphere.has(Ambience.SUN)) return;
+        var sun = v.atmosphere.sun;
+        CelestialSky.draw(pass, applyCelestialBodyTransform(pose, 100, 40 * sun.size.getFloat()), sun, -1, visibility);
+        ci.cancel();
     }
 
-    @ModifyArg(method = "renderMoon", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/DynamicGpuData;writeTransform(Lorg/joml/Matrix4f;Lorg/joml/Vector4f;)Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;"), index = 1)
-    private Vector4f vibe$moonTint(Vector4f original) {
+    @Inject(method = "renderMoon", at = @At("HEAD"), cancellable = true)
+    private void vibe$moon(RenderPass pass, MoonPhase phase, float visibility, PoseStack pose, CallbackInfo ci) {
         var v = VibeFabric.MODULES.visuals;
-        return tint(original, v.ambience.active() && v.customMoon.on(), v.moonColor.value());
-    }
-
-    @ModifyArgs(method = "renderSun", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/SkyRenderer;applyCelestialBodyTransform(Lcom/mojang/blaze3d/vertex/PoseStack;FF)Lorg/joml/Matrix4f;"))
-    private void vibe$sunSize(Args args) {
-        var v = VibeFabric.MODULES.visuals;
-        if (v.ambience.active() && v.customSun.on()) args.set(2, (float)args.get(2) * v.sunSize.number() / 100f);
-    }
-
-    @ModifyArgs(method = "renderMoon", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/SkyRenderer;applyCelestialBodyTransform(Lcom/mojang/blaze3d/vertex/PoseStack;FF)Lorg/joml/Matrix4f;"))
-    private void vibe$moonSize(Args args) {
-        var v = VibeFabric.MODULES.visuals;
-        if (v.ambience.active() && v.customMoon.on()) args.set(2, (float)args.get(2) * v.moonSize.number() / 100f);
-    }
-
-    private static Vector4f tint(Vector4f original, boolean active, String name) {
-        if (!active) return original;
-        int c = VisualModules.tint(name);
-        return new Vector4f((c >>> 16 & 255) / 255f, (c >>> 8 & 255) / 255f, (c & 255) / 255f, original.w);
+        if (!v.ambience.active() || !v.atmosphere.has(Ambience.MOON)) return;
+        var moon = v.atmosphere.moon;
+        int index = switch (moon.phase.getValue()) {
+            case "Full" -> 0;
+            case "Half" -> 2;
+            case "Crescent" -> 3;
+            default -> phase.index();
+        };
+        CelestialSky.draw(pass, applyCelestialBodyTransform(pose, 100, 32 * moon.size.getFloat()), moon, index, visibility);
+        ci.cancel();
     }
 }

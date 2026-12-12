@@ -1,3 +1,4 @@
+#define VIBE_VERTEX
 #include "common.glsl"
 attribute vec3 aPos;
 attribute vec3 aNormal;

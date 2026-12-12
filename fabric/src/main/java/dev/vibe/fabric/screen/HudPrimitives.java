@@ -5,6 +5,21 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 final class HudPrimitives {
     private HudPrimitives() { }
 
+    static void roundedGradient(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color, int end) {
+        int radius = Math.min(r, Math.min(h, w) / 2);
+        if (radius <= 0) {
+            ClickThemeDesign.gradient(g, x, y, w, h, color, end);
+            return;
+        }
+        for (int i = 0; i < radius; i++) {
+            double dy = radius - i - .5;
+            int inset = radius - (int)Math.round(Math.sqrt(radius * radius - dy * dy));
+            ClickThemeDesign.gradient(g, x + inset, y + i, w - 2 * inset, 1, color, end);
+            ClickThemeDesign.gradient(g, x + inset, y + h - 1 - i, w - 2 * inset, 1, color, end);
+        }
+        ClickThemeDesign.gradient(g, x, y + radius, w, h - 2 * radius, color, end);
+    }
+
     static void line(GuiGraphicsExtractor graphics, float x, float y, float toX, float toY, int thickness, int color) {
         float dx = toX - x, dy = toY - y;
         int length = (int)Math.ceil(Math.hypot(dx, dy));
@@ -47,6 +62,11 @@ final class HudPrimitives {
     static int alpha(int color, float a) { return Math.round((color >>> 24) * Math.clamp(a, 0f, 1f)) << 24 | color & 0x00ffffff; }
 
     static void surface(GuiGraphicsExtractor graphics, HudLayout.Element element, int x, int y, int w, int h) {
-        if (!element.theme().equals("None")) Glass.field(graphics, Glass.Theme.from(element.theme()), x, y, w, h, false);
+        if (element.theme().equals("None")) return;
+        var theme = Glass.Theme.from(element.theme());
+        if (theme == Glass.Theme.LAVALAMP || theme == Glass.Theme.LIQUIDGLASS)
+            LegacyMenuPaint.hudGlass(graphics, x, y, w, h, 8, Glass.activeAccent(theme), 1,
+                    theme == Glass.Theme.LAVALAMP, element.name.hashCode() + y);
+        else Glass.field(graphics, theme, x, y, w, h, false);
     }
 }

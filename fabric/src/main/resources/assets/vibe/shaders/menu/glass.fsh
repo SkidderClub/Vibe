@@ -1,6 +1,9 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 #include <minecraft:globals.glsl>
+#ifdef HUD_WAX
+#define HUD_LAVA
+#endif
 
 uniform sampler2D Sampler0;
 layout(location = 0) in vec2 texCoord0;
@@ -18,9 +21,16 @@ void main() {
     float scale = float(max(1, state & 15));
     bool window = (state & 16) != 0;
     float hover = float(state >> 5) / 7.;
-    vec2 size = 1. / max(fwidth(texCoord0), vec2(.00001));
+    vec2 uv = (fract(texCoord0) - .25) * 2.;
+    vec2 size = .5 / max(fwidth(texCoord0), vec2(.00001));
     float radius = min(scale * (window ? 14. : 10.), min(size.x, size.y) * .5);
-    vec2 local = (texCoord0 - .5) * size;
+#if defined(HUD_LAVA) || defined(HUD_GLASS)
+    window = true;
+    hover = 0.;
+    vec2 parameters = floor(texCoord0 / 240.);
+    radius = min(scale * (parameters.x + parameters.y * 8.), min(size.x, size.y) * .5);
+#endif
+    vec2 local = (uv - .5) * size;
     vec2 q = abs(local) - size * .5 + radius;
     float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - radius;
     float pane = 1. - smoothstep(-.8, .15, d);
@@ -34,6 +44,11 @@ void main() {
     vec3 tint = mix(vec3(.021,.033,.052), accent, window ? .17 : .22);
     float alpha = window ? .36 : .40 + .12 * hover;
     vec3 color = tint * alpha;
+#ifdef HUD_WAX
+    // The scene and its refractive rim were already drawn by the LiquidGlass pass.
+    color = vec3(0.);
+    alpha = 0.;
+#endif
 #ifdef FROSTED
     // Legacy MenuGlass samples its reduced-size frosted scene, bending the sampling point at the bevel.
     float bend = exp(-abs(d) / max(1., scale * 9.));
@@ -47,8 +62,15 @@ void main() {
     color = (mix(scene * brightness, tint, tintAmount) + accent * hover * .045) * alpha;
 #endif
 
-    float time = GameTime * 1200.;
-    vec2 p = vec2(texCoord0.x * size.x / size.y, 1. - texCoord0.y);
+#ifdef HUD_GLASS
+    vec3 gleam = mix(accent, vec3(1.), .68);
+    float reflection = rim * (.24 + highlight * .43) + inner * .09 + .08 * (1. - uv.y);
+    fragColor = vec4(mix(tint, gleam, reflection), (.55 + reflection * .45) * pane * float(state >> 4) / 15.);
+    return;
+#endif
+    vec2 clockTile = mod(floor(texCoord0), 240.);
+    float time = (clockTile.x + clockTile.y * 240.) / 60.;
+    vec2 p = vec2(uv.x * size.x / size.y, 1. - uv.y);
     float wax = min(p.y - .105 - .008 * sin(p.x * 7. + time * .7) - .006 * sin(p.x * 12. - time * .46),
                     .925 + .009 * sin(p.x * 6.2 - time * .47) + .005 * sin(p.x * 13. + time * .61) - p.y);
     if (window) {
@@ -90,4 +112,7 @@ void main() {
     color = mix(color, light, sheen);
     alpha = max(alpha, sheen);
     fragColor = vec4(color / max(alpha, .001), alpha * pane);
+#ifdef HUD_LAVA
+    fragColor.a *= float(state >> 4) / 15.;
+#endif
 }

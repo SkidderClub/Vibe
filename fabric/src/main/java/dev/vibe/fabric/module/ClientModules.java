@@ -30,25 +30,10 @@ import net.minecraft.world.phys.Vec3;
 /** Port of Legacy's remaining Client category modules: Music, Disabler, Blur, Statistics,
  * Flag Detector, Debug, QOL, Shop Saver, Join Claim, RawMouseInput, HUD, Config Editor, Chatter. */
 public final class ClientModules {
-    // Music
-    public final Option musicHud = Option.toggle("Media HUD", true);
-    public final Option musicSystem = Option.toggle("System Media", true);
-    public final Option musicOwners = Option.edit("Player Priority", "Spotify,Chrome,Firefox", 160).when(musicSystem::on);
-    public final Option musicCover = Option.toggle("Cover Art", true).when(musicHud::on);
-    public final Option musicProgress = Option.toggle("Track Progress", true).when(musicHud::on);
-    public final Option musicHideIdle = Option.toggle("Hide When Idle", false).when(musicHud::on);
-    public final Option musicRadio = Option.toggle("Radio", false);
-    public final Option musicStation = Option.choice("Radio Station", "Groove Salad",
-            "Groove Salad", "Drone Zone", "Secret Agent", "Custom").when(musicRadio::on);
-    public final Option musicRadioUrl = Option.edit("Radio URL", "", 2048)
-            .when(() -> musicRadio.on() && musicStation.value().equals("Custom"));
-    public final Option musicVolume = Option.number("Radio Volume", 45, 0, 100, 1).when(musicRadio::on);
-    public final Option musicReconnect = Option.toggle("Radio Reconnect", true).when(musicRadio::on);
-    public final Option musicVisualizer = Option.toggle("Volume Display", false);
+    public final dev.vibe.media.MusicSettings musicSettings = new dev.vibe.media.MusicSettings();
     public final Module music = Modules.toggle("Music", "Client",
             "Media cover and title, internet radio and audio-reactive waves", false,
-            musicHud, musicSystem, musicOwners, musicCover, musicProgress, musicHideIdle,
-            musicRadio, musicStation, musicRadioUrl, musicVolume, musicReconnect, musicVisualizer);
+            musicSettings.all.stream().map(Option::legacy).toArray(Option[]::new));
 
     // Disabler
     public final Option disablerMode = Option.choice("Mode", "Rewound", "Rewound");
@@ -120,7 +105,7 @@ public final class ClientModules {
     public final Option glassBlurStrength = Option.decimal("Glass Blur Strength", 2.0, 0.0, 8.0, 0.25).when(glassBlur::on);
     public final Option glassRefraction = Option.decimal("Glass Refraction", 4.0, 0.0, 10.0, 0.25);
     public final Option glassOpacity = Option.decimal("Glass Opacity", 0.72, 0.15, 1.0, 0.05);
-    public final Option glassTint = Option.color("Glass Tint", "#FFFFFF");
+    public final Option glassTint = Option.legacy(new dev.vibe.setting.ColorSetting("Glass Tint", 0xFFFFFFFF));
     public final Option replaceScoreboardServer = Option.toggle("Replace Scoreboard Server", false);
     public final Module hud = Modules.toggle("HUD", "Client",
             "Configure shared HUD backdrop and overlay options", true,
@@ -165,6 +150,10 @@ public final class ClientModules {
 
     public boolean qolActive(String feature) {
         return qol.active() && qolFeatures.selected(feature);
+    }
+
+    public float movementPauseProgress(LocalPlayer player) {
+        return movementPausedByFlag(player) ? (pauseUntilTick - player.tickCount) / (float) flagTicks.number() : -1;
     }
 
     public boolean movementPausedByFlag(LocalPlayer player) {

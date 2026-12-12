@@ -38,11 +38,15 @@ public final class MenuCompositor {
     private static final BindGroupLayout PARAMS = BindGroupLayout.builder()
             .withUniform("MenuParams", UniformType.UNIFORM_BUFFER).build();
     private static final RenderPipeline FROST = pass("menu/frost", BindGroupLayouts.SAMPLER0, ColorTargetState.DEFAULT);
+    private static final RenderPipeline CANVAS = pass("menu/hud_canvas", BindGroupLayouts.SAMPLER0, ColorTargetState.DEFAULT);
     private static final RenderPipeline COMPOSITE = pass("menu/composite", BindGroupLayouts.SAMPLER0_SAMPLER1,
             new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA));
     private static final Vector4f TRANSPARENT = new Vector4f(0, 0, 0, 0);
 
-    private static TextureTarget frostX, frostY, controls, previous;
+    private static TextureTarget frostX, frostY, controls, previous, hudScene;
+    private static TextureTarget hudBackdrop;
+    private static Rectangle hudCanvas;
+    private static boolean hudRequested, hudCaptured;
     private static Screen frameScreen, previousScreen;
     private static Rectangle frameWindow, previousWindow, from;
     private static long started;
@@ -64,6 +68,7 @@ public final class MenuCompositor {
     static boolean supports(Screen screen) {
         return screen instanceof VibeHome || screen instanceof VibeMultiplayer || screen instanceof AccountsScreen
                 || screen instanceof VibeWorlds || screen instanceof VibeLanguages || screen instanceof MenuThemeScreen
+                || screen instanceof MenuThemeEditor || screen instanceof MenuThemeEditor.ColorScreen
                 || screen instanceof MenuDocumentScreen || screen instanceof ToolScreen || screen instanceof AprilColorQuiz || screen instanceof GamertagSetup
                 || screen instanceof ClickGui click && click.lavaGlass() || screen instanceof HudEditor;
     }
@@ -73,6 +78,10 @@ public final class MenuCompositor {
         Screen screen = client.gui.screen();
         if (frameScreen != null || !supports(screen)) return null;
         ensureTargets(client.gameRenderer.mainRenderTarget(), Math.max(1, (int)client.getWindow().getGuiScale()));
+        if (screen instanceof HudEditor && client.level != null && hudScene == null) {
+            RenderTarget main = client.gameRenderer.mainRenderTarget();
+            hudScene = new TextureTarget("Vibe HUD preview", main.width, main.height, main.getColorTexture().getFormat(), null);
+        }
         long now = System.nanoTime();
         if (screen != previousScreen && previousWindow != null) {
             from = previousWindow;
@@ -106,14 +115,50 @@ public final class MenuCompositor {
         graphics.nextStratum();
     }
 
-    static void placeGlass(GuiGraphicsExtractor graphics, GuiPipeline pipeline, int x, int y, int w, int h, int color) {
+    static void placeGlass(GuiGraphicsExtractor graphics, GuiPipeline pipeline, int x, int y, int w, int h,
+                           float u, float v, int color) {
         ((GuiBlitAccess)graphics).vibe$blit(pipeline, frostY.getColorTextureView(), linear(),
-                x, y, x + w, y + h, 0, 1, 0, 1, color);
+                x, y, x + w, y + h, u, u + .5f, v, v + .5f, color);
     }
 
     public static boolean pending() { return frameScreen != null; }
 
+    // Extraction runs before the world is drawn. Bind a reusable target now, and populate it
+    // at the start of the GUI draw, before any text, items or panels can enter the sample.
+    static void placeHudGlass(GuiGraphicsExtractor graphics, GuiPipeline pipeline, int x, int y, int w, int h,
+                              float u, float v, int color) {
+        var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        if (hudBackdrop == null || hudBackdrop.width != target.width || hudBackdrop.height != target.height
+                || hudBackdrop.getColorTexture().getFormat() != target.getColorTexture().getFormat()) {
+            releaseHudBackdrop();
+            hudBackdrop = new TextureTarget("Vibe HUD glass", target.width, target.height, target.getColorTexture().getFormat(), null);
+        }
+        hudRequested = true;
+        ((GuiBlitAccess)graphics).vibe$blit(pipeline, hudBackdrop.getColorTextureView(), linear(),
+                x, y, x + w, y + h, u, u + .5f, v, v + .5f, color);
+    }
+
+    public static void captureHud(RenderTarget main) {
+        if (!hudRequested || hudCaptured || hudBackdrop == null) return;
+        if (hudCanvas == null) hudBackdrop.copyColorFrom(main);
+        else {
+            // In the editor a full frame is scaled into the preview, so the refracted view
+            // must use exactly the same screen-to-canvas transform as the preview quad.
+            float sx = guiScale / (float)main.width, sy = guiScale / (float)main.height;
+            run(RenderSystem.getDevice().createCommandEncoder(), CANVAS, hudBackdrop, main.getColorTextureView(), null,
+                    hudCanvas.x * sx, 1 - (hudCanvas.y + hudCanvas.height) * sy, hudCanvas.width * sx, hudCanvas.height * sy);
+        }
+        hudCaptured = true;
+    }
+
+    public static void releaseHudBackdrop() {
+        if (hudBackdrop != null) hudBackdrop.destroyBuffers();
+        hudBackdrop = null;
+        hudRequested = hudCaptured = false;
+    }
+
     public static void captureBackdrop(RenderTarget main) {
+        if (frameScreen instanceof HudEditor && hudScene != null) hudScene.copyColorFrom(main);
         if (capturePrevious) {
             previous.copyColorFrom(controls);
             capturePrevious = false;
@@ -122,6 +167,13 @@ public final class MenuCompositor {
         float radius = 3f * guiScale;
         run(encoder, FROST, frostX, main.getColorTextureView(), null, radius / main.width, 0);
         run(encoder, FROST, frostY, frostX.getColorTextureView(), null, 0, radius / main.height);
+    }
+
+    static void hudPreview(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
+        if (hudScene == null || !(frameScreen instanceof HudEditor)) return;
+        hudCanvas = new Rectangle(x, y, w, h);
+        ((GuiBlitAccess)graphics).vibe$blit(GuiPipeline.TEXTURED, hudScene.getColorTextureView(), linear(),
+                x, y, x + w, y + h, 0, 1, 1, 0, 0xffffffff);
     }
 
     public static RenderTarget beginControls() {
@@ -138,6 +190,8 @@ public final class MenuCompositor {
     }
 
     public static void finishFrame() {
+        hudRequested = hudCaptured = false;
+        hudCanvas = null;
         previousScreen = rendered ? frameScreen : null;
         previousWindow = rendered ? frameWindow : null;
         if (!rendered) {
@@ -156,6 +210,10 @@ public final class MenuCompositor {
             controls.destroyBuffers();
             previous.destroyBuffers();
             frostX = frostY = controls = previous = null;
+        }
+        if (hudScene != null) {
+            hudScene.destroyBuffers();
+            hudScene = null;
         }
         from = previousWindow = frameWindow = null;
         previousScreen = frameScreen = null;
@@ -178,9 +236,15 @@ public final class MenuCompositor {
 
     private static void run(com.mojang.renderpearl.api.commands.CommandEncoder encoder, RenderPipeline pipeline,
                             RenderTarget output, GpuTextureView current, GpuTextureView prior, float first, float second) {
+        run(encoder, pipeline, output, current, prior, first, second, 0, 0);
+    }
+
+    private static void run(com.mojang.renderpearl.api.commands.CommandEncoder encoder, RenderPipeline pipeline,
+                            RenderTarget output, GpuTextureView current, GpuTextureView prior,
+                            float first, float second, float third, float fourth) {
         int alignment = RenderSystem.getDevice().getDeviceInfo().limits().minUniformOffsetAlignment();
         try (var stack = MemoryStack.stackPush()) {
-            var params = Std140Builder.onStack(stack, 16).putVec4(first, second, 0, 0).get();
+            var params = Std140Builder.onStack(stack, 16).putVec4(first, second, third, fourth).get();
             var uniform = encoder.transientMemory().uploadGpu(params, alignment, GpuBuffer.USAGE_UNIFORM);
             try (var pass = encoder.createRenderPass(() -> pipeline.getLocation().toString(), RenderPassLayouts.COLOR_ONLY,
                     output.getColorTextureView(), new GpuTextureView[0])) {

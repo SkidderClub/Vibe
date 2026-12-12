@@ -6,6 +6,7 @@ import com.google.gson.JsonPrimitive;
 import dev.vibe.fabric.ClientSettings;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Option;
+import dev.vibe.hud.OverlaySettings;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -13,62 +14,101 @@ import java.util.Set;
 import java.util.Properties;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.world.effect.MobEffectInstance;
 
 public final class HudLayout {
-    public final Element chat = new Element("Custom Chat", 4, -1, 244, 90, false);
-    public final Element hotbar = new Element("Custom Hotbar", -1, -1, 182, 22, false,
-            "Lavalamp", "Minecraft", "Fortnite", "Skeet", "Vibe", "LiquidGlass", "Lavalamp");
-    public final Element health = new Element("Custom Health", -1, -1, 182, 20, false,
-            "Fancy", "Fancy", "Recolor", "Fortnite");
-    public final Element tab = new Element("Custom Tab", -1, 12, 168, 64, false);
-    final Option chatWidth = Option.number("Width", 244, 100, 520, 20);
-    final Option chatHeight = Option.number("Height", 90, 36, 240, 9);
-    final Option chatHistory = Option.toggle("Extended history", true);
-    final Option tabToggle = Option.toggle("Toggle with Tab", false);
-    final Option smoothChat = Option.toggle("Animate chat", true);
-    final Option smoothTab = Option.toggle("Animate tab", true);
+    final OverlaySettings.Chat chatStyle = new OverlaySettings.Chat(setting -> setting);
+    private final List<Option> chatOptions = chatStyle.all.stream().map(Option::legacy).toList();
+    final Option chatWidth = chatOptions.stream().filter(option -> option.label().equals("Chat Width")).findFirst().orElseThrow();
+    final Option chatHeight = chatOptions.stream().filter(option -> option.label().equals("Chat Height")).findFirst().orElseThrow();
+    public final Element chat = new Element("Custom Chat", 4, -1, 320, 150, false,
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Transparent");
+    final HudHotbar customHotbar = new HudHotbar();
+    public final Element hotbar = customHotbar.element;
+    final HudHealth customHealth = new HudHealth();
+    public final Element health = customHealth.element;
+    final HudTab customTab = new HudTab();
+    public final Element tab = customTab.element;
     private final HudExtras extras = new HudExtras();
     final HudRadar radar = new HudRadar();
     final HudSession dashboard = new HudSession();
     final HudInstruments instruments = new HudInstruments();
-    final HudMusic music = new HudMusic();
+    final HudMusic music;
     final HudClock clock = new HudClock();
     final HudWatermark watermark = new HudWatermark();
     final HudArrayList array = new HudArrayList();
     final HudGhosts ghosts = new HudGhosts();
     final HudIsland island = new HudIsland();
+    final HudEffects effects = new HudEffects();
+    final HudKeystrokes keystrokes = new HudKeystrokes();
+    final HudBlockCounter blockCounter = new HudBlockCounter();
+    private final Element coordinates = new Element("Coordinates", 9, 42, 128, 24, true);
+    private final Element armor = new Element("Armor", -2, -1, 82, 28, false);
+    private final Option coordinatesOutline = Option.toggle("Coordinates Outline", true);
+    private final Option armorDisplay = Option.choice("Armor Display", "Horizontal", "Horizontal", "Vertical");
     final ThemedContainers containers = new ThemedContainers();
     // Same picker order as the 1.8.9 HudManager.
-    public final List<Element> elements = List.of(
+    public final List<Element> elements;
+
+    public HudLayout() { this(null); }
+
+    public HudLayout(dev.vibe.fabric.module.ClientModules modules) {
+        music = new HudMusic(modules);
+        elements = List.of(
             watermark.element,
             array.element,
-            new Element("Coordinates", 9, 42, 128, 18, true),
+            coordinates,
             extras.scoreboard,
             clock.element,
             dashboard.session,
-            new Element("Motion Graph", 9, 120, 112, 43, false),
+            new Element("Motion Graph", 9, 120, 196, 64, false),
             dashboard.stalker,
-            new Element("Armor", -2, -1, 84, 22, false),
-            new Element("Inventory", 9, -1, 182, 63, false),
+            armor,
+            new Element("Inventory", 9, -1, 172, 64, false),
             extras.health, extras.cps, extras.cpsGraph, extras.target, extras.notifications, music.element,
             ghosts.element,
             chat, hotbar, health, tab,
-            new Element("Block Counter", 9, 145, 78, 22, false),
+            blockCounter.element,
             instruments.bar, island.element,
-            new Element("Effects", -2, 60, 110, 53, false),
-            containers.element, new Element("Keystrokes", 9, 200, 82, 61, false),
+            effects.element,
+            containers.element, keystrokes.element,
             radar.element, extras.network, dashboard.killFeed, dashboard.timeline,
             instruments.candle, instruments.bindList, instruments.countdown
-    );
-
-    public HudLayout() { updateBounds(); }
+        );
+        array.element.position(9, 9, Horizontal.RIGHT, Vertical.TOP);
+        music.element.position(12, 88, Horizontal.RIGHT, Vertical.BOTTOM);
+        ghosts.element.position(12, 142, Horizontal.LEFT, Vertical.BOTTOM);
+        chat.position(4, 48, Horizontal.LEFT, Vertical.BOTTOM);
+        tab.position(0, 12, Horizontal.CENTER, Vertical.TOP);
+        island.element.position(0, 8, Horizontal.CENTER, Vertical.TOP);
+        extras.scoreboard.position(9, 0, Horizontal.RIGHT, Vertical.CENTER);
+        extras.target.position(30, 68, Horizontal.CENTER, Vertical.CENTER_TOP);
+        extras.notifications.position(12, 48, Horizontal.RIGHT, Vertical.BOTTOM);
+        extras.health.position(0, 18, Horizontal.CENTER, Vertical.CENTER_TOP);
+        extras.cps.position(0, 36, Horizontal.CENTER, Vertical.CENTER_TOP);
+        extras.cpsGraph.position(9, 190, Horizontal.RIGHT, Vertical.TOP);
+        instruments.bar.position(0, 20, Horizontal.CENTER, Vertical.CENTER_TOP);
+        instruments.candle.position(12, 190, Horizontal.RIGHT, Vertical.TOP);
+        instruments.countdown.position(12, 110, Horizontal.RIGHT, Vertical.TOP);
+        dashboard.killFeed.position(12, 65, Horizontal.RIGHT, Vertical.TOP);
+        dashboard.timeline.position(12, 60, Horizontal.LEFT, Vertical.BOTTOM);
+        hotbar.position(0, 5, Horizontal.CENTER, Vertical.BOTTOM);
+        health.position(0, 55, Horizontal.CENTER, Vertical.BOTTOM);
+        effects.element.position(9, 60, Horizontal.RIGHT, Vertical.EFFECTS);
+        armor.position(9, 9, Horizontal.RIGHT, Vertical.BOTTOM);
+        updateBounds();
+    }
 
     public void render(GuiGraphicsExtractor graphics) {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.gui.screen() instanceof HudEditor) return;
+        music.drawSpectrum(graphics);
         if (watermark.element.enabled()) watermark.measure(client, graphics.guiWidth(), false);
         if (array.element.enabled()) array.measure(client.font, graphics.guiHeight(), false);
+        if (effects.element.enabled()) effects.measure(client, graphics.guiHeight(), false);
+        if (keystrokes.element.enabled()) keystrokes.measure();
+        if (blockCounter.element.enabled()) blockCounter.measure(client, false);
+        if (island.element.enabled()) measureIsland(client, graphics.guiWidth(), graphics.guiHeight(), false);
+        measureBasics(client, graphics.guiWidth(), graphics.guiHeight(), false);
         for (Element element : elements) {
             if (!element.enabled() || element == chat || element == hotbar || element == health || element == tab
                     || element == extras.scoreboard || element == containers.element) continue;
@@ -80,14 +120,20 @@ public final class HudLayout {
     public void load(Properties data) {
         for (Element element : elements) {
             String key = element.key();
+            if (data.containsKey(key + ".x") || data.containsKey(key + ".horizontalAnchor"))
+                element.horizontal = propertyAnchor(Horizontal.class, data.getProperty(key + ".horizontalAnchor"));
+            if (data.containsKey(key + ".y") || data.containsKey(key + ".verticalAnchor"))
+                element.vertical = propertyAnchor(Vertical.class, data.getProperty(key + ".verticalAnchor"));
             element.shown.set(data.getProperty(key + ".shown", element.shown.value()));
-            element.style.set(data.getProperty(key + ".theme", element.style.value()));
+            readTheme(element, data.getProperty(key + ".theme", element.style.value()));
             element.scale.set(data.getProperty(key + ".scale", element.scale.value()));
             element.x = integer(data.getProperty(key + ".x"), element.x);
             element.y = integer(data.getProperty(key + ".y"), element.y);
-            for (Option option : options(element)) {
-                option.set(data.getProperty(key + "." + option.label(), option.value()));
+            JsonObject saved = new JsonObject();
+            for (String name : data.stringPropertyNames()) {
+                if (name.startsWith(key + ".")) saved.addProperty(name.substring(key.length() + 1), data.getProperty(name));
             }
+            readOptions(element, saved, saved.has("theme"));
         }
         updateBounds();
     }
@@ -95,12 +141,17 @@ public final class HudLayout {
     public void save(Properties data) {
         for (Element element : elements) {
             String key = element.key();
-            data.setProperty(key + ".shown", element.shown.value());
+            data.setProperty(key + ".shown", element.enabled() ? "On" : "Off");
             data.setProperty(key + ".theme", element.style.value());
             data.setProperty(key + ".scale", element.scale.value());
             data.setProperty(key + ".x", Integer.toString(element.x));
             data.setProperty(key + ".y", Integer.toString(element.y));
-            for (Option option : options(element)) data.setProperty(key + "." + option.label(), option.value());
+            data.setProperty(key + ".horizontalAnchor", element.horizontal == null ? "" : element.horizontal.name());
+            data.setProperty(key + ".verticalAnchor", element.vertical == null ? "" : element.vertical.name());
+            for (Option option : options(element)) {
+                if (option == element.style || timelineAction(option)) data.remove(key + "." + option.label());
+                else data.setProperty(key + "." + option.label(), option.value());
+            }
         }
     }
 
@@ -112,7 +163,7 @@ public final class HudLayout {
         var root = previous == null ? new JsonObject() : previous.deepCopy();
         for (Element element : elements) {
             var item = root.get(element.key()) instanceof JsonObject existing ? existing : new JsonObject();
-            item.addProperty("shown", element.shown.on());
+            item.addProperty("shown", element.enabled());
             item.addProperty("theme", element.style.value());
             item.addProperty("scale", element.scale.value());
             item.addProperty("x", element.x);
@@ -122,8 +173,12 @@ public final class HudLayout {
             if (element.horizontal != null) item.addProperty("horizontalAnchor", element.horizontal.name());
             if (element.vertical != null) item.addProperty("verticalAnchor", element.vertical.name());
             var opts = item.get("options") instanceof JsonObject existing ? existing : new JsonObject();
-            for (Option option : options(element)) opts.addProperty(option.label(), option.value());
-            if (!opts.isEmpty()) item.add("options", opts);
+            for (Option option : options(element)) {
+                if (option == element.style || timelineAction(option)) opts.remove(option.label());
+                else opts.addProperty(option.label(), option.value());
+            }
+            if (opts.isEmpty()) item.remove("options");
+            else item.add("options", opts);
             root.add(element.key(), item);
         }
         return root;
@@ -139,26 +194,157 @@ public final class HudLayout {
                 if (legacy instanceof JsonObject layout) element.loadLegacyLayout(layout);
                 continue;
             }
-            element.horizontal = anchor(Horizontal.class, item, "horizontalAnchor");
-            element.vertical = anchor(Vertical.class, item, "verticalAnchor");
+            if (element == radar.element && !item.has("horizontalAnchor") && !item.has("verticalAnchor")
+                    && item.get("x") instanceof JsonPrimitive x && "-2".equals(x.getAsString())
+                    && item.get("y") instanceof JsonPrimitive y && "72".equals(y.getAsString())) {
+                // This was an automatic right-edge sentinel. Dragged positions have non-negative coordinates.
+                item = item.deepCopy();
+                item.addProperty("x", 12);
+                item.addProperty("y", 60);
+            }
+            if (item.has("x") || item.has("horizontalAnchor")) element.horizontal = anchor(Horizontal.class, item, "horizontalAnchor");
+            if (item.has("y") || item.has("verticalAnchor")) element.vertical = anchor(Vertical.class, item, "verticalAnchor");
             if (item.has("shown") && item.get("shown").isJsonPrimitive()) {
                 var prim = item.getAsJsonPrimitive("shown");
                 element.shown.set(prim.isBoolean() ? (prim.getAsBoolean() ? "On" : "Off") : prim.getAsString());
             }
-            if (item.has("theme") && item.get("theme").isJsonPrimitive()) element.style.set(item.get("theme").getAsString());
+            if (item.has("theme") && item.get("theme").isJsonPrimitive()) {
+                readTheme(element, item.get("theme").getAsString());
+            }
             if (item.has("scale") && item.get("scale").isJsonPrimitive()) element.scale.set(item.get("scale").getAsString());
             if (item.has("x") && item.get("x").isJsonPrimitive()) element.x = integer(item.get("x").getAsString(), element.x);
             if (item.has("y") && item.get("y").isJsonPrimitive()) element.y = integer(item.get("y").getAsString(), element.y);
             if (item.has("options") && item.get("options").isJsonObject()) {
-                var opts = item.getAsJsonObject("options");
-                for (Option option : options(element)) {
-                    if (opts.has(option.label()) && opts.get(option.label()).isJsonPrimitive()) {
-                        option.set(opts.get(option.label()).getAsString());
-                    }
-                }
+                readOptions(element, item.getAsJsonObject("options"), item.has("theme"));
             }
         }
         updateBounds();
+    }
+
+    private void readTheme(Element element, String theme) {
+        element.style.set((element == chat || element == tab || element == radar.element || element == instruments.candle)
+                && theme.equals("None") ? "Transparent" : theme);
+    }
+
+    private void readOptions(Element element, JsonObject settings, boolean explicitTheme) {
+        if (element == containers.element && !settings.has("Custom GUIs Screens")) settings = migrateContainerOptions(settings);
+        if (element == island.element && !settings.has("Dynamic Island Views") && settings.has("Tab")) {
+            var old = settings;
+            settings = old.deepCopy();
+            var views = new com.google.gson.JsonArray();
+            if (wasEnabled(old, "Tab")) views.add("Tab");
+            if (wasEnabled(old, "Notifications")) views.add("Notification");
+            if (wasEnabled(old, "Target HUD")) views.add("TargetHud");
+            settings.add("Dynamic Island Views", views);
+            settings.add("Dynamic Island Logo", old.get("Show logo"));
+            settings.add("Dynamic Island Animation", old.get("Animate"));
+            if (old.get("Preview") instanceof JsonPrimitive preview)
+                settings.addProperty("Dynamic Island Editor Preview", preview.getAsString().equals("Target HUD") ? "TargetHud" : preview.getAsString());
+        }
+        for (Option option : options(element)) {
+            if (timelineAction(option) || explicitTheme && option == element.style) continue;
+            var value = settings.get(option.label());
+            if (value == null && (element == extras.target || element == extras.notifications))
+                value = previousCardValue(settings, option.label());
+            if (value == null && element == chat) value = settings.get(oldChatKey(option));
+            if (value == null && element == tab && option.label().equals("Tab Toggle With Key")) value = settings.get("Toggle with Tab");
+            if (value == null) value = previousDashboardValue(settings, option.label());
+            ClientSettings.readOption(option, value);
+        }
+    }
+
+    private static JsonElement previousDashboardValue(JsonObject settings, String label) {
+        return switch (label) {
+            case "Radar View" -> settings.get("Mode");
+            case "Radar Range" -> settings.get("Range");
+            case "Radar Rotate" -> settings.get("Rotate with camera");
+            case "Radar Sweep" -> settings.get("Search sweep");
+            case "Radar Markers" -> settings.get("Markers");
+            case "Kill Feed Rows", "Session Timeline Rows" -> settings.get("Rows");
+            case "Kill Feed Lifetime" -> settings.get("Lifetime seconds");
+            case "Kill Feed Avatars" -> settings.get("Player faces");
+            case "Kill Feed Weapon Icons" -> settings.get("Weapon icon");
+            case "Match Countdowns Rows" -> settings.get("Maximum timers");
+            case "Candle Flame Motion" -> {
+                if (!(settings.get("Camera response") instanceof JsonPrimitive amount)) yield null;
+                try { yield new JsonPrimitive(amount.getAsDouble() / 100); }
+                catch (NumberFormatException ignored) { yield null; }
+            }
+            case "Candle Flame Color" -> {
+                if (!(settings.get("Flame") instanceof JsonPrimitive color)) yield null;
+                yield new JsonPrimitive(switch (color.getAsString()) {
+                    case "Mint" -> 0xff69eeab;
+                    case "Lavender" -> 0xffba95fe;
+                    case "Ember" -> 0xffff754d;
+                    default -> 0xffffad49;
+                });
+            }
+            case "Bar Width" -> settings.get("Width");
+            case "Bar Height" -> settings.get("Height");
+            case "Bar Corner Rounding" -> settings.get("Rounding");
+            case "Bar Color Mode" -> settings.get("Color");
+            case "Bar BedAura Percentage", "Bar ChestStealer Percentage" -> settings.get("Show percentage");
+            case "Bar Outline" -> settings.get("Outline");
+            case "Bar Glow" -> settings.get("Glow");
+            default -> null;
+        };
+    }
+
+    private static boolean timelineAction(Option option) {
+        return option.label().equals("Session Timeline Add Bookmark") || option.label().equals("Session Timeline Open History");
+    }
+
+    private static JsonElement previousCardValue(JsonObject settings, String label) {
+        return switch (label) {
+            case "Target HUD Keep Visible" -> settings.get("Linger seconds");
+            case "Target HUD Max Targets" -> settings.get("Target count");
+            case "Target HUD Width", "Notifications Width" -> settings.get("Card width");
+            case "Target HUD Smooth Health" -> settings.get("Smooth health");
+            case "Target HUD Ping" -> settings.get("Show ping");
+            case "Target HUD Absorption" -> settings.get("Show absorption");
+            case "Target HUD Original Theme Colours" -> settings.get("Original theme colors");
+            case "Target HUD ThunderHack Image" -> settings.get("ThunderHack image");
+            case "Target HUD Health Display" -> settings.has("Health percent")
+                    ? new JsonPrimitive(wasEnabled(settings, "Health percent") ? "Percent" : "HP") : null;
+            case "Target HUD Damage Tint" -> settings.get("Damage tint");
+            case "Notifications Duration" -> {
+                if (!(settings.get("Duration ms") instanceof JsonPrimitive ms)) yield null;
+                try { yield new JsonPrimitive(ms.getAsDouble() / 1000); }
+                catch (NumberFormatException ignored) { yield null; }
+            }
+            case "Notifications Maximum" -> settings.get("Maximum cards");
+            case "Notifications Height" -> settings.get("Card height");
+            case "Notifications Gap" -> settings.get("Gap");
+            case "Notifications Animation" -> settings.get("Animate cards");
+            case "Notifications Icons" -> settings.get("Show icons");
+            case "Notifications Status" -> settings.get("Show status");
+            case "Notifications Progress" -> settings.get("Progress bar");
+            default -> null;
+        };
+    }
+
+    private static JsonObject migrateContainerOptions(JsonObject old) {
+        var adapted = old.deepCopy();
+        if (old.has("Slot outline")) adapted.add("Custom GUIs Slot Outlines", old.get("Slot outline"));
+        if (old.get("Slot opacity") instanceof JsonPrimitive opacity) {
+            try { adapted.addProperty("Custom GUIs Slot Background", Math.round(Math.clamp(opacity.getAsInt(), 0, 100) * 2.55f) << 24 | 0x0a131a); }
+            catch (NumberFormatException ignored) { }
+        }
+        if (!old.has("Inventory")) return adapted;
+        var screens = new com.google.gson.JsonArray();
+        if (wasEnabled(old, "Inventory")) screens.add("Inventory");
+        if (wasEnabled(old, "Chests and shulkers")) screens.add("Chests");
+        if (wasEnabled(old, "Hoppers and dispensers")) for (String name : List.of("Hoppers", "Dispensers")) screens.add(name);
+        if (wasEnabled(old, "Workstations"))
+            for (String name : List.of("Crafting", "Furnaces", "Brewing", "Anvils", "Enchanting")) screens.add(name);
+        if (wasEnabled(old, "Other containers")) for (String name : List.of("Trading", "Beacons")) screens.add(name);
+        adapted.add("Custom GUIs Screens", screens);
+        return adapted;
+    }
+
+    private static boolean wasEnabled(JsonObject settings, String key) {
+        if (!(settings.get(key) instanceof JsonPrimitive value)) return true;
+        return value.isBoolean() ? value.getAsBoolean() : value.getAsString().equalsIgnoreCase("On");
     }
 
     public void applyLegacySettings(JsonElement savedLayout, JsonObject settings) {
@@ -171,40 +357,78 @@ public final class HudLayout {
         }
         for (Element element : elements) {
             if (savedLayout instanceof JsonObject layout && layout.has(element.key())) continue;
+            if (element == ghosts.element) ClientSettings.readOption(element.style, settings.get("Ghosts Mode"));
+            if (element.style.label().equals("Theme") && settings.get("Mode") instanceof JsonPrimitive mode
+                    && element.style.choices().contains(mode.getAsString())
+                    && !(savedLayout instanceof JsonObject legacy && legacy.get(element.legacyId()) instanceof JsonObject entry && entry.has("theme")))
+                element.style.set(mode.getAsString());
             if (visible != null && visible.isJsonArray() && !element.legacyId().equals("music")) {
                 element.shown.set(selected.contains(element.legacyId()) ? "On" : "Off");
             }
-            for (Option option : options(element)) ClientSettings.readOption(option, settings.get(option.label()));
+            for (Option option : options(element)) if (!timelineAction(option)) ClientSettings.readOption(option, settings.get(option.label()));
         }
         updateBounds();
     }
 
     private static <T extends Enum<T>> T anchor(Class<T> type, JsonObject data, String key) {
-        if (data.get(key) instanceof JsonPrimitive value) {
-            try { return Enum.valueOf(type, value.getAsString()); }
-            catch (IllegalArgumentException ignored) { }
-        }
-        return null;
+        return data.get(key) instanceof JsonPrimitive value ? propertyAnchor(type, value.getAsString()) : null;
+    }
+
+    private static <T extends Enum<T>> T propertyAnchor(Class<T> type, String value) {
+        if (value == null || value.isEmpty()) return null;
+        try { return Enum.valueOf(type, value); }
+        catch (IllegalArgumentException ignored) { return null; }
     }
 
     private enum Horizontal { LEFT, CENTER, RIGHT }
     private enum Vertical { TOP, CENTER, CENTER_TOP, BOTTOM, EFFECTS }
+
+    // Shared controls belong to their module. The inspector only borrows them for editing.
+    List<Option> inspectorOptions(Element element, dev.vibe.fabric.module.ClientModules client) {
+        var choices = new ArrayList<>(element == music.element ? music.options() : options(element));
+        if (element != instruments.bar && ("LiquidGlass".equals(element.theme()) || "Lavalamp".equals(element.theme()))) {
+            choices.addAll(List.of(client.glassBlur, client.glassBlurStrength, client.glassRefraction,
+                    client.glassOpacity, client.glassTint));
+        }
+        return choices.stream().filter(option -> option != element.style && option.visible()).toList();
+    }
+
+    void toggle(Element element) {
+        if (element == music.element) music.toggle();
+        else element.shown.adjust(1);
+    }
 
     List<Option> options(Element element) {
         if (element == clock.element) return clock.options;
         if (element == watermark.element) return watermark.options;
         if (element == array.element) return array.options;
         if (element == ghosts.element) return ghosts.options;
-        if (element == chat) return List.of(chatWidth, chatHeight, chatHistory, smoothChat);
-        if (element == tab) return List.of(tabToggle, smoothTab);
+        if (element == chat) return chatOptions;
+        if (element == hotbar) return customHotbar.options;
+        if (element == health) return customHealth.options;
+        if (element == effects.element) return effects.options;
+        if (element == keystrokes.element) return keystrokes.options;
+        if (element == blockCounter.element) return blockCounter.options;
+        if (element == coordinates) return List.of(coordinatesOutline);
+        if (element == armor) return List.of(armorDisplay);
+        if (element == tab) return customTab.options;
         if (element == containers.element) return containers.options();
         if (element == radar.element) return radar.options();
         if (element == island.element) return island.options();
-        if (element == music.element) return music.options();
+        if (element == music.element) return List.of();
         var choices = extras.options(element);
         if (!choices.isEmpty()) return choices;
         choices = dashboard.options(element);
         return choices.isEmpty() ? instruments.options(element) : choices;
+    }
+
+    private static String oldChatKey(Option option) {
+        return switch (option.label()) {
+            case "Chat Width" -> "Width";
+            case "Chat Height" -> "Height";
+            case "Chat Infinite Scrolling" -> "Extended history";
+            default -> option.label();
+        };
     }
 
     public Element scoreboard() { return extras.scoreboard; }
@@ -219,14 +443,17 @@ public final class HudLayout {
     public void notifyToggle(String module, boolean enabled) { extras.toggled(module, enabled, island.notifications()); }
     public void notice(String id, String title, String detail) { extras.notice(id, title, detail, island.notifications()); }
     public boolean islandTab() { return island.tab(); }
+    void measureIsland(Minecraft client, int width, int height, boolean preview) {
+        island.measure(client, extras, customTab, width, height, preview);
+    }
     public void stopMedia(Minecraft client) { music.stop(client); }
 
-    private final float[] speedHistory = new float[50];
+    private final float[] speedHistory = new float[96];
     private int speedCursor;
     private net.minecraft.client.multiplayer.ClientLevel world;
-    private net.minecraft.world.phys.Vec3 lastPosition;
 
     public void tick(Minecraft client) {
+        effects.tick(client.player);
         dashboard.tick(client);
         extras.tick(client, dashboard);
         radar.tick(client);
@@ -234,27 +461,55 @@ public final class HudLayout {
         music.tick(client);
         if (client.level != world) {
             world = client.level;
-            lastPosition = null;
             java.util.Arrays.fill(speedHistory, 0);
         }
         if (client.player == null) return;
         if (client.player.tickCount % 20 == 0) clock.updateBounds();
-        var position = client.player.position();
-        float speed = lastPosition == null ? 0
-                : (float)Math.min(40, position.subtract(lastPosition).horizontalDistance() * 20);
-        speedHistory[speedCursor] = speed;
+        speedHistory[speedCursor] = (float)client.player.getDeltaMovement().horizontalDistance() * 20;
         speedCursor = (speedCursor + 1) % speedHistory.length;
-        lastPosition = position;
     }
 
     void updateBounds() {
-        chat.width = chatWidth.number();
-        chat.height = chatHeight.number();
+        keystrokes.measure();
+        sizeArmor();
+        chat.width = chatStyle.width.getInt();
+        chat.height = chatStyle.height.getInt();
         extras.updateBounds();
+        radar.measure();
         dashboard.updateBounds();
-        instruments.updateBounds();
         clock.updateBounds();
         ghosts.updateBounds();
+    }
+
+    void measureBasics(Minecraft client, int width, int height, boolean preview) {
+        music.measure(width, height);
+        coordinates.setSize(client.font.width(coordinateText(client)) + 20, 24);
+        sizeArmor();
+        extras.measureHealth(client);
+        extras.measure(client, width, height, preview);
+        dashboard.measure(preview);
+        instruments.measure(client, preview);
+    }
+
+    private void sizeArmor() {
+        boolean vertical = armorDisplay.value().equals("Vertical");
+        armor.setSize(vertical ? 28 : 82, vertical ? 82 : 28);
+    }
+
+    private static String coordinateText(Minecraft client) {
+        var pos = client.player == null ? new net.minecraft.core.BlockPos(0, 64, 0) : client.player.blockPosition();
+        return "XYZ " + pos.getX() + " / " + pos.getY() + " / " + pos.getZ();
+    }
+
+    private void drawCoordinates(GuiGraphicsExtractor graphics, Minecraft client) {
+        int w = coordinates.baseWidth(), h = coordinates.baseHeight();
+        HudPrimitives.surface(graphics, coordinates, 0, 0, w, h);
+        if (coordinatesOutline.on() && !coordinates.theme().equals("None")) {
+            var theme = Glass.Theme.from(coordinates.theme());
+            Glass.roundOutline(graphics, 0, 0, w, h, theme.radius, 1, HudPrimitives.alpha(Glass.activeAccent(theme), .5f));
+        }
+        String text = coordinateText(client);
+        graphics.text(client.font, text, (w - client.font.width(text)) / 2, (h - client.font.lineHeight) / 2, Glass.TEXT, true);
     }
 
     private static int integer(String value, int fallback) {
@@ -266,13 +521,14 @@ public final class HudLayout {
     public static final class Element {
         final String name;
         final Option shown, style, scale;
+        private java.util.function.BooleanSupplier visibility;
         private int width, height;
         private int x, y;
         private Horizontal horizontal;
         private Vertical vertical;
 
         Element(String name, int x, int y, int width, int height, boolean shown) {
-            this(name, x, y, width, height, shown, "Lavalamp", "Lavalamp", "Vibe", "LiquidGlass", "Skeet", "None");
+            this(name, x, y, width, height, shown, "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp");
         }
 
         Element(String name, int x, int y, int width, int height, boolean shown, String initial, String... themes) {
@@ -287,7 +543,7 @@ public final class HudLayout {
             this.height = height;
             this.shown = Option.toggle("Visible", shown);
             this.style = style;
-            scale = Option.number("Scale", 100, 50, 250, 5);
+            scale = Option.number("Scale", 100, 50, 200, 1);
         }
 
         String key() { return "hud." + name.toLowerCase(Locale.ROOT).replace(' ', '_'); }
@@ -310,7 +566,7 @@ public final class HudLayout {
                     : right ? Horizontal.RIGHT : Horizontal.LEFT;
             vertical = switch (id) {
                 case "effects" -> Vertical.EFFECTS;
-                case "customchat", "customhotbar", "customhealth", "ghosts", "armor", "inventory", "notifications", "music" ->
+                case "customchat", "customhotbar", "customhealth", "ghosts", "armor", "inventory", "notifications", "music", "sessiontimeline" ->
                         centeredY ? Vertical.CENTER : centered ? Vertical.CENTER_TOP : Vertical.BOTTOM;
                 default -> centeredY ? Vertical.CENTER : centered ? Vertical.CENTER_TOP : Vertical.TOP;
             };
@@ -320,7 +576,8 @@ public final class HudLayout {
             return data.get(key) instanceof JsonPrimitive value && value.getAsBoolean();
         }
 
-        public boolean enabled() { return shown.on(); }
+        void visibleWhen(java.util.function.BooleanSupplier condition) { visibility = condition; }
+        public boolean enabled() { return visibility == null ? shown.on() : visibility.getAsBoolean(); }
         public String theme() { return style.value(); }
         public float scale() { return scale.number() / 100f; }
         boolean rightAnchored() { return horizontal == null ? x == -2 : horizontal == Horizontal.RIGHT; }
@@ -329,6 +586,12 @@ public final class HudLayout {
         int width() { return Math.round(width * scale()); }
         int height() { return Math.round(height * scale()); }
         void setSize(int width, int height) { this.width = width; this.height = height; }
+        private void position(int x, int y, Horizontal horizontal, Vertical vertical) {
+            this.x = x;
+            this.y = y;
+            this.horizontal = horizontal;
+            this.vertical = vertical;
+        }
         public int x(int viewport) { return x(viewport, width); }
         int x(int viewport, int baseWidth) {
             int limit = Math.max(0, viewport - Math.round(baseWidth * scale()));
@@ -362,11 +625,15 @@ public final class HudLayout {
         }
         public boolean bottomAnchored() { return vertical == null ? y < 0 : vertical == Vertical.BOTTOM; }
 
+        boolean effectsOpenUp(int viewport) { return y > viewport / 2; }
+
         void moveTo(int x, int y, int width, int height) {
             this.x = Math.clamp(x, 0, Math.max(0, width - width()));
             this.y = Math.clamp(y, 0, Math.max(0, height - height()));
             horizontal = null;
-            vertical = null;
+            vertical = name.equals("Effects") ? Vertical.EFFECTS : null;
+            if (vertical == Vertical.EFFECTS && this.y + height() / 2 > height / 2)
+                this.y = Math.min(height, this.y + height());
         }
 
         void draw(GuiGraphicsExtractor graphics, int left, int top, boolean preview, float viewportScale) {
@@ -376,21 +643,17 @@ public final class HudLayout {
             try {
                 switch (name) {
                     case "Watermark" -> VibeFabric.HUD.watermark.draw(graphics, client.font);
-                    case "Coordinates" -> {
-                        var pos = client.player == null ? null : client.player.blockPosition();
-                        single(graphics, client, pos == null ? "X 124   Y 70   Z −32"
-                                : "X " + pos.getX() + "   Y " + pos.getY() + "   Z " + pos.getZ());
-                    }
+                    case "Coordinates" -> VibeFabric.HUD.drawCoordinates(graphics, client);
                     case "Clock" -> VibeFabric.HUD.clock.draw(graphics, client.font);
                     case "Ghosts" -> VibeFabric.HUD.ghosts.draw(graphics);
                     case "Array List" -> VibeFabric.HUD.array.draw(graphics);
-                    case "Keystrokes" -> keys(graphics, client);
-                    case "Effects" -> effects(graphics, client, preview);
+                    case "Keystrokes" -> VibeFabric.HUD.keystrokes.draw(graphics, client, preview);
+                    case "Effects" -> VibeFabric.HUD.effects.draw(graphics, client, preview);
                     case "Armor" -> armor(graphics, client, preview);
                     case "Inventory" -> inventory(graphics, client, preview);
-                    case "Block Counter" -> blocks(graphics, client, preview);
+                    case "Block Counter" -> VibeFabric.HUD.blockCounter.draw(graphics, client);
                     case "Motion Graph" -> speed(graphics, client, preview);
-                    case "Dynamic Island" -> VibeFabric.HUD.island.draw(graphics, client, VibeFabric.HUD.extras, VibeFabric.HUD, preview);
+                    case "Dynamic Island" -> VibeFabric.HUD.island.draw(graphics, client, VibeFabric.HUD.customTab);
                     case "Music" -> VibeFabric.HUD.music.draw(graphics, client, preview);
                     case "Radar" -> VibeFabric.HUD.radar.draw(graphics, client, preview);
                     case "Kill Feed", "Session Timeline", "Session Info", "Stalker" -> VibeFabric.HUD.dashboard.draw(graphics, client, this, preview);
@@ -405,11 +668,7 @@ public final class HudLayout {
         }
 
         private void panel(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
-            if (style.value().equals("None")) return;
-            Glass.Theme background = Glass.Theme.from(style.value());
-            // Only the larger editor windows animate whole lava pools. Small HUD cards use the
-            // same glow and palette with a lower-cost background.
-            Glass.field(graphics, background, x, y, width, height, false);
+            HudPrimitives.surface(graphics, this, x, y, width, height);
         }
 
         private void single(GuiGraphicsExtractor graphics, Minecraft client, String message) {
@@ -417,55 +676,12 @@ public final class HudLayout {
             HudTypography.fit(graphics, message, 5, 5, width - 10, Glass.TEXT);
         }
 
-        private void keys(GuiGraphicsExtractor graphics, Minecraft client) {
-            var options = client.options;
-            key(graphics, client, 28, 0, 26, options.keyUp);
-            key(graphics, client, 0, 19, 26, options.keyLeft);
-            key(graphics, client, 28, 19, 26, options.keyDown);
-            key(graphics, client, 56, 19, 26, options.keyRight);
-            key(graphics, client, 0, 39, 39, options.keyAttack, "LMB");
-            key(graphics, client, 42, 39, 40, options.keyUse, "RMB");
-            if (options.keyJump.isDown()) graphics.fill(0, 58, width, 61, Glass.activeAccent(Glass.Theme.LAVALAMP));
-        }
-
-        private void key(GuiGraphicsExtractor g, Minecraft client, int x, int y, int w, net.minecraft.client.KeyMapping key) {
-            key(g, client, x, y, w, key, key.getTranslatedKeyMessage().getString());
-        }
-
-        private void key(GuiGraphicsExtractor g, Minecraft client, int x, int y, int w, net.minecraft.client.KeyMapping key, String label) {
-            panel(g, x, y, w, 17);
-            if (key.isDown()) g.fill(x + 2, y + 1, x + w - 2, y + 16, 0x8570baff);
-            HudTypography.center(g, label, x, y, w, 17, Glass.TEXT);
-        }
-
-        private void effects(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
-            List<MobEffectInstance> effects = client.player == null ? List.of() : new ArrayList<>(client.player.getActiveEffects());
-            if (effects.isEmpty() && preview) {
-                effect(graphics, client, 0, "Speed", 48, 0x61b8f5);
-                effect(graphics, client, 18, "Absorption", 27, 0xe9b057);
-            }
-            for (int i = 0; i < Math.min(3, effects.size()); i++) {
-                MobEffectInstance effect = effects.get(i);
-                var type = effect.getEffect().value();
-                int seconds = effect.isInfiniteDuration() ? -1 : Math.max(0, effect.getDuration() / 20);
-                effect(graphics, client, i * 18, type.getDisplayName().getString(), seconds, type.getColor());
-            }
-        }
-
-        private void effect(GuiGraphicsExtractor graphics, Minecraft client, int y, String name, int seconds, int color) {
-            panel(graphics, 0, y, width, 16);
-            String duration = seconds < 0 ? "∞" : String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
-            int timer = HudTypography.width(duration);
-            HudTypography.fit(graphics, name, 5, y + 4, width - timer - 14, 0xff000000 | color);
-            HudTypography.draw(graphics, duration, width - timer - 5, y + 4, Glass.TEXT);
-        }
-
         private void inventory(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
             panel(graphics, 0, 0, width, height);
             if (client.player == null) return;
             var inventory = client.player.getInventory();
             for (int i = 9; i < 36; i++) {
-                int x = 3 + (i - 9) % 9 * 20, y = 3 + (i - 9) / 9 * 20;
+                int x = 5 + (i - 9) % 9 * 18, y = 5 + (i - 9) / 9 * 18;
                 var stack = inventory.getItem(i);
                 if (stack.isEmpty()) continue;
                 graphics.item(stack, x, y);
@@ -473,41 +689,22 @@ public final class HudLayout {
             }
         }
 
-        private void blocks(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
-            int count = 0;
-            net.minecraft.world.item.ItemStack sample = net.minecraft.world.item.ItemStack.EMPTY;
-            if (client.player != null) {
-                var inventory = client.player.getInventory();
-                for (int i = 0; i < 9; i++) {
-                    var stack = inventory.getItem(i);
-                    if (stack.getItem() instanceof net.minecraft.world.item.BlockItem) {
-                        if (sample.isEmpty() || i == inventory.getSelectedSlot()) sample = stack;
-                        count += stack.getCount();
-                    }
-                }
-            }
-            if (preview && count == 0) count = 64;
-            panel(graphics, 0, 0, width, height);
-            if (!sample.isEmpty()) graphics.item(sample, 5, 3);
-            int color = count < 10 ? 0xffff7e84 : count < 24 ? 0xffffd681 : Glass.TEXT;
-            HudTypography.draw(graphics, count + " blocks", sample.isEmpty() ? 6 : 25, 7, color);
-        }
-
         private void speed(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
             panel(graphics, 0, 0, width, height);
             HudLayout layout = VibeFabric.HUD;
             float latest = layout.speedHistory[Math.floorMod(layout.speedCursor - 1, layout.speedHistory.length)];
-            HudTypography.draw(graphics, String.format(Locale.ROOT, "%.1f blocks/s", preview && latest == 0 ? 5.6 : latest),
-                    5, 4, Glass.TEXT);
-            int accent = style.value().equals("None") ? Glass.TEXT : Glass.activeAccent(Glass.Theme.from(style.value()));
+            String speed = String.format(Locale.ROOT, "%.2f b/s", latest);
+            graphics.text(client.font, dev.vibe.language.LanguageManager.translate("MOTION GRAPH"), 7, 5, Glass.TEXT, true);
+            graphics.text(client.font, speed, width - 7 - client.font.width(speed), 5, 0xff8fe8ff, true);
+            graphics.fill(7, 56, width - 7, 57, 0x557fa1bd);
+            float stride = (width - 14f) / (layout.speedHistory.length - 1), prev = 0;
             for (int i = 0; i < layout.speedHistory.length; i++) {
                 float value = layout.speedHistory[(layout.speedCursor + i) % layout.speedHistory.length];
-                if (preview && value == 0) value = 2 + (float)(5 * Math.abs(Math.sin(i * .11)));
-                int bar = Math.round(Math.min(12f, value) / 12 * 23);
-                if (bar > 0) graphics.fill(6 + i * 2, 38 - bar, 7 + i * 2, 38, accent);
+                float y = 57 - Math.clamp(value, 0f, 12f) / 12 * 34;
+                if (i > 0) HudPrimitives.line(graphics, 7 + (i - 1) * stride, prev, 7 + i * stride, y, 1.5f, 0xf22ee3c7);
+                prev = y;
             }
         }
-
         private void armor(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
             if (client.player == null && !preview) return;
             panel(graphics, 0, 0, width, height);
@@ -516,11 +713,16 @@ public final class HudLayout {
                     net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET);
             var samples = List.of(net.minecraft.world.item.Items.DIAMOND_HELMET, net.minecraft.world.item.Items.DIAMOND_CHESTPLATE,
                     net.minecraft.world.item.Items.DIAMOND_LEGGINGS, net.minecraft.world.item.Items.DIAMOND_BOOTS);
+            boolean vertical = VibeFabric.HUD.armorDisplay.value().equals("Vertical");
             for (int i = 0; i < slots.size(); i++) {
                 var stack = client.player == null ? new net.minecraft.world.item.ItemStack(samples.get(i))
                         : client.player.getItemBySlot(slots.get(i));
                 if (stack.isEmpty() && preview) stack = new net.minecraft.world.item.ItemStack(samples.get(i));
-                if (!stack.isEmpty()) graphics.item(stack, 4 + 20 * i, 3);
+                if (!stack.isEmpty()) {
+                    int x = 5 + (vertical ? 0 : i * 18), y = 5 + (vertical ? i * 18 : 0);
+                    graphics.item(stack, x, y);
+                    graphics.itemDecorations(client.font, stack, x, y);
+                }
             }
         }
     }

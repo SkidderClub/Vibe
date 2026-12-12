@@ -1,10 +1,16 @@
 package dev.vibe.fabric.screen;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Option;
+import dev.vibe.hud.DashboardSettings;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -12,30 +18,34 @@ import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.MapColor;
 
 final class HudRadar {
     private static final Identifier MAP = Identifier.fromNamespaceAndPath("vibe", "hud/radar_map");
-    private static final int GRID = 33, INSET = 4;
-    private static final int SELF = 0xffeff8ff, FRIEND = 0xff66e5b3, TARGET = 0xffffa76e, PLAYER = 0xfff47585;
+    private static final int GRID = 128, INSET = 3;
+    private static final Identifier MASK = Identifier.fromNamespaceAndPath("vibe", "menu/radar_map");
+    private static final GuiPipeline TERRAIN = GuiPipeline.of(() -> RenderPipeline.builder()
+            .withLocation(MASK).withVertexShader("core/position_tex_color").withFragmentShader(MASK)
+            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+            .withCull(false).withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
+            .withPrimitiveTopology(PrimitiveTopology.QUADS).build());
 
-    final HudLayout.Element element = new HudLayout.Element("Radar", -2, 72, 112, 112, false);
-    private final Option mode = Option.choice("Mode", "Radar", "Radar", "Map");
-    private final Option range = Option.number("Range", 40, 16, 96, 4);
-    private final Option rotate = Option.toggle("Rotate with camera", true);
-    private final Option sweep = Option.toggle("Search sweep", true).when(() -> mode.value().equals("Radar"));
-    private final Option markers = Option.choice("Markers", "Dot", "Dot", "Head", "Square", "Arrow");
-    private final Option allies = Option.toggle("Team colors", true);
-    private final Option friends = Option.toggle("Friend markers", true);
-    private final Option markTargets = Option.toggle("Highlight targets", true);
-    private final List<Option> options = List.of(mode, range, rotate, sweep, markers, allies, friends, markTargets);
+    final HudLayout.Element element = new HudLayout.Element("Radar", 12, 60, 144, 144, false,
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Transparent");
+    private final DashboardSettings settings = new DashboardSettings(setting -> setting, element.name);
+    private final List<Option> options = settings.all.stream().map(Option::legacy).toList();
 
     private final int[] colors = new int[GRID * GRID], heights = new int[GRID * GRID];
     private ClientLevel world;
@@ -46,18 +56,26 @@ final class HudRadar {
 
     List<Option> options() { return options; }
 
+    void measure() {
+        int width = settings.width.getInt();
+        element.setSize(width, settings.mode.is("Map") && settings.mapCorners.getInt() == 100 ? width : settings.height.getInt());
+    }
+
+    private double distance() { return settings.range.getDouble() / settings.zoom.getDouble(); }
+
     void tick(Minecraft client) {
-        if (world != client.level || !element.enabled() || !mode.value().equals("Map")) {
+        boolean active = (element.enabled() || client.gui.screen() instanceof HudEditor) && settings.mode.is("Map");
+        if (world != client.level || !active) {
             if (ready) client.getTextureManager().release(MAP);
             ready = false;
             row = GRID;
             refresh = 0;
             world = client.level;
         }
-        if (world == null || client.player == null || !element.enabled() || !mode.value().equals("Map")) return;
-        int step = Math.max(1, (int)Math.ceil(range.number() * 2.85 / (GRID - 1)));
+        if (world == null || client.player == null || !active) return;
+        int step = Math.max(1, (int)Math.ceil(distance() * 2.9 / GRID));
         var pos = client.player.blockPosition();
-        boolean moved = !ready || mapStep != step || Math.abs(pos.getX() - mapX) >= step || Math.abs(pos.getZ() - mapZ) >= step;
+        boolean moved = !ready || mapStep != step || Math.abs(pos.getX() - mapX) >= 4 || Math.abs(pos.getZ() - mapZ) >= 4;
         if (row == GRID && (moved || refresh-- <= 0)) {
             scanStep = step;
             scanX = Math.floorDiv(pos.getX(), step) * step;
@@ -71,10 +89,11 @@ final class HudRadar {
             int x = scanX + (col - GRID / 2) * scanStep, z = scanZ + (row - GRID / 2) * scanStep;
             var chunk = world.getChunkSource().getChunk(x >> 4, z >> 4, ChunkStatus.FULL, false);
             int i = row * GRID + col;
-            colors[i] = 0xff152832;
+            colors[i] = 0;
             heights[i] = Integer.MIN_VALUE;
             if (chunk == null) continue;
             int y = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, x & 15, z & 15);
+            if (y < world.getMinY()) continue;
             sample.set(x, y, z);
             var color = chunk.getBlockState(sample).getMapColor(world, sample);
             if (color == MapColor.NONE) continue;
@@ -88,6 +107,7 @@ final class HudRadar {
         try (NativeImage image = new NativeImage(GRID, GRID, false)) {
             for (int z = 0; z < GRID; z++) for (int x = 0; x < GRID; x++) {
                 int i = z * GRID + x, y = heights[i], color = colors[i];
+                if (y == Integer.MIN_VALUE) { image.setPixel(x, z, 0); continue; }
                 int north = z > 0 ? heights[i - GRID] : y;
                 float shade = north == Integer.MIN_VALUE || y == Integer.MIN_VALUE ? 1f
                         : 1f + Math.clamp(y - north, -2, 2) * .075f;
@@ -107,77 +127,101 @@ final class HudRadar {
         ready = true;
     }
 
-    void draw(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
-        int size = element.baseWidth(), middle = size / 2;
-        float pixels = (middle - INSET - 3) / (float)range.number();
-        boolean map = mode.value().equals("Map");
-        float angle = rotate.on() && client.player != null ? (float)Math.toRadians(180 - client.player.getYRot()) : 0f;
-        if (!element.theme().equals("None")) Glass.field(graphics, Glass.Theme.from(element.theme()), 0, 0, size, size, false);
-        graphics.enableScissor(INSET, INSET, size - INSET, size - INSET);
+    void draw(GuiGraphicsExtractor g, Minecraft client, boolean preview) {
+        int w = element.baseWidth(), h = element.baseHeight();
+        float cx = w / 2f, cy = h / 2f;
+        float pixels = (float)(Math.min(w, h) / (2 * distance()));
+        boolean map = settings.mode.is("Map");
+        float angle = settings.rotate.isEnabled() && client.player != null ? (float)Math.toRadians(180 - client.player.getYRot()) : 0;
+        if (!map) HudOverlays.panel(g, element, settings, 0, 0, w, h, 1);
+        else if (settings.border.isEnabled() && !element.theme().equals("Transparent"))
+            Glass.roundOutline(g, 0, 0, w, h, Math.round(Math.min(w, h) * settings.mapCorners.getFloat() / 200),
+                    1, ClickThemeDesign.alpha(settings.accent.getArgb(), 90));
+        g.enableScissor(INSET, INSET, w - INSET, h - INSET);
         try {
-            if (map && ready && client.player != null && !preview) {
-                graphics.pose().pushMatrix().translate(middle, middle).rotate(angle);
-                int span = Math.max(1, Math.round(GRID * mapStep * pixels));
-                int x = (int)Math.round((mapX - client.player.getX()) * pixels - span / 2f);
-                int z = (int)Math.round((mapZ - client.player.getZ()) * pixels - span / 2f);
-                graphics.blit(GuiPipeline.TEXTURED, MAP, x, z, 0, 0, span, span, GRID, GRID, GRID, GRID);
-                graphics.pose().popMatrix();
-            } else if (map && preview) {
-                graphics.fill(INSET, INSET, size - INSET, size - INSET, 0xff485c3e);
-                for (int i = 0; i < 10; i++) graphics.fill(24 + i * 2, INSET + i * 9, 44 + i * 2, INSET + i * 9 + 9, 0xff406779);
-                graphics.fill(76, 64, 92, 83, 0xff958b67);
-            } else grid(graphics, middle, size);
-            if (preview) {
-                dot(graphics, middle - 17, middle - 23, FRIEND);
-                dot(graphics, middle + 25, middle + 14, TARGET);
-                dot(graphics, middle - 29, middle + 20, PLAYER);
-            } else if (client.player != null) {
-                for (var player : client.level.players()) {
-                    if (player == client.player || !player.isAlive() || player.isSpectator()) continue;
-                    double dx = player.getX() - client.player.getX(), dz = player.getZ() - client.player.getZ();
-                    if (dx * dx + dz * dz > (double)range.number() * range.number()) continue;
-                    int x = middle + (int)Math.round((dx * Math.cos(angle) - dz * Math.sin(angle)) * pixels);
-                    int z = middle + (int)Math.round((dx * Math.sin(angle) + dz * Math.cos(angle)) * pixels);
-                    boolean friendly = friends.on() && VibeFabric.FRIENDS.find(player.getGameProfile().name()) != null;
-                    int color = friendly || (allies.on() && client.player.isAlliedTo(player)) ? FRIEND
-                            : markTargets.on() && VibeFabric.HUD.recentTarget(player) ? TARGET : PLAYER;
-                    marker(graphics, x, z, color, player, angle);
+            if (!map) grid(g, w, h);
+            else if (ready && client.player != null && client.level == world) drawTerrain(g, client.player, w, h, pixels, angle);
+            else g.text(client.font, "Loading terrain…", 9, (int)cy - 4, 0xff9ca9bb, settings.shadow.isEnabled());
+            if (client.player != null && client.level != null) {
+                int drawn = 0;
+                double sin = Math.sin(angle), cos = Math.cos(angle);
+                double cutoff = Math.min(w, h) * .48;
+                for (var entity : client.level.entitiesForRendering()) {
+                    if (entity == client.player || entity.isRemoved()) continue;
+                    boolean player = entity instanceof Player && settings.players.isEnabled();
+                    if (!player && !(entity instanceof ItemEntity && settings.items.isEnabled())) continue;
+                    double dx = (entity.getX() - client.player.getX()) * pixels;
+                    double dz = (entity.getZ() - client.player.getZ()) * pixels;
+                    if (dx * dx + dz * dz > cutoff * cutoff) continue;
+                    if (++drawn > 128) break;
+                    int color = settings.accent.getArgb();
+                    if (entity instanceof Player other) {
+                        String name = other.getGameProfile().name();
+                        color = VibeFabric.FRIENDS.find(name) != null ? settings.friends.getArgb()
+                                : VibeFabric.TARGETS.isPriority(name) ? settings.targets.getArgb() : settings.hostile.getArgb();
+                    }
+                    marker(g, cx + (float)(dx * cos - dz * sin), cy + (float)(dx * sin + dz * cos), color,
+                            entity instanceof AbstractClientPlayer p ? p : null, angle + (float)Math.toRadians(entity.getYRot()));
+                }
+            } else if (preview) {
+                marker(g, cx - 22, cy - 31, settings.friends.getArgb(), null, (float)Math.toRadians(45));
+                marker(g, cx + 36, cy + 12, settings.targets.getArgb(), null, (float)Math.toRadians(210));
+            }
+            float heading = settings.rotate.isEnabled() || client.player == null ? 180 : client.player.getYRot();
+            marker(g, cx, cy, settings.accent.getArgb(), null, (float)Math.toRadians(heading));
+        } finally { g.disableScissor(); }
+    }
+
+    private void drawTerrain(GuiGraphicsExtractor g, Player player, int w, int h, float pixels, float angle) {
+        int width = w - 2 * INSET, height = h - 2 * INSET;
+        float span = GRID * mapStep;
+        int offsetX = Math.clamp((int)Math.round(128 + (player.getX() - mapX) * 512 / span), 0, 255);
+        int offsetZ = Math.clamp((int)Math.round(128 + (player.getZ() - mapZ) * 512 / span), 0, 255);
+        int scale = Math.clamp(Math.round(4096 * Math.min(width, height) / (span * pixels)), 1, 65279);
+        int state = ((scale >>> 8) + 1) << 24 | offsetX << 16 | offsetZ << 8 | scale & 255;
+        float u = Math.floorMod(Math.round((float)Math.toDegrees(angle) * 4), 1440) + .25f;
+        float v = settings.mapCorners.getInt() + .25f;
+        g.blit(TERRAIN, MAP, INSET, INSET, u * 2 * width, v * 2 * height, width, height,
+                width, height, 2 * width, 2 * height, state);
+    }
+
+    private void grid(GuiGraphicsExtractor g, int w, int h) {
+        int cx = w / 2, cy = h / 2, size = Math.min(w, h);
+        g.fill(4, cy, w - 4, cy + 1, 0x253f607b);
+        g.fill(cx, 4, cx + 1, h - 4, 0x253f607b);
+        for (int ring = 1; ring <= 3; ring++) HudPrimitives.ring(g, cx, cy, Math.round(size * .145f * ring), 0x383e607d);
+        if (!settings.sweep.isEnabled()) return;
+        double angle = System.nanoTime() * .8e-9;
+        float radius = size * .47f;
+        for (int i = 0; i <= 32; i++) {
+            double sweep = angle - .65 + i * .65 / 32;
+            HudPrimitives.line(g, cx, cy, cx + (float)Math.cos(sweep) * radius, cy + (float)Math.sin(sweep) * radius,
+                    Math.max(1f, radius * .021f), ClickThemeDesign.alpha(settings.accent.getArgb(), i * 48 / 32));
+        }
+    }
+
+    private void marker(GuiGraphicsExtractor g, float x, float y, int color, AbstractClientPlayer player, float rotation) {
+        float size = settings.markerSize.getFloat();
+        if (settings.mode.is("Map")) {
+            float halfW = element.baseWidth() * .5f - INSET, halfH = element.baseHeight() * .5f - INSET;
+            float radius = Math.min(halfW, halfH) * settings.mapCorners.getFloat() / 100;
+            float dx = Math.abs(x - halfW - INSET) - halfW + radius;
+            float dy = Math.abs(y - halfH - INSET) - halfH + radius;
+            if (Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - radius > -size) return;
+        }
+        g.pose().pushMatrix().translate(x, y).scale(size / 10);
+        try {
+            if (settings.markers.is("Head") && player != null)
+                PlayerFaceExtractor.extractRenderState(g, player.getSkin(), -10, -10, 20);
+            else if (settings.markers.is("Head") || settings.markers.is("Dot")) Glass.round(g, -5, -5, 10, 10, 5, color);
+            else {
+                g.pose().rotate(rotation);
+                if (settings.markers.is("Square")) g.fill(-5, -5, 5, 5, color);
+                else for (int row = -6; row < 10; row++) {
+                    int half = Math.max(1, Math.round((10 - row) * .4f));
+                    g.fill(-half, row, half, row + 1, color);
                 }
             }
-            float heading = rotate.on() ? 0f : client.player == null ? 0f : (float)Math.toRadians(client.player.getYRot() + 180);
-            HudPrimitives.arrow(graphics, middle, middle, heading, SELF);
-        } finally { graphics.disableScissor(); }
-    }
-
-    private void grid(GuiGraphicsExtractor graphics, int middle, int size) {
-        graphics.fill(INSET, middle, size - INSET, middle + 1, 0x5987a8be);
-        graphics.fill(middle, INSET, middle + 1, size - INSET, 0x5987a8be);
-        for (int ring = 1; ring <= 3; ring++) HudPrimitives.ring(graphics, middle, middle, ring * (middle - 7) / 3, 0x5987a8be);
-        if (!mode.value().equals("Radar") || !sweep.on()) return;
-        float angle = System.nanoTime() % 3_900_000_000L / 3_900_000_000f * (float)(Math.PI * 2);
-        for (int i = 0; i < 10; i++) {
-            float sweepAngle = angle - .028f * i;
-            float radius = middle - 7;
-            HudPrimitives.line(graphics, middle, middle, middle + (float)Math.sin(sweepAngle) * radius,
-                    middle - (float)Math.cos(sweepAngle) * radius, 1, (0x8d - i * 11) << 24 | 0x7dffcf);
-        }
-    }
-
-    private void marker(GuiGraphicsExtractor graphics, int x, int z, int color, Player player, float rotation) {
-        switch (markers.value()) {
-            case "Head" -> {
-                if (player instanceof AbstractClientPlayer p) PlayerFaceExtractor.extractRenderState(graphics, p.getSkin(), x - 3, z - 3, 6);
-                else dot(graphics, x, z, color);
-                graphics.fill(x - 3, z + 3, x + 3, z + 4, color);
-            }
-            case "Square" -> graphics.fill(x - 2, z - 2, x + 2, z + 2, color);
-            case "Arrow" -> HudPrimitives.arrow(graphics, x, z, (float)Math.toRadians(player.getYRot() + 180) + rotation, color);
-            default -> dot(graphics, x, z, color);
-        }
-    }
-
-    private static void dot(GuiGraphicsExtractor graphics, int x, int y, int color) {
-        graphics.fill(x - 2, y - 1, x + 3, y + 2, color);
-        graphics.fill(x - 1, y - 2, x + 2, y + 3, color);
+        } finally { g.pose().popMatrix(); }
     }
 }

@@ -349,7 +349,13 @@ public final class ClientSettings {
             JsonObject settings = data.has("settings") && data.get("settings").isJsonObject()
                     ? data.getAsJsonObject("settings") : new JsonObject();
             for (Option option : module.options()) {
-                settings.add(option.label(), writeOption(option));
+                JsonElement value = writeOption(option);
+                if (espModule(modules, module) != null && option.multi() && settings.get(option.label()) instanceof JsonArray oldModes
+                        && value instanceof JsonArray savedModes) {
+                    for (JsonElement entry : oldModes)
+                        if (entry.isJsonPrimitive() && !option.choices().contains(entry.getAsString())) savedModes.add(entry.deepCopy());
+                }
+                settings.add(option.label(), value);
             }
             data.add("settings", settings);
             if (module == modules.client.chatter) saveChatterRules(data);
@@ -374,6 +380,7 @@ public final class ClientSettings {
             if (withVisuals && hud != null && root.has("hud") && root.get("hud").isJsonObject()) {
                 hud.fromJson(root.getAsJsonObject("hud"));
             }
+            boolean modernMusic = false;
             if (root.has("modules") && root.get("modules").isJsonArray()) {
                 for (JsonElement element : root.getAsJsonArray("modules")) {
                     if (!element.isJsonObject()) continue;
@@ -386,13 +393,29 @@ public final class ClientSettings {
                     if (local && module == modules.client.chatter) restoreChatterRules(data);
                     if (data.has("settings") && data.get("settings").isJsonObject()) {
                         JsonObject settings = data.getAsJsonObject("settings");
+                        if (module == modules.client.music) modernMusic = settings.has("HUD Width");
                         if (module == modules.client.hud && hud != null) {
                             hud.applyLegacySettings(root.get("hud"), settings);
                         }
+                        if (module == modules.visuals.ambience && !settings.has("Effects") && settings.has("Time ticks")) {
+                            settings = adaptOldAmbience(settings);
+                        }
+                        var esp = espModule(modules, module);
+                        if (esp != null && !settings.has(esp.modes.label()))
+                            settings = adaptEsp(settings, esp);
                         for (Option option : module.options()) {
                             JsonElement saved = settings.get(option.label());
+                            if (saved == null && option == modules.chests.chest.distance) saved = settings.get("Range");
                             if (saved == null && option.multi() && "Modes".equals(option.label())) {
                                 saved = settings.get("Mode");
+                            }
+                            if (saved == null && module == modules.visuals.chunkAnimation) {
+                                saved = settings.get(switch (option.label()) {
+                                    case "Animation" -> "Mode";
+                                    case "Duration (ms)" -> "Duration ms";
+                                    case "Distance" -> "Rise height";
+                                    default -> option.label();
+                                });
                             }
                             if (saved != null) readOption(option, saved);
                         }
@@ -405,16 +428,100 @@ public final class ClientSettings {
                     }
                 }
             }
+            if (local && withVisuals && !modernMusic && root.get("hud") instanceof JsonObject layout
+                    && layout.get("hud.music") instanceof JsonObject card && card.get("options") instanceof JsonObject options) {
+                importMusicCard(modules, options, card.get("shown"));
+            }
             return true;
         } finally {
             loading = false;
         }
     }
 
+    // Early Fabric builds drove playback exclusively from the card, independent of the module.
+    private static void importMusicCard(Modules modules, JsonObject card, JsonElement shown) {
+        if (!card.has("Source")) return;
+        var music = modules.client.music;
+        String source = getString(card, "Source", "System media");
+        boolean radio = List.of("Groove Salad", "Drone Zone", "Secret Agent").contains(source);
+        for (Option option : music.options()) {
+            switch (option.label()) {
+                case "Media HUD" -> option.set("On");
+                case "Radio" -> option.set(radio ? "On" : "Off");
+                case "Radio Station" -> { if (radio) option.set(source); }
+                case "System Media" -> option.set("On");
+                case "Volume Display" -> readOption(option, card.get("Audio spectrum"));
+                case "Cover Art" -> readOption(option, card.get("Cover art"));
+                case "Track Progress" -> readOption(option, card.get("Track progress"));
+                case "Hide When Idle" -> readOption(option, card.get("Hide when idle"));
+                case "Radio Volume" -> readOption(option, card.get("Radio volume"));
+                case "Radio Reconnect" -> readOption(option, card.get("Radio reconnect"));
+            }
+        }
+        readOption(music.enabled(), shown);
+    }
+
     private static boolean isVisualModule(Modules modules, Module module) {
         return "Visual".equalsIgnoreCase(module.category())
                 || module == modules.clickGui
                 || module == modules.client.hud;
+    }
+
+    private static Modules.Esp espModule(Modules modules, Module module) {
+        if (module == modules.players.module) return modules.players;
+        if (module == modules.chests.module) return modules.chests;
+        if (module == modules.items.module) return modules.items;
+        return null;
+    }
+
+    private static JsonObject adaptEsp(JsonObject old, Modules.Esp esp) {
+        if (!old.has("Overlays") && Modules.Esp.SHADER_MODES.stream().noneMatch(old::has)) return old;
+        var adapted = old.deepCopy();
+        var modes = new JsonArray();
+        var overlays = old.get("Overlays");
+        if (overlays instanceof JsonArray entries) {
+            for (var entry : entries) if (entry.isJsonPrimitive()) modes.add(entry.getAsString());
+        } else if (overlays instanceof JsonPrimitive value) {
+            for (String entry : value.getAsString().split(",")) modes.add(entry);
+        } else if (Modules.Esp.SHADER_MODES.stream().noneMatch(mode -> getString(old, mode, "").matches("(?i)on|true"))) {
+            modes.add("3D");
+        }
+        for (String mode : Modules.Esp.SHADER_MODES) {
+            if (getString(old, mode, "").matches("(?i)on|true")) modes.add(mode);
+        }
+        adapted.add(esp.modes.label(), modes);
+        return adapted;
+    }
+
+    private static JsonObject adaptOldAmbience(JsonObject old) {
+        JsonObject settings = old.deepCopy();
+        JsonArray effects = new JsonArray();
+        for (String name : List.of("Time", "Weather", "Fog", "Fireflies", "Custom Moon", "Custom Sun", "Shooting Stars", "Polar Lights", "Shine")) {
+            String former = old.keySet().stream().filter(key -> key.equalsIgnoreCase(name)).findFirst().orElse("");
+            String value = getString(old, former, "");
+            if (value.equalsIgnoreCase("On") || value.equalsIgnoreCase("true")) effects.add(name);
+        }
+        settings.add("Effects", effects);
+        settings.addProperty("Time", Math.round(getInt(old, "Time ticks", 6000) / 1000f));
+        String weather = getString(old, "Weather mode", "Clear");
+        settings.addProperty("Weather Mode", weather.equals("Clear") ? "Sun" : weather);
+        settings.addProperty("Weather Strength", .8);
+        settings.addProperty("Firefly Count", getInt(old, "Firefly count", 16));
+        settings.addProperty("End Distance", getInt(old, "Fog distance", 45));
+        settings.addProperty("Start Distance", Math.round(getInt(old, "Fog distance", 45) * .36f));
+        String palette = getString(old, "Fog color mode", "Love");
+        settings.addProperty("Color Mode", palette.equals("Love") ? "Love" : "Custom");
+        settings.addProperty("Color Opacity", getInt(old, "Fog tint", 55));
+        int first = dev.vibe.fabric.module.VisualModules.tint(getString(old, "Fog color", "Cyan"));
+        int second = palette.equals("Static") ? first : dev.vibe.fabric.module.VisualModules.tint(getString(old, "Fog fade color", "Violet"));
+        settings.addProperty("Primary Color", first);
+        settings.addProperty("Secondary Color", second);
+        for (String body : List.of("Sun", "Moon")) {
+            settings.addProperty(body + " Color",
+                    dev.vibe.fabric.module.VisualModules.tint(getString(old, body + " color", body.equals("Sun") ? "Amber" : "Cyan")));
+            settings.addProperty(body + " Size", getInt(old, body + " size", body.equals("Sun") ? 115 : 130) / 100.0);
+        }
+        return settings;
     }
 
     private static Module findModule(Modules modules, String savedId) {
@@ -558,15 +665,58 @@ public final class ClientSettings {
             String former = data.getProperty("break_progress." + key);
             if (former != null) data.putIfAbsent("breakprogress." + key, former);
         }
+        if (!data.containsKey("ambience.effects") && data.containsKey("ambience.time_ticks")) {
+            JsonObject old = new JsonObject();
+            for (String label : List.of("Time", "Time ticks", "Weather", "Weather mode", "Fog", "Fog color mode", "Fog color", "Fog fade color",
+                    "Fog tint", "Fog distance", "Custom sun", "Sun color", "Sun size", "Custom moon", "Moon color", "Moon size", "Fireflies",
+                    "Firefly count", "Shooting stars", "Polar lights", "Shine")) {
+                String value = data.getProperty("ambience." + Modules.key(label));
+                if (value != null) old.addProperty(label, value);
+            }
+            JsonObject migrated = adaptOldAmbience(old);
+            for (Option option : modules.visuals.ambience.options()) {
+                String key = "ambience." + Modules.key(option.label());
+                if (!migrated.has(option.label())) continue;
+                readOption(option, migrated.get(option.label()));
+                data.setProperty(key, option.value());
+            }
+        }
         if (!data.containsKey("settings.units")) {
             convertPercent(data, "aspect_ratio.ratio_×_100", "aspect_ratio.custom_ratio");
             convertPercent(data, "saturation.saturation", "saturation.saturation");
             convertPercent(data, "motionblur.strength", "motionblur.strength");
         }
+        for (String[] keys : List.of(new String[]{"mode", "animation"}, new String[]{"duration_ms", "duration_(ms)"},
+                new String[]{"rise_height", "distance"})) {
+            String former = data.getProperty("chunkanimation." + keys[0]);
+            if (former != null) data.putIfAbsent("chunkanimation." + keys[1], former);
+        }
+        for (var esp : List.of(modules.players, modules.chests, modules.items)) {
+            String prefix = esp.module.key() + ".";
+            String newKey = prefix + Modules.key(esp.modes.label());
+            if (data.containsKey(newKey)) continue;
+            var old = new JsonObject();
+            for (String label : java.util.stream.Stream.concat(java.util.stream.Stream.of("Overlays"), Modules.Esp.SHADER_MODES.stream()).toList()) {
+                String value = data.getProperty(prefix + Modules.key(label));
+                if (value != null) old.addProperty(label, value);
+            }
+            var migrated = adaptEsp(old, esp);
+            if (migrated.has(esp.modes.label())) {
+                readOption(esp.modes, migrated.get(esp.modes.label()));
+                data.setProperty(newKey, esp.modes.value());
+            }
+        }
         loading = true;
         try {
             modules.visitSettings(setting -> setting.read(data));
             if (hud != null) hud.load(data);
+            if (!data.containsKey("music.hud_width") && data.containsKey("hud.music.Source")) {
+                JsonObject card = new JsonObject();
+                for (String key : data.stringPropertyNames()) {
+                    if (key.startsWith("hud.music.")) card.addProperty(key.substring("hud.music.".length()), data.getProperty(key));
+                }
+                importMusicCard(modules, card, card.get("shown"));
+            }
         } finally {
             loading = false;
         }

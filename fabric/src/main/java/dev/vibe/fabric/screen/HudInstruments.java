@@ -1,9 +1,9 @@
 package dev.vibe.fabric.screen;
 
 import dev.vibe.fabric.VibeFabric;
-import dev.vibe.fabric.mixin.DestroyProgressAccess;
+import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
-import java.awt.Color;
+import dev.vibe.hud.DashboardSettings;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,26 +21,24 @@ final class HudInstruments {
     private static final Pattern TIMER = Pattern.compile("^(?:Next Event:\\s*)?(.+?)\\s*(?:\\s+in\\b:?|:|\\s)\\s*(\\d{1,3}:[0-5]\\d(?::[0-5]\\d)?|\\d{1,3}s)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern EVENT = Pattern.compile("^(?:(?:diamond|emerald)(?: generator)?(?:\\s+(?:[ivx]+|upgrade))?|(?:chest\\s+)?refills?|bed(?:s)? (?:gone|break|destruction)|sudden death|more dragons|doom|game (?:end|over)|(?:game |match )?starts?|starting|deathmatch|border(?: shrink)?|(?:next )?wave(?: \\d+)?|next (?:minor|major)(?: event)?)$", Pattern.CASE_INSENSITIVE);
 
-    final HudLayout.Element bar = new HudLayout.Element("Bar", -1, 120, 100, 4, true,
-            "None", "None", "Lavalamp", "LiquidGlass", "Vibe", "Skeet");
-    final HudLayout.Element candle = new HudLayout.Element("Candle", 10, 78, 40, 67, false,
-            "None", "None", "Lavalamp", "LiquidGlass", "Vibe", "Skeet");
-    final HudLayout.Element bindList = new HudLayout.Element("Keybind List", 8, 118, 150, 61, false);
-    final HudLayout.Element countdown = new HudLayout.Element("Match Countdowns", -2, 55, 134, 54, false,
+    private final HudProgress progress = new HudProgress();
+    final HudLayout.Element bar = progress.element;
+    final HudLayout.Element candle = new HudLayout.Element("Candle", 12, 190, 60, 88, false,
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Transparent");
+    final HudLayout.Element bindList = new HudLayout.Element("Keybind List", 12, 290, 210, 45, false,
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp");
+    final HudLayout.Element countdown = new HudLayout.Element("Match Countdowns", 12, 110, 164, 82, false,
             "Skeet", "Skeet", "Vibe", "Lavalamp", "LiquidGlass", "Adjust");
 
-    private final Option barWidth = Option.number("Width", 100, 48, 260, 2);
-    private final Option barHeight = Option.number("Height", 4, 2, 24, 1);
-    private final Option barRound = Option.number("Rounding", 0, 0, 12, 1);
-    private final Option barOutline = Option.toggle("Outline", false);
-    private final Option barGlow = Option.toggle("Glow", false);
-    private final Option barPercent = Option.toggle("Show percentage", true);
-    private final Option barColors = Option.choice("Color", "Static", "Static", "Fade", "Rainbow");
-    private final Option flameColor = Option.choice("Flame", "Amber", "Amber", "Mint", "Lavender", "Ember");
-    private final Option flameBend = Option.number("Camera response", 100, 0, 200, 10);
-    private final Option countdownRows = Option.number("Maximum timers", 3, 1, 5, 1);
-    private final Option bindUnassigned = Option.toggle("Unassigned keys", false);
-
+    private final DashboardSettings wax = new DashboardSettings(s -> s, candle.name);
+    private final DashboardSettings binds = new DashboardSettings(s -> s, bindList.name);
+    private final DashboardSettings clock = new DashboardSettings(s -> s, countdown.name);
+    private final List<Option> candleOptions = wax.all.stream().map(Option::legacy).toList();
+    private final List<Option> bindOptions = binds.all.stream().map(Option::legacy).toList();
+    private final List<Option> timerOptions = clock.all.stream().map(Option::legacy).toList();
+    private List<Module> bound = List.of();
+    private List<Countdown> visible = List.of();
+    private long measuredAt;
     private float oldYaw, oldPitch, bend, velocity;
     private ClientLevel world;
     private int boardTicks;
@@ -48,18 +46,32 @@ final class HudInstruments {
     private java.util.Map<String, Countdown> timers = java.util.Map.of();
 
     List<Option> options(HudLayout.Element element) {
-        if (element == bar) return List.of(barWidth, barHeight, barRound, barOutline, barGlow, barPercent, barColors);
-        if (element == candle) return List.of(flameColor, flameBend);
-        if (element == countdown) return List.of(countdownRows);
-        if (element == bindList) return List.of(bindUnassigned);
+        if (element == bar) return progress.options;
+        if (element == candle) return candleOptions;
+        if (element == countdown) return timerOptions;
+        if (element == bindList) return bindOptions;
         return List.of();
     }
 
-    void updateBounds() {
-        bar.setSize(barWidth.number(), barHeight.number() + (barPercent.on() ? 11 : 0));
-        countdown.setSize(134, 8 + countdownRows.number() * 15);
+    void measure(Minecraft client, boolean preview) {
+        progress.measure(client, preview);
+        if (bindList.enabled() || preview) {
+            bound = VibeFabric.bindableModules().stream()
+                    .filter(m -> !binds.onlyEnabled.isEnabled() || m.active())
+                    .filter(m -> !VibeFabric.moduleKey(m).equals(com.mojang.blaze3d.platform.InputConstants.UNKNOWN))
+                    .sorted(Comparator.comparing(Module::name, String.CASE_INSENSITIVE_ORDER)).toList();
+            bindList.setSize(binds.width.getInt(), 26 + Math.max(1, Math.min(binds.bindLimit.getInt(), bound.size())) * 19);
+        }
+        if (!countdown.enabled() && !preview) return;
+        measuredAt = millis();
+        var rows = preview ? List.of(new Countdown("Chest refill", 48, measuredAt + 48000),
+                new Countdown("Diamond II", 154, measuredAt + 154000),
+                new Countdown("Sudden death", 433, measuredAt + 433000)) : timers.values();
+        visible = rows.stream().filter(timer -> timer.deadline > measuredAt - 1000)
+                .sorted(Comparator.comparingLong(Countdown::deadline)).limit(clock.rows.getInt()).toList();
+        boolean adjust = countdown.theme().equals("Adjust");
+        countdown.setSize(clock.width.getInt(), (adjust ? 20 : 24) + visible.size() * (adjust ? 15 : 18) + 4);
     }
-
     void tick(Minecraft client) {
         if (client.level != world) {
             world = client.level;
@@ -109,96 +121,93 @@ final class HudInstruments {
     }
 
     boolean draw(GuiGraphicsExtractor graphics, Minecraft client, HudLayout.Element element, boolean preview) {
-        if (element == bar) drawBar(graphics, client, preview);
+        if (element == bar) progress.draw(graphics, client);
         else if (element == candle) drawCandle(graphics, preview);
-        else if (element == bindList) drawBinds(graphics, client);
-        else if (element == countdown) drawCountdowns(graphics, client, preview);
+        else if (element == bindList) drawBinds(graphics, client, preview);
+        else if (element == countdown) drawCountdowns(graphics, client);
         else return false;
         return true;
     }
 
-    private void drawBar(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
-        float progress = preview ? .68f : client.gameMode == null || !client.gameMode.isDestroying() ? 0
-                : ((DestroyProgressAccess)client.gameMode).vibe$progress();
-        if (progress <= 0f) return;
-        int w = barWidth.number(), h = barHeight.number(), r = barRound.number();
-        int fill = Math.round(Math.clamp(progress, 0f, 1f) * w);
-        if (!bar.theme().equals("None")) HudPrimitives.surface(graphics, bar, -3, -3, w + 6, bar.baseHeight() + 6);
-        if (barOutline.on()) Glass.round(graphics, -1, -1, w + 2, h + 2, r + 1, 0xaaf2efff);
-        Glass.round(graphics, 0, 0, w, h, r, 0xc0182130);
-        int color = barColors.value().equals("Rainbow") ? Color.HSBtoRGB((millis() % 6000L) / 6000f, .55f, 1f) : 0xff77bbff;
-        if (barGlow.on() && fill > 2) Glass.round(graphics, -2, -2, fill + 4, h + 4, r + 2, HudPrimitives.alpha(color, .27f));
-        if (fill > 0) {
-            Glass.round(graphics, 0, 0, fill, h, r, color);
-            if (barColors.value().equals("Fade") && h >= 4 && fill > 4)
-                graphics.fillGradient(2, 1, fill - 2, h - 1, color, 0xffad80ff);
-        }
-        if (barPercent.on()) HudTypography.center(graphics, Math.round(progress * 100) + "%", 0, h + 1, w, 9, Glass.TEXT);
+    private void drawCandle(GuiGraphicsExtractor g, boolean preview) {
+        HudOverlays.panel(g, candle, wax, 0, 0, 60, 88, 1);
+        HudPrimitives.roundedGradient(g, 19, 41, 22, 36, 4, 0xffe1d5be, 0xffa59883);
+        Glass.round(g, 18, 38, 24, 7, 3, 0xfff1e3c8);
+        g.fill(29, 33, 31, 40, 0xff38322d);
+        float lean = (preview ? (float)Math.sin(System.nanoTime() / 1e9) * .15f : bend) * wax.flameStrength.getFloat();
+        for (int i = 3; i >= 0; i--)
+            flame(g, 10 + i * 3, 24 + i * 2, lean, wax.flame.getArgb(), i == 0 ? .9f : .06f);
+        flame(g, 5, 16, lean, 0xfffff5bf, .95f);
     }
 
-    private void drawCandle(GuiGraphicsExtractor graphics, boolean preview) {
-        HudPrimitives.surface(graphics, candle, 0, 0, 40, 67);
-        Glass.round(graphics, 8, 35, 24, 30, 4, 0xffa99a7c);
-        graphics.fillGradient(10, 36, 30, 63, 0xffffe8bb, 0xffbfac88);
-        Glass.round(graphics, 8, 33, 24, 6, 3, 0xfff0e2bf);
-        graphics.fill(19, 28, 21, 35, 0xff3c3430);
-        double time = System.nanoTime() / 1e9;
-        float sway = (preview ? (float)Math.sin(time * 2) * .18f : bend) * flameBend.number() / 100f;
-        int color = switch (flameColor.value()) {
-            case "Mint" -> 0xff69eeab;
-            case "Lavender" -> 0xffba95fe;
-            case "Ember" -> 0xffff754d;
-            default -> 0xffffad49;
-        };
-        int height = 23 + Math.round((float)Math.sin(time * 7) * 2f);
-        for (int layer = 3; layer >= 0; layer--) for (int i = 0; i < height + layer * 2; i++) {
-            float t = i / (float)(height + layer * 2);
-            int x = 20 + Math.round(sway * height * t * t);
-            int r = Math.max(1, Math.round((5.5f + layer * 2) * (float)Math.sqrt(t * (1 - t)) * (2.35f - t)));
-            graphics.fill(x - r, 31 - i, x + r + 1, 32 - i, HudPrimitives.alpha(color, layer == 0 ? .92f : .07f));
-            if (layer == 0 && t < .66f) {
-                int core = Math.max(1, r / 2);
-                graphics.fill(x - core, 31 - i, x + core + 1, 32 - i, 0xffffefd3);
+    private static void flame(GuiGraphicsExtractor g, int width, int height, float lean, int color, float opacity) {
+        int tint = HudPrimitives.alpha(color, opacity);
+        for (int i = 0; i < height; i++) {
+            float t = (i + .5f) / height;
+            float mid = 30 + lean * height * t * t;
+            float radius = width * (float)Math.sqrt(t * (1 - t)) * (.9f - .6f * t);
+            g.fill(Math.round(mid - radius), 33 - i, Math.round(mid + radius), 34 - i, tint);
+        }
+    }
+
+    private void drawBinds(GuiGraphicsExtractor g, Minecraft client, boolean preview) {
+        int w = bindList.baseWidth(), ink = binds.text.getArgb(), accent = binds.accent.getArgb();
+        boolean shadow = binds.shadow.isEnabled();
+        var font = client.font;
+        HudOverlays.panel(g, bindList, binds, 0, 0, w, bindList.baseHeight(), 1);
+        g.text(font, "Keybinds", 10, 8, ink, shadow);
+        String count = Integer.toString(bound.size());
+        g.text(font, count, w - 10 - font.width(count), 8, accent, shadow);
+        g.fill(9, 21, w - 9, 22, ClickThemeDesign.alpha(accent, 0x65));
+        if (bound.isEmpty()) {
+            g.text(font, Glass.fit(font, preview ? "Bound modules appear here" : "No active keybinds", w - 20),
+                    10, 30, 0xff9ca9ab, shadow);
+        }
+        for (int i = 0; i < Math.min(binds.bindLimit.getInt(), bound.size()); i++) {
+            Module module = bound.get(i);
+            int y = 28 + i * 19, right = w - 10;
+            if (binds.bindStatus.isEnabled()) {
+                String status = module.active() ? "On" : "Off";
+                right -= font.width(status);
+                g.text(font, status, right, y + 2, module.active() ? accent : 0xff84909e, shadow);
+                right -= 10;
             }
+            var key = Glass.fit(font, VibeFabric.moduleKeyLabel(module), Math.max(12, right - 50));
+            int kw = font.width(key) + 10;
+            Glass.round(g, right - kw, y - 1, kw, 14, bindList.theme().equals("Skeet") ? 1 : 4, 0x403d4b60);
+            g.text(font, key, right - kw + 5, y + 2, ink, shadow);
+            g.text(font, font.plainSubstrByWidth(module.name(), Math.max(8, right - kw - 20)), 10, y + 2, ink, shadow);
         }
     }
 
-    private void drawBinds(GuiGraphicsExtractor graphics, Minecraft client) {
-        var keys = VibeFabric.keybinds().stream().filter(key -> bindUnassigned.on() || !key.isUnbound()).toList();
-        if (keys.isEmpty()) return;
-        int width = bindList.baseWidth();
-        HudPrimitives.surface(graphics, bindList, 0, 0, width, 8 + keys.size() * 16);
-        int y = 6;
-        for (var key : keys) {
-            String name = net.minecraft.network.chat.Component.translatable(key.getName()).getString();
-            String binding = key.getTranslatedKeyMessage().getString();
-            int right = width - HudTypography.width(binding) - 8;
-            Glass.round(graphics, right - 4, y - 2, width - right, 12, 3, 0x517289a0);
-            HudTypography.draw(graphics, binding, right, y, Glass.TEXT);
-            HudTypography.fit(graphics, name, 6, y, right - 12, Glass.MUTED);
-            y += 16;
-        }
-    }
-
-    private void drawCountdowns(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
-        long now = millis();
-        List<Countdown> visible = preview ? List.of(new Countdown("Chest refill", 48, now + 48000),
-                new Countdown("Diamond II", 154, now + 154000)) : timers.values().stream()
-                .filter(timer -> timer.deadline > now - 1000).sorted(Comparator.comparingLong(Countdown::deadline))
-                .limit(countdownRows.number()).toList();
+    private void drawCountdowns(GuiGraphicsExtractor g, Minecraft client) {
         if (visible.isEmpty()) return;
-        int width = countdown.baseWidth();
-        HudPrimitives.surface(graphics, countdown, 0, 0, width, 8 + 15 * visible.size());
+        var font = client.font;
+        boolean adjust = countdown.theme().equals("Adjust"), shadow = clock.shadow.isEnabled();
+        int w = countdown.baseWidth(), h = countdown.baseHeight(), header = adjust ? 20 : 24, step = adjust ? 15 : 18;
+        int accent = clock.accent.getArgb(), ink = clock.text.getArgb(), rail = ClickThemeDesign.alpha(accent, 80);
+        HudOverlays.panel(g, countdown, clock, 0, 0, w, h, 1);
+        int x = (w - font.width(countdown.name) - 14) / 2, cy = (header - 2) / 2;
+        Glass.roundOutline(g, x, cy - 4, 8, 8, 4, 1, accent);
+        HudPrimitives.line(g, x + 4, cy - 2, x + 4, cy, 1f, accent);
+        HudPrimitives.line(g, x + 4, cy, x + 5.5f, cy + 1, 1f, accent);
+        g.text(font, countdown.name, x + 14, cy - font.lineHeight / 2, ink, shadow);
+        g.fill(8, header - 3, w - 8, header - 2, rail);
         for (int i = 0; i < visible.size(); i++) {
             Countdown entry = visible.get(i);
-            long left = Math.max(0, (entry.deadline - now + 999) / 1000);
+            long left = Math.max(0, (entry.deadline - measuredAt + 999) / 1000);
             String time = String.format(Locale.ROOT, "%d:%02d", left / 60, left % 60);
-            int x = width - client.font.width(time) - 6, y = 6 + i * 15;
-            graphics.text(client.font, Glass.fit(client.font, entry.label, x - 12), 6, y, Glass.TEXT, false);
-            graphics.text(client.font, time, x, y, left < 15 ? 0xffffa76e : 0xffabdefb, false);
+            int row = header + i * step;
+            if (adjust) {
+                g.fill(7, row + 1, w - 7, row + step, 0x2a07070d);
+                g.fill(7, row + 2, 9, row + step - 1, rail);
+            }
+            int timeX = w - 11 - font.width(time), textX = adjust ? 15 : 12, y = row + (step - font.lineHeight) / 2;
+            g.text(font, Glass.fit(font, entry.label, timeX - textX - 8), textX, y, ink, shadow);
+            g.text(font, time, timeX, y, accent, shadow);
         }
+        if (adjust) g.fill(4, h - 2, w - 4, h - 1, accent);
     }
-
     private static String clean(String value) {
         String stripped = net.minecraft.ChatFormatting.stripFormatting(value);
         return stripped == null ? "" : stripped.replace('\u00a0', ' ').trim().replaceAll("\\s+", " ");

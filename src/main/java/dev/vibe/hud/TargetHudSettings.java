@@ -17,9 +17,9 @@ public final class TargetHudSettings {
 
     public TargetHudSettings(Function<Setting<?>,Setting<?>> register) {
         mode=add(register,new ModeSetting("Target HUD Mode","Novoline","Diablo","Adjust","Novoline","Tenacity","Zeroday","Rise","LiquidGlass","Lavalamp","ThunderHack","NurikZapen","NurikZapen Mini","CelkaPasta","LiquidBounce"));
-        originalColours=add(register,new BooleanSetting("Target HUD Original Theme Colours",true,()->UpstreamTargetHuds.supports(mode.getValue())||mode.is("Adjust")));
+        originalColours=add(register,new BooleanSetting("Target HUD Original Theme Colours",true,()->supportsUpstream(mode.getValue())||mode.is("Adjust")));
         thunderImage=add(register,new BooleanSetting("Target HUD ThunderHack Image",true,()->mode.is("ThunderHack")));
-        upstreamHealth=add(register,new ModeSetting("Target HUD Health Display","HP",()->UpstreamTargetHuds.supports(mode.getValue())&&!mode.is("LiquidBounce"),"HP","Percent"));
+        upstreamHealth=add(register,new ModeSetting("Target HUD Health Display","HP",()->supportsUpstream(mode.getValue())&&!mode.is("LiquidBounce"),"HP","Percent"));
         linger=add(register,new NumberSetting("Target HUD Keep Visible",3,0,10,.25));
         maxTargets=add(register,new NumberSetting("Target HUD Max Targets",4,1,8,1));
         gap=add(register,new NumberSetting("Target HUD Card Spacing",6,0,20,1));
@@ -45,6 +45,10 @@ public final class TargetHudSettings {
         particleLifetime=add(register,new NumberSetting("Target HUD Particle Lifetime",750,250,1500,50,()->supportsParticles()&&particles.isEnabled()));
     }
     public final ColorSetting diabloColor;
+    static boolean supportsUpstream(String mode) {
+        return "ThunderHack".equals(mode) || "NurikZapen".equals(mode) || "NurikZapen Mini".equals(mode)
+                || "CelkaPasta".equals(mode) || "LiquidBounce".equals(mode);
+    }
     public boolean supportsParticles() {return mode.is("Rise")||mode.is("LiquidGlass")||mode.is("Lavalamp")||mode.is("ThunderHack");}
     private <T extends Setting<?>> T add(Function<Setting<?>,Setting<?>> register,T setting) {
         register.apply(setting);all.add(setting);return setting;

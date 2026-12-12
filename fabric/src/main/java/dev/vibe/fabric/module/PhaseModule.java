@@ -32,6 +32,12 @@ public final class PhaseModule {
     private boolean cage;
     private boolean blinking;
     private long watchdogDeadline;
+
+    public float blinkProgress() {
+        long remaining = watchdogDeadline - System.nanoTime();
+        return module.active() && mode.value().equals("Watchdog") && blinking && remaining > 0
+                ? remaining / 3_000_000_000f : -1;
+    }
     private int ticks;
     private long sinkAt;
 

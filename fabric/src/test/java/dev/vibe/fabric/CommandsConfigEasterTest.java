@@ -26,6 +26,46 @@ public final class CommandsConfigEasterTest {
     @Rule public final TemporaryFolder temp = new TemporaryFolder();
 
     @Test
+    public void legacyHudControlsAndOldFabricAliasesRoundTrip() {
+        var hud = new HudLayout();
+        var json = JsonParser.parseString("""
+            {
+              "hud.radar":{"x":-2,"y":72,"theme":"None","options":{"Mode":"Map","Range":64,"Search sweep":false}},
+              "hud.candle":{"options":{"Camera response":150,"Flame":"Mint"}},
+              "hud.bar":{"options":{"Width":175,"Show percentage":false,"Bar Sources":["ChestStealer","BedAura"]}},
+              "hud.target_hud":{"theme":"Diablo","options":{"Target HUD Mode":"Novoline","Card width":162}},
+              "hud.session_timeline":{"options":{"Rows":6,"Session Timeline Add Bookmark":true}}
+            }
+            """).getAsJsonObject();
+        hud.fromJson(json);
+        var saved = hud.toJson(json);
+        var radar = saved.getAsJsonObject("hud.radar");
+        assertEquals(12, radar.get("x").getAsInt());
+        assertEquals(60, radar.get("y").getAsInt());
+        assertEquals("Transparent", radar.get("theme").getAsString());
+        assertEquals("Map", radar.getAsJsonObject("options").get("Radar View").getAsString());
+        assertEquals(64, radar.getAsJsonObject("options").get("Radar Range").getAsInt());
+        assertEquals("Off", radar.getAsJsonObject("options").get("Radar Sweep").getAsString());
+        var candle = saved.getAsJsonObject("hud.candle").getAsJsonObject("options");
+        assertEquals(1.5, candle.get("Candle Flame Motion").getAsDouble(), .001);
+        var bar = saved.getAsJsonObject("hud.bar").getAsJsonObject("options");
+        assertEquals(175, bar.get("Bar Width").getAsInt());
+        assertEquals("Off", bar.get("Bar ChestStealer Percentage").getAsString());
+        assertTrue(bar.get("Bar Sources").getAsString().contains("BedAura"));
+        assertFalse(bar.get("Bar Sources").getAsString().contains("Phase"));
+        var target = saved.getAsJsonObject("hud.target_hud");
+        assertEquals("Diablo", target.get("theme").getAsString());
+        assertFalse(target.getAsJsonObject("options").has("Target HUD Mode"));
+        assertEquals(162, target.getAsJsonObject("options").get("Target HUD Width").getAsInt());
+        var timeline = saved.getAsJsonObject("hud.session_timeline");
+        assertEquals("BOTTOM", timeline.get("verticalAnchor").getAsString());
+        assertFalse(timeline.getAsJsonObject("options").has("Session Timeline Add Bookmark"));
+        var copy = new HudLayout();
+        copy.fromJson(saved);
+        assertEquals(hud.toJson(), copy.toJson());
+    }
+
+    @Test
     public void jsonProfilesRoundTripAndSelectiveVisuals() throws Exception {
         Path dir = temp.newFolder("vibe-config").toPath();
         Modules modules = new Modules();
@@ -94,6 +134,46 @@ public final class CommandsConfigEasterTest {
     }
 
     @Test
+    public void espPreservesLegacyModesAndProfileAlpha() throws Exception {
+        Path dir = temp.newFolder("esp-profile").toPath();
+        Files.createDirectory(dir.resolve("configs"));
+        Files.writeString(dir.resolve("configs/esp.json"), """
+                {"modules":[
+                    {"id":"esp","enabled":true,"settings":{"ESP Modes":["2D","3D","Image","Skeletal","ShaderGlow"],
+                     "Image Filename":"normal.png","Friends Image Filename":"buddy.png","Image Size":1.25,
+                     "Outline Color":-2147483393,"Targets Override Color":-65536,
+                     "2D Name Position":"Bottom","Friends/Teams Use Player Defaults":false,"Friends 2D Effects Enabled":true}},
+                    {"id":"chestesp","enabled":true,"settings":{"Overlays":"2D","ShaderFire":true,"ShaderWaves":true,
+                     "Range":80,"Redstone Chests":false,"Ender Fill":-2147483393}}
+                ]}
+                """);
+        Modules modules = new Modules();
+        ClientSettings settings = new ClientSettings(dir, new HudLayout());
+        assertTrue(settings.loadProfile(modules, "esp", true, true));
+        assertTrue(modules.players.modes.selected("2D"));
+        assertTrue(modules.players.modes.selected("3D"));
+        assertTrue(modules.players.modes.selected("Image"));
+        assertEquals("normal.png", modules.players.profiles.image("Targets").file.value());
+        assertEquals(1.25, modules.players.profiles.image("Targets").size.decimal(), 1e-5);
+        assertEquals("buddy.png", modules.players.profiles.image("Friends").file.value());
+        assertEquals(2, modules.players.mask());
+        assertEquals(0x80ff0000, modules.players.profiles.resolve("Targets", 0).outline());
+        assertTrue(modules.players.profiles.layout("Targets").name.position.is("Bottom"));
+        assertTrue(modules.players.profiles.layout("Friends").effects.enabled.isEnabled());
+        assertFalse(modules.players.profiles.layout("Players").effects.enabled.isEnabled());
+        assertEquals(80, modules.chests.chest.distance.number());
+        assertFalse(modules.chests.chest.enabled(1));
+        assertEquals(0x400000ff, modules.chests.chest.resolve(2, 40, 0).fill());
+        assertEquals(0xffffd166, modules.chests.chest.resolve(0, 0, 0).outline());
+        assertEquals(5, modules.chests.mask());
+        assertTrue(modules.chests.modes.selected("2D"));
+        assertFalse(modules.chests.modes.selected("3D"));
+        settings.saveProfile(modules, "esp-copy");
+        var saved = JsonParser.parseString(Files.readString(dir.resolve("configs/esp-copy.json"))).getAsJsonObject();
+        assertTrue(module(saved, "esp").getAsJsonObject("settings").getAsJsonArray("ESP Modes").toString().contains("Skeletal"));
+    }
+
+    @Test
     public void legacyProfileKeepsUnknownSettingsAndRestoresNumericBindings() throws Exception {
         Path dir = temp.newFolder("legacy-profile").toPath();
         Files.createDirectory(dir.resolve("configs"));
@@ -125,7 +205,7 @@ public final class CommandsConfigEasterTest {
         assertTrue(hud.chat.enabled());
         assertEquals(1.25, hud.chat.scale(), 1e-6);
         assertEquals(14, hud.chat.x(640));
-        assertEquals(319, hud.chat.y(480));
+        assertEquals(244, hud.chat.y(480));
         assertEquals("Skeet", hud.chat.theme());
 
         binding.set(InputConstants.UNKNOWN);
@@ -139,7 +219,7 @@ public final class CommandsConfigEasterTest {
         assertTrue(settings.loadProfile(modules, "imported", true, true));
         assertTrue(settings.loadProfile(modules, "cloned", true, true));
         assertEquals(InputConstants.UNKNOWN, binding.get());
-        assertEquals(319, hud.chat.y(480));
+        assertEquals(244, hud.chat.y(480));
     }
 
     @Test

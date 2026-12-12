@@ -17,6 +17,26 @@ import org.junit.rules.TemporaryFolder;
 import static org.junit.Assert.*;
 
 public class PortedModulesTest {
+    @Test public void legacyMemeSettingsAndItemSignatures() {
+        var modules = new Modules();
+        assertEquals(47, dev.vibe.fabric.module.MurderWeapons.defaults().size());
+        assertEquals("lapis_lazuli", dev.vibe.fabric.module.MurderWeapons.normalize("minecraft:dye@4"));
+        assertTrue(modules.hypixel.getModes().isSelected("Murder Mystery"));
+        assertFalse(modules.hypixel.getModes().isSelected("PitBot"));
+        assertTrue(modules.rewoundPit.onlyInPit.isEnabled());
+        assertEquals("High", modules.gta8.graphics.getValue());
+        var stats = dev.vibe.fabric.pit.PitStatus.parse(java.util.List.of("Level: 115","Gold: 3,455","Prestige: IV"), true);
+        assertTrue(stats.active);
+        assertEquals(4,stats.prestige);
+        assertEquals(3455,stats.gold,.01);
+        assertFalse(dev.vibe.fabric.pit.PitStatus.parse(java.util.List.of("Level: 115","Gold: 3,455"), false).active);
+    }
+
+    @Test public void armorSwitchIsIndependentOfShaderChannels() {
+        assertEquals(0xff95e800, dev.vibe.fabric.render.ShaderEsp.armorMask(0xff95e700));
+        assertEquals(0xff85e700, dev.vibe.fabric.render.ShaderEsp.armorMask(0xff85e700));
+        assertEquals(0xffff0000, dev.vibe.fabric.render.ShaderEsp.armorMask(0xffff0000));
+    }
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
     @Test public void allRegisteredModulesHaveUniqueKeysAndExpectedCategoryParity() {
@@ -32,9 +52,34 @@ public class PortedModulesTest {
         assertEquals(Integer.valueOf(42), counts.get("Visual"));
         assertEquals(Integer.valueOf(23), counts.get("Movement"));
         assertEquals(Integer.valueOf(16), counts.get("World"));
-        assertEquals(Integer.valueOf(6), counts.get("Meme"));
+        assertEquals(Integer.valueOf(17), counts.get("Meme"));
         assertEquals(Integer.valueOf(27), counts.get("Client"));
-        assertEquals(137, modules.all.size());
+        assertEquals(148, modules.all.size());
+    }
+
+    @Test public void ambienceEffectsRetainIndependentLegacyControls() {
+        var store = new ClientSettings(temporary.getRoot().toPath(), new dev.vibe.fabric.screen.HudLayout());
+        var modules = new Modules();
+        var sky = modules.visuals.atmosphere;
+        assertTrue(sky.effects.multi());
+        assertEquals(java.util.List.of("Time", "Weather", "Fog", "Fireflies", "Custom Moon", "Custom Sun",
+                "Shooting Stars", "Polar Lights", "Shine"), sky.effects.choices());
+        assertFalse(sky.fog.strength.isVisible());
+        assertFalse(sky.moon.softness.isVisible());
+        sky.effects.toggle("Fog");
+        sky.effects.toggle("Custom Moon");
+        assertTrue(sky.fog.strength.isVisible());
+        assertTrue(sky.moon.softness.isVisible());
+        assertFalse(sky.sun.softness.isVisible());
+        sky.options().stream().filter(o -> o.label().equals("Blur Method")).findFirst().orElseThrow().set("Gaussian");
+        sky.options().stream().filter(o -> o.label().equals("Moon Glow")).findFirst().orElseThrow().set("1.45");
+        store.save(modules);
+        var restored = new Modules();
+        store.load(restored);
+        var restoredSky = restored.visuals.atmosphere;
+        assertTrue(restoredSky.has("Time") && restoredSky.has("Fog") && restoredSky.has("Custom Moon"));
+        assertTrue(restoredSky.fog.method.is("Gaussian"));
+        assertEquals(1.45, restoredSky.moon.glow.getDouble(), .0001);
     }
 
     @Test public void portedModulesPersistThroughClientSettings() {

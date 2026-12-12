@@ -24,7 +24,14 @@ public final class VisualPalette {
             case "China": return 0xFFFFDE33;
             case "Bavaria": return 0xFFFFFFFF;
             case "Catton Candy": return 0xFF88D8FF;
-            default: return RenderUtils.blend(first, 0xFF000000, .24F);
+            default:
+                // Same 24% blend towards black without loading the Forge renderer.
+                int shade = 0xff000000;
+                for (int shift = 0; shift <= 16; shift += 8) {
+                    int channel = first >>> shift & 255;
+                    shade |= (int)(channel - channel * .24F) << shift;
+                }
+                return shade;
         }
     }
 }

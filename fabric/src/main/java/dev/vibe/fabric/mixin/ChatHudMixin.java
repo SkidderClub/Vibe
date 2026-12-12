@@ -2,6 +2,7 @@ package dev.vibe.fabric.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.screen.HudOverlays;
 import java.util.function.Consumer;
@@ -65,13 +66,31 @@ abstract class ChatHudMixin {
     @Inject(method = "getWidth()I", at = @At("HEAD"), cancellable = true)
     private void vibe$chatWidth(CallbackInfoReturnable<Integer> cir) {
         if (VibeFabric.HUD.chat.enabled()) cir.setReturnValue(Math.max(24,
-                Math.min(HudOverlays.chatWidth(), Minecraft.getInstance().getWindow().getGuiScaledWidth() - 12)));
+                Math.min(HudOverlays.chatWidth() - 12, Minecraft.getInstance().getWindow().getGuiScaledWidth() - 12)));
     }
 
     @Inject(method = "getHeight()I", at = @At("HEAD"), cancellable = true)
     private void vibe$chatHeight(CallbackInfoReturnable<Integer> cir) {
         if (VibeFabric.HUD.chat.enabled()) cir.setReturnValue(Math.max(16,
-                Math.min(HudOverlays.chatHeight(), Minecraft.getInstance().getWindow().getGuiScaledHeight() - 48)));
+                Math.min(HudOverlays.chatHeight() - 12, Minecraft.getInstance().getWindow().getGuiScaledHeight() - 48)));
+    }
+
+    @Inject(method = "getLineHeight", at = @At("HEAD"), cancellable = true)
+    private void vibe$chatLineHeight(CallbackInfoReturnable<Integer> cir) {
+        if (VibeFabric.HUD.chat.enabled()) cir.setReturnValue(HudOverlays.chatLineHeight());
+    }
+
+    @WrapOperation(method = "extractRenderState(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;fill(IIIII)V", ordinal = 2))
+    private void vibe$scrollThumb(ChatComponent.ChatGraphicsAccess access, int x, int y, int right, int bottom, int color, Operation<Void> original) {
+        if (!HudOverlays.active(VibeFabric.HUD.chat)) original.call(access, x, y, right, bottom, color);
+        else if (HudOverlays.chatScrollbar()) original.call(access, x, y, right, bottom, HudOverlays.chatAccent());
+    }
+
+    @WrapOperation(method = "extractRenderState(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;fill(IIIII)V", ordinal = 3))
+    private void vibe$scrollEdge(ChatComponent.ChatGraphicsAccess access, int x, int y, int right, int bottom, int color, Operation<Void> original) {
+        if (!HudOverlays.active(VibeFabric.HUD.chat)) original.call(access, x, y, right, bottom, color);
     }
 
     @Inject(method = "getScale", at = @At("RETURN"), cancellable = true)

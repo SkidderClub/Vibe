@@ -41,6 +41,8 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitForScreen(VibeHome.class);
         context.waitTicks(6);
         context.takeScreenshot("vibe-home");
+        testChamsDepth(context);
+        context.waitForScreen(VibeHome.class);
         context.runOnClient(client -> VibeFabric.LOGGER.info("Title-screen sample: {} FPS", client.getFps()));
         context.runOnClient(client -> client.gui.setScreen(new dev.vibe.fabric.screen.AprilColorQuiz(client.gui.screen())));
         context.waitTicks(6);
@@ -50,9 +52,16 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitForScreen(VibeHome.class);
         click(context, "Alt Manager");
         context.waitForScreen(AccountsScreen.class);
+        var launcherUser = context.computeOnClient(client -> client.getUser());
         click(context, "Random offline");
+        click(context, "Use account");
+        context.waitFor(client -> !client.getUser().getProfileId().equals(launcherUser.getProfileId()), 120);
         context.waitTicks(6);
         context.takeScreenshot("vibe-accounts");
+        context.runOnClient(client -> ((dev.vibe.account.LiveAccountSession)client).vibe$useSession(
+                new dev.vibe.account.LiveAccountSession.Prepared(launcherUser, com.mojang.authlib.minecraft.UserApiService.OFFLINE,
+                        com.mojang.authlib.minecraft.UserApiService.OFFLINE_PROPERTIES,
+                        new com.mojang.authlib.services.ProfileResult(new GameProfile(launcherUser.getProfileId(), launcherUser.getName())), null)));
         click(context, "Back");
         context.waitForScreen(VibeHome.class);
         click(context, "Language");
@@ -64,14 +73,42 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitTicks(4);
         click(context, "Close");
         click(context, "Themes");
-        for (String preset : VibeFabric.MODULES.menuBackground.choices()) {
-            click(context, preset);
-            context.waitTicks(2);
-        }
+        click(context, "New theme");
+        setInput(context, "Smoke glass");
+        click(context, "On");
+        context.waitTicks(8);
+        context.takeScreenshot("vibe-custom-theme-animation-a");
+        context.waitTicks(24);
+        context.takeScreenshot("vibe-custom-theme-animation-b");
+        click(context, "Fade");
+        click(context, "Save theme");
+        click(context, "Custom");
+        click(context, "Smoke glass");
+        context.runOnClient(client -> {
+            if (!"Smoke glass".equals(dev.vibe.ui.menu.FabricMenuThemes.active().name)
+                    || !"Fade".equals(dev.vibe.ui.menu.FabricMenuThemes.active().colorMode))
+                throw new AssertionError("The custom theme did not save its colour mode");
+        });
+        click(context, "Presets");
+        context.runOnClient(client -> {
+            try {
+                var file = java.nio.file.Files.createDirectories(loader.getGameDir().resolve("test-data")).resolve("theme-test.frag");
+                java.nio.file.Files.writeString(file, "void main() { gl_FragColor = vec4(0.1, 0.8, 0.3, 1.0); }");
+                client.gui.screen().onFilesDrop(java.util.List.of(file));
+            } catch (java.io.IOException error) { throw new AssertionError(error); }
+        });
+        context.waitFor(client -> dev.vibe.ui.menu.FabricMenuThemes.hasSample("theme-test.frag"), 120);
+        click(context, "Theme-test");
+        context.runOnClient(client -> {
+            var theme = dev.vibe.ui.menu.FabricMenuThemes.active();
+            if (!"theme-test.frag".equals(theme.shader) || (theme.first >>> 8 & 255) <= (theme.first >>> 16 & 255))
+                throw new AssertionError("The imported shader or its sampled accent did not apply");
+        });
+        setInput(context, "Prestige");
         click(context, "Prestige");
         context.waitTicks(6);
         context.takeScreenshot("vibe-themes");
-        click(context, "Done");
+        click(context, "Back");
         context.runOnClient(client -> {
             client.options.skipMultiplayerWarning = true;
             var servers = new net.minecraft.client.multiplayer.ServerList(client);
@@ -115,6 +152,16 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             for (int i = 1; i < rows.size(); i++)
                 if (rows.get(i).getY() - rows.get(i - 1).getY() != screen.rowStep())
                     throw new AssertionError("Server row spacing at " + i);
+            var first = rows.get(0);
+            var second = rows.get(1);
+            double x = first.getX() + 16, y = first.getY() + 10;
+            var left = new MouseButtonInfo(1, 0);
+            screen.mouseClicked(new MouseButtonEvent(x, y, left), false);
+            screen.mouseDragged(new MouseButtonEvent(x, y + screen.rowStep(), left), 0, screen.rowStep());
+            if (list.children().getFirst() != second) throw new AssertionError("Dragging did not preview the new server order");
+            screen.mouseReleased(new MouseButtonEvent(x, y + screen.rowStep(), left));
+            if (((net.minecraft.client.gui.screens.multiplayer.ServerSelectionList.OnlineServerEntry)second)
+                    .getServerData() != screen.getServers().get(0)) throw new AssertionError("The server drop did not save its order");
         });
         context.runOnClient(client -> client.gui.screen().onClose());
         context.waitForScreen(VibeHome.class);
@@ -126,6 +173,26 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         }
         context.waitTicks(7);
         context.takeScreenshot("vibe-clickgui-lavalamp");
+        context.runOnClient(client -> {
+            var screen = (ClickGui)client.gui.screen();
+            var left = new MouseButtonInfo(1, 0);
+            int guiHeight = client.getWindow().getGuiScaledHeight();
+            int guiWidth = client.getWindow().getGuiScaledWidth();
+            int frameW = Math.min(guiWidth - 16, 720), frameH = Math.min(guiHeight - 35, 440);
+            int edgeX = (guiWidth - frameW) / 2 + frameW;
+            int edgeY = (guiHeight - frameH - 24) / 2 + frameH;
+            var grab = new MouseButtonEvent(edgeX - 16, edgeY - 16, left);
+            var drag = new MouseButtonEvent(grab.x() - 15, grab.y() - 15, left);
+            int original = clickGuiCloseX(screen);
+            if (!screen.mouseClicked(grab, false) || !screen.mouseDragged(drag, -15, -15)
+                    || clickGuiCloseX(screen) != original - Math.min(15, frameW - 310)) {
+                throw new AssertionError("Lavalamp's visible resize grip did not resize the window");
+            }
+            screen.mouseReleased(drag);
+            screen.mouseClicked(drag, false);
+            screen.mouseDragged(grab, 15, 15);
+            screen.mouseReleased(grab);
+        });
         context.runOnClient(client -> {
             var particles = VibeFabric.MODULES.guiParticles;
             particles.modes.set("Stars");
@@ -191,9 +258,15 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.takeScreenshot("vibe-clickgui");
         click(context, "Tools");
         click(context, "ESP Editor");
-        click(context, "Chests");
+        context.takeScreenshot("vibe-esp-editor-player");
+        click(context, "ChestESP");
+        click(context, "2D");
         context.waitTicks(2);
         context.takeScreenshot("vibe-esp-editor");
+        click(context, "2D");
+        click(context, "ItemESP");
+        click(context, "Pearl");
+        context.takeScreenshot("vibe-esp-editor-items");
         click(context, "Back");
         click(context, "Block ESP Editor");
         context.waitTicks(2);
@@ -265,30 +338,121 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         click(context, "Back");
         click(context, "HUD Editor");
         context.waitForScreen(HudEditor.class);
+        // The editor previews music without starting a local media bridge or a radio stream.
+        context.runOnClient(client -> VibeFabric.MODULES.client.music.options().stream()
+                .filter(o -> o.label().equals("System Media")).findFirst().orElseThrow().set("Off"));
+        chooseHudElement(context, "Music");
+        click(context, "Off");
+        if (!VibeFabric.MODULES.client.music.active()) throw new AssertionError("Music HUD did not enable the module");
+        context.waitTicks(4);
+        context.takeScreenshot("vibe-music-editor");
+        chooseHudTheme(context, "Lavalamp");
+        context.waitTicks(3);
+        context.takeScreenshot("vibe-music-lava");
+        scrollInspectorToBottom(context);
+        click(context, "Glass Tint");
+        scrollInspectorToBottom(context);
+        context.waitTicks(2);
+        context.takeScreenshot("vibe-hud-glass-tint");
+        click(context, "On");
+        if (VibeFabric.MODULES.client.musicSettings.hud.isEnabled()) throw new AssertionError("Media HUD still enabled");
+        context.runOnClient(client -> VibeFabric.MODULES.client.music.enabled().set("Off"));
         for (String widget : java.util.List.of("Custom Chat", "Custom Hotbar", "Custom Health", "Custom Tab",
                 "Target HUD", "Scoreboard", "Notifications", "Custom GUIs")) {
             chooseHudElement(context, widget);
             if (!widget.equals("Scoreboard") && !widget.equals("Notifications")) click(context, "Off");
         }
+        for (String widget : java.util.List.of("Effects", "Keystrokes", "Block Counter")) {
+            chooseHudElement(context, widget);
+            click(context, "Off");
+        }
         chooseHudElement(context, "Target HUD");
-        click(context, "Novoline");
-        click(context, "Diablo");
-        click(context, "Diablo");
-        click(context, "Novoline");
+        chooseHudTheme(context, "Diablo");
+        chooseHudTheme(context, "Novoline");
         chooseHudElement(context, "Radar");
         click(context, "Off");
-        click(context, "Mode · Radar");
         chooseHudElement(context, "Kill Feed");
         click(context, "Off");
         chooseHudElement(context, "Custom Hotbar");
         click(context, "+");
         context.waitTicks(7);
         context.takeScreenshot("vibe-hud-editor");
-        click(context, "Done");
+        click(context, "Close");
         context.runOnClient(client -> client.gui.screen().onClose());
 
         try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
             context.waitFor(client -> client.player != null && client.level != null && client.gui.screen() == null, 300);
+            context.runOnClient(client -> {
+                var hud = VibeFabric.HUD;
+                var layout = hud.toJson(null);
+                var health = layout.getAsJsonObject("hud.custom_health");
+                health.getAsJsonObject("options").addProperty("Health Color Grading", "On");
+                health.getAsJsonObject("options").addProperty("Health Temperature", ".4");
+                var containers = layout.getAsJsonObject("hud.custom_guis").getAsJsonObject("options");
+                containers.addProperty("Custom GUIs Center Inventory with Effects", "Off");
+                hud.fromJson(layout);
+            });
+            session.getServer().runCommand("effect give @p minecraft:strength 60 1");
+            context.runOnClient(client -> client.gui.setScreen(new dev.vibe.fabric.screen.EspEditorScreen(null)));
+            click(context, "Armor");
+            click(context, "2D");
+            click(context, "Effects");
+            context.waitTicks(4);
+            context.takeScreenshot("vibe-esp-labels");
+            context.runOnClient(client -> {
+                var screen = client.gui.screen();
+                float scale = Math.min(1, Math.min((screen.width - 4f) / 920, (screen.height - 4f) / 560));
+                int left = Math.round((screen.width - 920 * scale) / 2), top = Math.round((screen.height - 560 * scale) / 2);
+                var mouse = new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0);
+                var start = new MouseButtonEvent(left + 198 * scale, top + 240 * scale, mouse);
+                var end = new MouseButtonEvent(left + 302 * scale, top + 364 * scale, mouse);
+                screen.mouseClicked(start, false);
+                screen.mouseDragged(end, end.x() - start.x(), end.y() - start.y());
+                screen.mouseReleased(end);
+                var layout = VibeFabric.MODULES.players.profiles.layout("Players");
+                if (!layout.name.position.getValue().startsWith("Right")) throw new AssertionError("ESP name drag did not snap to the right");
+            });
+            context.waitTicks(2);
+            context.takeScreenshot("vibe-esp-labels-moved");
+            click(context, "2D");
+            click(context, "Image");
+            context.waitTicks(2);
+            context.takeScreenshot("vibe-esp-image");
+            click(context, "Image");
+            click(context, "Glow");
+            context.takeScreenshot("vibe-world-esp-editor-player");
+            click(context, "Glow");
+            click(context, "Friends");
+            context.takeScreenshot("vibe-world-esp-editor-friends");
+            click(context, "Targets");
+            context.takeScreenshot("vibe-world-esp-editor-targets");
+            click(context, "Players");
+            click(context, "ChestESP");
+            click(context, "Trapped");
+            click(context, "2D");
+            context.waitTicks(2);
+            context.takeScreenshot("vibe-trapped-esp");
+            context.runOnClient(client -> {
+                VibeFabric.MODULES.chests.chest.global.set("On");
+                client.gui.setScreen(new dev.vibe.fabric.screen.EspEditorScreen(null));
+            });
+            click(context, "ChestESP");
+            context.waitTicks(2);
+            context.takeScreenshot("vibe-esp-gradient");
+            context.runOnClient(client -> VibeFabric.MODULES.chests.chest.global.set("Off"));
+            click(context, "2D");
+            click(context, "Normal");
+            click(context, "Waves");
+            context.takeScreenshot("vibe-world-esp-editor-chest");
+            click(context, "Waves");
+            click(context, "ItemESP");
+            click(context, "Glass");
+            context.takeScreenshot("vibe-world-esp-editor-item");
+            click(context, "Glass");
+            click(context, "Back");
+            context.runOnClient(client -> client.gui.setScreen(new HudEditor(null)));
+            context.takeScreenshot("vibe-hud-editor-world");
+            click(context, "Close");
             context.runOnClient(client -> {
                 var nameProtect = VibeFabric.MODULES.nameProtect;
                 var nameOption = nameProtect.module.options().stream().filter(option -> option.label().equals("Protected Name"))
@@ -415,6 +579,23 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             session.getServer().runCommand("tellraw @p {\"translate\":\"death.attack.player\",\"with\":[\"Player0\",\"VibePreview\"]}");
             context.waitTicks(12);
             context.takeScreenshot("vibe-radar-kill-feed");
+            var beforeMap = context.computeOnClient(client -> VibeFabric.HUD.toJson());
+            context.runOnClient(client -> {
+                var testLayout = beforeMap.deepCopy();
+                var radar = testLayout.getAsJsonObject("hud.radar").getAsJsonObject("options");
+                for (String id : java.util.List.of("keystrokes", "effects", "custom_chat", "custom_health", "scoreboard", "target_hud"))
+                    testLayout.getAsJsonObject("hud." + id).addProperty("shown", false);
+                testLayout.getAsJsonObject("hud.custom_hotbar").addProperty("theme", "Lavalamp");
+                radar.addProperty("Radar View", "Map");
+                radar.addProperty("Radar Map Corner Radius", 100);
+                var candle = testLayout.getAsJsonObject("hud.candle");
+                candle.addProperty("shown", true);
+                candle.addProperty("theme", "LiquidGlass");
+                VibeFabric.HUD.fromJson(testLayout);
+            });
+            context.waitTicks(40);
+            context.takeScreenshot("vibe-radar-map-candle");
+            context.runOnClient(client -> VibeFabric.HUD.fromJson(beforeMap));
             session.getServer().runCommand("effect give @p minecraft:speed 120 0 true");
             context.runOnClient(client -> client.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(client.player)));
             context.waitForScreen(net.minecraft.client.gui.screens.inventory.InventoryScreen.class);
@@ -456,12 +637,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             context.takeScreenshot("vibe-custom-tab");
             context.runOnClient(client -> client.options.keyPlayerList.setDown(false));
             context.runOnClient(client -> {
-                VibeFabric.MODULES.players.glow.set("On");
-                VibeFabric.MODULES.players.fire.set("On");
-                VibeFabric.MODULES.chests.glass.set("On");
-                VibeFabric.MODULES.chests.waves.set("On");
+                VibeFabric.MODULES.players.modes.set("3D,ShaderGlow,ShaderFire");
+                VibeFabric.MODULES.chests.modes.set("3D,ShaderGlass,ShaderWaves");
                 VibeFabric.MODULES.items.module.enabled().set("On");
-                VibeFabric.MODULES.items.glow.set("On");
+                VibeFabric.MODULES.items.modes.set("3D,ShaderGlow");
                 var item = new net.minecraft.world.entity.item.ItemEntity(client.level,
                         client.player.getX(), client.player.getY() + .5, client.player.getZ() + 2.8,
                         new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GOLD_INGOT), 0, 0, 0);
@@ -470,6 +649,63 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             });
             context.waitTicks(20);
             context.takeScreenshot("vibe-world-shader-esp");
+            context.runOnClient(client -> {
+                var registry = VibeFabric.MODULES;
+                registry.players.modes.set("Skeletal,Chams,ShaderGlass");
+                registry.pets.module.enabled().set("On");
+                registry.girlfriend.module.enabled().set("On");
+                registry.phone.module.enabled().set("On");
+            });
+            context.waitTicks(22);
+            context.takeScreenshot("vibe-phone-home");
+            for (var app : dev.vibe.fabric.module.PhoneModule.App.values()) {
+                context.runOnClient(client -> VibeFabric.MODULES.phone.open(app));
+                context.waitTicks(3);
+                if (app == dev.vibe.fabric.module.PhoneModule.App.CAMERA) context.takeScreenshot("vibe-phone-camera");
+            }
+            context.runOnClient(client -> {
+                VibeFabric.MODULES.phone.module.enabled().set("Off");
+                VibeFabric.MODULES.meme.openWheel(client);
+            });
+            context.waitTicks(6);
+            context.takeScreenshot("vibe-emotes");
+            context.runOnClient(client -> client.gui.setScreen(new dev.vibe.fabric.screen.NesScreen(null,VibeFabric.MODULES.nes)));
+            context.waitTicks(3);
+            context.takeScreenshot("vibe-nes");
+            context.runOnClient(client -> client.gui.setScreen(new dev.vibe.fabric.screen.SlotsScreen(null)));
+            context.waitTicks(3);
+            context.takeScreenshot("vibe-slots");
+            context.runOnClient(client -> client.gui.setScreen(new dev.vibe.fabric.screen.HypixelWeaponsScreen(VibeFabric.MODULES.hypixel,null)));
+            context.waitTicks(4);
+            context.takeScreenshot("vibe-murder-weapons");
+            for (var game : java.util.List.of(VibeFabric.MODULES.gta7,VibeFabric.MODULES.gta8.module,VibeFabric.MODULES.battlefront)) {
+                context.runOnClient(client -> client.gui.setScreen(new dev.vibe.fabric.arcade.ArcadeScreen(VibeFabric.MODULES,game)));
+                context.waitTicks(game == VibeFabric.MODULES.gta8.module ? 55 : 5);
+                context.takeScreenshot("vibe-" + game.key());
+                context.runOnClient(client -> {
+                    if (!(client.gui.screen() instanceof dev.vibe.fabric.arcade.ArcadeScreen screen) || !screen.ready())
+                        throw new AssertionError(game.name()+" failed to render");
+                });
+                if (game == VibeFabric.MODULES.battlefront) {
+                    context.runOnClient(client -> {
+                        var screen = (dev.vibe.fabric.arcade.ArcadeScreen)client.gui.screen();
+                        float scale = Math.min(screen.width / 960f, screen.height / 540f);
+                        float x = screen.width * .5f + 322 * scale;
+                        float y = screen.height * .5f + 196 * scale;
+                        screen.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(1, 0)), false);
+                        if (!screen.deployed()) throw new AssertionError("Battlefront did not deploy");
+                    });
+                    context.waitTicks(4);
+                    context.takeScreenshot("vibe-battlefront-battle");
+                }
+            }
+            context.runOnClient(client -> {
+                client.gui.setScreen(null);
+                VibeFabric.MODULES.pets.module.enabled().set("Off");
+                VibeFabric.MODULES.girlfriend.module.enabled().set("Off");
+                VibeFabric.MODULES.meme.wheel.enabled().set("Off");
+                VibeFabric.MODULES.players.modes.set("3D,ShaderGlow,ShaderFire");
+            });
             var modelFolder = dev.vibe.fabric.render.FabricModels.folder(true);
             var avatarFolder = dev.vibe.fabric.render.FabricModels.folder(false);
             try {
@@ -496,7 +732,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 VibeFabric.MODULES.players.module.enabled().set("Off");
                 visual.itemGlow.enabled().set("On");
                 visual.cosmetics.enabled().set("On");
-                visual.fireflies.set("On");
+                if (!visual.atmosphere.has("Fireflies")) visual.atmosphere.effects.toggle("Fireflies");
                 visual.crosshair.enabled().set("On");
                 visual.collision.module.enabled().set("On");
                 visual.movementPredictor.enabled().set("On");
@@ -513,8 +749,8 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 visual.chunkAnimation.enabled().set("On");
                 visual.animations.enabled().set("On");
                 visual.ambience.enabled().set("On");
-                visual.customSun.set("On");
-                visual.fog.set("On");
+                if (!visual.atmosphere.has("Custom Sun")) visual.atmosphere.effects.toggle("Custom Sun");
+                if (!visual.atmosphere.has("Fog")) visual.atmosphere.effects.toggle("Fog");
                 client.options.keyUse.setDown(true);
             });
             session.getServer().runCommand("execute at @p run summon minecraft:tnt ~ ~ ~5 {fuse:140}");
@@ -522,6 +758,39 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             context.waitFor(client -> VibeFabric.MODELS.status(true).contains("triangles")
                     && VibeFabric.MODELS.status(false).contains("triangles"), 100);
             context.takeScreenshot("vibe-world-visuals");
+            context.runOnClient(client -> {
+                var sky = VibeFabric.MODULES.visuals.atmosphere;
+                sky.options().stream().filter(option -> option.label().equals("Blur Method")).findFirst().orElseThrow().set("Gaussian");
+                sky.options().stream().filter(option -> option.label().equals("Color Mode")).findFirst().orElseThrow().set("Love");
+            });
+            context.waitTicks(4);
+            context.takeScreenshot("vibe-fog-gaussian");
+            context.runOnClient(client -> {
+                var sky = VibeFabric.MODULES.visuals.atmosphere;
+                sky.effects.toggle("Fog");
+                if (!sky.has("Custom Moon")) sky.effects.toggle("Custom Moon");
+                if (!sky.has("Time")) sky.effects.toggle("Time");
+                sky.timeMode.set("Noon");
+                client.player.setXRot(-90);
+            });
+            context.waitTicks(6);
+            context.takeScreenshot("vibe-custom-sun");
+            context.runOnClient(client -> {
+                var sky = VibeFabric.MODULES.visuals.atmosphere;
+                sky.timeMode.set("Midnight");
+                sky.options().stream().filter(option -> option.label().equals("Moon Phase")).findFirst().orElseThrow().set("Crescent");
+            });
+            context.waitTicks(6);
+            context.takeScreenshot("vibe-custom-moon");
+            context.runOnClient(client -> {
+                var sky = VibeFabric.MODULES.visuals.atmosphere;
+                sky.options().stream().filter(option -> option.label().equals("Moon Phase")).findFirst().orElseThrow().set("World");
+                sky.options().stream().filter(option -> option.label().equals("Blur Method")).findFirst().orElseThrow().set("Kawase");
+                sky.options().stream().filter(option -> option.label().equals("Color Mode")).findFirst().orElseThrow().set("Scene");
+                sky.effects.toggle("Fog");
+                sky.timeMode.set("Custom");
+                client.player.setXRot(10);
+            });
             context.runOnClient(client -> {
                 var hud = new java.util.Properties();
                 hud.setProperty("hud.clock.shown", "On");
@@ -1062,6 +1331,16 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         }
     }
 
+    private static void scrollInspectorToBottom(ClientGameTestContext context) {
+        context.runOnClient(client -> {
+            var screen = client.gui.screen();
+            var identity = screen.children().stream().filter(AbstractButton.class::isInstance)
+                    .map(AbstractButton.class::cast).filter(button -> button.getMessage().getString().equals("On"))
+                    .findFirst().orElseThrow();
+            for (int i = 0; i < 24; i++) screen.mouseScrolled(identity.getX(), identity.getY() + 2, 0, -1);
+        });
+    }
+
     private static void chooseHudElement(ClientGameTestContext context, String label) {
         context.runOnClient(client -> {
             var screen = client.gui.screen();
@@ -1069,11 +1348,86 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             for (int i = 0; i < 20; i++) screen.mouseScrolled(30, 95, 0, 1);
             for (int i = 0; i < 20; i++) {
                 if (screen.children().stream().anyMatch(widget -> widget instanceof AbstractButton button
-                        && button.getMessage().getString().equals(label))) return;
+                        && button.getMessage().getString().equals(label)
+                        && button.isMouseOver(button.getX() + button.getWidth() * .5, button.getY() + button.getHeight() * .5))) return;
                 screen.mouseScrolled(30, 95, 0, -1);
             }
         });
         click(context, label);
+    }
+
+    private static int clickGuiCloseX(ClickGui screen) {
+        return screen.children().stream().filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast)
+                .filter(button -> button.getMessage().getString().equals("×")).findFirst().orElseThrow().getX();
+    }
+
+    private static void chooseHudTheme(ClientGameTestContext context, String label) {
+        context.runOnClient(client -> {
+            var screen = client.gui.screen();
+            var settingsSide = screen.children().stream().filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast)
+                    .filter(button -> button.getMessage().getString().equals("On") || button.getMessage().getString().equals("Off"))
+                    .findFirst().orElseThrow();
+            int width = client.getWindow().getGuiScaledWidth(), height = client.getWindow().getGuiScaledHeight();
+            boolean narrow = width < 756;
+            double x = narrow ? settingsSide.getX() - 12 : width / 2.0 + 30;
+            double y = narrow ? 155 : Math.min(height - 50, (height + 700) / 2 - 60);
+            for (int direction : new int[]{1, -1}) for (int i = 0; i < 32; i++) {
+                if (screen.children().stream().anyMatch(widget -> widget instanceof AbstractButton button
+                        && button.getMessage().getString().equals(label)
+                        && button.isMouseOver(button.getX() + button.getWidth() * .5, button.getY() + button.getHeight() * .5))) return;
+                screen.mouseScrolled(x, y, 0, direction);
+            }
+        });
+        click(context, label);
+    }
+
+    private static void testChamsDepth(ClientGameTestContext context) {
+        try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
+            context.waitTicks(10);
+            session.getServer().runCommand("tp @p 30.5 -60 30.5 0 0");
+            context.waitTicks(12);
+            context.runOnClient(client -> {
+                var esp = VibeFabric.MODULES.players;
+                esp.module.enabled().set("On");
+                esp.modes.set("Chams");
+                esp.effects.chams("Players",false).getColor().setHex("#00FF40FF");
+                esp.effects.chams("Players",true).getColor().setHex("#FF2054FF");
+                var dummy = new RemotePlayer(client.level, new GameProfile(UUID.randomUUID(), "DepthSample"));
+                dummy.setId(264000);
+                dummy.setPos(30.5, -60, 35.5);
+                client.level.addEntity(dummy);
+            });
+            context.waitTicks(10);
+            session.getServer().runCommand("setblock 30 -60 33 minecraft:stone");
+            context.waitTicks(20);
+            verifyChamsDepth(context.takeScreenshot("vibe-chams-depth"));
+            context.runOnClient(client -> {
+                var esp = VibeFabric.MODULES.players;
+                esp.effects.chams("Players",false).getColor().setHex("#2DE2C2BF");
+                esp.effects.chams("Players",true).getColor().setHex("#FF5B6EBF");
+                esp.modes.set("3D");
+                esp.module.enabled().set("Off");
+            });
+        }
+    }
+
+    private static void verifyChamsDepth(java.nio.file.Path screenshot) {
+        try {
+            var image = javax.imageio.ImageIO.read(screenshot.toFile());
+            int exposed = 0, hidden = 0;
+            for (int y = image.getHeight() * 45 / 100; y < image.getHeight() * 74 / 100; y++) {
+                for (int x = image.getWidth() * 46 / 100; x < image.getWidth() * 54 / 100; x++) {
+                    int color = image.getRGB(x,y);
+                    int red = color >> 16 & 255, green = color >> 8 & 255, blue = color & 255;
+                    if (green > 215 && red < 55 && blue > 32 && blue < 115) exposed++;
+                    if (red > 215 && green < 90 && blue > 45 && blue < 135) hidden++;
+                }
+            }
+            if (exposed < 40 || hidden < 40)
+                throw new AssertionError("Chams must show both depth colors. Exposed pixels " + exposed + ", hidden pixels " + hidden);
+        } catch (java.io.IOException error) {
+            throw new java.io.UncheckedIOException(error);
+        }
     }
 
     private static void click(ClientGameTestContext context, String label) {
@@ -1092,5 +1446,11 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             }
             throw new AssertionError("Missing control: " + label);
         });
+    }
+
+    private static void setInput(ClientGameTestContext context, String value) {
+        context.runOnClient(client -> client.gui.screen().children().stream()
+                .filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow().setValue(value));
     }
 }

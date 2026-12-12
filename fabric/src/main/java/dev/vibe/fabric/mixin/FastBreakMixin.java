@@ -13,6 +13,14 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(MultiPlayerGameMode.class)
 abstract class FastBreakMixin {
+    @org.spongepowered.asm.mixin.injection.Inject(method = "destroyBlock", at = @At("HEAD"))
+    private void vibe$breakVoice(BlockPos pos, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> ci) {
+        var companion = VibeFabric.MODULES.girlfriend;
+        var world = net.minecraft.client.Minecraft.getInstance().level;
+        if (world != null && companion.module.active())
+            companion.broken(world.getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.BedBlock);
+    }
+
     @ModifyExpressionValue(method = "continueDestroyBlock", at = @At(value = "FIELD",
             target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;destroyDelay:I", opcode = Opcodes.GETFIELD, ordinal = 0))
     private int vibe$delay(int original, BlockPos pos, Direction face) {

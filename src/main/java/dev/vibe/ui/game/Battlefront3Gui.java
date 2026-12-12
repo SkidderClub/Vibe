@@ -33,6 +33,8 @@ public final class Battlefront3Gui extends GuiScreen {
     private float scale=1,offsetX,offsetY;private int mouseX,mouseY;private final List<Action> actions=new ArrayList<Action>();
     private static final class Action {int x,y,w,h;Runnable run;Action(int x,int y,int w,int h,Runnable r){this.x=x;this.y=y;this.w=w;this.h=h;run=r;}boolean contains(int mx,int my){return mx>=x&&mx<x+w&&my>=y&&my<y+h;}}
     public Battlefront3Gui(Battlefront3Module module){this.module=module;}
+
+    public boolean deployed() { return !hub; }
     @Override public void initGui(){
         if(progress==null){progress=BattlefrontProgress.load(mc.mcDataDir.toPath().resolve("vibe/battlefront3-progress.json"));selectedWeapon=progress.weapon();selectedArmor=progress.armor();renderer=new BattlefrontRenderer(mc);makePreview();}
         lastFrame=System.nanoTime();capture(!hub&&!paused&&!game.finished&&Display.isActive());

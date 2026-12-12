@@ -12,14 +12,14 @@ import java.util.List;
 import java.util.function.Function;
 
 public final class ProgressBarSettings {
-    static final String FLY = "Rewound Fly", BED = "BedAura", PHASE = "Phase", CHATTER = "Chatter BlinkPhase";
-    static final String CHEST = "ChestStealer", FLAG = "Flag Detector";
+    public static final String FLY = "Rewound Fly", BED = "BedAura", PHASE = "Phase", CHATTER = "Chatter BlinkPhase";
+    public static final String CHEST = "ChestStealer", FLAG = "Flag Detector";
     public final List<Setting<?>> all = new ArrayList<>();
-    final MultiSelectSetting sources;
-    final ModeSetting colorMode;
-    final ColorSetting fill, fade, track, outlineColor, textColor;
-    final NumberSetting width, height, radius, rainbowSpeed;
-    final BooleanSetting outline, bubbles, glow, labels, bedPercentage, chestPercentage;
+    public final MultiSelectSetting sources;
+    public final ModeSetting colorMode;
+    public final ColorSetting fill, fade, track, outlineColor, textColor;
+    public final NumberSetting width, height, radius, rainbowSpeed;
+    public final BooleanSetting outline, bubbles, glow, labels, bedPercentage, chestPercentage;
 
     public ProgressBarSettings(Function<Setting<?>, Setting<?>> register) {
         List<String> options = Arrays.asList(FLY, BED, PHASE, CHATTER, CHEST, FLAG);

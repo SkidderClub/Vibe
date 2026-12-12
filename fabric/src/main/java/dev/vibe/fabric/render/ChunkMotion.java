@@ -39,6 +39,7 @@ public final class ChunkMotion {
         }
         float t = (now - began) / (float)duration;
         if (t >= 1f) { STARTS.put(key, -1); return 1f; }
-        return t * t * (3 - 2 * t);
+        float remaining = 1 - Math.clamp(t, 0, 1);
+        return 1 - remaining * remaining * remaining;
     }
 }

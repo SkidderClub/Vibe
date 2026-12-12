@@ -13,6 +13,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class MemePoseMixin {
     @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V", at = @At("RETURN"))
     private void vibe$pose(HumanoidRenderState state, CallbackInfo ci) {
-        if (state instanceof AvatarRenderState avatar) VibeFabric.MODULES.meme.pose((HumanoidModel<?>)(Object)this, avatar);
+        if (state instanceof AvatarRenderState avatar) {
+            var model = (HumanoidModel<?>)(Object)this;
+            VibeFabric.MODULES.meme.pose(model, avatar);
+            dev.vibe.fabric.render.SkeletalRenderer.capture(model, avatar);
+        }
     }
 }

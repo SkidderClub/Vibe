@@ -60,7 +60,7 @@ public final class GuiMove {
         return focus instanceof EditBox;
     }
 
-    private static boolean isPhysicallyDown(KeyMapping mapping) {
+    public static boolean isPhysicallyDown(KeyMapping mapping) {
         var key = InputConstants.getKey(mapping.saveString());
         if (key.equals(InputConstants.UNKNOWN)) return false;
         if (key.getType() == InputConstants.Type.KEYBOARD) return InputConstants.isKeyDown(key.getValue());

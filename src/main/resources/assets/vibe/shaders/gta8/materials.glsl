@@ -213,14 +213,14 @@ vec3 room(vec2 cell, vec3 N, vec3 V, float bay, float fh, float rnd, float lit, 
     return c * (day * (1.0 - lit * uNight) + night * lit * max(uNight, shop * .8));
 }
 
-void layoutParams(float layout, out float bay, out float ww, out float wh, out float sill) {
-    if (layout < .5) { bay = 3.0; ww = 1.4; wh = 1.7; sill = .9; }
-    else if (layout < 1.5) { bay = 2.4; ww = 1.1; wh = 2.0; sill = .75; }
-    else if (layout < 2.5) { bay = 4.2; ww = 2.9; wh = 1.6; sill = .95; }
-    else if (layout < 3.5) { bay = 1.8; ww = 1.25; wh = 2.3; sill = .55; }
-    else if (layout < 4.5) { bay = 6.0; ww = 5.4; wh = 1.5; sill = 1.0; }
-    else if (layout < 5.5) { bay = 3.6; ww = 2.2; wh = 2.25; sill = .3; }
-    else if (layout < 6.5) { bay = 3.4; ww = 1.3; wh = 1.35; sill = 1.0; }
+void layoutParams(float windowLayout, out float bay, out float ww, out float wh, out float sill) {
+    if (windowLayout < .5) { bay = 3.0; ww = 1.4; wh = 1.7; sill = .9; }
+    else if (windowLayout < 1.5) { bay = 2.4; ww = 1.1; wh = 2.0; sill = .75; }
+    else if (windowLayout < 2.5) { bay = 4.2; ww = 2.9; wh = 1.6; sill = .95; }
+    else if (windowLayout < 3.5) { bay = 1.8; ww = 1.25; wh = 2.3; sill = .55; }
+    else if (windowLayout < 4.5) { bay = 6.0; ww = 5.4; wh = 1.5; sill = 1.0; }
+    else if (windowLayout < 5.5) { bay = 3.6; ww = 2.2; wh = 2.25; sill = .3; }
+    else if (windowLayout < 6.5) { bay = 3.4; ww = 1.3; wh = 1.35; sill = 1.0; }
     else { bay = 4.4; ww = 2.2; wh = 1.3; sill = .95; }
 }
 
@@ -228,10 +228,10 @@ float litFraction(float rnd) { return step(rnd, .12 + .26 * uNight); }
 
 void windowFacade(inout Surface s, vec3 P, vec3 V, vec2 uv, float style, float seed) {
     float wallType = mod(style, 4.0);
-    float layout = mod(floor(style / 4.0), 8.0);
+    float windowLayout = mod(floor(style / 4.0), 8.0);
     float fh = 3.0 + .2 * floor(style / 32.0);
     float bay, ww, wh, sill;
-    layoutParams(layout, bay, ww, wh, sill);
+    layoutParams(windowLayout, bay, ww, wh, sill);
     vec3 N = s.normal;
     wallBase(s, wallType, uv, fh);
     float fw = max(fwidth(uv.x), fwidth(uv.y));

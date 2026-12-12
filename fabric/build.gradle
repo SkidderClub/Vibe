@@ -27,6 +27,10 @@ dependencies {
     include 'commons-logging:commons-logging:1.2'
 
     implementation 'javazoom:jlayer:1.0.1'
+    implementation 'org.mozilla:rhino:1.7.15'
+    implementation 'org.mozilla:rhino-engine:1.7.15'
+    include 'org.mozilla:rhino:1.7.15'
+    include 'org.mozilla:rhino-engine:1.7.15'
     include 'javazoom:jlayer:1.0.1'
     implementation 'org.sejda.imageio:webp-imageio:0.1.6'
     include 'org.sejda.imageio:webp-imageio:0.1.6'
@@ -35,6 +39,62 @@ dependencies {
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+// Keep a single source of truth for the three standalone games. Only redirect
+// their 1.8 host imports. Do not expose the Forge client on the mod classpath.
+def arcadeSources = tasks.register('arcadeSources', Sync) {
+    inputs.file(project.buildFile)
+    from('../src/main/java') {
+        include 'dev/vibe/game/gta*/**/*.java', 'dev/vibe/game/battlefront/**/*.java',
+                'dev/vibe/ui/game/Gta*.java', 'dev/vibe/ui/game/Battle*.java', 'dev/vibe/ui/NeverLoseFont.java'
+    }
+    into layout.buildDirectory.dir('generated/sources/arcade')
+    filteringCharset = 'UTF-8'
+    filter { String line ->
+        if (line.startsWith('package ')) return line + '\nimport dev.vibe.fabric.arcade.Arcade.*;'
+        if (line == 'import org.lwjgl.opengl.GLContext;') return 'import org.lwjgl.opengl.GL;'
+        if (line == 'import org.lwjgl.input.Keyboard;') return 'import com.mojang.blaze3d.platform.InputConstants;'
+        if (line ==~ /import (net\.minecraft\..*|org\.lwjgl\.(input\.Mouse|opengl\.(Display|GLContext)|util\.glu\.GLU)|dev\.vibe\.(Vibe|ui\..*|module\..*));/
+                && line != 'import dev.vibe.ui.NeverLoseFont;') return null
+        if (line.contains('dev.vibe.hud.NameProtectRenderer.drawCustom') ||
+                line.contains('private final CustomCrosshairRenderer') || line.contains('private final dev.vibe.ui.effect.FogRenderer') ||
+                line.contains('fog.render(dev.vibe') || line.contains('fog.hasFailed()') || line.contains('fog.close();') ||
+                line.contains('Vibe.getInstance().getHudManager()') || line.contains('dev.vibe.module.impl.visual.EspEditorModule editor=') ||
+                line.contains('if(editor==null)return;') || line.contains('if (module.isEnabled()) module.setEnabled(false);')) return null
+        if (line.contains('Vibe.getInstance().getConfig()')) return '            dev.vibe.fabric.VibeFabric.saveSettings();'
+        return line.replace('Keyboard.KEY_', 'InputConstants.KEY_')
+            .replace('private final Gta7Module module;', '').replace('private final Battlefront3Module module;', '')
+            .replace('public Gta7Gui(Gta7Module module) { this.module=module; }', '')
+            .replace('public Battlefront3Gui(Battlefront3Module module){this.module=module;}', '')
+            .replace('if(module!=null&&module.isEnabled())module.setEnabled(false);','')
+            .replace('if(module.isEnabled())module.setEnabled(false);','')
+            .replace('mc.setIngameFocus();','')
+            .replace('!customCrosshair.renderGta7(width,height,crosshairMovement) && ', '')
+            .replace('Vibe.getInstance().getModuleManager().getModule(EspModule.class)', 'new EspModule()')
+            .replace('new EspEditorGui(editor,this)', 'new dev.vibe.fabric.screen.EspEditorScreen(dev.vibe.fabric.arcade.ArcadeScreen.current())')
+            .replace('Vibe.getInstance().getStatistics()', 'dev.vibe.fabric.arcade.ArcadeScreen.statistics()')
+            .replace('.glFog(', '.glFogfv(')
+            .replace('.glLightModel(', '.glLightModelfv(')
+            .replace('.glLight(', '.glLightfv(')
+            .replace('.glMaterial(', '.glMaterialfv(')
+            .replace('.glUniformMatrix4(', '.glUniformMatrix4fv(')
+            .replace('.glUniform1(', '.glUniform1fv(')
+            .replace('.glUniform4(', '.glUniform4fv(')
+            .replace('GLContext.getCapabilities()', 'GL.getCapabilities()')
+            .replace('AL.isCreated()', '(org.lwjgl.openal.ALC10.alcGetCurrentContext() != 0L)')
+            .replace('net.minecraft.client.audio.PositionedSoundRecord', 'PositionedSoundRecord')
+            .replace('net.minecraft.util.ResourceLocation', 'ResourceLocation')
+            .replace('dev.vibe.ui.WorldRenderUtils', 'WorldRenderUtils')
+            .replace('dev.vibe.ui.render.esp.ChamsRenderer', 'ChamsRenderer')
+            .replace('dev.vibe.ui.effect.FogRenderer', 'FogRenderer')
+            .replace('dev.vibe.module.impl.visual.EspEditorModule', 'EspEditorModule')
+            .replace('EspModule.SkeletalSettings', 'dev.vibe.fabric.module.EspEffects.SkeletalSettings')
+    }
+}
+sourceSets.main.java.srcDir(arcadeSources)
+sourceSets.main.java.include { element ->
+    element.file.toPath().startsWith(layout.buildDirectory.dir('generated/sources/arcade').get().asFile.toPath())
 }
 
 sourceSets.main.java {
@@ -47,6 +107,8 @@ sourceSets.main.java {
     include 'dev/vibe/aiaura/MouseMath.java'
     include 'dev/vibe/camera/PerspectiveTransition.java'
     include 'dev/vibe/ui/menu/MenuPalette.java'
+    include 'dev/vibe/ui/menu/MenuTheme.java', 'dev/vibe/ui/menu/MenuThemeStore.java'
+    include 'dev/vibe/ui/menu/ShaderThemeColors.java', 'dev/vibe/ui/menu/FabricMenuThemes.java'
     include 'dev/vibe/ui/menu/AprilColorPlates.java'
     include 'dev/vibe/ui/menu/LanguageFlagArt.java'
     include 'dev/vibe/ui/render/MotionBlurCurve.java'
@@ -60,6 +122,13 @@ sourceSets.main.java {
     include 'dev/vibe/setting/RangeSetting.java', 'dev/vibe/setting/MultiSelectSetting.java'
     include 'dev/vibe/setting/ModeSetting.java', 'dev/vibe/setting/BooleanSetting.java', 'dev/vibe/setting/ColorSetting.java'
     include 'dev/vibe/setting/StringSetting.java'
+    include 'dev/vibe/ambience/AmbienceSettings.java'
+    include 'dev/vibe/ambience/FogSettings.java', 'dev/vibe/ui/VisualPalette.java'
+    include 'dev/vibe/ui/ScrollbarDrag.java'
+    include 'dev/vibe/hud/OverlaySettings.java', 'dev/vibe/hud/HealthColorGrading.java', 'dev/vibe/hud/TargetHudSettings.java'
+    include 'dev/vibe/hud/TargetHudIconArt.java'
+    include 'dev/vibe/module/impl/visual/Esp2DSettings.java', 'dev/vibe/ui/render/esp/EspGradient.java', 'dev/vibe/ui/render/esp/EspLayout.java'
+    include 'dev/vibe/hud/DashboardSettings.java', 'dev/vibe/hud/NetworkSamples.java', 'dev/vibe/hud/ProgressBarSettings.java'
     include 'dev/vibe/hud/ClockSettings.java', 'dev/vibe/hud/ClockFace.java', 'dev/vibe/hud/GhostSettings.java'
     include 'dev/vibe/hud/WatermarkSettings.java', 'dev/vibe/hud/HudTextStyle.java', 'dev/vibe/hud/ServerTickRate.java'
     include 'dev/vibe/debuginfo/DebugInfoSnapshot.java', 'dev/vibe/debuginfo/DebugInfoEntry.java'
@@ -76,20 +145,28 @@ sourceSets.main.java {
     include 'dev/vibe/chatter/ChatterStore.java'
     include 'dev/vibe/chatter/ChatterEngine.java'
     include 'dev/vibe/game/meme/**'
+    include 'dev/vibe/game/slots/**'
+    include 'dev/vibe/nes/RetroArchLauncher.java'
+    include 'dev/vibe/phone/*Game.java', 'dev/vibe/phone/PhoneCall*.java', 'dev/vibe/phone/PhonePhotoLibrary.java'
+    include 'dev/vibe/phone/PhoneConversation.java', 'dev/vibe/phone/PhoneContact.java', 'dev/vibe/phone/PhoneHandPose.java'
+    include 'dev/vibe/phone/FabricPhoneRenderer.java'
+    include 'dev/vibe/phone/PhoneHand.java'
     include 'dev/vibe/core/DiscordPresence.java'
     include 'dev/vibe/ui/clickgui/BreezePalette.java'
     include 'dev/vibe/ui/clickgui/BreezeIconArt.java'
-    include 'dev/vibe/feedback/ModuleNotifications.java'
+    include 'dev/vibe/feedback/ModuleNotifications.java', 'dev/vibe/feedback/NotificationSettings.java'
     include 'dev/vibe/input/ClickStats.java'
     include 'dev/vibe/input/ClickDeadline.java'
     include 'dev/vibe/input/IdleActionSchedule.java'
     include 'dev/vibe/media/MediaTrack.java', 'dev/vibe/media/AudioSpectrum.java', 'dev/vibe/media/WindowsMediaBridge.java'
+    include 'dev/vibe/media/MusicService.java', 'dev/vibe/media/MusicSettings.java', 'dev/vibe/hud/MusicArtwork.java'
     include 'dev/vibe/media/RadioPlayer.java', 'dev/vibe/media/IcyInputStream.java'
     include 'dev/vibe/model/BodyPart.java', 'dev/vibe/model/MeshData.java', 'dev/vibe/model/Matrix.java'
     include 'dev/vibe/model/ModelLoader.java', 'dev/vibe/model/GltfLoader.java', 'dev/vibe/model/ObjLoader.java'
     include 'dev/vibe/model/ModelLoadOptions.java', 'dev/vibe/model/ModelImages.java', 'dev/vibe/model/ModelFiles.java'
     include 'dev/vibe/model/Simplifier.java', 'dev/vibe/model/PreparedModel.java', 'dev/vibe/model/PlayerFitter.java', 'dev/vibe/model/SwordFitter.java'
     include 'dev/vibe/ui/server/ServerBrowserLayout.java'
+    include 'dev/vibe/ui/server/ServerOrder.java'
     include 'dev/vibe/server/ServerJoinHistory.java', 'dev/vibe/server/ServerJoinTracker.java'
     include 'dev/vibe/movement/OrbitSteering.java'
     include 'dev/vibe/account/Account.java'
@@ -100,6 +177,7 @@ sourceSets.main.java {
     include 'dev/vibe/account/MinecraftToken.java'
     include 'dev/vibe/account/RandomUsername.java'
     include 'dev/vibe/account/FabricAccounts.java'
+    include 'dev/vibe/account/LiveAccountSession.java'
     include 'dev/vibe/account/MicrosoftLogin.java'
     include 'dev/vibe/account/MicrosoftCookies.java'
     include 'dev/vibe/account/MicrosoftCookieLogin.java'
@@ -139,10 +217,23 @@ tasks.named('test') {
 }
 
 processResources {
+    from('../src/main/resources/assets/vibe/shaders/schizoid/include') {
+        include 'Hsv.glsl', '3DSimplexNoise.glsl', 'RGBPukeNoise.glsl'
+        into 'assets/vibe/shaders/include'
+        eachFile { it.name = it.name.toLowerCase(java.util.Locale.ROOT) }
+    }
+    from('../src/main/resources') { include 'assets/vibe/shader/*.frag' }
     from('../src/main/resources') { include 'assets/vibe/waifu/**' }
+    from('../src/main/resources') {
+        include 'assets/vibe/textures/gta7/**', 'assets/vibe/shaders/gta8/**', 'assets/vibe/sounds/battlefront/**', 'assets/vibe/battlefront/**',
+                'assets/vibe/fonts/NotoSansCJKsc-Regular.otf', 'assets/vibe/fonts/StandardGalactic-Regular.ttf', 'assets/vibe/fonts/Aurebesh-Rodian.otf'
+    }
+    from('../src/main/resources') { include 'assets/vibe/nes/emu/*.js' }
+    from('../src/main/resources') { include 'assets/vibe/phone/**', 'assets/vibe/textures/phone/**' }
+    from('../src/main/resources') { include 'assets/vibe/sounds/girlfriend/**' }
     from('../src/main/resources') { include 'assets/vibe/breeze/icons.svg' }
     from('../src/main/resources/assets/minecraft/client/icons') {
-        include 'combat.png', 'visuals.png', 'movement.png', 'world.png', 'meme.png', 'utilities.png', 'scripts.png'
+        include 'combat.png', 'visuals.png', 'movement.png', 'world.png', 'meme.png', 'utilities.png'
         into 'assets/vibe/clickgui/skeet'
     }
     doLast {
@@ -152,6 +243,10 @@ processResources {
         def manifest = file("${destinationDir}/assets/vibe/waifu/presets.txt")
         manifest.parentFile.mkdirs()
         manifest.setText(names.join('\n') + '\n', 'UTF-8')
+        def shaders = fileTree('../src/main/resources/assets/vibe/shader') { include '*.frag' }.files.collect { it.name }.sort()
+        def shaderManifest = file("${destinationDir}/assets/vibe/shader/presets.txt")
+        shaderManifest.parentFile.mkdirs()
+        shaderManifest.setText(shaders.join('\n') + '\n', 'UTF-8')
     }
     from('../src/main/resources') {
         include 'assets/vibe/chess/*.png'
@@ -171,7 +266,7 @@ processResources {
         include 'dev/vibe/easter/chinese-new-year.txt'
     }
     from('../src/main/resources/assets/vibe/novoline/pixel.png') { into 'assets/vibe/textures/font'; rename { 'novoline.png' } }
-    from('../src/main/resources') { include 'assets/vibe/targethud/thunderhack/thud.png', 'assets/vibe/media/**' }
+    from('../src/main/resources') { include 'assets/vibe/targethud/**', 'assets/vibe/media/**' }
     from('../src/main/resources') {
         include 'assets/vibe/novoline/*.ttf', 'assets/vibe/diablo/*.ttf', 'assets/vibe/adjust/*.ttf', 'assets/vibe/adjust/*.otf'
     }
@@ -180,7 +275,7 @@ processResources {
 
 jar {
     from('../LICENSE')
-    from('../LICENSES') { include 'OFL-1.1.txt', 'GOTHAJ-SCAFFOLD.md'; into 'LICENSES' }
+    from('../LICENSES') { include 'OFL-1.1.txt', 'GOTHAJ-SCAFFOLD.md', 'SCHIZOID.md', 'webgl-noise-MIT.txt'; into 'LICENSES' }
 }
 
 fabricApi {

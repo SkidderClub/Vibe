@@ -35,6 +35,10 @@ public final class HotbarSwitches {
                 && (lease.inside || lease.valid()) ? lease.slot : vanilla;
     }
 
+    public static int selectedSlot(Minecraft client) {
+        return client.player == null ? 0 : synchronizedSlot(client.gameMode, client.player.getInventory().getSelectedSlot());
+    }
+
     public static Highlight highlight(Minecraft client) {
         Lease lease = active;
         if (lease != null && lease.valid() && lease.options.highlight.isEnabled())

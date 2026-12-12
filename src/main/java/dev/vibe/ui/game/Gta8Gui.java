@@ -61,6 +61,14 @@ public final class Gta8Gui extends GuiScreen {
 
     public Gta8Gui(Gta8Module module) { this.module = module; }
 
+    public boolean rendererReady() {
+        return renderer != null && renderer.ready() && renderer.failure == null;
+    }
+
+    public String rendererFailure() {
+        return renderer == null ? null : renderer.failure;
+    }
+
     // ------------------------------------------------------------------ lifecycle
     @Override public void initGui() {
         if (game == null) {

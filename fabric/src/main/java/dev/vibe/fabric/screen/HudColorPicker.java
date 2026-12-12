@@ -24,9 +24,22 @@ final class HudColorPicker {
     }
 
     void draw(GuiGraphicsExtractor graphics) {
-        Glass.round(graphics, x - 8, y - 25, width + 16, ALPHA_Y + 42, 8, 0xf1172331);
-        Glass.field(graphics, Glass.Theme.LAVALAMP, x - 8, y - 25, width + 16, ALPHA_Y + 42, true);
+        draw(graphics, false);
+    }
+
+    void draw(GuiGraphicsExtractor graphics, boolean skeet) {
+        if (skeet) {
+            graphics.fill(x - 8, y - 25, x + width + 8, y + ALPHA_Y + 17, 0xff161616);
+            SkeetToolPaint.border(graphics, x - 8, y - 25, width + 16, ALPHA_Y + 42, 0xff35363c);
+        } else {
+            Glass.round(graphics, x - 8, y - 25, width + 16, ALPHA_Y + 42, 8, 0xf1172331);
+            Glass.field(graphics, Glass.Theme.LAVALAMP, x - 8, y - 25, width + 16, ALPHA_Y + 42, true);
+        }
         ClickThemeDesign.left(graphics, LegacyMenuFont.SMALL, option.label(), x, y - 22, width, 18, Glass.TEXT);
+        drawInline(graphics);
+    }
+
+    void drawInline(GuiGraphicsExtractor graphics) {
         for (int i = 0; i < width; i++) {
             float ratio = i / (float)(width - 1);
             int px = x + i;
@@ -54,6 +67,12 @@ final class HudColorPicker {
 
     boolean click(double mouseX, double mouseY) {
         if (mouseX < x - 8 || mouseX > x + width + 8 || mouseY < y - 25 || mouseY > y + ALPHA_Y + 17) return false;
+        clickInline(mouseX, mouseY);
+        return true;
+    }
+
+    boolean clickInline(double mouseX, double mouseY) {
+        if (mouseX < x || mouseX >= x + width || mouseY < y || mouseY > y + ALPHA_Y + TRACK + 2) return false;
         if (mouseX >= x && mouseX < x + width) {
             double vertical = mouseY - y;
             if (vertical >= 0 && vertical < SQUARE) dragging = 1;
@@ -61,7 +80,7 @@ final class HudColorPicker {
             else if (vertical >= ALPHA_Y - 2 && vertical < ALPHA_Y + TRACK + 2) dragging = 3;
             drag(mouseX, mouseY);
         }
-        return true;
+        return dragging != 0;
     }
 
     void drag(double mouseX, double mouseY) {

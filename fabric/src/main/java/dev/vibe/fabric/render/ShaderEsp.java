@@ -21,7 +21,7 @@ public final class ShaderEsp {
         return enabled(registry.players) || enabled(registry.chests) || enabled(registry.items) || registry.visuals.itemGlow.active() && registry.visuals.itemGlowDropped.on();
     }
 
-    private static boolean enabled(Esp settings) { return settings.module.active() && settings.hasShader(); }
+    private static boolean enabled(Esp settings) { return settings.module.active() && (settings.hasShader() || settings.modes.selected("Chams")); }
 
     public static int entityMask(Entity entity) {
         Minecraft client = Minecraft.getInstance();
@@ -30,7 +30,8 @@ public final class ShaderEsp {
         if (entity instanceof Player) settings = VibeFabric.MODULES.players;
         else if (entity instanceof ItemEntity) settings = VibeFabric.MODULES.items;
         else return 0;
-        int configured = mask(settings, entity.getBoundingBox().getCenter(), null);
+        int configured = entity instanceof ItemEntity item && !settings.item.visible(item.getItem()) ? 0
+                : mask(settings, entity.getBoundingBox().getCenter(), entity instanceof Player p ? settings.profiles.kind(p) : "Players");
         var visual = VibeFabric.MODULES.visuals;
         if (configured != 0 || !(entity instanceof ItemEntity) || !visual.itemGlow.active() || !visual.itemGlowDropped.on() || client.player == null)
             return configured;
@@ -47,24 +48,44 @@ public final class ShaderEsp {
     }
 
     public static int chestMask(net.minecraft.core.BlockPos pos) {
-        return mask(VibeFabric.MODULES.chests, Vec3.atCenterOf(pos), pos);
+        var settings = VibeFabric.MODULES.chests;
+        if (!enabled(settings)) return 0;
+        var level = Minecraft.getInstance().level;
+        if (level == null || !settings.chest.enabled(dev.vibe.fabric.module.ChestAppearance.type(level.getBlockState(pos)))) return 0;
+        return mask(settings, Vec3.atCenterOf(pos), "Players");
     }
 
-    private static int mask(Esp settings, Vec3 point, net.minecraft.core.BlockPos targetBlock) {
+    private static int mask(Esp settings, Vec3 point, String kind) {
         if (!enabled(settings)) return 0;
         Minecraft client = Minecraft.getInstance();
         if (client.level == null || client.player == null) return 0;
         Vec3 eye = client.gameRenderer.mainCamera().position();
-        int range = settings.range.number();
-        if (eye.distanceToSqr(point) > range * range) return 0;
-        // The native outline target has no model depth. Use the camera ray, excluding the target chest itself.
-        var hit = client.level.clip(new ClipContext(eye, point, ClipContext.Block.COLLIDER,
-                ClipContext.Fluid.NONE, client.getCameraEntity()));
-        boolean behind = hit.getType() == HitResult.Type.BLOCK && !hit.getBlockPos().equals(targetBlock);
-        int mode = behind ? 0 : settings.shaderColors.choices().indexOf(settings.shaderColors.value());
-        int color = palette(behind ? settings.occludedColor.value() : settings.color.value());
-        if (!behind && color == 5 && mode == 0) mode = 2;
-        return encode(settings.mask(), mode, color, settings.shaderStrength.number());
+        if (settings.chest != null && eye.distanceTo(point) > settings.chest.distance.number()) return 0;
+        return appearance(settings, false, kind, eye.distanceTo(point));
+    }
+
+    public static int appearance(Esp settings, boolean behind, String kind, double distance) {
+        var shaders = settings.effects.shaders(kind);
+        int flags = 0;
+        int bit = 1;
+        for (var effect : dev.vibe.fabric.module.EspEffects.ShaderEffect.MENU_ORDER) {
+            if (shaders.selected(effect) && distance <= shaders.get(effect).range.getDouble()) flags |= bit;
+            bit <<= 1;
+        }
+        if (settings.profiles != null && settings.modes.selected("Chams")) flags |= 16;
+        if (flags == 0) return 0;
+        int row = settings.profiles != null ? dev.vibe.fabric.module.EspProfile.NAMES.indexOf(kind)
+                : settings.item == null ? 3 : 4;
+        return 0xff80e700 | (behind ? 0x200000 : 0) | flags << 16 | row;
+    }
+
+    /** Armour is submitted separately from the player's skin. Preserve any
+     * independent Fire, Glow, Waves or Glass channels in the same outline. */
+    public static int armorMask(int color) {
+        if ((color & 0xd0ff00) != 0x90e700 || (color & 255) >= 3) return color;
+        // The compositor can apply Visible Armor and Invisible Armor independently
+        // with the same per-pixel depth comparison as the body.
+        return (color & ~0x00ff00) | 0x00e800;
     }
 
     private static int palette(String name) {

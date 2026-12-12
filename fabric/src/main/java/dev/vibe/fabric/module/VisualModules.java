@@ -61,7 +61,9 @@ public final class VisualModules {
     public final Paint route = new Paint("Path", "Visualize a walkable path to the nearest player through loaded terrain.", "Mint", false);
     public final Option pathRange = Option.number("Range", 40, 8, 64, 4);
     public final Option pathPartial = Option.toggle("Show partial path", true);
-    public final Module path = extra(route, pathRange, pathPartial);
+    public final Option pathMurderLines = Option.multi("Murder Mystery lines",
+            List.of("To murderer", "To bow holders as murderer"), List.of("To murderer", "To bow holders as murderer"));
+    public final Module path = extra(route, pathMurderLines, pathRange, pathPartial);
 
     public final Option arrowMode = Option.choice("Show", "Players and projectiles", "Players and projectiles", "Players", "Projectiles");
     public final Option arrowColor = color("Cyan");
@@ -132,32 +134,9 @@ public final class VisualModules {
     public final Option itemAirSpin = Option.toggle("Spin In Air", true);
     public final Module itemPhysics = visual("Item Physics", "Dropped items tumble in the air and settle flat on the ground",
             itemSpin, itemSettle, itemAirSpin);
-    public final Option ambiTime = Option.toggle("Time", false);
-    public final Option time = Option.number("Time ticks", 6000, 0, 23900, 100).when(ambiTime::on);
-    public final Option ambiWeather = Option.toggle("Weather", false);
-    public final Option weather = Option.choice("Weather mode", "Clear", "Clear", "Rain", "Snow").when(ambiWeather::on);
-    public final Option fog = Option.toggle("Fog", false);
-    public final Option fogPalette = Option.choice("Fog color mode", "Love", "Love", "Static", "Fade").when(fog::on);
-    public final Option fogColor = Option.choice("Fog color", "Cyan", "Cyan", "Mint", "Amber", "Rose", "Violet", "White").when(fog::on);
-    public final Option fogEndColor = Option.choice("Fog fade color", "Violet", "Cyan", "Mint", "Amber", "Rose", "Violet", "White").when(() -> fog.on() && fogPalette.value().equals("Fade"));
-    public final Option fogTint = Option.number("Fog tint", 55, 0, 100, 5).when(fog::on);
-    public final Option fogRange = Option.number("Fog distance", 45, 8, 160, 1).when(fog::on);
-    public final Option customSun = Option.toggle("Custom sun", false);
-    public final Option sunColor = Option.choice("Sun color", "Amber", "Cyan", "Mint", "Amber", "Rose", "Violet", "White").when(customSun::on);
-    public final Option sunSize = Option.number("Sun size", 115, 40, 250, 5).when(customSun::on);
-    public final Option customMoon = Option.toggle("Custom moon", false);
-    public final Option moonColor = Option.choice("Moon color", "Cyan", "Cyan", "Mint", "Amber", "Rose", "Violet", "White").when(customMoon::on);
-    public final Option moonSize = Option.number("Moon size", 130, 40, 250, 5).when(customMoon::on);
-    public final Option fireflies = Option.toggle("Fireflies", false);
-    public final Option fireflyCount = Option.number("Firefly count", 16, 4, 36, 2).when(fireflies::on);
-    public final Option shootingStars = Option.toggle("Shooting stars", false);
-    public final Option aurora = Option.toggle("Polar lights", false);
-    public final Option shine = Option.toggle("Shine", false);
-    public final Option skyColor = Option.choice("Sky effect color", "Mint", "Cyan", "Mint", "Amber", "Rose", "Violet", "White")
-            .when(() -> fireflies.on() || aurora.on() || shine.on());
-    public final Module ambience = visual("Ambience", "Change local time, sky objects, precipitation, and fog.", ambiTime, time,
-            ambiWeather, weather, fog, fogPalette, fogColor, fogEndColor, fogTint, fogRange, customSun, sunColor, sunSize, customMoon, moonColor, moonSize,
-            fireflies, fireflyCount, shootingStars, aurora, shine, skyColor);
+    public final Ambience atmosphere = new Ambience();
+    public final Module ambience = visual("Ambience", "Local time, weather, fog and atmospheric world effects",
+            atmosphere.options().toArray(Option[]::new));
 
     public final Option glintColor = color("Violet");
     public final Option glintOpacity = Option.number("Opacity", 80, 0, 100, 5);
@@ -173,10 +152,11 @@ public final class VisualModules {
     public final Option itemGlowInside = Option.choice("Effect", "Outer", "Outer", "Inner", "Both").when(itemGlowHeld::on);
     public final Module itemGlow = visual("ItemGlow", "Draw a soft glow around held or dropped items.", itemGlowColor,
             itemGlowStrength, itemGlowPulse, itemGlowHeld, itemGlowDropped, itemGlowRadius, itemGlowInside, itemGlowRange);
-    public final Option chunkMode = Option.choice("Mode", "Rise", "Rise", "Fade");
-    public final Option chunkDuration = Option.number("Duration ms", 380, 100, 1200, 20);
-    public final Option chunkHeight = Option.number("Rise height", 12, 3, 32, 1).when(() -> chunkMode.value().equals("Rise"));
-    public final Module chunkAnimation = visual("ChunkAnimation", "Animate newly drawn terrain sections with the native chunk buffer.", chunkMode, chunkDuration, chunkHeight);
+    public final Option chunkMode = Option.choice("Animation", "Rise", "Rise", "Drop", "Slide");
+    public final Option chunkDuration = Option.number("Duration (ms)", 600, 150, 2000, 25);
+    public final Option chunkDistance = Option.number("Distance", 16, 2, 48, 1);
+    public final Module chunkAnimation = visual("ChunkAnimation", "Smooth animations for newly loaded chunks",
+            chunkMode, chunkDuration, chunkDistance);
     public final Option animationStyle = Option.choice("Blocking style", "1.7", "Vanilla", "1.7", "Reverse", "Reverse Spin",
             "Spin", "Orbit", "Swank", "Slide", "Sigma", "Exhibition", "Diablo", "ExihiDiablo");
     public final Option handOffsetX = Option.number("X offset", 0, -50, 50, 2);

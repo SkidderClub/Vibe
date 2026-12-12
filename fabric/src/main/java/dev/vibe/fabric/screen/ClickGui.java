@@ -53,6 +53,8 @@ public final class ClickGui extends Screen {
     private final List<Control> controls = new ArrayList<>();
     private final Map<Area, Integer> scrollLimits = new java.util.LinkedHashMap<>();
     private final Map<Object, Float> motion = new HashMap<>();
+    private long motionAt;
+    private float motionStep;
     private ClickThemeDesign design;
     private Workspace state;
     private Area frame, list, inspector, searchBox, account, profileBox, breezeTabs, panelPan;
@@ -60,6 +62,8 @@ public final class ClickGui extends Screen {
     private String query = "";
     private int rail, panLimit, tabOffset, columnHeaderHeight, breezeTabLimit;
     private boolean choosingTheme, moveFrame, resizeFrame, dragPan;
+    private Area resizeStart, draggingScrollbar;
+    private double resizeMouseX, resizeMouseY;
     private String draggingPanel;
     private Option expanded;
     private Module bindCapture;
@@ -176,8 +180,8 @@ public final class ClickGui extends Screen {
         boolean actionable = module.enabled() != null || hasEditor(module);
         label(BOLD, module.name(), cx, body, actionable ? cw - toggleW - 8 : cw, titleH, design.text);
         if (module.enabled() == null && actionable) button("Open editor", cx + cw - toggleW, body, toggleW, titleH, () -> openModule(module));
-        else if (module.enabled() != null) control(CHOICE, module.active() ? "Enabled" : "Disabled", "", cx + cw - toggleW, body, toggleW, titleH,
-                module.active(), false, "", () -> toggle(module));
+        else if (module.enabled() != null) control(ENABLE, module.active() ? "Enabled" : "Disabled", "", cx + cw - toggleW, body, toggleW, titleH,
+                module.active(), module.active(), "", () -> toggle(module)).motionKey = module;
         String description = module == modules.autoFish.module && module.active()
                 ? module.description() + " · " + modules.autoFish.status() : module.description();
         label(SMALL, description, cx, body + titleH + 2, cw, 13, design.muted);
@@ -724,7 +728,7 @@ public final class ClickGui extends Screen {
             if (!option.visible() || option.text()) continue;
             height += settingHeight(option, step);
             if (option == inlineColor) height += inlinePickerHeight();
-            if (option == expanded) height += option.choices().size() * choiceHeight(option, step);
+            if (option == expanded) height += option.choices().size() * choiceHeight(option, step) + (lavaGlass() ? 8 : 0);
         }
         return height;
     }
@@ -737,6 +741,7 @@ public final class ClickGui extends Screen {
             case ADJUST -> ClickThemeDesign.adjustSize(option.numeric() ? 24 : option.editableText() ? 34 : 18);
             case XANAX -> isSwitch(option) ? 20 : option.ranged() ? 56 : 40;
             case NEVERLOSE -> option.ranged() ? 42 : 28;
+            case LAVALAMP -> frame.h < 285 ? fallback : isSwitch(option) ? 39 : option.color() ? 40 : option.numeric() ? 60 : 41;
             default -> fallback;
         };
     }
@@ -747,6 +752,7 @@ public final class ClickGui extends Screen {
             case PACKETV3, SUIZIDEX, FAN, WURST -> option.multi() ? 18 : 20;
             case SKEET, FUTURISTIC -> 13;
             case ADJUST -> ClickThemeDesign.adjustSize(18);
+            case LAVALAMP -> 29;
             default -> fallback;
         };
     }
@@ -786,15 +792,16 @@ public final class ClickGui extends Screen {
                 int height = inlinePickerHeight();
                 if (y + height > area.y && y < area.bottom()) {
                     var bounds = new Area(area.x + 4, y, area.w - 8, height, "Inline color picker");
-                    inlinePickers.add(new InlinePicker(new ColorPicker(option, bounds, true), area));
+                    inlinePickers.add(new InlinePicker(new ColorPicker(option, bounds, true, design.layout == Layout.LAVALAMP), area));
                 }
                 y += height;
             }
             if (option != expanded) continue;
             boolean lava = design.layout == Layout.LAVALAMP;
             if (lava) {
-                int start = Math.max(area.y, y), end = Math.min(area.bottom(), y + choice * option.choices().size());
+                int start = Math.max(area.y, y), end = Math.min(area.bottom(), y + choice * option.choices().size() + 8);
                 if (end > start) choiceGroups.add(new Area(area.x, start, area.w, end - start, "Choices"));
+                y += 4;
             }
             for (String value : option.choices()) {
                 if (area.row(y, choice - 1)) control(lava ? PICK : CHOICE, value, "", area.x + 5, y, area.w - 10, choice - 2,
@@ -805,6 +812,7 @@ public final class ClickGui extends Screen {
                         });
                 y += choice;
             }
+            if (lava) y += 4;
         }
         return y;
     }
@@ -830,11 +838,12 @@ public final class ClickGui extends Screen {
             addRenderableWidget(edit);
         } else if (option.color()) {
             boolean adjust = design.theme == Glass.Theme.ADJUST;
-            int preview = compactBar || adjust ? Math.min(22, w / 3) : 28;
+            int preview = lava ? Math.min(72, w / 2) : compactBar || adjust ? Math.min(22, w / 3) : 28;
             label(face, option.label(), x + 1, y, w - preview - 3, h, design.text);
-            var swatch = control(SWATCH, option.label(), "", x + w - preview, y + 2, preview, h - 4,
-                    false, false, "", () -> {
-                        if (adjust) {
+            int swatchHeight = lava ? Math.min(29, h - 2) : h - 4;
+            var swatch = control(SWATCH, option.label(), "", x + w - preview, y + (h - swatchHeight) / 2, preview, swatchHeight,
+                    option == inlineColor, false, "", () -> {
+                        if (adjust || lava) {
                             inlineColor = inlineColor == option ? null : option;
                             rebuildWidgets();
                             return;
@@ -857,20 +866,23 @@ public final class ClickGui extends Screen {
                     stacked ? w - valueWidth - 4 : trackLeft - x - 4, stacked ? Math.min(18, h / 2) : h, design.text);
         } else if (isSwitch(option)) {
             boolean inFront = design.layout == Layout.XANAX;
-            int toggleW = legacyText || narrow && !compactBar ? 25 : compactBar || inFront ? 13 : 31;
-            int toggleH = Math.min(h - 2, compactBar || inFront ? 11 : 15);
+            int toggleW = lava ? 40 : legacyText || narrow && !compactBar ? 25 : compactBar || inFront ? 13 : 31;
+            int toggleH = Math.min(h - 2, lava ? 22 : compactBar || inFront ? 11 : 15);
             label(face, option.label(), x + (inFront ? 21 : 1), y, w - toggleW - 4, h, design.text);
             var toggle = control(TOGGLE, legacyText ? option.on() ? "ON" : "OFF" : "", "",
                     inFront ? x + 3 : x + w - toggleW, y + (h - toggleH) / 2, toggleW, toggleH,
                     option.on(), option.on(), group, () -> { option.adjust(1); saved(); });
             toggle.motionKey = option;
+            if (lava) toggle.hitbox = new Area(x, y, w, h, "Boolean");
             toggle.setTooltip(Tooltip.create(Component.literal(option.label())));
         } else {
             boolean beneath = design.layout == Layout.XANAX;
             label(face, option.label(), x + 1, y, beneath ? w - 4 : w - controlW - 4, beneath ? 18 : h, design.text);
-            int valueX = beneath ? x + 18 : x + w - controlW, valueY = beneath ? y + 19 : y + 1;
-            int valueW = beneath ? w - 22 : controlW, valueH = beneath ? h - 21 : h - 2;
-            var control = control(lava ? CHOICE : VALUE, option.display(), "", valueX, valueY, valueW, valueH,
+            int valueX = beneath ? x + 18 : x + w - controlW;
+            int valueW = beneath ? w - 22 : controlW;
+            int valueH = lava ? Math.min(27, h - 2) : beneath ? h - 21 : h - 2;
+            int valueY = lava ? y + (h - valueH) / 2 : beneath ? y + 19 : y + 1;
+            var control = control(lava ? SELECT : VALUE, option.display(), "", valueX, valueY, valueW, valueH,
                     option == expanded, false, group, () -> {
                 if (option == modules.theme) showThemes();
                 else if ((design.theme == Glass.Theme.DIABLO || design.theme == Glass.Theme.ADJUST) && !option.multi()) cycle(option, 1);
@@ -885,7 +897,7 @@ public final class ClickGui extends Screen {
         }
     }
 
-    private static int inlinePickerHeight() { return ClickThemeDesign.adjustSize(108); }
+    private int inlinePickerHeight() { return design.layout == Layout.LAVALAMP ? 174 : ClickThemeDesign.adjustSize(108); }
 
     private void cycle(Option option, int direction) {
         option.adjust(direction);
@@ -912,12 +924,12 @@ public final class ClickGui extends Screen {
         return module == modules.espEditor || module == modules.hudEditor || module == modules.keybindEditor || module == modules.inventoryEditor.module
                 || module == modules.friendEditor || module == modules.client.statistics || module == modules.client.configEditor
                 || module == modules.visuals.blocks || module == modules.visuals.customModels
-                || module == modules.visuals.freecam || modules.boardGames.forModule(module) != null;
+                || module == modules.visuals.freecam || module == modules.nes.module || modules.isArcade(module) || module == modules.slots || modules.boardGames.forModule(module) != null;
     }
 
     private void openModule(Module module) {
         Screen screen;
-        if (module == modules.espEditor) screen = new ToolScreen.Esp(this);
+        if (module == modules.espEditor) screen = new EspEditorScreen(this);
         else if (module == modules.hudEditor) screen = new HudEditor(this);
         else if (module == modules.keybindEditor) screen = new KeybindScreen(this);
         else if (module == modules.inventoryEditor.module) screen = new InventoryEditorScreen(this);
@@ -927,6 +939,9 @@ public final class ClickGui extends Screen {
         else if (module == modules.visuals.blocks) screen = new ToolScreen.Blocks(this);
         else if (module == modules.visuals.customModels) screen = new ToolScreen.Models(this);
         else if (module == modules.visuals.freecam) screen = new ToolScreen.Rig(this);
+        else if (module == modules.nes.module) screen = new NesScreen(this, modules.nes);
+        else if (modules.isArcade(module)) screen = new dev.vibe.fabric.arcade.ArcadeScreen(modules, module);
+        else if (module == modules.slots) screen = new SlotsScreen(this);
         else if (modules.boardGames.forModule(module) != null) screen = new BoardGameScreen(this, modules.boardGames.forModule(module));
         else return;
         minecraft.gui.setScreen(screen);
@@ -1021,6 +1036,10 @@ public final class ClickGui extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        long now = System.nanoTime();
+        double elapsed = motionAt == 0 ? 1 : Math.clamp((now - motionAt) / 1e9, 0, .05);
+        motionStep = (float)(1 - Math.exp(-16 * elapsed));
+        motionAt = now;
         if (choosingTheme) Glass.panel(g, design.theme, frame.x, frame.y, frame.w, frame.h);
         else paintLayout(g);
         for (Caption c : labels) {
@@ -1047,7 +1066,7 @@ public final class ClickGui extends Screen {
         if (!choosingTheme && design.layout != Layout.DROPDOWN && !state.maximized) {
             int right = frame.right(), bottom = frame.bottom();
             if (design.layout == Layout.LAVALAMP) {
-                int color = ClickThemeDesign.alpha(design.text, g.mouseX() >= right - 19 && g.mouseY() >= bottom - 19 ? 240 : 170);
+                int color = ClickThemeDesign.alpha(design.text, resizeGrip().contains(g.mouseX(), g.mouseY()) ? 240 : 170);
                 HudPrimitives.line(g, right - 17, bottom - 8, right - 8, bottom - 17, 1.2f, color);
                 HudPrimitives.line(g, right - 12, bottom - 8, right - 8, bottom - 12, 1.2f, color);
             } else for (int i = 0; i < 3; i++) {
@@ -1149,11 +1168,18 @@ public final class ClickGui extends Screen {
             Area area = entry.getKey();
             int limit = entry.getValue();
             if (limit == 0 || area.h <= 6) continue;
-            int size = Math.max(10, area.h * area.h / (limit + area.h));
+            int size = scrollThumb(area, limit);
             int amount = state.scroll.getOrDefault(scrollKey(area), 0);
             int top = area.y + Math.round((area.h - size) * Math.clamp(amount, 0, limit) / (float)limit);
-            fill(g, area.right() + 1, area.y, 2, area.h, ClickThemeDesign.alpha(design.accent, 40));
-            fill(g, area.right() + 1, top, 2, size, ClickThemeDesign.alpha(design.accent, 155));
+            if (lavaGlass()) {
+                var bar = scrollbar(area);
+                fill(g, bar.x, bar.y, 2, bar.h, 0x306d98b5);
+                ClickThemeDesign.lavaHalo(g, bar.x, top, 2, size, 1, design.accent, .4f);
+                fill(g, bar.x, top, 2, size, ClickThemeDesign.alpha(design.accent, 215));
+            } else {
+                fill(g, area.right() + 1, area.y, 2, area.h, ClickThemeDesign.alpha(design.accent, 40));
+                fill(g, area.right() + 1, top, 2, size, ClickThemeDesign.alpha(design.accent, 155));
+            }
         }
         if (panelPan != null) {
             int handle = panelPan.w * width / (width + panLimit);
@@ -1168,6 +1194,33 @@ public final class ClickGui extends Screen {
         double progress = (x - panelPan.x - handle / 2.0) / (panelPan.w - handle);
         state.pan = (int)Math.round(Math.clamp(progress, 0, 1) * panLimit);
         rebuildWidgets();
+    }
+
+    private Area resizeGrip() {
+        int size = lavaGlass() ? 19 : 11;
+        return new Area(frame.right() - size, frame.bottom() - size, size, size, "Resize");
+    }
+
+    private Area scrollbar(Area area) {
+        return new Area(area.right() + 1, area.y, 2, area.h, area.name);
+    }
+
+    private int scrollThumb(Area area, int limit) {
+        return Math.min(area.h, Math.max(lavaGlass() ? 15 : 10, area.h * area.h / (limit + area.h)));
+    }
+
+    private void scrollTo(double mouseY) {
+        var bar = draggingScrollbar;
+        for (var entry : scrollLimits.entrySet()) {
+            Area area = entry.getKey();
+            int limit = entry.getValue();
+            if (!area.name.equals(bar.name) || limit == 0) continue;
+            int thumb = scrollThumb(area, limit);
+            double progress = (mouseY - area.y - thumb * .5) / Math.max(1, area.h - thumb);
+            state.scroll.put(scrollKey(area), (int)Math.round(Math.clamp(progress, 0, 1) * limit));
+            rebuildWidgets();
+            return;
+        }
     }
 
     private void paintFuturisticHeader(GuiGraphicsExtractor g) {
@@ -1282,6 +1335,20 @@ public final class ClickGui extends Screen {
             return true;
         }
         if (!choosingTheme && event.buttonInfo().isLeftMouse()) {
+            if (design.layout != Layout.DROPDOWN && !state.maximized && resizeGrip().contains(mx, my)) {
+                resizeFrame = true;
+                resizeStart = frame;
+                resizeMouseX = mx;
+                resizeMouseY = my;
+                return true;
+            }
+            if (lavaGlass()) for (var entry : scrollLimits.entrySet()) {
+                var bar = scrollbar(entry.getKey());
+                if (entry.getValue() <= 0 || !new Area(bar.x - 3, bar.y, 8, bar.h, bar.name).contains(mx, my)) continue;
+                draggingScrollbar = bar;
+                scrollTo(my);
+                return true;
+            }
             if (panelPan != null && panelPan.contains(mx, my)) {
                 dragPan = true;
                 scrollPanelsTo(mx);
@@ -1310,9 +1377,6 @@ public final class ClickGui extends Screen {
                         draggingPanel = panel.name;
                         return true;
                     }
-            } else if (!state.maximized && mx >= frame.right() - 11 && my >= frame.bottom() - 11 && frame.contains(mx, my)) {
-                resizeFrame = true;
-                return true;
             }
         }
         for (Control control : controls.reversed()) {
@@ -1334,6 +1398,10 @@ public final class ClickGui extends Screen {
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (draggingScrollbar != null) {
+            scrollTo(event.y());
+            return true;
+        }
         if (dragPan && panelPan != null) {
             scrollPanelsTo(event.x());
             return true;
@@ -1358,8 +1426,11 @@ public final class ClickGui extends Screen {
         }
         if (resizeFrame || moveFrame) {
             if (resizeFrame) {
-                state.w = Math.clamp(frame.w + (int)Math.round(dx), Math.min(width - 16, 310), width - 16);
-                state.h = Math.clamp(frame.h + (int)Math.round(dy), Math.min(height - 35, 175), height - 35);
+                state.x = resizeStart.x;
+                state.y = resizeStart.y;
+                int maxW = width - state.x - 8, maxH = height - state.y - 24;
+                state.w = Math.clamp(resizeStart.w + (int)Math.round(event.x() - resizeMouseX), Math.min(maxW, 310), maxW);
+                state.h = Math.clamp(resizeStart.h + (int)Math.round(event.y() - resizeMouseY), Math.min(maxH, 175), maxH);
             } else {
                 state.x = frame.x + (int)Math.round(dx);
                 state.y = frame.y + (int)Math.round(dy);
@@ -1371,6 +1442,12 @@ public final class ClickGui extends Screen {
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if (draggingScrollbar != null || resizeFrame) {
+            draggingScrollbar = null;
+            resizeFrame = false;
+            resizeStart = null;
+            return true;
+        }
         if (dragPan) {
             dragPan = false;
             return true;
@@ -1440,7 +1517,7 @@ public final class ClickGui extends Screen {
         Object motionKey;
         Option swatch;
         Control eye;
-        Area clip;
+        Area clip, hitbox;
 
         Control(Role role, String label, String detail, int x, int y, int w, int h, boolean selected, boolean on, String group, Runnable action) {
             super(x, y, w, h, Component.literal(label));
@@ -1454,7 +1531,16 @@ public final class ClickGui extends Screen {
 
         @Override public void onPress(InputWithModifiers input) { action.run(); }
         @Override public boolean isMouseOver(double x, double y) {
-            return (clip == null || clip.contains(x, y)) && (eye == null || eye.isMouseOver(x, y)) && super.isMouseOver(x, y);
+            return (clip == null || clip.contains(x, y)) && (eye == null || eye.isMouseOver(x, y))
+                    && (hitbox == null ? super.isMouseOver(x, y) : visible && active && hitbox.contains(x, y));
+        }
+
+        @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            if (hitbox != null && isMouseOver(event.x(), event.y()) && event.buttonInfo().isLeftMouse()) {
+                onPress(event);
+                return true;
+            }
+            return super.mouseClicked(event, doubleClick);
         }
         @Override protected void updateWidgetNarration(NarrationElementOutput output) { defaultButtonNarrationText(output); }
 
@@ -1480,6 +1566,10 @@ public final class ClickGui extends Screen {
                 return;
             }
             if (swatch != null) {
+                if (lavaGlass()) {
+                    design.lavaSwatch(g, getX(), getY(), width, height, swatch.argb(), selected, isHovered());
+                    return;
+                }
                 Glass.round(g, getX(), getY(), width, height, 4, design.border);
                 Glass.round(g, getX() + 1, getY() + 1, width - 2, height - 2, 3, swatch.argb());
                 return;
@@ -1487,7 +1577,7 @@ public final class ClickGui extends Screen {
             float animation = on ? 1 : 0;
             if (motionKey != null) {
                 float old = motion.getOrDefault(motionKey, animation);
-                animation = old + (animation - old) * .24f;
+                animation = old + (animation - old) * (lavaGlass() ? motionStep : .24f);
                 motion.put(motionKey, animation);
             }
             design.button(g, role, getMessage().getString(), detail, getX(), getY(), width, height, selected, isHovered(), animation, group);
@@ -1568,27 +1658,31 @@ public final class ClickGui extends Screen {
         final Option option;
         final Area area;
         final float[] hsv;
-        final boolean inline;
+        final boolean inline, lava;
         int alpha;
 
         ColorPicker(Option option, Area area) {
-            this(option, area, false);
+            this(option, area, false, false);
         }
 
-        ColorPicker(Option option, Area area, boolean inline) {
+        ColorPicker(Option option, Area area, boolean inline, boolean lava) {
             this.option = option;
             this.area = area;
             this.inline = inline;
+            this.lava = lava;
             int color = option.argb();
             alpha = color >>> 24;
             hsv = java.awt.Color.RGBtoHSB(color >> 16 & 255, color >> 8 & 255, color & 255, null);
         }
 
-        Area saturationArea() { return inline ? new Area(area.x + 2, area.y + 2, area.w - 4, ClickThemeDesign.adjustSize(72), "Saturation")
+        Area saturationArea() { return lava ? new Area(area.x + 10, area.y + 10, area.w - 20, 86, "Saturation")
+                : inline ? new Area(area.x + 2, area.y + 2, area.w - 4, ClickThemeDesign.adjustSize(72), "Saturation")
                 : new Area(area.x + 8, area.y + 21, area.w - 16, 70, "Saturation"); }
-        Area hueArea() { return inline ? new Area(area.x + 2, area.y + ClickThemeDesign.adjustSize(78), area.w - 4, ClickThemeDesign.adjustSize(10), "Hue")
+        Area hueArea() { return lava ? new Area(area.x + 10, area.y + 106, area.w - 20, 10, "Hue")
+                : inline ? new Area(area.x + 2, area.y + ClickThemeDesign.adjustSize(78), area.w - 4, ClickThemeDesign.adjustSize(10), "Hue")
                 : new Area(area.x + 8, area.y + 97, area.w - 16, 10, "Hue"); }
-        Area opacityArea() { return inline ? new Area(area.x + 2, area.y + ClickThemeDesign.adjustSize(92), area.w - 4, ClickThemeDesign.adjustSize(10), "Opacity")
+        Area opacityArea() { return lava ? new Area(area.x + 10, area.y + 140, area.w - 20, 9, "Opacity")
+                : inline ? new Area(area.x + 2, area.y + ClickThemeDesign.adjustSize(92), area.w - 4, ClickThemeDesign.adjustSize(10), "Opacity")
                 : new Area(area.x + 8, area.y + 113, area.w - 16, 10, "Opacity"); }
 
         int dragControl(double x, double y) {
@@ -1598,6 +1692,7 @@ public final class ClickGui extends Screen {
         }
 
         void draw(GuiGraphicsExtractor g, ClickThemeDesign design) {
+            if (lava) LegacyMenuPaint.glass(g, area.x, area.y, area.w, 164, design.accent, false, 0);
             if (!inline) {
                 Glass.round(g, area.x, area.y, area.w, area.h, 8, design.border);
                 Glass.round(g, area.x + 1, area.y + 1, area.w - 2, area.h - 2, 7, 0xff141922);
@@ -1616,6 +1711,11 @@ public final class ClickGui extends Screen {
             fill(g, hue.x + Math.round((hue.w - 1) * hsv[0]), hue.y - 2, 2, hue.h + 4, 0xfff0f3f5);
             if (option.hasOpacity()) {
                 Area opacity = opacityArea();
+                if (lava) {
+                    left(g, COMPACT, "Opacity", opacity.x, opacity.y - 17, opacity.w / 2, 15, design.muted);
+                    String percentage = Math.round(alpha / 2.55f) + "%";
+                    COMPACT.draw(g, percentage, opacity.right() - (int)Math.ceil(COMPACT.width(percentage)), opacity.y - 15, design.text);
+                }
                 for (int i = 0; i < opacity.w; i += 5) {
                     int x = opacity.x + i, w = Math.min(5, opacity.w - i);
                     boolean light = i / 5 % 2 == 0;

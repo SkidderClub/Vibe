@@ -1,0 +1,36 @@
+package dev.vibe.fabric.mixin;
+
+import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.screen.HudOverlays;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
+import net.minecraft.util.FormattedCharSequence;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArgs;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
+
+@Mixin(targets = {
+        "net.minecraft.client.gui.components.ChatComponent$DrawingBackgroundGraphicsAccess",
+        "net.minecraft.client.gui.components.ChatComponent$DrawingFocusedGraphicsAccess"
+})
+abstract class ChatHudTextMixin {
+    @ModifyArgs(method = "handleMessage", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/ActiveTextCollector;accept(Lnet/minecraft/client/gui/TextAlignment;IILnet/minecraft/client/gui/ActiveTextCollector$Parameters;Lnet/minecraft/util/FormattedCharSequence;)V"))
+    private void vibe$chatAppearance(Args args) {
+        if (!HudOverlays.active(VibeFabric.HUD.chat)) return;
+        var parameters = (net.minecraft.client.gui.ActiveTextCollector.Parameters)args.get(3);
+        FormattedCharSequence text = args.get(4);
+        args.set(3, parameters.withOpacity(HudOverlays.chatTextOpacity(parameters.opacity())));
+        args.set(4, HudOverlays.chatText(text));
+    }
+}
+
+@Mixin(targets = "net.minecraft.client.gui.components.ChatComponent$AlphaCalculator")
+interface ChatHudFadeMixin {
+    @Inject(method = "lambda$timeBased$0", at = @At("HEAD"), cancellable = true)
+    private static void vibe$customChatFade(int tick, GuiMessage.Line line, CallbackInfoReturnable<Float> cir) {
+        if (HudOverlays.active(VibeFabric.HUD.chat)) cir.setReturnValue(HudOverlays.chatFade(tick - line.addedTime()));
+    }
+}

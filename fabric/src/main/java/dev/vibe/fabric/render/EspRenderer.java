@@ -1,16 +1,23 @@
 package dev.vibe.fabric.render;
 
+import dev.vibe.fabric.screen.EspEditorScreen;
+import dev.vibe.fabric.screen.EspLabels;
+import dev.vibe.fabric.module.ChestAppearance;
+import dev.vibe.ui.render.esp.EspGradient;
+import dev.vibe.ui.render.esp.EspLayout;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Esp;
-import java.awt.Color;
+import dev.vibe.fabric.module.EspProfile.Appearance;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
@@ -18,6 +25,8 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Vector4f;
 
 public final class EspRenderer {
     private ClientLevel level;
@@ -32,7 +41,7 @@ public final class EspRenderer {
         }
         if (level == null || client.player == null || !VibeFabric.MODULES.chests.module.active() || refresh-- > 0) return;
         refresh = 9;
-        int range = VibeFabric.MODULES.chests.range.number();
+        int range = VibeFabric.MODULES.chests.chest.distance.number();
         BlockPos origin = client.player.blockPosition();
         List<BlockPos> visible = new ArrayList<>();
         for (int x = (origin.getX() - range) >> 4; x <= (origin.getX() + range) >> 4; x++) {
@@ -54,56 +63,133 @@ public final class EspRenderer {
         if (!players.module.active() && !containers.module.active() && !items.module.active()) return;
         Vec3 origin = client.gameRenderer.mainCamera().position();
         try (var collector = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
-            if (players.module.active() && !players.hasShader()) {
-                GizmoStyle style = style(players);
+            if (players.module.active() && (players.modes.selected("3D") || players.modes.selected("Skeletal"))) {
                 float partial = context.levelState().cameraRenderState.cameraEntityPartialTicks;
                 for (var player : client.level.players()) {
-                    if (player == client.player || player == client.getCameraEntity() || !player.isAlive() || player.isSpectator()
-                            || player.position().distanceToSqr(origin) > square(players.range.number())) continue;
+                    if (player == client.player || player == client.getCameraEntity() || !player.isAlive() || player.isSpectator()) continue;
+                    if (players.modes.selected("Skeletal")) SkeletalRenderer.draw(player, partial);
+                    if (!players.modes.selected("3D")) continue;
                     Vec3 offset = player.getPosition(partial).subtract(player.position());
-                    draw(player.getBoundingBox().move(offset), players, style);
+                    var appearance = players.profiles.resolve(player);
+                    draw(player.getBoundingBox().move(offset), appearance);
                 }
             }
-            if (items.module.active() && !items.hasShader()) {
-                GizmoStyle style = style(items);
+            if (items.module.active() && items.modes.selected("3D")) {
+                float partial = context.levelState().cameraRenderState.cameraEntityPartialTicks;
                 for (var entity : client.level.entitiesForRendering()) {
-                    if (entity instanceof ItemEntity && entity.isAlive() && entity.position().distanceToSqr(origin) <= square(items.range.number()))
-                        draw(entity.getBoundingBox(), items, style);
+                    if (!(entity instanceof ItemEntity item) || !entity.isAlive() || !items.item.visible(item.getItem())) continue;
+                    var appearance = items.item.resolve(item.getItem());
+                    var offset = entity.getPosition(partial).subtract(entity.position());
+                    draw(entity.getBoundingBox().move(offset).inflate(.04), appearance);
                 }
             }
-            if (containers.module.active() && !containers.hasShader() && level == client.level) {
-                GizmoStyle style = style(containers);
+            if (containers.module.active() && containers.modes.selected("3D") && level == client.level) {
+                var gradient = containers.chest.global.on() ? new EspGradient(containers.chest.gradient, System.nanoTime() / 1e9) : null;
+                var projection = gradient == null ? null : client.gameRenderer.mainCamera().getViewRotationProjectionMatrix(new Matrix4f());
                 for (BlockPos pos : chests) {
-                    if (Vec3.atCenterOf(pos).distanceToSqr(origin) > square(containers.range.number())) continue;
-                    var entity = level.getBlockEntity(pos);
-                    if (!(entity instanceof ChestBlockEntity || entity instanceof EnderChestBlockEntity)) continue;
-                    draw(new AABB(pos.getX() + .0625, pos.getY(), pos.getZ() + .0625,
-                            pos.getX() + .9375, pos.getY() + .875, pos.getZ() + .9375), containers, style);
+                    Vec3 offset = Vec3.atCenterOf(pos).subtract(origin);
+                    float distance = (float)offset.length();
+                    if (distance > containers.chest.distance.number() || !level.hasChunkAt(pos)) continue;
+                    int type = ChestAppearance.type(level.getBlockState(pos));
+                    if (!containers.chest.enabled(type)) continue;
+                    int tint = 0;
+                    if (gradient != null) {
+                        var center = new Vector4f((float)offset.x, (float)offset.y, (float)offset.z, 1).mul(projection);
+                        float w = client.getWindow().getGuiScaledWidth(), h = client.getWindow().getGuiScaledHeight();
+                        tint = center.w <= 0 ? gradient.at(.5f)
+                                : gradient.sample((1 + center.x / center.w) * w / 2, (1 - center.y / center.w) * h / 2, w, h);
+                    }
+                    var appearance = containers.chest.resolve(type, distance, tint);
+                    draw(chestBounds(pos), appearance);
                 }
             }
         }
     }
 
-    private static void draw(AABB box, Esp options, GizmoStyle style) {
-        var gizmo = Gizmos.cuboid(box, style);
-        if (options.throughWalls.on()) gizmo.setAlwaysOnTop();
+    public void hud(GuiGraphicsExtractor graphics) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.level == null || client.player == null || client.gui.screen() instanceof EspEditorScreen) return;
+        var renderer = client.gameRenderer;
+        Vec3 origin = renderer.mainCamera().position();
+        var players = VibeFabric.MODULES.players;
+        var containers = VibeFabric.MODULES.chests;
+        boolean images = players.module.active() && players.modes.selected("Image");
+        if (!(images || has2D(players) || has2D(containers))) return;
+        var projection = renderer.mainCamera().getViewRotationProjectionMatrix(new Matrix4f());
+        float partial = graphics.deltaTracker().getGameTimeDeltaPartialTick(false);
+        if (images || has2D(players)) {
+            for (var player : client.level.players()) {
+                if (player == client.player || player == client.getCameraEntity() || !player.isAlive() || player.isSpectator()) continue;
+                var box = player.getBoundingBox().move(player.getPosition(partial).subtract(player.position()));
+                if (images) drawImage(graphics, client, projection, origin, box, player, players);
+                if (has2D(players)) drawProjected(graphics, client, projection, origin, box, players, player, null, null);
+            }
+        }
+        if (has2D(containers) && level == client.level) {
+            var gradient = containers.chest.global.on() ? new EspGradient(containers.chest.gradient, System.nanoTime() / 1e9) : null;
+            for (var chest : chests) drawProjected(graphics, client, projection, origin, chestBounds(chest), containers, null, chest, gradient);
+        }
     }
 
-    private static GizmoStyle style(Esp options) {
-        int stroke = switch (options.color.value()) {
-            case "Gold" -> 0xffffce72;
-            case "Red" -> 0xffff6577;
-            case "Violet" -> 0xffbd9bff;
-            case "White" -> 0xfff3f5ff;
-            case "Rainbow" -> Color.HSBtoRGB((System.currentTimeMillis() % 6000L) / 6000f, .66f, 1);
-            default -> 0xff55e5f4;
-        };
-        int fill = (stroke & 0x00ffffff) | 0x35000000;
-        return switch (options.style.value()) {
-            case "Fill" -> GizmoStyle.fill(fill);
-            case "Both" -> GizmoStyle.strokeAndFill(stroke, 1.6f, fill);
-            default -> GizmoStyle.stroke(stroke, 1.6f);
-        };
+    private static boolean has2D(Esp settings) { return settings.module.active() && settings.modes.selected("2D"); }
+
+    private static void drawImage(GuiGraphicsExtractor g, Minecraft client, Matrix4f matrix, Vec3 eye, AABB bounds,
+                                  Player player, Esp settings) {
+        var image = settings.profiles.image(settings.profiles.kind(player));
+        if (client.player.distanceToSqr(player) > square(image.range.number())) return;
+        var head = new Vec3((bounds.minX + bounds.maxX) / 2, bounds.maxY, (bounds.minZ + bounds.maxZ) / 2);
+        var point = new Vector4f((float)(head.x - eye.x), (float)(head.y - eye.y), (float)(head.z - eye.z), 1).mul(matrix);
+        if (!(point.w > .01f)) return;
+        float focal = (float)Math.sqrt(matrix.m00() * matrix.m00() + matrix.m10() * matrix.m10() + matrix.m20() * matrix.m20());
+        float scale = .5f * g.guiWidth() * focal / point.w;
+        float x = (1 + point.x / point.w) * .5f * g.guiWidth(), y = (1 - point.y / point.w) * .5f * g.guiHeight();
+        double extent = scale * image.size.decimal();
+        if (x + extent < 0 || x - extent > g.guiWidth() || y < 0 || y - extent - scale * image.offset.decimal() > g.guiHeight()) return;
+        if (!image.throughWalls.on()) {
+            var context = new net.minecraft.world.level.ClipContext(eye, head.add(0, image.offset.decimal() + image.size.decimal() * .5, 0),
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, client.getCameraEntity());
+            if (client.level.clip(context).getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) return;
+        }
+        EspImage.draw(g, image, x, y, scale);
+    }
+
+    private static AABB chestBounds(BlockPos pos) {
+        return new AABB(pos.getX() + .0625, pos.getY(), pos.getZ() + .0625,
+                pos.getX() + .9375, pos.getY() + .875, pos.getZ() + .9375);
+    }
+
+    private static void drawProjected(GuiGraphicsExtractor g, Minecraft client, Matrix4f projection, Vec3 origin, AABB bounds,
+                                      Esp settings, Player player, BlockPos block, EspGradient gradient) {
+        Vec3 center = bounds.getCenter();
+        if (settings.chest != null && origin.distanceToSqr(center) > square(settings.chest.distance.number())) return;
+        double x0 = Double.POSITIVE_INFINITY, y0 = Double.POSITIVE_INFINITY;
+        double x1 = Double.NEGATIVE_INFINITY, y1 = Double.NEGATIVE_INFINITY;
+        var point = new Vector4f();
+        for (int corner = 0; corner < 8; corner++) {
+            point.set((float)(((corner & 1) == 0 ? bounds.minX : bounds.maxX) - origin.x),
+                    (float)(((corner & 2) == 0 ? bounds.minY : bounds.maxY) - origin.y),
+                    (float)(((corner & 4) == 0 ? bounds.minZ : bounds.maxZ) - origin.z), 1).mul(projection);
+            if (point.w <= .0001f || !Float.isFinite(point.x) || !Float.isFinite(point.y)) return;
+            double x = (1 + point.x / point.w) * .5 * g.guiWidth(), y = (1 - point.y / point.w) * .5 * g.guiHeight();
+            x0 = Math.min(x0, x);
+            x1 = Math.max(x1, x);
+            y0 = Math.min(y0, y);
+            y1 = Math.max(y1, y);
+        }
+        if (x1 <= 0 || y1 <= 0 || x0 >= g.guiWidth() || y0 >= g.guiHeight()) return;
+        var rect = new EspLayout.Rect((float)x0, (float)y0, (float)(x1 - x0), (float)(y1 - y0));
+        if (player != null) {
+            EspLabels.draw(g, settings.profiles, player, rect, (float)origin.distanceTo(player.position()), player.hurtTime > 0);
+        } else if (block != null && client.level.hasChunkAt(block)) {
+            int type = ChestAppearance.type(client.level.getBlockState(block));
+            EspLabels.chest(g, settings.chest, type, (float)origin.distanceTo(center), rect.x, rect.y, rect.w, rect.h, gradient);
+        }
+    }
+
+    private static void draw(AABB box, Appearance appearance) {
+        var style = GizmoStyle.strokeAndFill(appearance.outline(), appearance.width(), appearance.fill());
+        var gizmo = Gizmos.cuboid(box, style);
+        if (appearance.throughWalls()) gizmo.setAlwaysOnTop();
     }
 
     private static int square(int range) { return range * range; }

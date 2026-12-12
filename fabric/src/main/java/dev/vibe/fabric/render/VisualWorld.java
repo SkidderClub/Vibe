@@ -360,7 +360,12 @@ public final class VisualWorld {
     private static Player nearestPlayer(Minecraft client, int max) {
         Player nearest = null;
         double distance = max * max;
+        var hypixel = VibeFabric.MODULES.hypixel;
+        boolean murderer = OPTIONS.pathMurderLines.selected("To murderer");
+        boolean bowHolders = OPTIONS.pathMurderLines.selected("To bow holders as murderer");
+        boolean useMurderRoles = hypixel.usesMurderMysteryPathTargets(murderer, bowHolders);
         for (Player p : client.level.players()) if (p != client.player && p.isAlive() && !p.isSpectator()) {
+            if (useMurderRoles && !hypixel.isMurderMysteryPathTarget(p, murderer, bowHolders)) continue;
             double candidate = p.distanceToSqr(client.player);
             if (candidate < distance) { distance = candidate; nearest = p; }
         }

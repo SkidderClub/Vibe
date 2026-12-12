@@ -19,8 +19,11 @@ final class WorldModulesMixin {
     abstract static class Client {
         @Shadow private int rightClickDelay;
 
-        @Inject(method = "startAttack", at = @At("HEAD"))
-        private void vibe$manualAttack(CallbackInfoReturnable<Boolean> ci) { VibeFabric.MODULES.autoFish.manualAction(); }
+        @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
+        private void vibe$manualAttack(CallbackInfoReturnable<Boolean> ci) {
+            if (VibeFabric.MODULES.girlfriend.hit((Minecraft)(Object)this)) ci.setReturnValue(false);
+            else VibeFabric.MODULES.autoFish.manualAction();
+        }
 
         @Inject(method = "startUseItem", at = @At("HEAD"))
         private void vibe$manualUse(CallbackInfo ci) { VibeFabric.MODULES.autoFish.manualAction(); }
@@ -51,6 +54,13 @@ final class WorldModulesMixin {
 
     @Mixin(KeyboardHandler.class)
     abstract static class Keyboard {
+        @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
+        private void vibe$phone(long window, int action, net.minecraft.client.input.KeyEvent event, CallbackInfo ci) {
+            var client = Minecraft.getInstance();
+            if (client.player != null && client.gui.screen() == null && event.key() >= 0 && action != 0
+                    && VibeFabric.MODULES.phone.handleKey(event.key(), action == 2)) ci.cancel();
+        }
+
         @WrapOperation(method = "keyPress", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;pauseGame(Z)V"))
         private void vibe$manualPause(Minecraft client, boolean pauseOnly, Operation<Void> pause) {
             if (!VibeFabric.MODULES.world.blockPause(client, true)) pause.call(client, pauseOnly);

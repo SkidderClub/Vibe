@@ -24,6 +24,7 @@ abstract class MenuCompositorMixin {
             target = "Lnet/minecraft/client/gui/render/GuiRenderer;executeDrawRange(Ljava/util/function/Supplier;Lcom/mojang/blaze3d/pipeline/RenderTarget;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;II)V"))
     private void vibe$splitMenu(GuiRenderer renderer, Supplier<String> label, RenderTarget main, GpuBufferSlice transforms,
                                 int first, int end, Operation<Void> draw) {
+        MenuCompositor.captureHud(main);
         if (MenuCompositor.pending()) {
             int window = -1, content = -1;
             for (int i = first; i < end; i++) {
@@ -50,6 +51,7 @@ abstract class MenuCompositorMixin {
     @Inject(method = "close", at = @At("HEAD"))
     private void vibe$disposeMenuTargets(CallbackInfo ci) {
         MenuCompositor.close();
+        MenuCompositor.releaseHudBackdrop();
         MenuBackdrops.close();
     }
 }

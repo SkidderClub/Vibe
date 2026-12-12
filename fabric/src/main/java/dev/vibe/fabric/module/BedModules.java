@@ -53,6 +53,12 @@ public final class BedModules {
 
     private BlockPos bedPos;
     private BlockPos miningTarget;
+
+    public float breakProgress(Minecraft client) {
+        if (!bedAura.active() || miningTarget == null || client.gameMode == null || !client.gameMode.isDestroying()) return -1;
+        var destroy = (dev.vibe.fabric.mixin.DestroyProgressAccess) client.gameMode;
+        return miningTarget.equals(destroy.vibe$destroyBlockPos()) ? destroy.vibe$progress() : -1;
+    }
     private long nextBedScanMs;
     private HotbarSwitches.Lease bedToolLease;
     private long nextDefendMs;

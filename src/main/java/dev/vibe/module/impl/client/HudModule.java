@@ -103,7 +103,19 @@ public final class HudModule extends Module {
     public HudModule() {
         super("HUD", "Customizable Vibe HUD", Category.CLIENT, Keyboard.KEY_NONE);
         for(String id:dev.vibe.hud.DashboardWidgets.IDS)dashboards.put(id,new dev.vibe.hud.DashboardSettings(this::addSetting,dev.vibe.hud.DashboardWidgets.title(id)));
+        dashboards.get("sessiontimeline").timelineActions(() -> {
+            if (!loadingProfile()) dev.vibe.hud.SessionJournal.INSTANCE.bookmark();
+        }, () -> {
+            if (loadingProfile()) return;
+            net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getMinecraft();
+            client.displayGuiScreen(new dev.vibe.ui.screen.SessionTimelineGui(client.currentScreen));
+        });
         setEnabled(true);
+    }
+
+    private boolean loadingProfile() {
+        dev.vibe.Vibe vibe = dev.vibe.Vibe.getInstance();
+        return vibe != null && vibe.getConfig() != null && vibe.getConfig().isLoading();
     }
 
     public MultiSelectSetting getHudElements() { return hudElements; }

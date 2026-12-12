@@ -61,7 +61,11 @@ public final class TargetsModule {
     }
 
     public boolean inTargetArea(double x, double y, double z) {
-        if (!targetArea.on()) return true;
+        if (!targetArea.on() && !RewoundPitModule.forcesTargetArea()) return true;
+        return inConfiguredTargetArea(x,y,z);
+    }
+
+    public boolean inConfiguredTargetArea(double x, double y, double z) {
         AABB bounds = targetAreaBounds();
         boolean inside = x >= bounds.minX && x < bounds.maxX
                 && y >= bounds.minY && y < bounds.maxY
@@ -70,6 +74,7 @@ public final class TargetsModule {
     }
 
     public boolean canTarget(LivingEntity entity) {
+        if (RewoundPitModule.reservesActions()) return false;
         if (entity == null || !entity.isAlive() || entity.isRemoved()) return false;
         var client = Minecraft.getInstance();
         if (entity == client.player) return false;

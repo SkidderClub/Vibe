@@ -1,0 +1,184 @@
+package dev.vibe.fabric.screen;
+
+import dev.vibe.feedback.ModuleNotifications;
+import dev.vibe.feedback.NotificationSettings;
+import dev.vibe.fabric.screen.HudLayout.Element;
+import java.util.Locale;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.Component;
+
+final class HudNotifications {
+    private static final LegacyMenuFont NOVOLINE_NOTICE = LegacyMenuFont.asset("novoline/stylesicons.ttf", 25);
+    private final ModuleNotifications queue = new ModuleNotifications();
+    private static final String[] SAMPLES = {"Scaffold", "NoHurtCam", "Sprint", "ToggleSound"};
+    private final ModuleNotifications samples = new ModuleNotifications();
+    private java.util.List<ModuleNotifications.Entry> visible = java.util.List.of();
+    private long frameTime;
+    private int cardHeight;
+
+    void measure(Element element, NotificationSettings settings, int width, int height, boolean preview, long now) {
+        cardHeight = element.theme().equals("Novoline") ? 24 : settings.height.getInt();
+        int gap = settings.gap.getInt();
+        int capacity = Math.max(1, ((int)((height - 16) / element.scale()) + gap) / (cardHeight + gap));
+        int count = Math.min(capacity, settings.limit.getInt());
+        int cardWidth = Math.clamp((int)((width - 16) / element.scale()), 1, settings.width.getInt());
+        ModuleNotifications source = preview ? samples : queue;
+        frameTime = preview ? settings.durationMillis() / 3 : now;
+        source.configure(settings.limit.getInt(), settings.durationMillis(), preview ? 0 : now);
+        if (preview) {
+            samples.clear();
+            for (int i = 0; i < count; i++) {
+                String name = SAMPLES[i % SAMPLES.length];
+                samples.add(name, name, i % 3 != 1, 0);
+            }
+        }
+        var active = source.active(frameTime);
+        visible = active.subList(Math.max(0, active.size() - count), active.size());
+        element.setSize(cardWidth, Math.max(1, visible.size()) * (cardHeight + gap) - gap);
+    }
+    void clear() { queue.clear(); }
+
+    ModuleNotifications.Entry latest(long now) {
+        var active = queue.active(now);
+        return active.isEmpty() ? null : active.getLast();
+    }
+
+    void add(NotificationSettings settings, String id, String title, String detail, boolean enabled, long now) {
+        queue.configure(settings.limit.getInt(), settings.durationMillis(), now);
+        if (detail == null) queue.add(id, title, enabled, now);
+        else queue.addMessage(id, title, detail, now);
+    }
+
+    void draw(GuiGraphicsExtractor graphics, Font font, Element element, NotificationSettings settings, boolean preview) {
+        boolean animate = !preview && settings.animation.isEnabled();
+        int stride = cardHeight + settings.gap.getInt();
+        for (int i = 0; i < visible.size(); i++) {
+            var entry = visible.get(i);
+            float opacity = animate ? entry.visibility(frameTime) : 1;
+            float slot = animate ? entry.slot(frameTime) : visible.size() - i - 1;
+            int slide = Math.round((1 - opacity) * 12);
+            int y = element.baseHeight() - cardHeight - Math.round(slot * stride);
+            drawCard(graphics, font, element, settings, entry, slide, y, opacity, frameTime);
+        }
+    }
+    private static void drawCard(GuiGraphicsExtractor g, Font font, Element element, NotificationSettings s,
+                                 ModuleNotifications.Entry entry, int x, int y, float opacity, long now) {
+        if (opacity <= 0) return;
+        int w = element.baseWidth(), h = s.height.getInt();
+        var theme = Glass.Theme.from(element.theme());
+        if (theme == Glass.Theme.NOVOLINE) {
+            drawNovoline(g, font, s, entry, x, y, w, opacity, now);
+            return;
+        }
+        boolean square = theme == Glass.Theme.SKEET;
+        boolean glass = theme == Glass.Theme.LAVALAMP || theme == Glass.Theme.LIQUIDGLASS;
+        int radius = square ? 0 : Math.min(s.radius.getInt(), h / 2);
+        float surfaceOpacity = opacity * s.opacity.getFloat();
+        int background = s.background.getArgb();
+        int accent = entry.enabled ? s.enabledColor.getArgb() : s.disabledColor.getArgb();
+        if (s.shadow.isEnabled()) {
+            Glass.round(g, x - 1, y + 1, w + 2, h + 2, radius + (square ? 0 : 1), tint(0x18000000, surfaceOpacity));
+            Glass.round(g, x, y + 2, w, h, radius, tint(0x28000000, surfaceOpacity));
+        }
+        if (glass) {
+            LegacyMenuPaint.hudGlass(g, x, y, w, h, radius, Glass.activeAccent(theme), surfaceOpacity,
+                    theme == Glass.Theme.LAVALAMP, entry.id.hashCode() + (int)entry.started);
+            if (s.border.isEnabled()) Glass.roundOutline(g, x, y, w, h, radius, 1, tint(0x55d9e9ff, surfaceOpacity));
+        } else if (square) {
+            int inset = s.border.isEnabled() ? 2 : 0;
+            if (inset > 0) {
+                g.fill(x, y, x + w, y + h, tint(0xff08090b, surfaceOpacity));
+                g.fill(x + 1, y + 1, x + w - 1, y + h - 1, tint(0xff48494f, surfaceOpacity));
+            }
+            int fill = ClickThemeDesign.mix(background, 0xff070809, .35f);
+            g.fill(x + inset, y + inset, x + w - inset, y + h - inset,
+                    tint(fill & 0x00ffffff | background & 0xff000000, surfaceOpacity));
+            g.fill(x + 3, y + 2, x + w - 3, y + 3, tint(accent, opacity));
+        } else {
+            int inset = s.border.isEnabled() ? 1 : 0;
+            if (inset > 0) Glass.round(g, x, y, w, h, radius, tint(0x96515c6c, surfaceOpacity));
+            Glass.round(g, x + inset, y + inset, w - inset * 2, h - inset * 2, Math.max(0, radius - inset),
+                    tint(background, surfaceOpacity));
+        }
+
+        float center = y + (h - (s.progress.isEnabled() ? 2 : 0)) / 2f;
+        if (s.icons.isEnabled()) {
+            int iconY = Math.round(center - 11);
+            if (!square) {
+                int fill = ClickThemeDesign.mix(background, accent, glass ? .08f : .12f);
+                Glass.round(g, x + 10, iconY, 22, 22, 11, tint(fill & 0x00ffffff | (glass ? 145 : 235) << 24, opacity));
+            }
+            int icon = tint(accent, opacity);
+            int left = x + 10;
+            if (entry.message) {
+                Glass.roundOutline(g, left + 5, iconY + 6, 12, 10, 1, 1.8f, icon);
+                HudPrimitives.line(g, left + 5.5f, iconY + 7.5f, left + 11, iconY + 12, 1.8f, icon);
+                HudPrimitives.line(g, left + 11, iconY + 12, left + 16.5f, iconY + 7.5f, 1.8f, icon);
+            } else if (entry.enabled) {
+                HudPrimitives.line(g, left + 6.5f, iconY + 11, left + 9.5f, iconY + 14, 1.8f, icon);
+                HudPrimitives.line(g, left + 9.5f, iconY + 14, left + 15.5f, iconY + 8, 1.8f, icon);
+            } else HudPrimitives.line(g, left + 7, iconY + 11, left + 15, iconY + 11, 1.8f, icon);
+        }
+        boolean regular = s.font.is("Regular");
+        LegacyMenuFont title = regular ? LegacyMenuFont.SMALL : LegacyMenuFont.SMALL_BOLD;
+        LegacyMenuFont state = regular ? LegacyMenuFont.TINY : LegacyMenuFont.TINY_BOLD;
+        int textLeft = x + (s.icons.isEnabled() ? 42 : 12);
+        int textRight = x + w - 12;
+        if (s.status.isEnabled() && !entry.message) {
+            String label = entry.enabled ? "On" : "Off";
+            int pill = Math.round(state.width(label)) + (square ? 10 : 14);
+            int pillX = x + w - pill - 10;
+            int pillHeight = !square && !glass ? 16 : 14;
+            int pillY = Math.round(center - pillHeight / 2f);
+            int pillFill = !square && !glass ? ClickThemeDesign.mix(background, accent, .22f) : accent;
+            int pillRadius = square ? 0 : glass ? 4 : 8;
+            Glass.round(g, pillX, pillY, pill, pillHeight, pillRadius,
+                    tint(pillFill & 0x00ffffff | (glass ? 20 : square ? 24 : 200) << 24, opacity));
+            if (glass) Glass.roundOutline(g, pillX, pillY, pill, pillHeight, pillRadius, .5f,
+                    tint(accent & 0x00ffffff | 0x46000000, opacity));
+            state.centered(g, label, pillX, pillY, pill, pillHeight, tint(accent, opacity));
+            textRight = pillX - 8;
+        }
+        String titleText = title.fit(entry.name, Math.max(0, textRight - textLeft));
+        float titleY = center - (entry.message ? 6 : 0);
+        if (glass) title.aligned(g, titleText, textLeft + .5f, titleY + .5f, tint(0x8c000000, opacity));
+        title.aligned(g, titleText, textLeft, titleY, tint(s.text.getArgb(), opacity));
+        if (entry.message) {
+            LegacyMenuFont.TINY.aligned(g, LegacyMenuFont.TINY.fit(entry.detail, Math.max(0, textRight - textLeft)),
+                    textLeft, center + 6, tint(ClickThemeDesign.mix(s.text.getArgb(), accent, .22f), opacity));
+        }
+        if (s.progress.isEnabled()) {
+            int inset = square ? 4 : 11;
+            int progress = Math.round((w - inset * 2) * entry.remaining(now));
+            g.fill(x + inset, y + h - 5, x + w - inset, y + h - 4, tint(0x12ffffff, opacity));
+            if (progress > 0) g.fill(x + inset, y + h - 5, x + inset + progress, y + h - 4, tint(accent, .65f * opacity));
+        }
+    }
+
+    private static void drawNovoline(GuiGraphicsExtractor g, Font font, NotificationSettings s, ModuleNotifications.Entry entry,
+                                     int x, int y, int w, float opacity, long now) {
+        int accent = entry.message ? 0xffffffff : entry.enabled ? 0xff87e331 : 0xffff5050;
+        g.fill(x, y, x + w, y + 24, tint(0x6e000000, opacity * s.opacity.getFloat()));
+        if (s.icons.isEnabled()) {
+            float offset = entry.message ? 0 : entry.enabled ? -1 : 1.5f;
+            NOVOLINE_NOTICE.aligned(g, entry.message ? "K" : entry.enabled ? "H" : "I", x + offset, y + 12, tint(accent, opacity));
+        }
+        int left = x + (s.icons.isEnabled() ? 25 : 3), available = x + w - left - 3;
+        var title = Component.literal(entry.name).withStyle(style -> style.withFont(HudExtras.NOVOLINE_FONT));
+        g.text(font, Language.getInstance().getVisualOrder(font.substrByWidth(title, available)), left, y + 2, tint(0xffffffff, opacity), true);
+        String detail = entry.message ? entry.detail : entry.enabled ? "Enabled" : "Disabled";
+        String timer = String.format(Locale.ROOT, " (%.1fs)", entry.remaining(now) * entry.duration / 1000f);
+        var body = Component.literal(detail).withStyle(style -> style.withFont(HudExtras.NOVOLINE_FONT));
+        var countdown = Component.literal(timer).withStyle(style -> style.withFont(HudExtras.NOVOLINE_FONT));
+        var line = font.substrByWidth(body, Math.max(0, available - font.width(countdown)));
+        g.text(font, Language.getInstance().getVisualOrder(line), left, y + 13, tint(0xffc8c8c8, opacity), true);
+        g.text(font, countdown, left + font.width(line), y + 13, tint(0xffc8c8c8, opacity), true);
+        if (s.progress.isEnabled()) g.fill(x, y + 23, x + Math.round(w * (1 - entry.remaining(now))), y + 24, tint(accent, opacity));
+    }
+
+    private static int tint(int color, float opacity) {
+        return ClickThemeDesign.alpha(color, Math.round((color >>> 24) * opacity));
+    }
+}

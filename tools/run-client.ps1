@@ -2,7 +2,8 @@
 # as PowerShell's own common Debug parameter.
 $GradleArguments = [string[]]$args
 $keepConsole = $GradleArguments -contains '--keep-console'
-$GradleArguments = [string[]]@($GradleArguments | Where-Object { $_ -ne '--keep-console' })
+$fabric = $GradleArguments -contains '--fabric'
+$GradleArguments = [string[]]@($GradleArguments | Where-Object { $_ -ne '--keep-console' -and $_ -ne '--fabric' })
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $logDirectory = Join-Path $projectRoot 'logs'
@@ -47,7 +48,7 @@ try {
     # A shared baseline supplies video settings and selected pack files to
     # every isolated game instance. It is imported only once and never
     # overwrites Vibe's existing client profile.
-    Import-FirstRunMinecraftOptions -ProjectRoot $projectRoot
+    if (-not $fabric) { Import-FirstRunMinecraftOptions -ProjectRoot $projectRoot }
     New-Item -ItemType Directory -Path $logDirectory -Force -ErrorAction Stop | Out-Null
     $stamp = Get-Date -Format 'yyyy-MM-dd-HH-mm-ss-fff'
     $logFile = Join-Path $logDirectory "$stamp-$PID.log"
@@ -60,6 +61,7 @@ try {
     # therefore cannot close Minecraft or stop logging. Environment variables
     # carry arguments as data, without another round of command-line quoting.
     $env:VIBE_LAUNCH_ARGUMENTS = ConvertTo-Json -InputObject $GradleArguments -Compress
+    $env:VIBE_LAUNCH_EDITION = if ($fabric) { 'fabric' } else { 'forge' }
     $env:VIBE_LAUNCH_LOG_FILE = $logFile
     $env:VIBE_LAUNCH_READY_FILE = $readyFile
     $workerScript = Join-Path $PSScriptRoot 'run-client-worker.ps1'

@@ -2,6 +2,8 @@
 
 The Fabric port targets Minecraft 26.4 and Java 25. For the released build, download [Vibe Launcher](https://github.com/SkidderClub/Vibe/releases/tag/launcher-v2.3.0) and choose **Vibe 26.4**. To run from source on Windows, double-click the repository's `run.bat`. Gradle loads Sodium 0.9.4 and Iris 1.12.4 in the Fabric development instance in `fabric/run`. You can set `VIBE_FABRIC_JAVA_HOME` to the path to your Java 25 JDK.
 
+The startup console exits once a menu is visible. Logs continue in the repository's `logs` directory. Pass `--keep-console` to keep the console for the whole session.
+
 ## Controls
 
 - **Right Shift** opens ClickGUI. The theme selector switches between Legacy's category panels, card layouts, and dedicated workspaces. In Lavalamp, left-click a module to toggle it or right-click to open its settings. Middle-click a module to set its keybind.
@@ -12,9 +14,10 @@ The Fabric port targets Minecraft 26.4 and Java 25. For the released build, down
 - **Custom GUIs** styles inventories, chests and other containers with native slots, item tooltips and controls. Select it in the HUD editor to preview the theme.
 - **Tools** in ClickGUI and the pause menu opens the ESP, Block ESP, Friends, Keybinds, Config Profiles, Statistics, Session Timeline, Custom Models and Camera Rig screens. The death screen's **Explore** button opens a local camera view.
 - **Custom Models** reads OBJ, glTF and GLB from `fabric/run/config/vibe/models/players` and `fabric/run/config/vibe/models/swords`. **Camera Rig** saves positions and plays nearby poses in order.
-- **Themes** on the title screen previews the selected background and lets you change the menu style and accent. Lavalamp menus use the Legacy frost and refraction passes and resize the glass panel between screens.
-- **Alt Manager** keeps offline and Microsoft profiles in the encrypted Vibe vault. Select **Use next launch** and restart to apply a saved profile.
+- **Themes** on the title screen has Legacy's preview cards and custom theme editor. Import a fragment shader or choose a built-in shader, then preview solid, fade and rainbow colours before saving. Lavalamp menus use Legacy's frost, refraction and panel transitions.
+- **Alt Manager** keeps offline and Microsoft profiles in the encrypted Vibe vault. **Use account** switches the running session from the menu. **Auto login** selects the account for future launches.
 - **ESP**, **Chest ESP** and **Item ESP** offer ShaderFire, ShaderGlow, ShaderWaves and ShaderGlass. You can combine them and choose a separate color for targets behind blocks.
+- **ESP Editor** lets you drag 2D labels around the preview, resize them with the handle or mouse wheel, and edit color stops on the gradient strip. For **Image**, leave the filename empty to use the ghost or put a PNG or JPEG in `config/vibe/esp-images` and enter its filename. Images can be up to 1024 × 1024 pixels and 8 MiB.
 - MoveFix provides shared rotation ownership, silent movement correction, direct movement and a smooth rotation return for Fabric modules.
 
 ## Build and verification

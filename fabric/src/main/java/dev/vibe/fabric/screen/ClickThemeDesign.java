@@ -24,9 +24,9 @@ final class ClickThemeDesign {
     private static final java.util.Map<Integer, LegacyMenuFont> ADJUST_FONTS = new java.util.HashMap<>();
     private static final java.util.Map<String, Identifier> SKEET_ICONS = java.util.Map.of(
             "Combat", skeetTexture("combat"), "Visual", skeetTexture("visuals"), "Movement", skeetTexture("movement"),
-            "World", skeetTexture("world"), "Meme", skeetTexture("meme"), "Client", skeetTexture("utilities"), "Scripts", skeetTexture("scripts"));
+            "World", skeetTexture("world"), "Meme", skeetTexture("meme"), "Client", skeetTexture("utilities"));
     enum Layout { DROPDOWN, SKEET, NEVERLOSE, BREEZE, AUGUSTUS, XANAX, LAVALAMP }
-    enum Role { TOOL, HEADER, TAB, MODULE, VIBE_CARD, TOGGLE, CHOICE, VALUE, ICON, SWATCH, PICK, NAV }
+    enum Role { TOOL, HEADER, TAB, MODULE, VIBE_CARD, TOGGLE, CHOICE, VALUE, ICON, SWATCH, PICK, NAV, SELECT, ENABLE }
 
     final Glass.Theme theme;
     final Layout layout;
@@ -243,17 +243,26 @@ final class ClickThemeDesign {
             if (role == Role.MODULE) {
                 if (on || hot) LegacyMenuPaint.glass(g, x, y, w, h, tint, false, on ? .53f : .22f);
                 left(g, BODY, label, x + 9, y, w - 23, h, animation > .5f || on ? text : muted);
-                Glass.round(g, x + w - 14, y + h / 2 - 4, 8, 8, 4, alpha(tint, Math.round(78 * animation)));
-                Glass.round(g, x + w - 12, y + h / 2 - 2, 4, 4, 2, mix(0xff566575, tint, animation));
+                lavaDot(g, x + w - 11, y + h / 2, 5, animation, tint);
             } else if (role == Role.PICK) {
                 if (on || hot) Glass.round(g, x, y, w, h, 5, alpha(tint, on ? 115 : 30));
                 if (on) {
-                    Glass.round(g, x + 7, y + h / 2 - 5, 10, 10, 5, alpha(tint, 78));
-                    Glass.round(g, x + 9, y + h / 2 - 3, 6, 6, 3, tint);
-                    centered(g, SMALL, "✓", x + w - 24, y, 20, h, text);
+                    lavaDot(g, x + 11, y + h / 2, 6, 1, tint);
+                    int mark = y + h / 2;
+                    HudPrimitives.line(g, x + w - 20, mark, x + w - 16, mark + 4, 1, text);
+                    HudPrimitives.line(g, x + w - 16, mark + 4, x + w - 9, mark - 4, 1, text);
                 }
                 left(g, on ? BOLD : face, label, x + 23, y, w - 53, h, on ? text : muted);
             } else if (role == Role.TOGGLE) toggle(g, x, y, w, h, animation, tint);
+            else if (role == Role.ENABLE) {
+                lavaCapsule(g, x, y, w, h, animation, tint);
+                lavaDot(g, x + 14, y + h / 2, 6, animation, tint);
+                centered(g, face, label, x + 24, y, w - 28, h, text);
+            } else if (role == Role.SELECT) {
+                LegacyMenuPaint.glass(g, x, y, w, h, tint, false, on ? .52f : hot ? .27f : 0);
+                centered(g, face, label, x + 5, y, w - 26, h, text);
+                lavaChevrons(g, x + w - 13, y + h / 2, text);
+            }
             else {
                 LegacyMenuPaint.glass(g, x, y, w, h, tint, false, on ? .6f : hot ? .27f : 0);
                 centered(g, face, label, x, y, w, h, text);
@@ -564,14 +573,67 @@ final class ClickThemeDesign {
     void toggle(GuiGraphicsExtractor g, int x, int y, int w, int h, float progress, int tint) {
         if (w < h + 2) w = h + 2;
         if (layout == Layout.LAVALAMP) {
-            Glass.round(g, x - 2, y - 2, w + 4, h + 4, h / 2 + 2, alpha(tint, Math.round(75 * progress)));
-            LegacyMenuPaint.glass(g, x, y, w, h, tint, false, progress);
+            lavaCapsule(g, x, y, w, h, progress, tint);
+            int diameter = Math.min(14, h - 6), end = Math.min(10, h / 2);
+            int center = x + end + Math.round((w - end * 2) * progress);
+            lavaHalo(g, center - diameter / 2, y + (h - diameter) / 2, diameter, diameter, diameter / 2, tint, progress);
+            Glass.round(g, center - diameter / 2, y + (h - diameter) / 2, diameter, diameter, diameter / 2, text);
+            return;
         } else if (layout == Layout.NEVERLOSE) {
             Glass.round(g, x, y, w, h, h / 2, mix(0xff090c10, 0xff214478, progress));
         } else Glass.round(g, x, y, w, h, h / 2, mix(0xff22252f, tint, .65f * progress));
         int size = h - 4;
         Glass.round(g, x + 2 + Math.round((w - h) * progress), y + 2, size, size, size / 2,
                 layout == Layout.NEVERLOSE ? mix(0xff7d8792, tint, progress) : mix(0xff8e99a7, 0xfff0f6ff, progress));
+    }
+
+    private void lavaCapsule(GuiGraphicsExtractor g, int x, int y, int w, int h, float progress, int tint) {
+        lavaHalo(g, x, y, w, h, h / 2, tint, progress * .72f);
+        Glass.round(g, x, y, w, h, h / 2, mix(0x80506a83, alpha(tint, 170), progress));
+        Glass.round(g, x + 1, y + 1, w - 2, h - 2, h / 2 - 1, 0x98304459);
+        if (progress > .005f)
+            Glass.round(g, x + 2, y + 2, w - 4, h - 4, h / 2 - 2,
+                    alpha(mix(tint, 0xffc7e9ff, .18f), Math.round(progress * 130)));
+    }
+
+    private static void lavaChevrons(GuiGraphicsExtractor g, int x, int y, int color) {
+        HudPrimitives.line(g, x - 3, y - 1, x, y - 4, 1, color);
+        HudPrimitives.line(g, x, y - 4, x + 3, y - 1, 1, color);
+        HudPrimitives.line(g, x - 3, y + 1, x, y + 4, 1, color);
+        HudPrimitives.line(g, x, y + 4, x + 3, y + 1, 1, color);
+    }
+
+    void lavaSwatch(GuiGraphicsExtractor g, int x, int y, int w, int h, int color, boolean open, boolean hot) {
+        LegacyMenuPaint.glass(g, x, y, w, h, accent, false, open ? .52f : hot ? .27f : 0);
+        int sw = Math.min(43, w - 26), sh = Math.min(19, h - 6);
+        if (sw <= 0 || sh <= 0) return;
+        int sx = x + 5, sy = y + (h - sh) / 2, radius = Math.min(5, sh / 2);
+        Glass.round(g, sx, sy, sw, sh, radius, 0xffaeb9c4);
+        if ((color >>> 24) != 255) {
+            for (int dy = 0; dy < sh; dy++) {
+                int cap = Math.max(0, Math.max(radius - dy - 1, dy - (sh - radius)));
+                int clip = radius - (int)Math.sqrt(radius * radius - cap * cap);
+                for (int dx = (dy / 5 % 2) * 5; dx < sw; dx += 10) {
+                    int a = Math.max(clip, dx), b = Math.min(sw - clip, dx + 5);
+                    if (a < b) fill(g, sx + a, sy + dy, b - a, 1, 0xff657382);
+                }
+            }
+        }
+        Glass.round(g, sx, sy, sw, sh, radius, color);
+        lavaChevrons(g, x + w - 13, y + h / 2, text);
+    }
+
+    static void lavaDot(GuiGraphicsExtractor g, int centerX, int centerY, int size, float amount, int color) {
+        int x = centerX - size / 2, y = centerY - size / 2;
+        lavaHalo(g, x, y, size, size, size / 2, color, amount);
+        Glass.round(g, x, y, size, size, size / 2, mix(0xff5d788b, color, amount));
+    }
+
+    static void lavaHalo(GuiGraphicsExtractor g, int x, int y, int w, int h, int radius, int color, float amount) {
+        if (amount <= .005f) return;
+        for (int i = 6; i > 0; i--)
+            Glass.round(g, x - i, y - i, w + i * 2, h + i * 2, radius + i,
+                    alpha(color, Math.round(amount * (7 - i) * 4)));
     }
 
     static void categoryGlyph(GuiGraphicsExtractor g, String group, int cx, int cy, int color) {
@@ -604,7 +666,7 @@ final class ClickThemeDesign {
         gradient(g, (left + right) / 2, y, right - (left + right) / 2, h, 0xffbf79ac, 0xffb6cf6d);
     }
 
-    private static void gradient(GuiGraphicsExtractor g, int x, int y, int w, int h, int first, int last) {
+    static void gradient(GuiGraphicsExtractor g, int x, int y, int w, int h, int first, int last) {
         if (w <= 0 || h <= 0) return;
         var pose = g.pose();
         pose.pushMatrix().translate(x + w, y).rotate((float)(Math.PI / 2));

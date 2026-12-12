@@ -4,9 +4,11 @@ import dev.vibe.fabric.VibeFabric;
 import dev.vibe.language.LanguageManager;
 import dev.vibe.server.ServerJoinTracker;
 import dev.vibe.ui.server.ServerBrowserLayout;
+import dev.vibe.ui.server.ServerOrder;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -17,6 +19,8 @@ import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.multiplayer.ServerSelectionList;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -34,6 +38,13 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
     private List<ServerSelectionList.Entry> filteredEntries = List.of();
     private String query = "";
     private int accountX, searchWidth;
+    private ServerSelectionList.OnlineServerEntry candidate, dragged;
+    private ServerData lastClicked;
+    private List<ServerSelectionList.Entry> preview;
+    private final IdentityHashMap<ServerData, Float> rowOffsets = new IdentityHashMap<>();
+    private double pressX, pressY, dragOffset, dragY;
+    private Identifier dragIcon;
+    private long lastClick, lastFrame;
 
     public VibeMultiplayer(Screen parent) { super(parent); }
 
@@ -57,13 +68,13 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         search.setBordered(false);
         search.setMaxLength(128);
         search.setValue(query);
-        search.setResponder(value -> { query = value; filter(); });
+        search.setResponder(value -> { query = value; endDrag(false); filter(); });
         addRenderableWidget(search);
         viaButton = addRenderableWidget(new Glass.Control(Glass.Theme.LAVALAMP, 0, 0, 110, 24,
                 "Protocol version", false, () -> minecraft.gui.setScreen(new ViaFabricProtocolScreen(this))));
         accountButton = addRenderableWidget(new Glass.Control(MenuBackdrops.theme(), 0, 0, 200, 27,
                 "Alt Manager", false, () -> minecraft.gui.setScreen(new AccountsScreen(this)))
-                .title(minecraft.getUser().getName()).detail(layout.compact ? "Accounts" : "Switch account", 23));
+                .title(minecraft.getUser().getName()).detail("", 26));
         applyLayout();
         if (dev.vibe.fabric.miniblox.FabricMiniblox.ensureServer(getServers())) {
             serverSelectionList.updateOnlineServers(getServers());
@@ -131,6 +142,24 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
     @Override public void tick() {
         super.tick();
         var current = serverSelectionList.children();
+        if (dragged != null) {
+            if (!current.equals(preview)) {
+                var refreshed = serverRows(current);
+                if (refreshed.contains(dragged)) {
+                    if (query.isBlank()) allEntries = refreshed;
+                    updateDrag();
+                } else {
+                    endDrag(false);
+                    allEntries = refreshed;
+                    filter();
+                }
+            }
+            double scroll = serverSelectionList.scrollAmount();
+            if (dragY < layout.listY + 16) serverSelectionList.setScrollAmount(scroll - 9);
+            if (dragY > layout.listY + layout.listH - 16) serverSelectionList.setScrollAmount(scroll + 9);
+            if (scroll != serverSelectionList.scrollAmount()) updateDrag();
+            return;
+        }
         if (!current.equals(filteredEntries)) {
             allEntries = serverRows(current);
             filter();
@@ -143,8 +172,150 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
     }
 
     @Override public void removed() {
+        endDrag(false);
         if (serverSelectionList != null && !query.isBlank()) serverSelectionList.replaceEntries(allEntries);
         super.removed();
+    }
+
+    @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (event.buttonInfo().isLeftMouse() && layout.inList((int)event.x(), (int)event.y())) {
+            for (var entry : filteredEntries) {
+                if (!(entry instanceof ServerSelectionList.OnlineServerEntry online)) continue;
+                int y = rowY(online);
+                if (event.x() < online.getX() || event.x() >= online.getX() + online.getWidth()
+                        || event.y() < y || event.y() >= y + layout.row) continue;
+                serverSelectionList.setSelected(online);
+                setFocused(serverSelectionList);
+                ServerData server = online.getServerData();
+                long now = System.nanoTime();
+                if (server == lastClicked && now - lastClick < 250_000_000L) {
+                    candidate = null;
+                    lastClicked = null;
+                    join(server);
+                } else {
+                    candidate = online;
+                    pressX = event.x();
+                    pressY = event.y();
+                    dragOffset = event.y() - y;
+                    lastClicked = server;
+                    lastClick = now;
+                }
+                return true;
+            }
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (event.buttonInfo().isLeftMouse() && candidate != null) {
+            if (dragged == null && Math.abs(event.x() - pressX) + Math.abs(event.y() - pressY) >= 5) {
+                dragged = candidate;
+                dragIcon = null;
+                lastClicked = null;
+            }
+            if (dragged != null) {
+                dragY = event.y();
+                updateDrag();
+            }
+            return true;
+        }
+        return super.mouseDragged(event, dx, dy);
+    }
+
+    @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if (event.buttonInfo().isLeftMouse() && candidate != null) {
+            endDrag(layout.inList((int)event.x(), (int)event.y()));
+            return true;
+        }
+        return super.mouseReleased(event);
+    }
+
+    @Override public boolean keyPressed(KeyEvent event) {
+        if (dragged != null && event.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
+            endDrag(false);
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+
+    private void updateDrag() {
+        List<ServerSelectionList.Entry> visible = filteredEntries.stream()
+                .filter(row -> row != dragged && row instanceof ServerSelectionList.OnlineServerEntry).toList();
+        var current = serverSelectionList.children();
+        int top = current.isEmpty() ? layout.listY : current.getFirst().getY();
+        int slot = Math.clamp((int)Math.round((dragY - dragOffset + layout.row / 2.0 - top) / layout.step), 0, visible.size());
+        var ordered = new ArrayList<>(visible);
+        ordered.add(slot, dragged);
+        filteredEntries.stream().filter(row -> row instanceof ServerSelectionList.NetworkServerEntry).forEach(ordered::add);
+        preview = ordered;
+        reorderDisplayed(ordered);
+    }
+
+    private void endDrag(boolean commit) {
+        candidate = null;
+        if (dragged == null) return;
+        var moved = dragged;
+        dragged = null;
+        if (commit && preview != null && !preview.equals(filteredEntries)) {
+            var saved = getServers();
+            var original = new ArrayList<ServerData>(saved.size());
+            for (int i = 0; i < saved.size(); i++) original.add(saved.get(i));
+            int slot = preview.indexOf(moved);
+            var following = slot + 1 < preview.size() && preview.get(slot + 1) instanceof ServerSelectionList.OnlineServerEntry online
+                    ? online.getServerData() : null;
+            if (following == null && slot > 0) {
+                var remaining = new ArrayList<>(original);
+                remaining.remove(moved.getServerData());
+                if (preview.get(slot - 1) instanceof ServerSelectionList.OnlineServerEntry previous) {
+                    int after = remaining.indexOf(previous.getServerData()) + 1;
+                    if (after < remaining.size()) following = remaining.get(after);
+                }
+            }
+            var order = ServerOrder.before(original, moved.getServerData(), following);
+            for (int i = 0; i < order.size(); i++) saved.replace(i, order.get(i));
+            saved.save();
+            double scroll = serverSelectionList.scrollAmount();
+            serverSelectionList.updateOnlineServers(saved);
+            allEntries = serverRows(serverSelectionList.children());
+            filter();
+            serverSelectionList.setScrollAmount(scroll);
+            for (var row : filteredEntries) {
+                if (row instanceof ServerSelectionList.OnlineServerEntry online && online.getServerData() == moved.getServerData()) {
+                    serverSelectionList.setSelected(online);
+                    rowOffsets.put(online.getServerData(), floatingY() - online.getY());
+                    break;
+                }
+            }
+        } else {
+            reorderDisplayed(filteredEntries);
+            rowOffsets.put(moved.getServerData(), floatingY() - moved.getY());
+        }
+        preview = null;
+        dragIcon = null;
+    }
+
+    private void reorderDisplayed(List<ServerSelectionList.Entry> order) {
+        if (serverSelectionList.children().equals(order)) return;
+        var positions = new IdentityHashMap<ServerData, Integer>();
+        for (var row : serverSelectionList.children()) {
+            if (row instanceof ServerSelectionList.OnlineServerEntry online) positions.put(online.getServerData(), rowY(online));
+        }
+        var selected = serverSelectionList.getSelected();
+        serverSelectionList.replaceEntries(order);
+        serverSelectionList.setSelected(selected);
+        for (var row : order) {
+            if (row instanceof ServerSelectionList.OnlineServerEntry online && positions.containsKey(online.getServerData()))
+                rowOffsets.put(online.getServerData(), (float)(positions.get(online.getServerData()) - online.getY()));
+        }
+    }
+
+    private int rowY(ServerSelectionList.OnlineServerEntry row) {
+        return row.getY() + Math.round(rowOffsets.getOrDefault(row.getServerData(), 0f));
+    }
+
+    private float floatingY() {
+        return (float)Math.clamp(dragY - dragOffset, layout.listY - layout.row / 2.0,
+                layout.listY + layout.listH - layout.row / 2.0);
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor graphics) {
@@ -152,6 +323,11 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
+        long now = System.nanoTime();
+        float ease = (float)Math.exp(-17 * Math.min(.05, (now - lastFrame) / 1e9));
+        lastFrame = now;
+        rowOffsets.replaceAll((server, offset) -> offset * ease);
+        rowOffsets.values().removeIf(offset -> Math.abs(offset) < .35f);
         Glass.Theme theme = MenuBackdrops.theme();
         Glass.panel(graphics, theme, layout.x, layout.y, layout.w, layout.h);
         LegacyMenuFont.TITLE.draw(graphics, "Multiplayer", layout.x + 18, layout.y + 10, Glass.TEXT);
@@ -169,6 +345,12 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
                     layout.listX + 20, layout.listY + 49, Glass.MUTED);
         }
         super.extractRenderState(graphics);
+        if (dragged != null && dragIcon != null) {
+            graphics.enableScissor(layout.listX, layout.listY, layout.listX + layout.listW, layout.listY + layout.listH);
+            graphics.nextStratum();
+            drawServerRowAt(graphics, dragged, dragIcon, false, Math.round(floatingY()));
+            graphics.disableScissor();
+        }
         PlayerFaceExtractor.extractRenderState(graphics, ResolvableProfile.createResolved(minecraft.getGameProfile()),
                 accountX + 7, layout.y + 12, 19);
     }
@@ -185,7 +367,17 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
 
     public void drawServerRow(GuiGraphicsExtractor graphics, ServerSelectionList.OnlineServerEntry entry,
                               Identifier icon, boolean hovered) {
-        int x = entry.getX(), y = entry.getY(), w = entry.getWidth(), h = layout.row;
+        if (entry == dragged) {
+            dragIcon = icon;
+            Glass.field(graphics, MenuBackdrops.theme(), entry.getX(), entry.getY(), entry.getWidth(), layout.row, true);
+            return;
+        }
+        drawServerRowAt(graphics, entry, icon, hovered && dragged == null, rowY(entry));
+    }
+
+    private void drawServerRowAt(GuiGraphicsExtractor graphics, ServerSelectionList.OnlineServerEntry entry,
+                                 Identifier icon, boolean hovered, int y) {
+        int x = entry.getX(), w = entry.getWidth(), h = layout.row;
         ServerData server = entry.getServerData();
         boolean selected = serverSelectionList.getSelected() == entry;
         var theme = MenuBackdrops.theme();

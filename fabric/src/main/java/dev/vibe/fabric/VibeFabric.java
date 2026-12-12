@@ -48,7 +48,7 @@ public final class VibeFabric implements ClientModInitializer {
     public static final FriendRoster FRIENDS = new FriendRoster(DIRECTORY);
     public static final TargetRoster TARGETS = new TargetRoster(DIRECTORY);
     public static final ServerListHistory SERVER_HISTORY = new ServerListHistory(DIRECTORY);
-    public static final HudLayout HUD = new HudLayout();
+    public static final HudLayout HUD = new HudLayout(MODULES.client);
     private static final ClientSettings CONFIG = new ClientSettings(DIRECTORY, HUD, new ClientSettings.Keybinds() {
         @Override public InputConstants.Key get(Modules.Module module) { return moduleKey(module); }
         @Override public void set(Modules.Module module, InputConstants.Key key) { setModuleKey(module, key); }
@@ -142,6 +142,10 @@ public final class VibeFabric implements ClientModInitializer {
         actions.put(MODULES.friendEditor, () -> new FriendScreen(null));
         actions.put(MODULES.client.statistics, () -> dev.vibe.fabric.screen.ToolScreen.statisticsScreen(null));
         actions.put(MODULES.client.configEditor, () -> dev.vibe.fabric.screen.ToolScreen.profilesScreen(null));
+        actions.put(MODULES.nes.module, () -> new dev.vibe.fabric.screen.NesScreen(null, MODULES.nes));
+        for (var game : java.util.List.of(MODULES.gta7, MODULES.gta8.module, MODULES.battlefront))
+            actions.put(game, () -> new dev.vibe.fabric.arcade.ArcadeScreen(MODULES, game));
+        actions.put(MODULES.slots, () -> new dev.vibe.fabric.screen.SlotsScreen(null));
         for (var module : MODULES.boardGames.launchers())
             actions.put(module, () -> new BoardGameScreen(null, MODULES.boardGames.forModule(module)));
         for (var module : actions.keySet()) {
@@ -173,6 +177,12 @@ public final class VibeFabric implements ClientModInitializer {
             }
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(HUD::stopMedia);
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            MODULES.phone.close();
+            MODULES.girlfriend.clear(client);
+            dev.vibe.phone.FabricPhoneRenderer.INSTANCE.close(client);
+        });
+        ClientLifecycleEvents.CLIENT_STOPPING.register(dev.vibe.fabric.render.EspMaterials::close);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> CONFIG.saveSession(MODULES));
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             EXTENSIONS.shutdown();
@@ -184,9 +194,11 @@ public final class VibeFabric implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> MODELS.close());
         ClientLifecycleEvents.CLIENT_STOPPING.register(dev.vibe.fabric.screen.WaifuOverlay::release);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> dev.vibe.core.DiscordPresence.disable());
+        ClientReceiveMessageEvents.ALLOW_GAME.register((message,overlay) -> overlay || !MODULES.rewoundPit.filterMessage(message.getString()));
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
             if (!overlay) {
                 HUD.gameMessage(Minecraft.getInstance(), message);
+                MODULES.hypixel.receiveChat(message.getString());
                 MODULES.boardGames.receive(message.getString());
             }
         });
@@ -197,6 +209,9 @@ public final class VibeFabric implements ClientModInitializer {
             MODULES.autoFish.disconnected();
         });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "hud"), HUD::render);
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "phone"), dev.vibe.phone.FabricPhoneRenderer.INSTANCE::render);
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "esp"), ESP::hud);
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "pitbot"), MODULES.hypixel::banner);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "arrows"), VisualOverlay::arrows);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "hitmarker"), VISUAL_FEEDBACK::hud);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "debug_info"), dev.vibe.fabric.screen.DebugInfoHud::render);
@@ -206,6 +221,9 @@ public final class VibeFabric implements ClientModInitializer {
             EXTENSIONS.tickStart();
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            MODULES.hypixel.tick(client);
+            MODULES.rewoundPit.tick(client);
+            MODULES.rewoundPit.interact();
             MODULES.world.tick(client);
             MODULES.movement.tick(client);
             MODULES.combat.tick(client);
@@ -215,6 +233,10 @@ public final class VibeFabric implements ClientModInitializer {
             MODULES.debugInfo.tick(client);
             SERVER_HISTORY.tick(client);
             MODULES.meme.tick(client);
+            MODULES.pets.tick(client);
+            MODULES.phone.tick(client);
+            MODULES.girlfriend.tick(client);
+            MODULES.nes.tick();
             MODULES.boardGames.tick();
             MODULES.waifu.tick();
             MODULES.discord.tick(client);
@@ -243,7 +265,8 @@ public final class VibeFabric implements ClientModInitializer {
                     if (entry.getKey().enabled() == null) continue;
                     while (entry.getValue().consumeClick()) {
                         if (entry.getKey() == MODULES.visuals.freeLook && (client.player == null || MODULES.visuals.freeLookHold.on())) continue;
-                        entry.getKey().enabled().adjust(1);
+                        if (entry.getKey() == MODULES.meme.wheel) MODULES.meme.openWheel(client);
+                        else entry.getKey().enabled().adjust(1);
                         changed = true;
                     }
                 }
@@ -268,6 +291,8 @@ public final class VibeFabric implements ClientModInitializer {
             });
         });
         LevelRenderEvents.BEFORE_GIZMOS.register(ESP::submit);
+        LevelRenderEvents.BEFORE_GIZMOS.register(MODULES.pets::submit);
+        LevelRenderEvents.BEFORE_GIZMOS.register(MODULES.girlfriend::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(VISUAL_WORLD::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(VISUAL_FEEDBACK::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(CAMERA::submit);
@@ -276,6 +301,7 @@ public final class VibeFabric implements ClientModInitializer {
             MODULES.movement.render();
             MODULES.combat.render(Minecraft.getInstance());
             MODULES.world.render();
+            MODULES.hypixel.renderWorld();
             MODULES.targets.render();
             EXTENSIONS.renderWorld(context);
         });

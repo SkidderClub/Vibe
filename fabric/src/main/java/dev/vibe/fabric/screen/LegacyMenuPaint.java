@@ -12,16 +12,30 @@ import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.resources.Identifier;
 
 final class LegacyMenuPaint {
+    private static final long START = System.nanoTime();
     private static final Identifier QUAD = Identifier.fromNamespaceAndPath("vibe", "branding/ghost-static.png");
     private static final Identifier SHADER = Identifier.fromNamespaceAndPath("vibe", "menu/glass");
-    private static final GuiPipeline GLASS = GuiPipeline.of(() -> pipeline(false));
-    private static final GuiPipeline FROSTED = GuiPipeline.of(() -> pipeline(true));
+    private static final GuiPipeline GLASS = GuiPipeline.of(() -> pipeline("glass", null));
+    private static final GuiPipeline FROSTED = GuiPipeline.of(() -> pipeline("glass_frosted", "FROSTED"));
+    private static final GuiPipeline HUD_LAVA = GuiPipeline.of(() -> pipeline("hud_lava", "HUD_LAVA"));
+    private static final GuiPipeline HUD_GLASS = GuiPipeline.of(() -> pipeline("hud_glass", "HUD_GLASS"));
+    private static final GuiPipeline REFRACTION = GuiPipeline.of(() -> pipeline("hud_refraction", null,
+            Identifier.fromNamespaceAndPath("vibe", "menu/hud_refraction")));
+    private static final GuiPipeline WAX = GuiPipeline.of(() -> pipeline("hud_wax", "HUD_WAX"));
+    private static final GuiPipeline BOX = GuiPipeline.of(() -> pipeline("esp_box", null,
+            Identifier.fromNamespaceAndPath("vibe", "menu/esp_box")));
+    private static final GuiPipeline GRADIENT_BOX = GuiPipeline.of(() -> pipeline("esp_gradient_box", "COLOR_STOPS",
+            Identifier.fromNamespaceAndPath("vibe", "menu/esp_box")));
 
-    private static RenderPipeline pipeline(boolean frosted) {
+    private static RenderPipeline pipeline(String name, String variant) {
+        return pipeline(name, variant, SHADER);
+    }
+
+    private static RenderPipeline pipeline(String name, String variant, Identifier shader) {
         var builder = RenderPipeline.builder()
-            .withLocation(frosted ? Identifier.fromNamespaceAndPath("vibe", "menu/glass_frosted") : SHADER)
+            .withLocation(Identifier.fromNamespaceAndPath("vibe", "menu/" + name))
             .withVertexShader("core/position_tex_color")
-            .withFragmentShader(SHADER)
+            .withFragmentShader(shader)
             .withBindGroupLayout(BindGroupLayouts.PROJECTION)
             .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
             .withBindGroupLayout(BindGroupLayouts.GLOBALS)
@@ -30,11 +44,68 @@ final class LegacyMenuPaint {
             .withCull(false)
             .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
             .withPrimitiveTopology(PrimitiveTopology.QUADS);
-        if (frosted) builder.withShaderDefine("FROSTED");
+        if (variant != null) builder.withShaderDefine(variant);
         return builder.build();
     }
 
     private LegacyMenuPaint() { }
+
+    static void espBox(GuiGraphicsExtractor g, float x, float y, float w, float h,
+                       float radius, float thickness, float cornerFraction, int tint) {
+        espBox(g, x, y, w, h, radius, thickness, cornerFraction, tint, null, false);
+    }
+
+    static void espBox(GuiGraphicsExtractor g, float x, float y, float w, float h,
+                       float radius, float thickness, float cornerFraction, int tint,
+                       dev.vibe.ui.render.esp.EspGradient gradient, boolean global) {
+        if (w <= 0 || h <= 0 || tint >>> 24 == 0) return;
+        // Include padding for a centred stroke. UV integer tiles carry the shape parameters.
+        int stroke = thickness <= 0 ? 0 : Math.clamp(Math.round(thickness * 4), 1, 120);
+        float u = Math.clamp(Math.round(radius * 4), 0, 127) + 128 * stroke + .25f;
+        float zoom = (float)Math.hypot(g.pose().m00(), g.pose().m01()) * (float)Minecraft.getInstance().getWindow().getGuiScale();
+        int unit = Math.clamp(Math.round(zoom * 8), 1, 120);
+        float v = Math.clamp(Math.round(cornerFraction * 100), 0, 50) + 51 * unit + .25f;
+        float pad = stroke / 8f + 8f / unit;
+        g.pose().pushMatrix().translate(x - pad, y - pad).scale(w + 2 * pad, h + 2 * pad);
+        var texture = gradient == null ? QUAD : EspGradientStrip.texture(gradient);
+        if (gradient != null) tint = EspGradientStrip.parameters(gradient, global, tint);
+        g.blit(gradient == null ? BOX : GRADIENT_BOX, texture, 0, 0, 2 * u, 2 * v, 1, 1, 1, 1, 2, 2, tint);
+        g.pose().popMatrix();
+    }
+
+    static void hudGlass(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int radius,
+                         int accent, float opacity, boolean lava, int seed) {
+        if (w <= 1 || h <= 1 || opacity <= 0) return;
+        float zoom = (float)Math.hypot(graphics.pose().m00(), graphics.pose().m01());
+        var client = Minecraft.getInstance();
+        float actualScale = zoom * (float)client.getWindow().getGuiScale();
+        int scale = Math.clamp(Math.round(actualScale), 1, 15);
+        boolean inWorld = client.level != null;
+        if (inWorld) {
+            var settings = dev.vibe.fabric.VibeFabric.MODULES.client;
+            int blur = settings.glassBlur.on() ? (int)Math.round(settings.glassBlurStrength.decimal() * 4) : 0;
+            int refraction = (int)Math.round(settings.glassRefraction.decimal() * 4);
+            int tint = settings.glassTint.argb();
+            if (lava) {
+                accent = MenuBackdrops.lavaAccent();
+                tint = ClickThemeDesign.mix(Glass.Theme.LAVALAMP.canvas, tint, .12f);
+            }
+            opacity *= (float)settings.glassOpacity.decimal();
+            // A whole UV tile carries the blur, refraction, radius and scale. The fractional
+            // part covers the central half of the tile to keep edges stable when clipped.
+            MenuCompositor.placeHudGlass(graphics, REFRACTION, x, y, w, h,
+                    32 * blur + Math.clamp(radius, 0, 31) + .25f,
+                    41 * Math.clamp(Math.round(actualScale * 8), 1, 120) + refraction + .25f,
+                    ClickThemeDesign.alpha(tint, Math.round(255 * Math.clamp(opacity, 0f, 1f))));
+            if (!lava) return;
+        }
+        // Encode radius, scale and clock in the integer UV tiles. Alpha remains available for transitions.
+        int frame = Math.floorMod((System.nanoTime() - START) / 16_666_667L + 137L * seed, 57600);
+        float u = frame % 240 + 240 * (Math.clamp(radius, 0, 31) % 8) + .25f;
+        float v = frame / 240 + 240 * (Math.clamp(radius, 0, 31) / 8) + .25f;
+        int color = ClickThemeDesign.alpha(accent, scale | (Math.round(Math.clamp(opacity, 0f, 1f) * 15) << 4));
+        graphics.blit(inWorld ? WAX : lava ? HUD_LAVA : HUD_GLASS, QUAD, x, y, u * (2 * w), v * (2 * h), w, h, w, h, 2 * w, 2 * h, color);
+    }
 
     static void glass(GuiGraphicsExtractor graphics, int x, int y, int w, int h,
                       int accent, boolean window, float emphasis) {
@@ -49,8 +120,14 @@ final class LegacyMenuPaint {
         int scale = Math.clamp((int)Minecraft.getInstance().getWindow().getGuiScale(), 1, 15);
         int state = scale | (window ? 16 : 0) | (Math.round(Math.clamp(emphasis, 0f, 1f) * 7) << 5);
         int color = (state << 24) | (accent & 0x00ffffff);
-        if (MenuCompositor.inside()) MenuCompositor.placeGlass(graphics, FROSTED, x, y, w, h, color);
-        else graphics.blit(GLASS, QUAD, x, y, 0, 0, w, h, w, h, w, h, color);
+        // GUI pipelines have no per-widget uniforms. Keep each quad's local UVs
+        // in the middle half of a tile, and carry the wall clock in its tile indices.
+        // Minecraft's GameTime uniform stops at the title screen and in paused worlds.
+        int frame = (int)(((System.nanoTime() - START) / 16_666_667L) % 57600);
+        float u = frame % 240 + .25f;
+        float v = frame / 240 + .25f;
+        if (MenuCompositor.inside()) MenuCompositor.placeGlass(graphics, FROSTED, x, y, w, h, u, v, color);
+        else graphics.blit(GLASS, QUAD, x, y, u * (2 * w), v * (2 * h), w, h, w, h, 2 * w, 2 * h, color);
         if (rect != null) MenuCompositor.endWindow(graphics);
     }
 }

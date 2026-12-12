@@ -11,6 +11,7 @@ import net.minecraft.client.User;
 import net.minecraft.client.main.GameConfig;
 
 public final class FabricAccounts {
+    private static volatile User launcherUser;
     private final AccountStore store;
     private final AutoLoginPreference selection;
     private final List<Account> accounts;
@@ -22,6 +23,8 @@ public final class FabricAccounts {
     }
 
     public static Path directory() { return VibeFabric.DIRECTORY.resolve("accounts"); }
+    public static Path cookieDirectory() { return directory().resolve("cookies"); }
+    public static User launcherUser() { return launcherUser; }
     public List<Account> accounts() { return List.copyOf(accounts); }
     public boolean selected(Account account) { return selection.matches(account); }
 
@@ -65,6 +68,7 @@ public final class FabricAccounts {
      * The launcher identity is also the fallback when the profile store cannot be read.
      */
     public static GameConfig selectStartupProfile(GameConfig config) {
+        launcherUser = config.user.user;
         String selection = dev.vibe.launcher.LauncherBridge.read(
                 net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().toFile()).getProperty("selectedUuid", "");
         return selectStartupProfile(directory(), config, selection);
@@ -91,7 +95,7 @@ public final class FabricAccounts {
         return config;
     }
 
-    private User resolveUser(Account account) throws IOException {
+    public User resolveUser(Account account) throws IOException {
         if (!account.isOnline()) {
             return new User(account.getName(), account.getUuid(), "0", Optional.empty(), Optional.empty());
         }
@@ -102,6 +106,10 @@ public final class FabricAccounts {
                     try { save(updated); }
                     catch (IOException error) { throw new UncheckedIOException(error); }
                 }, ignored -> { });
+        return user(result);
+    }
+
+    public static User user(MicrosoftLogin.Result result) {
         return new User(result.account.getName(), result.account.getUuid(), result.accessToken(), Optional.empty(), Optional.empty());
     }
 }

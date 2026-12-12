@@ -1,7 +1,5 @@
 package dev.vibe.media;
 
-import dev.vibe.module.impl.client.MusicModule;
-
 /** Owns one current radio and one helper per OS data source. Configuration changes cancel old work. */
 public final class MusicService implements AutoCloseable {
     private volatile MediaTrack systemTrack=MediaTrack.idle("Waiting for media");
@@ -15,7 +13,7 @@ public final class MusicService implements AutoCloseable {
     private volatile long mediaGeneration, audioGeneration;
     private final Thread shutdown=new Thread(this::close,"Vibe-Music-Shutdown");
     public MusicService(){Runtime.getRuntime().addShutdownHook(shutdown);}
-    public void update(MusicModule module) {
+    public void update(MusicSettings module) {
         if(closed)return;
         boolean needMedia=module.systemMedia.isEnabled()&&!module.radio.isEnabled();
         if(media!=null&&(!needMedia||!owners.equals(module.owners.getValue()))) {mediaGeneration++;media.close();media=null;systemTrack=MediaTrack.idle("Waiting for media");}

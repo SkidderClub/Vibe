@@ -25,6 +25,7 @@ public final class MovementModules {
     public final Module parkour = Modules.toggle("Parkour", "Movement",
             "Jump at unsupported edges using Eagle's future-footprint collision check", false, edgeDistance);
     final Eagle eagle = new Eagle();
+    public boolean eagleActive() { return eagle.module.active(); }
     public final StepModule step = new StepModule();
     public final NoFallModule noFall = new NoFallModule();
     public final AntiVoidModule antiVoid = new AntiVoidModule();

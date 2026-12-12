@@ -1,13 +1,25 @@
 package dev.vibe.fabric.screen;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import dev.vibe.hud.TargetHudIconArt;
+import dev.vibe.hud.TargetHudSettings;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.gui.screens.social.EntityPortraitWidget;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
@@ -25,184 +37,315 @@ final class TargetThemes {
         static final ItemStack WEAPON = new ItemStack(Items.DIAMOND_SWORD);
     }
 
-    static int baseWidth(String mode) {
-        return switch (mode) {
-            case "Adjust" -> 110;
-            case "Zeroday" -> 184;
-            case "NurikZapen" -> 137;
-            case "NurikZapen Mini" -> 95;
-            case "CelkaPasta" -> 160;
-            case "LiquidBounce" -> 152;
-            default -> 148;
+    private static final LegacyMenuFont ADJUST = LegacyMenuFont.asset("adjust/tahoma.ttf", 6);
+    private static final LegacyMenuFont ADJUST_SMALL = LegacyMenuFont.asset("adjust/tahoma.ttf", 5);
+    private static final LegacyMenuFont DIABLO = LegacyMenuFont.asset("diablo/sfregular.ttf", 12);
+    private static final LegacyMenuFont DIABLO_SMALL = LegacyMenuFont.asset("diablo/sfregular.ttf", 9);
+    private static final LegacyMenuFont REGULAR = LegacyMenuFont.SMALL;
+    private static final LegacyMenuFont BOLD = LegacyMenuFont.SMALL_BOLD;
+
+    static int width(TargetHudSettings s, Data d, Font font) {
+        return switch (s.mode.getValue()) {
+            case "Novoline" -> 69 + font.width(pixel(d.name));
+            case "Diablo" -> 150;
+            case "Adjust" -> Math.max(80, (int)Math.ceil(ADJUST.width(d.name) + 21));
+            case "Zeroday" -> Math.max(184, s.width.getInt());
+            case "LiquidBounce" -> (int)Math.ceil(liquidWidth(d) * .5f * s.width.getFloat() / 154);
+            case "NurikZapen", "NurikZapen Mini", "ThunderHack", "CelkaPasta" ->
+                    (int)Math.ceil(upstreamWidth(s.mode.getValue()) * s.width.getFloat() / 154);
+            default -> s.width.getInt();
         };
     }
 
-    static int height(String mode, int width) {
-        return mode.equals("NurikZapen Mini") ? Math.round(36 * width / 95f) : switch (mode) {
+    private static int upstreamWidth(String mode) {
+        return switch (mode) {
+            case "NurikZapen" -> 137;
+            case "NurikZapen Mini" -> 95;
+            case "CelkaPasta" -> 160;
+            default -> 150;
+        };
+    }
+
+    static int height(TargetHudSettings s) {
+        float scale = s.width.getFloat() / 154;
+        return switch (s.mode.getValue()) {
             case "Adjust" -> 24;
             case "Tenacity" -> 42;
             case "Rise", "Lavalamp", "LiquidGlass" -> 46;
             case "Zeroday" -> 76;
             case "Diablo" -> 45;
-            case "ThunderHack" -> 50;
-            case "NurikZapen" -> 48;
-            case "CelkaPasta" -> 47;
+            case "ThunderHack" -> (int)Math.ceil(50 * scale);
+            case "NurikZapen" -> (int)Math.ceil(47.5f * scale);
+            case "NurikZapen Mini" -> (int)Math.ceil(35.5f * scale);
+            case "CelkaPasta" -> (int)Math.ceil(47 * scale);
+            case "LiquidBounce" -> (int)Math.ceil(39 * scale);
             default -> 40;
         };
     }
 
-    static boolean draw(GuiGraphicsExtractor graphics, Font font, String mode, Data data, int x, int top,
-                        int width, float opacity, boolean original, boolean thunderImage, boolean percent, boolean tint) {
-        if (mode.equals("Novoline") || mode.equals("Vibe") || mode.equals("Skeet") || mode.equals("LiquidGlass") || mode.equals("Lavalamp")) return false;
-        int accent = original && mode.equals("Diablo") ? 0xff9000c4
-                : original && mode.equals("LiquidBounce") ? 0xfffc4130 : Glass.activeAccent(Glass.Theme.LAVALAMP);
-        graphics.pose().pushMatrix().translate(x, top);
-        try {
-            switch (mode) {
-                case "Diablo" -> diablo(graphics, font, data, width, opacity, accent, tint);
-                case "Adjust" -> adjust(graphics, font, data, width, opacity, accent, tint);
-                case "Tenacity", "Rise" -> compact(graphics, font, mode, data, width, opacity, accent, tint);
-                case "Zeroday" -> zeroday(graphics, font, data, width, opacity, accent, tint);
-                case "ThunderHack" -> thunder(graphics, font, data, width, opacity, accent, thunderImage, percent, tint);
-                case "NurikZapen", "NurikZapen Mini" -> nurik(graphics, font, mode.equals("NurikZapen Mini"), data, width, opacity, accent, percent, tint);
-                case "CelkaPasta" -> celka(graphics, font, data, width, opacity, accent, percent, tint);
-                case "LiquidBounce" -> liquidBounce(graphics, font, data, width, opacity, accent, tint);
-                default -> throw new IllegalArgumentException(mode);
+    static void draw(GuiGraphicsExtractor g, Font f, TargetHudSettings s, Data d, int w, Effects effects, long now, boolean preview) {
+        String mode = s.mode.getValue();
+        boolean tint = s.damageTint.isEnabled();
+        int color = s.health.getArgb();
+        effects.update(s, d, now, preview);
+        switch (mode) {
+            case "Diablo" -> diablo(g, d, s.diabloColor.getArgb());
+            case "Adjust" -> adjust(g, d, w, s, effects);
+            case "Novoline" -> novoline(g, f, d, w, color, effects);
+            case "Tenacity", "Rise", "LiquidGlass", "Lavalamp" -> compact(g, f, s, d, w);
+            case "Zeroday" -> zeroday(g, f, d, w, s);
+            case "LiquidBounce" -> liquidBounce(g, d, w, s);
+            default -> {
+                int base = upstreamWidth(mode);
+                int accent = s.originalColours.isEnabled() ? MenuBackdrops.accent() : color;
+                int end = s.originalColours.isEnabled() ? ClickThemeDesign.mix(accent, 0xffffffff, .35f)
+                        : s.gradient.isEnabled() ? s.healthEnd.getArgb() : color;
+                boolean percent = s.upstreamHealth.is("Percent");
+                g.pose().pushMatrix().scale(w / (float)base);
+                try {
+                    switch (mode) {
+                        case "ThunderHack" -> thunder(g, d, accent, end, s, percent, tint);
+                        case "NurikZapen", "NurikZapen Mini" -> nurik(g, mode.endsWith(" Mini"), d, base, accent, end, percent, tint);
+                        case "CelkaPasta" -> celka(g, d, accent, end, percent, tint);
+                        default -> throw new IllegalArgumentException(mode);
+                    }
+                } finally { g.pose().popMatrix(); }
             }
-        } finally { graphics.pose().popMatrix(); }
-        return true;
+        }
+        if (s.supportsParticles()) effects.draw(g, s, now);
     }
 
-    private static void diablo(GuiGraphicsExtractor g, Font f, Data d, int w, float a, int c, boolean tint) {
-        Glass.round(g, 0, 0, w, 45, 2, ink(0x901c1c1c, a));
-        face(g, d, 5, 5, 35, a, false);
-        name(g, f, d.name, 50, 8, w - 55, a);
-        g.text(f, String.format(Locale.ROOT, "%.1f Blocks", d.distance), 50, 20, ink(0xffbababa, a), false);
-        bar(g, 50, 31, w - 55, 9, d.ratio, c, a);
-        g.centeredText(f, d.health(true), 50 + (w - 55) / 2, 31, ink(0xffffffff, a));
+    private static Component pixel(String value) {
+        return Component.literal(value).withStyle(style -> style.withFont(HudExtras.NOVOLINE_FONT));
     }
 
-    private static void adjust(GuiGraphicsExtractor g, Font f, Data d, int w, float a, int c, boolean tint) {
-        Glass.round(g, 0, 0, w, 24, 0, ink(0xaa131313, a));
-        face(g, d, 2, 2, 16, a, tint);
-        name(g, f, d.name, 20, 2, w - 23, a);
-        equipment(g, d, 20, 10, true, .5f, 8, a);
+    private static void novoline(GuiGraphicsExtractor g, Font f, Data d, int w, int c, Effects effects) {
+        int track = w - 44;
+        g.fill(0, 0, w, 40, 0xff1d1d1d);
+        g.fill(1, 2, w - 1, 38, 0xff282828);
+        face(g, d, 2, 2, 35, 1, false);
+        g.fill(40, 18, 40 + track, 29, 0x32000000);
+        int right = 40 + Math.round(track * effects.fraction);
+        g.fill(40, 18, right, 29, c);
+        if (effects.tail > 0) g.fill(right, 18, right + Math.round(track * effects.tail), 29, new java.awt.Color(c).darker().getRGB());
+        var value = pixel(String.format(Locale.ROOT, "%.1f%%", effects.fraction * 100));
+        g.text(f, value, 40 + (track - f.width(value)) / 2, 20, 0xffffffff, true);
+        g.text(f, pixel(d.name), 40, 6, 0xffffffff, true);
+    }
+
+    private static void diablo(GuiGraphicsExtractor g, Data d, int c) {
+        Glass.round(g, 0, 0, 150, 45, 2, 0x901c1c1c);
+        face(g, d, 5, 5, 35, 1, false);
+        DIABLO.draw(g, DIABLO.fit(d.name, 95), 50, 8, 0xffffffff);
+        DIABLO_SMALL.draw(g, Math.floor(d.distance * 10) / 10 + " Blocks", 50, 19, 0xffbababa);
+        g.fill(50, 30, 145, 40, 0xff292929);
+        float fraction = Math.clamp(d.hp / d.max, 0, 1);
+        g.fill(50, 30, 50 + Math.round(95 * fraction), 40, c);
+        DIABLO_SMALL.centered(g, (int)(fraction * 100) + "%", 50, 30, 95, 10, 0xffffffff);
+    }
+
+    private static void adjust(GuiGraphicsExtractor g, Data d, int w, TargetHudSettings s, Effects effects) {
+        g.fill(0, 0, w, 24, 0xaa131313);
+        face(g, d, 2, 2, 16, 1, s.damageTint.isEnabled());
+        ADJUST.draw(g, d.name, 19.5f, 3.5f, 0xdce6e6ec);
         float delta = d.ownHealth - d.hp - d.absorption;
-        String t = String.format(Locale.ROOT, "%+.1f", delta);
-        small(g, f, t, w - 3 - Math.round(f.width(t) * .75f), 12, a);
-        bar(g, 2, 20, w - 4, 2, d.ratio, c, a);
+        if (Math.abs(delta) > .05f) {
+            String label = String.format(Locale.ROOT, "%+.1f", delta);
+            ADJUST_SMALL.draw(g, label, w - 2 - ADJUST_SMALL.width(label), 15, 0xdce6e6ec);
+        }
+        int c = s.originalColours.isEnabled() ? MenuBackdrops.accent() : s.health.getArgb();
+        g.fill(1, 19, w - 1, 23, 0x7f27272a);
+        g.fill(2, 20, w - 2, 22, 0xaa131313);
+        g.fill(2, 20, 2 + Math.round((w - 4) * effects.trail), 22, ClickThemeDesign.mix(c, 0xff000000, .37f));
+        g.fill(2, 20, 2 + Math.round((w - 4) * effects.adjust), 22, c);
+        if (d.absorption > 0) g.fill(2, 20, 2 + Math.round((w - 4) * Math.min(1, d.absorption / d.max)), 22,
+                new java.awt.Color(c, true).brighter().brighter().getRGB());
+        equipment(g, d, 20, 10, true, .5f, 8, 1);
     }
 
-    private static void compact(GuiGraphicsExtractor g, Font f, String mode, Data d, int w, float a, int c, boolean tint) {
-        boolean rise = mode.equals("Rise");
-        Glass.round(g, 0, 0, w, rise ? 46 : 42, 8, ink(0xba1a1c23, a));
-        face(g, d, 6, rise ? 8 : 5, rise ? 30 : 32, a, tint);
-        String verdict = d.ownHealth >= d.hp + d.absorption ? "Winning" : "Losing";
-        name(g, f, rise ? verdict + ": " + d.name : d.name, 44, rise ? 8 : 5, w - 51, a);
-        String hp = d.health(!rise);
-        int start = w - f.width(hp) - 8;
-        g.text(f, hp, start, rise ? 25 : 17, ink(rise ? c : 0xfff4f5fa, a), false);
-        bar(g, 44, 29, (rise ? start : w) - 51, rise ? 5 : 4, d.ratio, c, a);
+    private static void compact(GuiGraphicsExtractor g, Font f, TargetHudSettings s, Data d, int w) {
+        boolean rise = s.mode.is("Rise");
+        boolean glass = s.mode.is("Lavalamp") || s.mode.is("LiquidGlass");
+        int h = height(s), radius = s.radius.getInt(), text = s.text.getArgb();
+        if (glass) LegacyMenuPaint.hudGlass(g, 0, 0, w, h, radius, MenuBackdrops.accent(), 1, s.mode.is("Lavalamp"), d.profile.id().hashCode());
+        else Glass.round(g, 0, 0, w, h, radius, s.background.getArgb());
+        face(g, d, glass || rise ? 7 : 5, rise ? 8 : glass ? 7 : 5, rise ? 30 : 32, 1, s.damageTint.isEnabled());
+        if (rise) {
+            REGULAR.draw(g, REGULAR.fit(d.verdict() + ": " + d.name, w - 51), 45, 8, text);
+            String hp = d.health(false);
+            int bw = Math.round(w - 58 - REGULAR.width(hp));
+            healthBar(g, s, d, 45, 29, bw, 5, false);
+            BOLD.draw(g, hp, w - 8 - BOLD.width(hp), 23, s.gradient.isEnabled() ? s.healthEnd.getArgb() : s.health.getArgb());
+        } else if (glass) {
+            int reserve = s.ping.isEnabled() ? Math.round(f.width(d.latency()) * .75f) + 6 : 0;
+            BOLD.draw(g, BOLD.fit(d.name, Math.max(1, w - 55 - reserve)), 47, 5, text);
+            if (s.ping.isEnabled()) small(g, f, d.latency(), w - 8 - Math.round(f.width(d.latency()) * .75f), 9, 1);
+            healthBar(g, s, d, 47, 23, w - 55, 5, true);
+            REGULAR.draw(g, d.health(false) + " hp", 47, 31, text);
+            small(g, f, d.verdict(), w - 8 - Math.round(f.width(d.verdict()) * .75f), 33, 1);
+        } else {
+            BOLD.draw(g, BOLD.fit(d.name, w - 49), 44, 4, text);
+            String percent = d.hp >= d.max ? "100%" : String.format(Locale.ROOT, "%.1f%%", d.hp * 100 / d.max);
+            REGULAR.draw(g, percent, w - 9 - REGULAR.width(percent), 18, text);
+            healthBar(g, s, d, 44, 29, w - 53, 4, false);
+        }
     }
 
-    private static void zeroday(GuiGraphicsExtractor g, Font f, Data d, int w, float a, int c, boolean tint) {
-        g.fill(0, 0, w, 76, ink(0xcf1a1c23, a));
-        if (d.player != null && a > .6f) {
-            EntityPortraitWidget.extractEntityInInventoryFollowsMouse(g, 2, 4, 41, 69, 29, .0625f, d.player);
-        } else face(g, d, 6, 21, 29, a, tint);
-        name(g, f, d.name, 46, 7, w - 81, a);
-        String ping = d.ping < 0 ? "— ms" : d.ping + " ms";
-        small(g, f, ping, w - 6 - Math.round(f.width(ping) * .75f), 8, a);
-        gauge(g, f, 57, 34, d.ratio, Math.round(d.hp + d.absorption) + "", c, a);
-        gauge(g, f, 82, 34, d.hurt / 10f, Integer.toString(d.hurt), 0xffec777e, a);
-        gauge(g, f, 107, 34, d.angle / 180f, Math.round(d.angle) + "°", 0xff9acfe5, a);
-        g.text(f, d.ownHealth >= d.hp + d.absorption ? "Winning" : "Losing", 46, 54, ink(0xfff4f5fa, a), false);
-        bar(g, 0, 74, w, 2, d.ratio, c, a);
+    private static void healthBar(GuiGraphicsExtractor g, TargetHudSettings s, Data d, int x, int y, int w, int h, boolean glass) {
+        int color = s.health.getArgb(), end = s.gradient.isEnabled() ? s.healthEnd.getArgb() : color;
+        int filled = Math.round(w * d.ratio);
+        float glow = glass && s.barGlow.isEnabled() ? s.barGlowStrength.getFloat() : 0;
+        Glass.round(g, x, y, w, h, h / 2, 0x66222732);
+        if (filled > 0) {
+            if (glow > 0) ClickThemeDesign.lavaHalo(g, x, y, filled, h, h / 2, ClickThemeDesign.mix(color, end, .5f), glow);
+            roundedGradient(g, x, y, filled, h, color, end);
+        }
+        int extra = Math.min(w - filled, Math.round(w * d.absorption / d.max));
+        if (extra > 0) {
+            if (glow > 0) ClickThemeDesign.lavaHalo(g, x + filled, y, extra, h, h / 2, 0xfff0cd70, glow);
+            Glass.round(g, x + filled, y, extra, h, h / 2, 0xfff0cd70);
+        }
     }
 
-    private static void thunder(GuiGraphicsExtractor g, Font f, Data d, int w, float a, int c, boolean art, boolean percent, boolean tint) {
-        Glass.round(g, 0, 0, 65, 50, 6, ink(0x8b000000, a));
-        Glass.round(g, 50, 0, w - 50, 50, 6, ink(0xff000000, a));
-        if (art) g.blit(GuiPipeline.TEXTURED, THUNDER_ART, 52, 2, 0, 0, w - 54, 46,
-                100, 50, 100, 50, ink(0xff676767, a));
-        face(g, d, 3, 3, 44, a, tint);
-        name(g, f, d.name, 55, 5, w - 61, a);
-        healthTrack(g, f, d, 55, 21, w - 60, 10, c, a, percent);
-        equipment(g, d, 55, 34, false, .75f, 13, a);
+    private static void roundedGradient(GuiGraphicsExtractor g, int x, int y, int w, int h, int color, int end) {
+        HudPrimitives.roundedGradient(g, x, y, w, h, h / 2, color, end);
     }
 
-    private static void nurik(GuiGraphicsExtractor g, Font f, boolean mini, Data d, int w, float a, int c, boolean percent, boolean tint) {
-        int h = height(mini ? "NurikZapen Mini" : "NurikZapen", w);
-        Glass.round(g, 0, 0, w, h, mini ? 7 : 9, ink(0x658fabff, a));
-        Glass.round(g, 1, 1, w - 2, h - 2, mini ? 6 : 8, ink(0xe9000000, a));
-        face(g, d, 3, 3, mini ? 28 : 40, a, tint);
-        int start = mini ? 37 : 48;
-        name(g, f, d.name, start, 5, w - start - 4, a);
-        equipment(g, d, start, mini ? 15 : 17, true, mini ? .48f : .75f, mini ? 9 : 13, a);
-        healthTrack(g, f, d, start, h - 15, w - start - 5, 10, c, a, percent);
+    private static void zeroday(GuiGraphicsExtractor g, Font f, Data d, int w, TargetHudSettings s) {
+        g.fill(0, 0, w, 76, s.background.getArgb());
+        if (d.player != null) EntityPortraitWidget.extractEntityInInventoryFollowsMouse(g, 2, 4, 41, 69, 31, .0625f, d.player);
+        else face(g, d, 6, 21, 29, 1, s.damageTint.isEnabled());
+        REGULAR.draw(g, REGULAR.fit(d.name, w - 90), 47, 5, s.text.getArgb());
+        if (s.ping.isEnabled()) small(g, f, d.latency(), w - 7 - Math.round(f.width(d.latency()) * .75f), 8, 1);
+        gauge(g, f, 59, 34, d.hp / d.max, Integer.toString(Math.round(d.hp + d.absorption)), s.health.getArgb(), 1);
+        gauge(g, f, 84, 34, d.hurt / 10f, String.format(Locale.ROOT, "%.1f", (float)d.hurt), 0xffec777e, 1);
+        gauge(g, f, 109, 34, d.angle / 360f, Math.round(d.angle) + "°", 0xff9acfe5, 1);
+        REGULAR.draw(g, d.verdict(), 47, 53, s.text.getArgb());
+        g.fill(0, 74, Math.round(w * d.ratio), 76, s.health.getArgb());
     }
 
-    private static void celka(GuiGraphicsExtractor g, Font f, Data d, int w, float a, int c, boolean percent, boolean tint) {
-        g.fillGradient(0, 0, w, 47, ink((c & 0x00ffffff) | 0xb4000000, a), ink(0xba201e38, a));
-        face(g, d, 3, 3, 40, a, tint);
-        name(g, f, d.name, 49, 5, w - 97, a);
-        item(g, d.held(), 49, 14, .75f, a);
+    private static void thunder(GuiGraphicsExtractor g, Data d, int color, int end, TargetHudSettings s, boolean percent, boolean tint) {
+        Glass.round(g, 0, 0, 70, 50, 6, 0x8b000000);
+        Glass.round(g, 50, 0, 100, 50, 6, 0xff000000);
+        if (s.thunderImage.isEnabled()) g.blit(GuiPipeline.TEXTURED, THUNDER_ART, 50, 0, 0, 0, 100, 50,
+                100, 50, 100, 50, 0xff4d4d4d);
+        face(g, d, 3, 3, 45, 1, tint);
+        LegacyMenuFont.COMPACT_BOLD.draw(g, LegacyMenuFont.COMPACT_BOLD.fit(d.name, 90), 55, 5, s.text.getArgb());
+        ClickThemeDesign.lavaHalo(g, 55, 21, 90, 10, 2, color, .8f);
+        Glass.round(g, 55, 21, 90, 10, 2, 0xaa09131e);
+        roundedGradient(g, 55, 21, Math.max(8, Math.round(90 * d.ratio)), 10, color, end);
+        LegacyMenuFont.COMPACT.centered(g, d.health(percent), 55, 21, 90, 10, 0xffffffff);
+        equipment(g, d, 55, 34, false, .75f, 13, 1);
+    }
+
+    private static void nurik(GuiGraphicsExtractor g, boolean mini, Data d, int w, int c, int end, boolean percent, boolean tint) {
+        int h = mini ? 36 : 48, radius = mini ? 7 : 9;
+        Glass.round(g, 0, 0, w, h, radius, 0xdc000000);
+        Glass.roundOutline(g, 0, 0, w, h, radius, .7f, ClickThemeDesign.alpha(c, 90));
+        face(g, d, mini ? 3 : 4, mini ? 3 : 4, mini ? 30 : 40, 1, tint);
+        int start = mini ? 38 : 48;
+        var font = mini ? LegacyMenuFont.TINY : LegacyMenuFont.COMPACT_BOLD;
+        font.draw(g, font.fit(d.name, w - start - 4), start, mini ? 5 : 7, 0xffffffff);
+        equipment(g, d, start, mini ? 12 : 16, true, mini ? .5f : .75f, mini ? 9 : 13, 1);
+        int barY = mini ? 25 : 32, bw = mini ? 53 : 85, bh = mini ? 7 : 11;
+        Glass.round(g, start, barY, bw, bh, 4, 0xff111921);
+        roundedGradient(g, start, barY, Math.max(8, Math.round(bw * d.ratio)), bh, c, end);
+        font.centered(g, d.health(percent), start, barY, bw, bh, 0xffffffff);
+    }
+
+    private static void celka(GuiGraphicsExtractor g, Data d, int c, int end, boolean percent, boolean tint) {
+        ClickThemeDesign.gradient(g, 0, 0, 160, 47, ClickThemeDesign.alpha(c, 190), ClickThemeDesign.alpha(end, 190));
+        face(g, d, 4, 4, 40, 1, tint);
+        LegacyMenuFont.COMPACT.draw(g, LegacyMenuFont.COMPACT.fit(d.name, 62), 50, 7, 0xffffffff);
+        item(g, d.held(), 50, 14, .75f, 1);
         for (int i = 0; i < ARMOR.length; i++) {
-            int x = w - 41 + i / 2 * 20, y = 4 + i % 2 * 21;
-            g.fill(x, y, x + 17, y + 17, ink(0x55000000, a));
-            item(g, d.armor(i), x, y, 1, a);
+            int x = 117 + i / 2 * 20, y = 4 + i % 2 * 21;
+            g.fill(x, y, x + 18, y + 18, 0x4d000000);
+            item(g, d.armor(i), x + 1, y + 1, 1, 1);
         }
-        healthTrack(g, f, d, 49, 30, w - 96, 10, c, a, percent);
+        ClickThemeDesign.lavaHalo(g, 50, 30, 60, 10, 0, c, .8f);
+        g.fill(50, 30, 110, 40, 0x9e000000);
+        g.fill(50, 30, 50 + Math.round(60 * d.ratio), 40, ClickThemeDesign.mix(c, 0xffffffff, .35f));
+        LegacyMenuFont.COMPACT.centered(g, d.health(percent), 50, 30, 60, 10, 0xffffffff);
     }
 
-    private static void liquidBounce(GuiGraphicsExtractor g, Font f, Data d, int w, float a, int c, boolean tint) {
-        Glass.round(g, 0, 0, w, 40, 4, ink(0xad000000, a));
-        face(g, d, 7, 5, 25, a, tint);
+    private static final Map<String, Identifier> ICONS = new HashMap<>();
+
+    private static Identifier icon(String name) {
+        var image = TargetHudIconArt.load(name);
+        var id = Identifier.fromNamespaceAndPath("vibe", "targethud/liquidbounce/" + name);
+        var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+        try (NativeImage pixels = new NativeImage(image.getWidth(), image.getHeight(), false)) {
+            for (int y = 0; y < image.getHeight(); y++)
+                for (int x = 0; x < image.getWidth(); x++) pixels.setPixel(x, y, image.getRGB(x, y));
+            var resource = TextureResources.from2dImage(id::toString, pixels, sampler);
+            Minecraft.getInstance().getTextureManager().registerProvider(id, new ExternalTextureProvider(resource));
+        }
+        return id;
+    }
+
+    private static int equipmentWidth(Data d) {
         int equipped = 0;
-        for (int i = 0; i < 4; i++) if (!d.armor(i).isEmpty()) equipped++;
-        name(g, f, d.name, 39, 8, w - 44 - equipped * 13, a);
-        int cursor = stat(g, f, 39, 22, "♥", (int)d.hp, 0xfffc4130, a);
-        if (d.absorption > 0) cursor = stat(g, f, cursor, 22, "◆", (int)d.absorption, 0xffffcc69, a);
-        stat(g, f, cursor, 22, "♦", d.player == null ? 20 : d.player.getArmorValue(), 0xff4677ff, a);
-        int at = w - 3 - equipped * 13;
-        for (int i = 0; i < 4; i++) {
-            ItemStack stack = d.armor(i);
-            if (stack.isEmpty()) continue;
-            item(g, stack, at, 10, .72f, a);
-            float durability = stack.isDamageableItem() ? 1f - stack.getDamageValue() / (float)stack.getMaxDamage() : 1f;
-            int fill = Math.round(durability * 8);
-            for (int step = 0; step < 8; step++)
-                g.fill(at + 11, 25 - step * 2, at + 12, 26 - step * 2, ink(step < fill ? 0xff4677ff : 0x4d000000, a));
-            at += 13;
-        }
-        bar(g, 0, 36, w, 4, d.ratio, c, a);
+        for (int i = 0; i < ARMOR.length; i++) if (d.player == null || !d.armor(i).isEmpty()) equipped++;
+        return 5 + (equipped == 0 ? 0 : equipped * 50 - 10);
     }
 
-    private static int stat(GuiGraphicsExtractor g, Font f, int x, int y, String icon, int number, int color, float a) {
-        var label = Integer.toString(number);
-        small(g, f, label, x, y, a);
-        int next = x + Math.round(f.width(label) * .75f) + 2;
-        g.text(f, icon, next, y - 1, ink(color, a), false);
-        return next + 11;
+    private static int statWidth(int value) {
+        return Math.max(18, Math.round(LegacyMenuFont.SMALL.width(Integer.toString(value)) * 1.4f)) + 12;
     }
 
+    private static int liquidWidth(Data d) {
+        int stats = statWidth((int)d.hp) + 10 + statWidth(d.armorValue());
+        if (d.absorption > 0) stats += 10 + statWidth((int)d.absorption);
+        return 100 + Math.max(stats, Math.min(240, Math.round(LegacyMenuFont.TINY.width(d.name) * 2))) + equipmentWidth(d);
+    }
+
+    private static void liquidBounce(GuiGraphicsExtractor g, Data d, int width, TargetHudSettings s) {
+        int w = liquidWidth(d);
+        boolean original = s.originalColours.isEnabled();
+        int background = original ? 0xad000000 : s.background.getArgb();
+        int accent = original ? 0xff4677ff : s.healthEnd.getArgb();
+        int hpColor = original ? 0xfffc4130 : s.health.getArgb();
+        g.pose().pushMatrix().scale(width / (float)w);
+        try {
+            Glass.round(g, 0, 0, w, 78, 5, background);
+            face(g, d, 15, 10, 50, 1, s.damageTint.isEnabled());
+            int equip = equipmentWidth(d);
+            g.pose().pushMatrix().translate(75, 18).scale(2);
+            LegacyMenuFont.TINY.draw(g, LegacyMenuFont.TINY.fit(d.name, (w - 100 - equip) / 2), 0, 0, s.text.getArgb());
+            g.pose().popMatrix();
+            int x = stat(g, 75, "icon-health", (int)d.hp);
+            if (d.absorption > 0) x = stat(g, x, "icon-absorption", (int)d.absorption);
+            stat(g, x, "icon-armor", d.armorValue());
+            int at = w - 10 - equip;
+            for (int i = 0; i < 4; i++) {
+                ItemStack stack = d.armor(i);
+                if (stack.isEmpty()) continue;
+                item(g, stack, at, 20, 30 / 16f, 1);
+                float durability = stack.isDamageableItem() ? 1f - stack.getDamageValue() / (float)stack.getMaxDamage() : 1f;
+                int fill = (int)Math.ceil(durability * 10);
+                for (int j = 0; j < 10; j++)
+                    Glass.round(g, at + 35, 16 + j * 4, 5, 3, 1, j >= 10 - fill ? accent : 0x4d000000);
+                at += 50;
+            }
+            float ratio = (d.ratio * d.max + d.absorption) / (d.max + d.absorption);
+            g.fill(0, 70, Math.round(w * Math.min(1, ratio)), 78, hpColor);
+        } finally { g.pose().popMatrix(); }
+    }
+
+    private static int stat(GuiGraphicsExtractor g, int x, String symbol, int number) {
+        g.pose().pushMatrix().translate(x, 44).scale(1.4f);
+        LegacyMenuFont.SMALL.draw(g, Integer.toString(number), 0, 0, 0xffd3d3d3);
+        g.pose().popMatrix();
+        int width = statWidth(number);
+        g.blit(GuiPipeline.TEXTURED, ICONS.computeIfAbsent(symbol, TargetThemes::icon), x + width - 9, 47,
+                0, 0, 9, 9, 72, 72, 72, 72, 0xffffffff);
+        return x + width + 10;
+    }
     private static void small(GuiGraphicsExtractor g, Font f, String label, int x, int y, float a) {
         g.pose().pushMatrix().translate(x, y).scale(.75f);
         g.text(f, label, 0, 0, ink(0xffd0d5df, a), false);
         g.pose().popMatrix();
-    }
-
-    private static void healthTrack(GuiGraphicsExtractor g, Font f, Data d, int x, int y, int w, int h,
-                                    int c, float a, boolean percent) {
-        bar(g, x, y, w, h, d.ratio, c, a);
-        g.centeredText(f, d.health(percent), x + w / 2, y + 1, ink(0xffffffff, a));
-    }
-
-    private static void bar(GuiGraphicsExtractor g, int x, int y, int w, int h, float value, int c, float a) {
-        if (w <= 0) return;
-        g.fill(x, y, x + w, y + h, ink(0xa0111921, a));
-        int end = x + Math.round(Math.clamp(value, 0f, 1f) * w);
-        if (end > x) g.fillGradient(x, y, end, y + h, ink(c, a), ink(c, .83f * a));
     }
 
     private static void gauge(GuiGraphicsExtractor g, Font f, int x, int y, float value, String text, int color, float a) {
@@ -234,28 +377,104 @@ final class TargetThemes {
         if (tint && d.hurt > 0) g.fill(x, y, x + size, y + size, ink(0xaaff3c51, Math.min(1, d.hurt / 10f) * a));
     }
 
-    private static void name(GuiGraphicsExtractor g, Font f, String t, int x, int y, int w, float a) {
-        if (w > 4) g.text(f, Glass.fit(f, t, w), x, y, ink(0xfff4f5fa, a), false);
-    }
-
     private static int ink(int color, float a) {
         return Math.round((color >>> 24) * Math.clamp(a, 0f, 1f)) << 24 | color & 0x00ffffff;
+    }
+
+    static final class Effects {
+        private final ArrayList<Spark> sparks = new ArrayList<>();
+        private float hp = -1, fraction, tail, trail, adjust, previousTrail, previousAdjust, goal;
+        private int hurt;
+        private long demo = -1, changed;
+        private java.util.UUID owner;
+
+        void update(TargetHudSettings s, Data d, long now, boolean preview) {
+            boolean fresh = !d.profile.id().equals(owner);
+            if (fresh) {
+                owner = d.profile.id();
+                sparks.clear();
+                tail = 0;
+                adjust = trail = previousTrail = previousAdjust = goal = Math.clamp(d.hp / d.max, 0, 1);
+            }
+            float next = Math.clamp(Math.round((d.hp + d.absorption) * 100) / 100f / Math.max(.001f, d.max + d.absorption - .05f), 0, 1);
+            if (!fresh && next < fraction) tail = fraction - next;
+            tail = Math.clamp(tail * .95f, 0, 1 - next);
+            fraction = next;
+            float ratio = Math.clamp(d.hp / d.max, 0, 1);
+            if (ratio != goal) {
+                previousAdjust = adjust;
+                previousTrail = trail;
+                goal = ratio;
+                changed = now;
+            }
+            adjust = eased(previousAdjust, now - changed, 220, s.smoothing.isEnabled());
+            trail = eased(previousTrail, now - changed, 1660, s.smoothing.isEnabled());
+            boolean damage = fresh ? s.mode.is("LiquidGlass") : d.hp < hp - .01f || d.hurt > hurt;
+            hp = d.hp;
+            hurt = d.hurt;
+            if (!s.supportsParticles() || !s.particles.isEnabled()) {
+                sparks.clear();
+                return;
+            }
+            if (preview && now / 1800 != demo) {
+                damage = true;
+                demo = now / 1800;
+            }
+            if (!damage) return;
+            Random random = new Random(now ^ owner.getLeastSignificantBits());
+            if (sparks.size() > 160) sparks.subList(0, sparks.size() - 160).clear();
+            for (int i = 0; i < s.particleCount.getInt(); i++) {
+                double angle = random.nextDouble() * Math.PI * 2;
+                float speed = 17 + random.nextFloat() * 38;
+                sparks.add(new Spark(now, (float)Math.cos(angle) * speed, (float)Math.sin(angle) * speed,
+                        s.particleSize.getFloat() * (.65f + random.nextFloat() * .65f)));
+            }
+        }
+
+        private float eased(float start, long elapsed, int duration, boolean smooth) {
+            if (!smooth || elapsed >= duration) return goal;
+            return goal + (start - goal) * (float)Math.pow(2, -10f * elapsed / duration);
+        }
+
+        void draw(GuiGraphicsExtractor g, TargetHudSettings s, long now) {
+            int x = s.mode.is("Rise") ? 22 : s.mode.is("ThunderHack") ? 24 : 23;
+            int y = s.mode.is("ThunderHack") ? 24 : 23;
+            var iterator = sparks.iterator();
+            while (iterator.hasNext()) {
+                var p = iterator.next();
+                float life = (now - p.born) / s.particleLifetime.getFloat();
+                if (life >= 1 || life < 0) { iterator.remove(); continue; }
+                float age = (now - p.born) / 1000f;
+                float size = p.size * (1 - life * .5f);
+                g.pose().pushMatrix().translate(x + p.vx * age, y + p.vy * age + 9 * age * age).scale(size / 8);
+                Glass.round(g, -4, -4, 8, 8, 4, HudPrimitives.alpha(s.particleColor.getArgb(), (1 - life) * (1 - life)));
+                g.pose().popMatrix();
+            }
+        }
+
+        private record Spark(long born, float vx, float vy, float size) { }
     }
 
     record Data(Player player, GameProfile profile, String name, float hp, float max, float absorption, int hurt,
                 int ping, float ratio, float ownHealth, float angle, double distance) {
         ItemStack armor(int i) { return player == null ? Minecraft.getInstance().level == null ? ItemStack.EMPTY : SampleEquipment.ARMOR[i] : player.getItemBySlot(ARMOR[i]); }
         ItemStack held() { return player == null ? Minecraft.getInstance().level == null ? ItemStack.EMPTY : SampleEquipment.WEAPON : player.getMainHandItem(); }
+        int armorValue() { return player == null ? 20 : player.getArmorValue(); }
+        String latency() { return ping < 0 ? "— ms" : ping + " ms"; }
+        String verdict() {
+            float difference = ownHealth - hp - absorption;
+            return Math.abs(difference) < .05f ? "Draw" : difference > 0 ? "Winning" : "Losing";
+        }
         String health(boolean percent) {
             return percent ? Math.round(hp * 100 / Math.max(1f, max)) + "%" : String.format(Locale.ROOT, "%.1f", hp + absorption);
         }
 
         static Data of(Minecraft client, Player player, float ratio, int ping, boolean absorption) {
-            if (player == null) return new Data(null, client.getGameProfile(), "VibePreview", 16, 20,
-                    absorption ? 3 : 0, 0, 42, .8f, 20, 25, 3.4);
+            if (player == null) return new Data(null, client.getGameProfile(), "Alex", 13.2f, 20,
+                    0, 4, 28, .66f, 16, 354, 3.4);
             var toward = player.position().subtract(client.player.position());
-            float yaw = (float)Math.toDegrees(Math.atan2(toward.z, toward.x)) - 90;
-            float angle = Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - client.player.getYRot()));
+            float angle = (player.getYRot() - client.player.getYRot()) % 360;
+            if (angle < 0) angle += 360;
             var name = dev.vibe.fabric.VibeFabric.MODULES.nameProtect.displayName(client, player.getGameProfile().name());
             return new Data(player, player.getGameProfile(), name, player.getHealth(),
                     player.getMaxHealth(), absorption ? player.getAbsorptionAmount() : 0, player.hurtTime, ping, ratio,

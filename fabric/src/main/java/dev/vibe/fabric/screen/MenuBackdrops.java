@@ -1,6 +1,7 @@
 package dev.vibe.fabric.screen;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.PipelineCache;
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -14,6 +15,10 @@ import com.mojang.renderpearl.api.textures.FilterMode;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.mixin.GuiBlitAccess;
 import dev.vibe.ui.menu.MenuPalette;
+import dev.vibe.ui.menu.MenuTheme;
+import dev.vibe.ui.menu.FabricMenuThemes;
+import java.io.IOException;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -28,6 +33,10 @@ public final class MenuBackdrops {
     private static final BindGroupLayout PARAMS = BindGroupLayout.builder().withUniform("Backdrop", UniformType.UNIFORM_BUFFER).build();
     private static final Map<String, Preset> PRESETS = presets();
     private static final long ORIGIN = System.nanoTime();
+    private static final LinkedHashMap<String, Preset> FILE_PRESETS = new LinkedHashMap<>(16, .75f, true);
+    private static final HashSet<String> FAILED = new HashSet<>();
+    private static final MenuPalette RAINBOW = MenuPalette.custom("Rainbow", -1, -1, "Rainbow", 1);
+    private static MenuTheme preview;
     private static TextureTarget scene;
     private static Preset lastPreset;
     private static long lastFrame;
@@ -56,14 +65,46 @@ public final class MenuBackdrops {
                 .withCull(false)
                 .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                 .build();
-        presets.put(label, new Preset(pipeline, palette, id.equals("prestige")));
+        presets.put(label, new Preset(pipeline, palette, id + ".frag", null));
     }
 
-    static Glass.Theme theme() { return Glass.Theme.from(VibeFabric.MODULES.menuStyle.value()); }
+    static Glass.Theme theme() {
+        MenuTheme current = preview == null ? FabricMenuThemes.active() : preview;
+        return Glass.Theme.from(current == null ? VibeFabric.MODULES.menuStyle.value() : current.menuStyle);
+    }
+
+    static MenuTheme selected() {
+        MenuTheme active = FabricMenuThemes.active();
+        if (active != null) return active.copy();
+        var modules = VibeFabric.MODULES;
+        if (!modules.menuStyle.value().equals("Lavalamp")) return MenuTheme.builtin(modules.menuStyle.value());
+        var preset = PRESETS.get(modules.menuBackground.value());
+        var theme = FabricMenuThemes.automatic(preset == null ? "panorama.frag" : preset.file());
+        theme.colorMode = modules.menuColorMode.value();
+        theme.first = legacyAccent(preset);
+        theme.second = MenuPalette.LAVENDER.accent;
+        return theme;
+    }
 
     static int accent() {
+        if (preview != null || FabricMenuThemes.active() != null) {
+            return (preview == null ? FabricMenuThemes.active() : preview).palette().sample(System.currentTimeMillis()).accent;
+        }
+        Preset preset = PRESETS.get(VibeFabric.MODULES.menuBackground.value());
+        int accent = legacyAccent(preset);
+        String mode = VibeFabric.MODULES.menuColorMode.value();
+        return "Solid".equals(mode) ? accent : MenuPalette.custom("", accent, MenuPalette.LAVENDER.accent, mode, 1)
+                .sample(System.currentTimeMillis()).accent;
+    }
+
+    static int lavaAccent() {
+        if (theme() != Glass.Theme.LAVALAMP && Minecraft.getInstance().level != null)
+            return RAINBOW.sample(System.currentTimeMillis()).accent;
+        return accent();
+    }
+
+    private static int legacyAccent(Preset preset) {
         var settings = VibeFabric.MODULES;
-        Preset preset = PRESETS.get(settings.menuBackground.value());
         MenuPalette base = switch (settings.menuColor.value()) {
             case "Ozean" -> MenuPalette.OCEAN;
             case "Lavender" -> MenuPalette.LAVENDER;
@@ -73,29 +114,30 @@ public final class MenuBackdrops {
             case "Graphite" -> MenuPalette.GRAPHITE;
             default -> preset == null ? MenuPalette.OCEAN : preset.palette();
         };
-        String mode = settings.menuColorMode.value();
-        return "Solid".equals(mode) ? base.accent : MenuPalette.custom(base.label, base.accent, MenuPalette.LAVENDER.accent, mode, 1)
-                .sample(System.currentTimeMillis()).accent;
+        return base.accent;
     }
 
-    static boolean draw(GuiGraphicsExtractor graphics) {
-        Preset preset = PRESETS.get(VibeFabric.MODULES.menuBackground.value());
+    static boolean draw(GuiGraphicsExtractor graphics) { return draw(graphics, null); }
+
+    static boolean draw(GuiGraphicsExtractor graphics, MenuTheme draft) {
+        preview = draft;
+        MenuTheme active = draft == null ? FabricMenuThemes.active() : draft;
+        Preset preset = active == null ? PRESETS.get(VibeFabric.MODULES.menuBackground.value())
+                : active.background ? preset(active.shader) : null;
         if (preset == null || theme() != Glass.Theme.LAVALAMP) {
-            int top = theme() == Glass.Theme.SKEET ? 0xff171717 : 0xff101724;
-            int bottom = theme() == Glass.Theme.SKEET ? 0xff242424 : 0xff263447;
-            graphics.fillGradient(0, 0, graphics.guiWidth(), graphics.guiHeight(), top, bottom);
-            return false;
+            return fallback(graphics);
         }
         var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-        int bufferWidth = Math.max(1, Math.min(target.width / 4, preset.expensive() ? 320 : 540));
+        int bufferWidth = Math.max(1, Math.min(target.width / 4, 320));
         int bufferHeight = Math.max(1, Math.round((float)target.height * bufferWidth / target.width));
         if (scene == null || scene.width != bufferWidth || scene.height != bufferHeight) {
-            close();
+            if (scene != null) scene.destroyBuffers();
             scene = new TextureTarget("Vibe menu backdrop", bufferWidth, bufferHeight, target.getColorTexture().getFormat(), null);
+            lastPreset = null;
         }
         long now = System.nanoTime();
         if (lastPreset != preset || now - lastFrame >= 33_333_333L) {
-            updateScene(preset, target.width, target.height, now);
+            if (!render(preset, scene, target.width, target.height, (now - ORIGIN) / 1e9f, accent())) return fallback(graphics);
             lastPreset = preset;
             lastFrame = now;
         }
@@ -105,34 +147,99 @@ public final class MenuBackdrops {
         return true;
     }
 
-    private static void updateScene(Preset preset, int displayWidth, int displayHeight, long now) {
+    private static boolean fallback(GuiGraphicsExtractor graphics) {
+        int top = theme() == Glass.Theme.SKEET ? 0xff171717 : 0xff101724;
+        int bottom = theme() == Glass.Theme.SKEET ? 0xff242424 : 0xff263447;
+        graphics.fillGradient(0, 0, graphics.guiWidth(), graphics.guiHeight(), top, bottom);
+        return false;
+    }
+
+    private static Preset preset(String name) {
+        for (var preset : PRESETS.values()) {
+            if (preset.file().equals(name)) return preset;
+        }
+        if (FAILED.contains(name)) return null;
+        var cached = FILE_PRESETS.get(name);
+        if (cached != null) return cached;
+        try {
+            String source = LegacyShaderCatalog.fragment(name);
+            var id = Identifier.fromNamespaceAndPath("vibe", "menu/imported");
+            var pipeline = RenderPipeline.builder().withLocation(id).withVertexShader("core/screentriangle")
+                    .withFragmentShader(id).withColorTargetState(ColorTargetState.DEFAULT)
+                    .withBindGroupLayout(PARAMS).withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
+            var cache = new PipelineCache(RenderSystem.getPipelineBuilder(), LegacyShaderCatalog.sources(id, source));
+            cached = new Preset(pipeline, MenuPalette.OCEAN, name, cache);
+            FILE_PRESETS.put(name, cached);
+            if (FILE_PRESETS.size() > 32) {
+                var eldest = FILE_PRESETS.pollFirstEntry().getValue();
+                eldest.cache().close();
+            }
+            return cached;
+        } catch (IOException | RuntimeException error) {
+            FAILED.add(name);
+            VibeFabric.LOGGER.warn("Could not load menu shader {}", name, error);
+            return null;
+        }
+    }
+
+    private static boolean render(Preset preset, TextureTarget buffer, int displayWidth, int displayHeight, float time, int accent) {
+        if (FAILED.contains(preset.file())) return false;
         var device = RenderSystem.getDevice();
         var encoder = device.createCommandEncoder();
-        int accent = accent();
         try (var stack = MemoryStack.stackPush()) {
             var data = Std140Builder.onStack(stack, 48)
-                    .putVec4(scene.width, scene.height, (now - ORIGIN) / 1e9f, 0)
+                    .putVec4(buffer.width, buffer.height, time, 0)
                     .putVec4(displayWidth, displayHeight, 0, 0)
                     .putVec4((accent >>> 16 & 255) / 255f, (accent >>> 8 & 255) / 255f, (accent & 255) / 255f, 1).get();
             var uniform = encoder.transientMemory().uploadGpu(data, device.getDeviceInfo().limits().minUniformOffsetAlignment(),
                     GpuBuffer.USAGE_UNIFORM);
             try (var pass = encoder.createRenderPass(() -> "Vibe menu backdrop", RenderPassLayouts.COLOR_ONLY,
-                    scene.getColorTextureView(), new com.mojang.renderpearl.api.textures.GpuTextureView[0])) {
-                pass.setPipeline(RenderSystem.getCompiledPipeline(preset.pipeline(), pass.activeSubpass()));
+                    buffer.getColorTextureView(), new com.mojang.renderpearl.api.textures.GpuTextureView[0])) {
+                var pipeline = preset.cache() == null ? RenderSystem.getCompiledPipeline(preset.pipeline(), pass.activeSubpass())
+                        : preset.cache().get(preset.pipeline(), pass.activeSubpass());
+                if (pipeline == null) throw new IllegalStateException("The shader failed to compile.");
+                pass.setPipeline(pipeline);
                 pass.setUniform("Backdrop", uniform);
                 pass.draw(3, 1, 0, 0);
             }
+            return true;
+        } catch (RuntimeException error) {
+            if (FAILED.add(preset.file())) VibeFabric.LOGGER.warn("Could not render menu shader {}", preset.file(), error);
+            return false;
         }
     }
+
+    static TextureTarget thumbnail(MenuTheme item) {
+        var preset = preset(item.shader);
+        if (preset == null) return null;
+        var buffer = new TextureTarget("Menu shader preview", 128, 72, GpuFormat.RGBA8_UNORM, null);
+        if (render(preset, buffer, 640, 360, 12, item.first)) return buffer;
+        buffer.destroyBuffers();
+        return null;
+    }
+
+    static void thumbnail(GuiGraphicsExtractor graphics, TextureTarget texture, int x, int y, int w, int h) {
+        float span = Math.min(1, (128 / 72f) / (w / (float)h));
+        ((GuiBlitAccess)graphics).vibe$blit(GuiPipeline.TEXTURED, texture.getColorTextureView(),
+                RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR), x, y, x + w, y + h,
+                0, 1, (1 + span) / 2, (1 - span) / 2, 0xffffffff);
+    }
+
+    static void clearPreview() { preview = null; }
+    static boolean unavailable(String shader) { return FAILED.contains(shader); }
 
     public static void close() {
         if (scene != null) scene.destroyBuffers();
         scene = null;
         lastPreset = null;
+        FILE_PRESETS.values().forEach(preset -> preset.cache().close());
+        FILE_PRESETS.clear();
+        FAILED.clear();
     }
 
     static boolean panorama() {
-        return "Panorama".equals(VibeFabric.MODULES.menuBackground.value()) && theme() == Glass.Theme.LAVALAMP;
+        return FabricMenuThemes.active() == null && "Panorama".equals(VibeFabric.MODULES.menuBackground.value())
+                && theme() == Glass.Theme.LAVALAMP;
     }
 
     static void pane(GuiGraphicsExtractor graphics, int width, int height) {
@@ -150,5 +257,5 @@ public final class MenuBackdrops {
         return true;
     }
 
-    private record Preset(RenderPipeline pipeline, MenuPalette palette, boolean expensive) { }
+    private record Preset(RenderPipeline pipeline, MenuPalette palette, String file, PipelineCache cache) { }
 }

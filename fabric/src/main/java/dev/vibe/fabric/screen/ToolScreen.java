@@ -84,7 +84,7 @@ public abstract class ToolScreen extends Screen {
         Index(Screen parent) { super(parent, "Vibe tools"); }
         @Override void build() {
             int col = (w - 30) / 2;
-            button(x + 12, y + 41, col, "ESP Editor", false, () -> minecraft.gui.setScreen(new Esp(this)));
+            button(x + 12, y + 41, col, "ESP Editor", false, () -> minecraft.gui.setScreen(new EspEditorScreen(this)));
             button(x + col + 18, y + 41, col, "Block ESP Editor", false, () -> minecraft.gui.setScreen(new Blocks(this)));
             button(x + 12, y + 65, col, "Config Profiles", false, () -> minecraft.gui.setScreen(new Profiles(this)));
             button(x + col + 18, y + 65, col, "Keybind Editor", false, () -> minecraft.gui.setScreen(new KeybindScreen(this)));
@@ -94,63 +94,6 @@ public abstract class ToolScreen extends Screen {
             button(x + col + 18, y + 113, col, "Camera Rig", false, () -> minecraft.gui.setScreen(new Rig(this)));
             button(x + 12, y + 137, col, "Friend Editor", false, () -> minecraft.gui.setScreen(new FriendScreen(this)));
             button(x + col + 18, y + 137, col, "Inventory Editor", false, () -> minecraft.gui.setScreen(new InventoryEditorScreen(this)));
-        }
-    }
-
-    static final class Esp extends ToolScreen {
-        private record Row(Option option, int y) { }
-        private int group;
-        private List<Option> options = List.of();
-        private final List<Row> rows = new ArrayList<>();
-        Esp(Screen parent) { super(parent, "ESP Editor"); }
-
-        @Override void build() {
-            rows.clear();
-            var modules = VibeFabric.MODULES;
-            var groups = List.of(modules.players, modules.chests, modules.items);
-            var active = groups.get(group);
-            var groupNames = List.of("Players", "Chests", "Items");
-            int col = (w - 28) / 3;
-            for (int i = 0; i < groups.size(); i++) {
-                int index = i;
-                button(x + 12 + i * (col + 2), y + 34, col, groupNames.get(i), i == group, () -> {
-                    group = index;
-                    scroll = 0;
-                    rebuildWidgets();
-                });
-            }
-            options = java.util.stream.Stream.concat(java.util.stream.Stream.of(active.module.enabled()),
-                    active.module.options().stream().filter(Option::visible)).toList();
-            int capacity = Math.max(1, (h - 68) / 21);
-            scroll = Math.min(scroll, Math.max(0, options.size() - capacity));
-            for (int i = scroll; i < Math.min(options.size(), scroll + capacity); i++) {
-                int row = y + 57 + 21 * (i - scroll), right = x + w - 115;
-                Option option = options.get(i);
-                rows.add(new Row(option, row));
-                if (option.numeric()) {
-                    button(right, row, 19, "−", false, () -> adjust(option, -1));
-                    button(right + 84, row, 19, "+", false, () -> adjust(option, 1));
-                } else button(right, row, 103, option.value(), option.on(), () -> adjust(option, 1));
-            }
-        }
-
-        private void adjust(Option option, int by) {
-            option.adjust(by);
-            VibeFabric.saveSettings();
-            rebuildWidgets();
-        }
-
-        @Override void decorate(GuiGraphicsExtractor graphics) {
-            int right = x + w - 118;
-            for (Row row : rows) {
-                graphics.text(font, Glass.fit(font, row.option.label(), right - x - 16), x + 13, row.y + 5, Glass.TEXT, false);
-                if (row.option.numeric()) graphics.centeredText(font, row.option.value(), right + 54, row.y + 5, Glass.TEXT);
-            }
-        }
-
-        @Override public boolean mouseScrolled(double mx, double my, double dx, double dy) {
-            wheel(options.size(), Math.max(1, (h - 68) / 21), dy);
-            return true;
         }
     }
 
@@ -249,7 +192,7 @@ public abstract class ToolScreen extends Screen {
 
         @Override void decorate(GuiGraphicsExtractor graphics) {
             Glass.field(graphics, THEME, x + 12, y + 33, w - 24, 19, search.isFocused());
-            Glass.text(graphics, font, selected.size() + " selected", x + 14, y + h - 20, Glass.MUTED);
+            Glass.text(graphics, selected.size() + " selected", x + 14, y + h - 20, Glass.MUTED);
             if (editing != null) graphics.text(font, Glass.fit(font, display(editing), 108), x + w - 121, y + 58, Glass.TEXT, false);
         }
 
@@ -467,7 +410,7 @@ public abstract class ToolScreen extends Screen {
 
         @Override void decorate(GuiGraphicsExtractor graphics) {
             String message = status.isEmpty() ? "Capture camera poses and play them in order." : status;
-            Glass.text(graphics, font, message, x + 12, y + h - 17, Glass.MUTED);
+            Glass.text(graphics, message, x + 12, y + h - 17, Glass.MUTED);
         }
 
         private int capacity() { return Math.max(1, (h - 85) / 20); }
@@ -555,15 +498,18 @@ public abstract class ToolScreen extends Screen {
                 stats(graphics, "Time in world", state.playTime(), 62);
                 stats(graphics, "Confirmed kills", Integer.toString(state.kills()), 88);
                 stats(graphics, "Deaths", Integer.toString(state.deaths()), 114);
+                var arcade = dev.vibe.fabric.arcade.ArcadeScreen.statistics();
+                stats(graphics, "GTA7 kills", Long.toString(arcade.gtaKills()), 140);
+                stats(graphics, "Battlefront 3 kills", Long.toString(arcade.battlefrontKills()), 166);
                 return;
             }
             var entries = VibeFabric.HUD.dashboard.entries();
-            if (entries.isEmpty()) Glass.text(graphics, font, "No activity recorded yet", x + 18, y + 65, Glass.MUTED);
+            if (entries.isEmpty()) Glass.text(graphics, "No activity recorded yet", x + 18, y + 65, Glass.MUTED);
             int row = y + 61;
             for (var event : entries.stream().skip(scroll).limit(capacity()).toList()) {
                 Glass.field(graphics, THEME, x + 12, row, w - 24, 18, false);
                 String kind = event.kind().name().toLowerCase(Locale.ROOT);
-                Glass.text(graphics, font, Character.toUpperCase(kind.charAt(0)) + kind.substring(1), x + 18, row + 5, Glass.MUTED);
+                Glass.text(graphics, Character.toUpperCase(kind.charAt(0)) + kind.substring(1), x + 18, row + 5, Glass.MUTED);
                 graphics.text(font, Glass.fit(font, event.description(), w - 104), x + 80, row + 5, Glass.TEXT, false);
                 row += 21;
             }
@@ -571,7 +517,7 @@ public abstract class ToolScreen extends Screen {
 
         private void stats(GuiGraphicsExtractor graphics, String label, String value, int offset) {
             Glass.field(graphics, THEME, x + 12, y + offset, w - 24, 21, false);
-            Glass.text(graphics, font, label, x + 18, y + offset + 6, Glass.MUTED);
+            Glass.text(graphics, label, x + 18, y + offset + 6, Glass.MUTED);
             graphics.text(font, value, x + w - font.width(value) - 18, y + offset + 6, Glass.TEXT, false);
         }
 

@@ -4,7 +4,12 @@ import dev.vibe.fabric.screen.HudLayout.Element;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.feedback.ModuleNotifications;
 import dev.vibe.input.ClickStats;
-import java.util.Comparator;
+import dev.vibe.feedback.NotificationSettings;
+import dev.vibe.hud.TargetHudSettings;
+import dev.vibe.hud.DashboardSettings;
+import dev.vibe.hud.NetworkSamples;
+import dev.vibe.hud.ServerTickRate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -12,110 +17,150 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.locale.Language;
-import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.resources.Identifier;
-import net.minecraft.network.chat.numbers.StyledFormat;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.scores.Objective;
-import net.minecraft.world.scores.PlayerScoreEntry;
-import net.minecraft.world.scores.PlayerTeam;
-
 /** Combat history, sidebar objectives and the notification queue used by the new HUD elements. */
 final class HudExtras {
-    private static final FontDescription NOVOLINE_FONT = new FontDescription.Resource(Identifier.fromNamespaceAndPath("vibe", "novoline"));
-    private static final int CLICK_SAMPLES = 40;
-    private static final int LEFT_CLICK_INK = 0xff55dafa;
-    private static final int RIGHT_CLICK_INK = 0xffc591fa;
-    final Element target = new Element("Target HUD", -1, 68, 148, 40, false,
-            "Novoline", "Novoline", "Diablo", "Adjust", "Tenacity", "Zeroday", "Rise", "LiquidGlass", "Lavalamp",
-            "ThunderHack", "NurikZapen", "NurikZapen Mini", "CelkaPasta", "LiquidBounce", "Vibe", "Skeet");
-    final Element scoreboard = new Element("Scoreboard", -2, -2, 140, 110, true);
-    final Element notifications = new Element("Notifications", -2, -1, 126, 32, true,
+    static final FontDescription NOVOLINE_FONT = new FontDescription.Resource(Identifier.fromNamespaceAndPath("vibe", "novoline"));
+    private static final int CLICK_SAMPLES = 96;
+    private static final int LEFT_CLICK_INK = 0xff55e8ff;
+    private static final int RIGHT_CLICK_INK = 0xffc17cff;
+    private String cpsText = "[0 | 0]";
+    private final TargetHudSettings targetStyle = new TargetHudSettings(setting -> setting);
+    private final List<Option> targetOptions = targetStyle.all.stream().map(Option::legacy).toList();
+    final Element target = new Element("Target HUD", -1, 68, 96, 40, false, targetOptions.getFirst());
+    private final HudScoreboard sidebar = new HudScoreboard();
+    final Element scoreboard = sidebar.element;
+    final Element notifications = new Element("Notifications", -2, -1, 190, 38, true,
             "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Novoline");
-    final Element network = new Element("Network Graph", 10, 178, 126, 48, false);
+    private final NotificationSettings noticeStyle = new NotificationSettings(setting -> {});
+    private final List<Option> noticeOptions = noticeStyle.all.stream().map(setting -> {
+        var option = Option.legacy(setting);
+        if (setting == noticeStyle.radius) option.when(() -> !notifications.theme().equals("Skeet"));
+        if (setting == noticeStyle.background) option.when(() -> !notifications.theme().equals("Lavalamp")
+                && !notifications.theme().equals("LiquidGlass"));
+        return option;
+    }).toList();
+    private final HudNotifications queue = new HudNotifications();
+    final Element network = new Element("Network Graph", 12, 218, 210, 74, false);
+    private final DashboardSettings graph = new DashboardSettings(setting -> setting, network.name);
+    private final List<Option> graphOptions = graph.all.stream().map(Option::legacy).toList();
     final Element health = new Element("Health", -1, 110, 63, 18, false);
     final Element cps = new Element("CPS", -1, 37, 92, 18, false);
-    final Element cpsGraph = new Element("CPS Graph", -2, 9, 132, 44, false);
+    final Element cpsGraph = new Element("CPS Graph", 9, 190, 196, 64, false);
 
-    private final Option linger = Option.number("Linger seconds", 3, 1, 10, 1);
-    private final Option targetLimit = Option.number("Target count", 3, 1, 6, 1);
-    private final Option targetWidth = Option.number("Card width", 148, 102, 240, 6);
-    private final Option smoothHealth = Option.toggle("Smooth health", true);
-    private final Option targetPing = Option.toggle("Show ping", true);
-    private final Option targetAbsorption = Option.toggle("Show absorption", true);
-    private final Option targetColors = Option.toggle("Original theme colors", true);
-    private final Option targetThunderArt = Option.toggle("ThunderHack image", true).when(() -> target.theme().equals("ThunderHack"));
-    private final Option targetPercent = Option.toggle("Health percent", false);
-    private final Option targetTint = Option.toggle("Damage tint", true);
-    private final Option sidebarPoints = Option.toggle("Show scores", true);
-    private final Option sidebarHeader = Option.toggle("Show title", true);
-    private final Option sidebarRows = Option.number("Rows", 15, 3, 15, 1);
-    private final Option duration = Option.number("Duration ms", 3200, 1000, 10000, 200);
-    private final Option notificationLimit = Option.number("Maximum cards", 4, 1, 8, 1);
-    private final Option notificationWidth = Option.number("Card width", 126, 110, 320, 2);
-    private final Option notificationHeight = Option.number("Card height", 32, 30, 60, 2);
-    private final Option notificationGap = Option.number("Gap", 7, 2, 16, 1);
-    private final Option animateNotifications = Option.toggle("Animate cards", true);
-    private final Option notificationIcons = Option.toggle("Show icons", true);
-    private final Option notificationState = Option.toggle("Show status", true);
-    private final Option notificationProgress = Option.toggle("Progress bar", true);
+    private final Option healthMaximum = Option.legacy(new dev.vibe.setting.ColorSetting("Health Max Color", 0xff5be8a6));
+    private final Option healthMinimum = Option.legacy(new dev.vibe.setting.ColorSetting("Health Min Color", 0xffff5b6e));
+    private final Option healthAbsorption = Option.toggle("Health Absorption", true);
+    private final Option absorptionColor = Option.legacy(
+            new dev.vibe.setting.ColorSetting("Absorption Color", 0xffffc857, healthAbsorption::on));
+    private final Option healthHideFull = Option.toggle("Hide Health When Full", false);
 
-    private final ModuleNotifications queue = new ModuleNotifications();
+    private final TargetThemes.Effects previewEffects = new TargetThemes.Effects();
+    private final List<TrackedTarget> cards = new ArrayList<>();
+    private TargetThemes.Data previewData;
+    private long frameTime;
     private final LinkedHashMap<UUID, TrackedTarget> attacks = new LinkedHashMap<>();
-    private final int[] pings = new int[30];
+    private final NetworkSamples samples = new NetworkSamples();
     private final int[] leftClicks = new int[CLICK_SAMPLES], rightClicks = new int[CLICK_SAMPLES];
     private int clickCursor;
-    private int pingCursor, pingTimer;
+    private long nextSample, lastTick;
+    private boolean stalled;
     private ClientLevel world;
 
-    HudExtras() { java.util.Arrays.fill(pings, -1); }
-
     List<Option> options(Element element) {
-        if (element == target) return List.of(linger, targetLimit, targetWidth, smoothHealth, targetPing,
-                targetAbsorption, targetColors, targetThunderArt, targetPercent, targetTint);
-        if (element == scoreboard) return List.of(sidebarPoints, sidebarHeader, sidebarRows);
-        if (element == notifications) return List.of(duration, notificationLimit, notificationWidth, notificationHeight,
-                notificationGap, animateNotifications, notificationIcons, notificationState, notificationProgress);
+        if (element == target) return targetOptions;
+        if (element == scoreboard) return sidebar.options;
+        if (element == network) return graphOptions;
+        if (element == health) return List.of(healthMaximum, healthMinimum, healthAbsorption, absorptionColor, healthHideFull);
+        if (element == notifications) return noticeOptions;
         return List.of();
     }
 
+    private long lingerMillis() { return Math.round(targetStyle.linger.getDouble() * 1000); }
+
     void updateBounds() {
-        int width = Math.round(TargetThemes.baseWidth(target.theme()) * targetWidth.number() / 148f);
-        target.setSize(width, TargetThemes.height(target.theme(), width));
-        notifications.setSize(notificationWidth.number(), notificationHeight.number());
+        network.setSize(graph.width.getInt(), graph.height.getInt());
+        notifications.setSize(noticeStyle.width.getInt(), notifications.theme().equals("Novoline") ? 24 : noticeStyle.height.getInt());
     }
 
+    void measure(Minecraft client, int width, int height, boolean preview) {
+        frameTime = millis();
+        if (preview || cps.enabled()) {
+            cpsText = "[" + ClickStats.leftCps() + " | " + ClickStats.rightCps() + "]";
+            int padding = cps.theme().equals("Lavalamp") ? 12 : 0;
+            cps.setSize(client.font.width(cpsText) + padding, client.font.lineHeight + padding + 2);
+        }
+        if (preview || notifications.enabled()) queue.measure(notifications, noticeStyle, width, height, preview, frameTime);
+        if (preview) sidebar.measurePreview(client, width);
+        cards.clear();
+        if (!preview && (!target.enabled() || client.player == null || attacks.isEmpty())) return;
+        int rowHeight = TargetThemes.height(targetStyle);
+        if (preview) {
+            var player = client.player;
+            float fraction = player == null ? .66f : Math.clamp(player.getHealth() / Math.max(1f, player.getMaxHealth()), 0f, 1f);
+            previewData = TargetThemes.Data.of(client, player, fraction, 28, targetStyle.absorption.isEnabled());
+            target.setSize(TargetThemes.width(targetStyle, previewData, client.font), rowHeight);
+            return;
+        }
+        int gap = targetStyle.gap.getInt();
+        int capacity = Math.clamp((int)(height / target.scale() / (rowHeight + gap)), 1, targetStyle.maxTargets.getInt());
+        int cardWidth = 0;
+        float offset = 0;
+        for (TrackedTarget card : attacks.reversed().values()) {
+            boolean active = frameTime - card.hit <= lingerMillis() && cards.size() < capacity;
+            float pop = card.transition.update(active ? 1 : 0, frameTime,
+                    targetStyle.animations.isEnabled() ? targetStyle.animationDuration.getFloat() : 0, "Smoothstep");
+            if (pop < .001f || cards.size() >= capacity) continue;
+            Player player = card.player;
+            float amount = Math.clamp(player.getHealth() / Math.max(1f, player.getMaxHealth()), 0f, 1f);
+            float delta = Math.clamp((frameTime - card.lastFrame) / 1000f, 0f, .1f);
+            card.lastFrame = frameTime;
+            card.display += (amount - card.display) * (targetStyle.smoothing.isEnabled() ? 1 - (float)Math.exp(-delta * 12) : 1);
+            var info = client.player.connection.getPlayerInfo(player.getUUID());
+            card.data = TargetThemes.Data.of(client, player, card.display, info == null ? -1 : info.getLatency(),
+                    targetStyle.absorption.isEnabled());
+            cardWidth = Math.max(cardWidth, TargetThemes.width(targetStyle, card.data, client.font));
+            card.pop = pop;
+            card.offset = offset;
+            offset += (rowHeight + gap) * pop;
+            cards.add(card);
+        }
+        if (!cards.isEmpty()) target.setSize(cardWidth, Math.max(1, (int)Math.ceil(offset - cards.getLast().pop * gap)));
+    }
     void tick(Minecraft client, HudSession journal) {
         if (world != client.level) {
             attacks.clear();
             queue.clear();
-            java.util.Arrays.fill(pings, -1);
+            samples.reset();
+            lastTick = nextSample = 0;
+            stalled = false;
             java.util.Arrays.fill(leftClicks, 0);
             java.util.Arrays.fill(rightClicks, 0);
-            clickCursor = pingCursor = pingTimer = 0;
+            clickCursor = 0;
             world = client.level;
         }
         long now = millis();
         attacks.values().removeIf(card -> {
             boolean dead = card.player.isDeadOrDying();
             if (dead) journal.observed(client, card.player, card.weapon);
-            return dead || card.player.isRemoved() || now - card.hit > Math.max(3000, linger.number() * 1000L + 220);
+            return dead || card.player.isRemoved() || now - card.hit > Math.max(3000, lingerMillis() + targetStyle.animationDuration.getInt());
         });
         if (client.player != null && cpsGraph.enabled()) {
             leftClicks[clickCursor] = ClickStats.leftCps();
             rightClicks[clickCursor] = ClickStats.rightCps();
             clickCursor = (clickCursor + 1) % CLICK_SAMPLES;
         }
-        if (client.player == null || !network.enabled() || ++pingTimer < 10) return;
-        pingTimer = 0;
+        if (lastTick != 0 && now - lastTick > 250) stalled = true;
+        lastTick = now;
+        if (client.player == null || now < nextSample) return;
         var info = client.player.connection.getPlayerInfo(client.player.getUUID());
-        pings[pingCursor] = info == null || client.isLocalServer() ? -1 : Math.max(0, info.getLatency());
-        pingCursor = (pingCursor + 1) % pings.length;
+        samples.add(info == null || client.isLocalServer() ? Double.NaN : Math.max(0, info.getLatency()), stalled);
+        stalled = false;
+        nextSample = now + 500;
     }
 
     void attack(Minecraft client, Player hit) {
@@ -137,266 +182,153 @@ final class HudExtras {
     boolean recent(Player player) { return attacks.containsKey(player.getUUID()); }
 
     ModuleNotifications.Entry latestNotification(long now) {
-        var active = queue.active(now);
-        return active.isEmpty() ? null : active.getLast();
+        return queue.latest(now);
     }
-
     TargetThemes.Data latestTarget(Minecraft client) {
         if (client.player == null || attacks.isEmpty()) return null;
         var latest = attacks.lastEntry().getValue();
-        if (!latest.player.isAlive() || millis() - latest.hit >= linger.number() * 1000L) return null;
+        if (!latest.player.isAlive() || millis() - latest.hit >= lingerMillis()) return null;
         var info = client.player.connection.getPlayerInfo(latest.player.getUUID());
-        return TargetThemes.Data.of(client, latest.player, latest.display, info == null ? -1 : info.getLatency(), targetAbsorption.on());
+        return TargetThemes.Data.of(client, latest.player, latest.display, info == null ? -1 : info.getLatency(), targetStyle.absorption.isEnabled());
     }
 
     void notice(String id, String title, String body, boolean island) {
-        if (!notifications.enabled() && !island) return;
-        long now = millis();
-        queue.configure(notificationLimit.number(), duration.number(), now);
-        queue.addMessage(id, title, body, now);
+        if (notifications.enabled() || island) queue.add(noticeStyle, id, title, body, true, millis());
     }
 
     void toggled(String name, boolean enabled, boolean island) {
-        if (!notifications.enabled() && !island) return;
-        long now = millis();
-        queue.configure(notificationLimit.number(), duration.number(), now);
-        queue.add(name, name, enabled, now);
+        if (notifications.enabled() || island) queue.add(noticeStyle, name, name, null, enabled, millis());
     }
 
     void render(GuiGraphicsExtractor graphics, Minecraft client, Element element, boolean preview) {
         if (element == target) drawTargets(graphics, client, preview);
-        else if (element == notifications) drawNotifications(graphics, client, preview);
-        else if (element == scoreboard && preview) scoreboard(graphics, client.font, Component.literal("Bed Wars"),
-                List.of(new SidebarRow(Component.literal("Your team"), Component.literal("4")),
-                        new SidebarRow(Component.literal("Beds remaining"), Component.literal("3")),
-                        new SidebarRow(Component.literal("Next upgrade"), Component.literal("1:16"))), scoreboard.baseWidth());
+        else if (element == notifications) queue.draw(graphics, client.font, notifications, noticeStyle, preview);
+        else if (element == scoreboard && preview) sidebar.draw(graphics, client.font);
         else if (element == network) drawNetwork(graphics, client, preview);
         else if (element == cps || element == cpsGraph) drawCps(graphics, client.font, element, preview);
-        else if (element == health) {
-            surface(graphics, health, 0, 0, health.baseWidth(), health.baseHeight());
-            String value = client.player == null ? "18 HP" : String.format(Locale.ROOT, "%.0f HP", client.player.getHealth());
-            HudTypography.center(graphics, value, 0, 0, health.baseWidth(), health.baseHeight(), Glass.TEXT);
-        }
+        else if (element == health) drawHealth(graphics, client, preview);
+    }
+
+    void measureHealth(Minecraft client) {
+        String absorption = absorptionText(client);
+        health.setSize(client.font.width(healthText(client)) + client.font.width(absorption) + 4, 18);
+    }
+
+    private void drawHealth(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
+        var player = client.player;
+        float current = player == null ? 20 : Math.max(0, player.getHealth()), maximum = player == null ? 20 : Math.max(1, player.getMaxHealth());
+        String absorption = absorptionText(client);
+        if (!preview && healthHideFull.on() && current >= maximum && absorption.isEmpty()) return;
+        String text = healthText(client);
+        if (health.theme().equals("Lavalamp")) surface(graphics, health, 0, 0, health.baseWidth(), health.baseHeight());
+        int tint = ClickThemeDesign.mix(healthMinimum.argb(), healthMaximum.argb(), Math.clamp(current / maximum, 0, 1));
+        graphics.text(client.font, text, 2, 5, tint, true);
+        if (!absorption.isEmpty()) graphics.text(client.font, absorption, 2 + client.font.width(text), 5, absorptionColor.argb(), true);
+    }
+
+    private String absorptionText(Minecraft client) {
+        float value = client.player == null ? 0f : Math.max(0, client.player.getAbsorptionAmount());
+        return healthAbsorption.on() && value > 0 ? String.format(Locale.ROOT, " +%.1f", value) : "";
+    }
+
+    private static String healthText(Minecraft client) {
+        return String.format(Locale.ROOT, "%.1f HP", client.player == null ? 20f : Math.max(0, client.player.getHealth()));
     }
 
     private void drawTargets(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
         int width = target.baseWidth();
         if (preview) {
-            drawTarget(graphics, client.font, TargetThemes.Data.of(client, null, .8f, 42, targetAbsorption.on()), 0, 1, width);
+            TargetThemes.draw(graphics, client.font, targetStyle, previewData, width, previewEffects, frameTime, true);
             return;
         }
-        long now = millis();
-        int slot = 0;
-        for (TrackedTarget card : attacks.reversed().values()) {
-            if (slot >= targetLimit.number()) break;
-            Player player = card.player;
-            float amount = Math.clamp(player.getHealth() / Math.max(1f, player.getMaxHealth()), 0f, 1f);
-            float delta = Math.min(.1f, Math.max(0, now - card.lastFrame) / 1000f);
-            card.lastFrame = now;
-            card.display += (amount - card.display) * (smoothHealth.on() ? 1f - (float)Math.exp(-delta * 17f) : 1f);
-            float visibility = 1 - MenuCompositor.smooth((now - card.hit - linger.number() * 1000L) / 220f);
-            if (visibility <= 0) continue;
-            var info = client.player.connection.getPlayerInfo(player.getUUID());
-            var data = TargetThemes.Data.of(client, player, card.display,
-                    targetPing.on() && info != null ? info.getLatency() : -1, targetAbsorption.on());
-            drawTarget(graphics, client.font, data, slot++ * (target.baseHeight() + 6), visibility, width);
-        }
-    }
-
-    private void drawTarget(GuiGraphicsExtractor graphics, Font font, TargetThemes.Data data, int top, float opacity, int width) {
-        int x = Math.round((1 - opacity) * 7);
-        if (TargetThemes.draw(graphics, font, target.theme(), data, x, top, width, opacity,
-                targetColors.on(), targetThunderArt.on(), targetPercent.on(), targetTint.on())) return;
-        boolean novoline = target.theme().equals("Novoline");
-        var profile = data.profile();
-        String name = data.name();
-        float hp = data.hp(), max = data.max(), absorption = data.absorption(), ratio = data.ratio();
-        int hurt = targetTint.on() ? data.hurt() : 0, ping = data.ping();
-        if (novoline) {
-            graphics.fill(x, top, x + width, top + 40, alpha(0x1d1d1d, opacity));
-            graphics.fill(x + 1, top + 2, x + width - 1, top + 38, alpha(0x282828, opacity));
-        } else surface(graphics, target, x, top, width, target.baseHeight());
-        if (opacity > .3f) PlayerFaceExtractor.extractRenderState(graphics, ResolvableProfile.createResolved(profile),
-                x + (novoline ? 2 : 5), top + (novoline ? 2 : 5), novoline ? 35 : 30);
-        if (hurt > 0) graphics.fill(x + 5, top + 5, x + 35, top + 35, Math.min(95, hurt * 8) << 24 | 0xfe2e4e);
-        int start = x + 40, track = width - 45;
-        int accent = novoline ? 0xffec78dd : Glass.activeAccent(Glass.Theme.from(target.theme()));
-        if (novoline) {
-            var label = Component.literal(name).withStyle(style -> style.withFont(NOVOLINE_FONT));
-            graphics.text(font, Language.getInstance().getVisualOrder(font.substrByWidth(label, track)),
-                    start, top + 6, alpha(0xffffff, opacity), true);
-        } else HudTypography.fit(graphics, name, start, top + 6, track, alpha(0xffffff, opacity));
-        int y = top + (novoline ? 18 : 24), h = novoline ? 11 : 5;
-        graphics.fill(start, y, start + track, y + h, alpha(0x22303e, .82f * opacity));
-        int filled = Math.round(track * ratio);
-        if (filled > 0) graphics.fill(start, y, start + filled, y + h, alpha(accent, opacity));
-        int shield = targetAbsorption.on() ? Math.min(track - filled, Math.round(track * absorption / Math.max(1f, max))) : 0;
-        if (shield > 0) graphics.fill(start + filled, y, start + filled + shield, y + h, alpha(0xf0cd70, opacity));
-        String value = novoline ? String.format(Locale.ROOT, "%.1f%%", hp * 100 / Math.max(1f, max))
-                : String.format(Locale.ROOT, "%.0f HP", hp);
-        if (novoline) graphics.centeredText(font, Component.literal(value).withStyle(style -> style.withFont(NOVOLINE_FONT)),
-                start + track / 2, y + 1, alpha(0xffffff, opacity));
-        else HudTypography.draw(graphics, value, start, top + 30, alpha(0xf4f5fa, opacity));
-        if (targetPing.on() && ping >= 0 && !novoline) {
-            String latency = ping + " ms";
-            HudTypography.draw(graphics, latency, x + width - HudTypography.width(latency) - 6, top + 30, alpha(0xc0cfe8, opacity));
+        for (TrackedTarget card : cards) {
+            graphics.pose().pushMatrix().translate((1 - card.pop) * width / 2, card.offset).scale(card.pop);
+            try { TargetThemes.draw(graphics, client.font, targetStyle, card.data, width, card.effects, frameTime, false); }
+            finally { graphics.pose().popMatrix(); }
         }
     }
 
     void drawScoreboard(GuiGraphicsExtractor graphics, Minecraft client, Objective objective) {
-        var board = objective.getScoreboard();
-        var format = objective.numberFormatOrDefault(StyledFormat.SIDEBAR_DEFAULT);
-        List<SidebarRow> rows = board.listPlayerScores(objective).stream()
-                .filter(row -> !row.owner().startsWith("#"))
-                .sorted(Comparator.comparingInt(PlayerScoreEntry::value).reversed().thenComparing(PlayerScoreEntry::owner, String.CASE_INSENSITIVE_ORDER))
-                .limit(sidebarRows.number())
-                .map(row -> new SidebarRow(PlayerTeam.formatNameForTeam(board.getPlayerTeam(row.owner()), row.ownerName()),
-                        sidebarPoints.on() ? row.formatValue(format) : Component.empty())).toList();
-        if (rows.isEmpty() && !sidebarHeader.on()) return;
-        Font font = client.font;
-        int width = sidebarHeader.on() ? font.width(objective.getDisplayName()) + 16 : 40;
-        for (SidebarRow row : rows) width = Math.max(width, font.width(row.name()) + font.width(row.value()) + 22);
-        width = Math.min(width, Math.max(40, Math.round((graphics.guiWidth() - 12) / scoreboard.scale())));
-        int height = rows.size() * 11 + (sidebarHeader.on() ? 21 : 8);
-        var pose = graphics.pose().pushMatrix();
-        pose.translate(scoreboard.x(graphics.guiWidth(), width), scoreboard.y(graphics.guiHeight(), height)).scale(scoreboard.scale());
-        try { scoreboard(graphics, font, objective.getDisplayName(), rows, width); }
-        finally { pose.popMatrix(); }
+        sidebar.drawLive(graphics, client, objective);
+    }
+    private void drawNetwork(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
+        int width = network.baseWidth(), height = network.baseHeight();
+        HudOverlays.panel(graphics, network, graph, 0, 0, width, height, 1);
+        int latest = samples.count == 0 ? -1 : samples.at(samples.count - 1);
+        double ping = latest < 0 ? Double.NaN : samples.ping[latest];
+        double jitter = latest < 0 ? Double.NaN : samples.jitter[latest];
+        double tps = client.getConnection() == null ? Double.NaN : ServerTickRate.value(client.getConnection(), millis());
+        String header = "Ping " + number(ping, " ms") + (graph.jitter.isEnabled() ? "   Jitter " + number(jitter, " ms") : "");
+        graphics.text(client.font, client.font.plainSubstrByWidth(header, width - 14), 7, 7, graph.text.getArgb(), graph.shadow.isEnabled());
+        graphics.text(client.font, "TPS estimate " + number(tps, ""), 7, height - 13, 0xff9caab8, graph.shadow.isEnabled());
+
+        int bottom = height - 20, count = preview ? 60 : samples.count;
+        float stride = (width - 14f) / Math.max(1, count - 1);
+        double max = 100;
+        for (double value : samples.ping) if (Double.isFinite(value)) max = Math.max(max, value * 1.1);
+        for (int pass = 0; pass < (graph.jitter.isEnabled() ? 2 : 1); pass++) {
+            double[] values = pass == 0 ? samples.ping : samples.jitter;
+            int color = pass == 0 ? graph.accent.getArgb() : graph.friends.getArgb();
+            float last = Float.NaN;
+            for (int i = 0; i < count; i++) {
+                double value = preview ? 35 + Math.sin(i * .25) * (pass == 0 ? 12 : 3) : values[samples.at(i)];
+                float x = 7 + i * stride;
+                float y = bottom - (float)Math.min(1, value / max) * (bottom - 22);
+                if (Float.isFinite(last) && Float.isFinite(y)) HudPrimitives.line(graphics, x - stride, last, x, y, 1.4f, color);
+                last = y;
+            }
+        }
+        if (graph.stalls.isEnabled() && !preview) {
+            for (int i = 0; i < count; i++) if (samples.stall[samples.at(i)]) {
+                int x = Math.round(7 + i * stride);
+                graphics.fill(x, 22, x + 1, bottom, 0xbfff7d72);
+            }
+        }
     }
 
-    private void scoreboard(GuiGraphicsExtractor graphics, Font font, Component title, List<SidebarRow> rows, int width) {
-        int top = sidebarHeader.on() ? 17 : 4;
-        surface(graphics, scoreboard, 0, 0, width, top + 4 + rows.size() * 11);
-        if (sidebarHeader.on()) {
-            graphics.centeredText(font, Language.getInstance().getVisualOrder(font.substrByWidth(title, width - 10)), width / 2, 5, Glass.TEXT);
-            graphics.fill(6, 15, width - 6, 16, 0x417cb3cc);
-        }
-        for (SidebarRow row : rows) {
-            int valueWidth = sidebarPoints.on() ? font.width(row.value()) : 0;
-            graphics.text(font, Language.getInstance().getVisualOrder(font.substrByWidth(row.name(), Math.max(0, width - valueWidth - 14))),
-                    6, top, Glass.TEXT, true);
-            if (valueWidth > 0) graphics.text(font, row.value(), width - valueWidth - 6, top, Glass.TEXT, true);
-            top += 11;
-        }
+    private static String number(double value, String suffix) {
+        return Double.isFinite(value) ? String.format(Locale.ROOT, "%.0f%s", value, suffix) : "—";
     }
-
-    private void drawNotifications(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
-        if (preview) {
-            notification(graphics, client.font, "FullBright", "", true, 0, 0, 1, .73f);
+    private void drawCps(GuiGraphicsExtractor graphics, Font font, Element element, boolean preview) {
+        if (element == cps) {
+            int padding = cps.theme().equals("Lavalamp") ? 6 : 0;
+            if (padding != 0) surface(graphics, cps, 0, 0, cps.baseWidth(), cps.baseHeight());
+            graphics.text(font, cpsText, padding, padding, Glass.TEXT, true);
             return;
         }
-        long now = millis();
-        var visible = queue.active(now);
-        int stride = notificationHeight.number() + notificationGap.number();
-        int top = notifications.y(graphics.guiHeight());
-        int height = notifications.height();
-        boolean upward = top + height / 2 >= graphics.guiHeight() / 2;
-        for (int i = 0; i < visible.size(); i++) {
-            var entry = visible.get(i);
-            float amount = animateNotifications.on() ? entry.visibility(now) : 1;
-            float slot = animateNotifications.on() ? entry.slot(now) : visible.size() - i - 1;
-            int slide = Math.round((1 - amount) * 18);
-            int offset = Math.round((upward ? -1 : 1) * stride * slot);
-            int cardTop = top + Math.round(offset * notifications.scale());
-            if (cardTop >= 0 && cardTop + height <= graphics.guiHeight()) {
-                notification(graphics, client.font, entry.name, entry.detail, entry.enabled, slide, offset, amount, entry.remaining(now));
-            }
-        }
+        surface(graphics, element, 0, 0, element.baseWidth(), element.baseHeight());
+        graphics.text(font, dev.vibe.language.LanguageManager.translate("CPS GRAPH"), 7, 5, Glass.TEXT, true);
+        graphics.text(font, "L", 7, 16, LEFT_CLICK_INK, true);
+        graphics.text(font, "R", 19, 16, RIGHT_CLICK_INK, true);
+        graphics.fill(7, 56, 189, 57, 0x557fa1bd);
+        drawClicks(graphics, leftClicks, LEFT_CLICK_INK);
+        drawClicks(graphics, rightClicks, RIGHT_CLICK_INK);
     }
 
-    private void notification(GuiGraphicsExtractor graphics, Font font, String name, String detail, boolean enabled, int x, int y,
-                              float opacity, float progress) {
-        if (opacity <= 0) return;
-        int w = notifications.baseWidth(), h = notifications.baseHeight();
-        int accent = enabled ? 0xff89ddb6 : 0xffebadb3;
-        boolean glass = notifications.theme().equals("Lavalamp") || notifications.theme().equals("LiquidGlass");
-        if (glass && opacity > .84f) surface(graphics, notifications, x, y, w, h);
-        else {
-            var theme = Glass.Theme.from(notifications.theme());
-            Glass.round(graphics, x, y, w, h, theme.radius, alpha(theme.control, .9f * opacity));
-            if (theme == Glass.Theme.SKEET || theme == Glass.Theme.NOVOLINE) {
-                graphics.fill(x + 2, y + 2, x + w - 2, y + 3, alpha(accent, opacity));
-            }
-        }
-        int center = y + h / 2 - 1;
-        if (notificationIcons.on()) {
-            Glass.round(graphics, x + 7, center - 8, 16, 16, 8, alpha(accent, .20f * opacity));
-            HudTypography.center(graphics, detail.isEmpty() ? enabled ? "+" : "−" : "i", x + 7, center - 8, 16, 16, alpha(accent, opacity));
-        }
-        int textLeft = x + (notificationIcons.on() ? 29 : 9);
-        int textRight = x + w - 7;
-        if (notificationState.on() && detail.isEmpty()) {
-            String state = enabled ? "On" : "Off";
-            int pill = HudTypography.width(state) + 10;
-            Glass.round(graphics, textRight - pill, center - 7, pill, 14, 6, alpha(accent, .18f * opacity));
-            HudTypography.center(graphics, state, textRight - pill, center - 7, pill, 14, alpha(accent, opacity));
-            textRight -= pill + 5;
-        }
-        HudTypography.fit(graphics, name, textLeft, center - (detail.isEmpty() ? 4 : 9), textRight - textLeft, alpha(0xf0f3f8, opacity));
-        if (!detail.isEmpty()) HudTypography.fit(graphics, detail, textLeft, center + 2, textRight - textLeft, alpha(0xb9cadd, opacity));
-        if (notificationProgress.on()) {
-            int remaining = Math.round((w - 22) * progress);
-            graphics.fill(x + 11, y + h - 5, x + w - 11, y + h - 4, alpha(0xffffff, .10f * opacity));
-            if (remaining > 0) graphics.fill(x + 11, y + h - 5, x + 11 + remaining, y + h - 4, alpha(accent, opacity));
-        }
-    }
-
-    private void drawNetwork(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
-        surface(graphics, network, 0, 0, network.baseWidth(), network.baseHeight());
-        int latest = pings[Math.floorMod(pingCursor - 1, pings.length)];
-        String text = preview ? "Ping  42 ms" : latest < 0 ? "Ping  —" : "Ping  " + latest + " ms";
-        HudTypography.draw(graphics, text, 6, 5, Glass.TEXT);
-        for (int i = 0; i < pings.length; i++) {
-            int sample = preview ? (int)(38 + 12 * Math.sin(i * .6)) : pings[(pingCursor + i) % pings.length];
-            if (sample < 0) continue;
-            int bar = Math.clamp(Math.round(sample * .16f), 1, 24);
-            graphics.fill(5 + i * 4, 41 - bar, 7 + i * 4, 41, 0xff72cce9);
-        }
-    }
-
-    private void drawCps(GuiGraphicsExtractor graphics, Font font, Element element, boolean preview) {
-        int left = preview ? 8 : ClickStats.leftCps();
-        int right = preview ? 4 : ClickStats.rightCps();
-        int width = element.baseWidth(), height = element.baseHeight();
-        surface(graphics, element, 0, 0, width, height);
-        String attack = "L " + left, use = "R " + right;
-        HudTypography.center(graphics, attack, 0, 2, width / 2, 13, LEFT_CLICK_INK);
-        HudTypography.center(graphics, use, width / 2, 2, width / 2, 13, RIGHT_CLICK_INK);
-        if (element != cpsGraph) return;
-        int maximum = 12;
-        for (int i = 0; i < CLICK_SAMPLES; i++) maximum = Math.max(maximum, Math.max(leftClicks[i], rightClicks[i]));
-        int bottom = height - 5, graphHeight = height - 24;
-        graphics.fill(6, bottom, width - 6, bottom + 1, 0x40748ba7);
-        drawClicks(graphics, leftClicks, 0, bottom, graphHeight, maximum, LEFT_CLICK_INK, preview);
-        drawClicks(graphics, rightClicks, 1, bottom, graphHeight, maximum, RIGHT_CLICK_INK, preview);
-    }
-
-    private void drawClicks(GuiGraphicsExtractor graphics, int[] samples, int side, int bottom, int height,
-                            int maximum, int color, boolean preview) {
+    private void drawClicks(GuiGraphicsExtractor graphics, int[] samples, int color) {
+        float stride = 182f / (CLICK_SAMPLES - 1), previous = 0;
         for (int i = 0; i < CLICK_SAMPLES; i++) {
-            int value = preview ? 2 + (int)(Math.abs(Math.sin(i * .15 + side * .9)) * (8 - 3 * side))
-                    : samples[(clickCursor + i) % CLICK_SAMPLES];
-            int bar = Math.round(height * value / (float)maximum);
-            int x = 6 + i * 3 + side;
-            if (bar > 0) graphics.fill(x, bottom - bar, x + 1, bottom, color);
+            float y = 57 - Math.clamp(samples[(clickCursor + i) % CLICK_SAMPLES], 0, 20) / 20f * 29;
+            if (i > 0) HudPrimitives.line(graphics, 7 + (i - 1) * stride, previous, 7 + i * stride, y, 1.5f, color);
+            previous = y;
         }
     }
-
     private static void surface(GuiGraphicsExtractor graphics, Element element, int x, int y, int width, int height) {
-        if (!element.theme().equals("None")) Glass.field(graphics, Glass.Theme.from(element.theme()), x, y, width, height, false);
+        HudPrimitives.surface(graphics, element, x, y, width, height);
     }
-
-    private static int alpha(int color, float a) { return Math.round(Math.clamp(a, 0f, 1f) * 255) << 24 | (color & 0x00ffffff); }
     private static long millis() { return System.nanoTime() / 1_000_000L; }
 
-    private record SidebarRow(Component name, Component value) { }
     private static final class TrackedTarget {
         final Player player;
+        final HudTween transition = new HudTween();
+        final TargetThemes.Effects effects = new TargetThemes.Effects();
+        TargetThemes.Data data;
         long hit, lastFrame;
-        float display;
+        float display, pop, offset;
         net.minecraft.world.item.ItemStack weapon = net.minecraft.world.item.ItemStack.EMPTY;
         TrackedTarget(Player player, long now) {
             this.player = player;
+            transition.snap(0);
             hit = lastFrame = now;
             display = Math.clamp(player.getHealth() / Math.max(1f, player.getMaxHealth()), 0f, 1f);
         }

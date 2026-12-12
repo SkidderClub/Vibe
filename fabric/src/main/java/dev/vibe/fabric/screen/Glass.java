@@ -49,7 +49,7 @@ final class Glass {
     private Glass() { }
 
     static int activeAccent(Theme theme) {
-        if (theme == Theme.LAVALAMP) return MenuBackdrops.accent();
+        if (theme == Theme.LAVALAMP) return MenuBackdrops.lavaAccent();
         if (theme != Theme.BREEZE) return theme.accent;
         return dev.vibe.ui.clickgui.BreezePalette.from(dev.vibe.fabric.VibeFabric.MODULES.breezePalette.value()).accent;
     }
@@ -62,7 +62,7 @@ final class Glass {
                     false, active ? Math.max(primary ? .28f : 0f, hover) : 0f);
             int color = active ? 0xfff2f3f5 : MUTED;
             String value = LegacyMenuFont.BODY.fit(label, width - Math.min(14, width / 4) - inset);
-            if (detail.isEmpty()) LegacyMenuFont.BODY.centered(graphics, value, x, y, width, height, color);
+            if (detail.isEmpty()) LegacyMenuFont.BODY.centered(graphics, value, x + inset, y, width - inset, height, color);
             else {
                 String subtitle = LegacyMenuFont.SMALL.fit(detail, width - 24 - inset);
                 float body = LegacyMenuFont.BODY.height(value), small = LegacyMenuFont.SMALL.height(subtitle);
@@ -86,7 +86,9 @@ final class Glass {
         }
         Component value = fit(font, label, width - 8);
         if (detail.isEmpty()) {
-            graphics.text(font, value, x + (width - font.width(value)) / 2, y + (height - 8) / 2, active ? TEXT : MUTED, false);
+            value = fit(font, label, width - inset - 8);
+            graphics.text(font, value, x + inset + (width - inset - font.width(value)) / 2, y + (height - 8) / 2,
+                    active ? TEXT : MUTED, false);
         } else {
             graphics.text(font, value, x + 12 + inset, y + (height - 17) / 2, active ? TEXT : MUTED, false);
             graphics.text(font, fit(font, detail, width - 24 - inset), x + 12 + inset, y + (height - 17) / 2 + 11, MUTED, false);
@@ -101,8 +103,8 @@ final class Glass {
         return label(font.substrByWidth(text, Math.max(0, width - font.width(label("…")))).getString(value.length()) + "…");
     }
 
-    static void text(GuiGraphicsExtractor graphics, Font font, String value, int x, int y, int color) {
-        graphics.text(font, label(value), x, y, color, false);
+    static void text(GuiGraphicsExtractor graphics, String value, int x, int y, int color) {
+        LegacyMenuFont.SMALL.draw(graphics, value, x, y, color);
     }
 
     static void field(GuiGraphicsExtractor graphics, Theme theme, int x, int y, int width, int height, boolean focused) {
@@ -145,6 +147,34 @@ final class Glass {
             graphics.fill(inset, h - row - 1, w - inset, h - row, color);
         }
         pose.popMatrix();
+    }
+
+    static void roundOutline(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int radius, float thickness, int color) {
+        if (w <= 0 || h <= 0) return;
+        int halfPixels = Math.clamp(Math.round(thickness * 2), 1, Math.min(w, h));
+        int r = Math.clamp(radius * 2, 0, Math.min(w, h));
+        int width = w * 2, height = h * 2;
+        graphics.pose().pushMatrix().translate(x, y).scale(.5f);
+        try {
+            for (int row = 0; row < height; row++) {
+                int edge = Math.min(row, height - 1 - row);
+                int outer = cornerInset(r, edge);
+                if (edge < halfPixels) {
+                    graphics.fill(outer, row, width - outer, row + 1, color);
+                    continue;
+                }
+                int inner = halfPixels + cornerInset(Math.max(0, r - halfPixels), edge - halfPixels);
+                if (inner > outer) {
+                    graphics.fill(outer, row, inner, row + 1, color);
+                    graphics.fill(width - inner, row, width - outer, row + 1, color);
+                }
+            }
+        } finally { graphics.pose().popMatrix(); }
+    }
+
+    private static int cornerInset(int radius, int row) {
+        double d = radius - row - .5;
+        return d <= 0 ? 0 : radius - (int)Math.sqrt(radius * radius - d * d);
     }
 
     private static int alpha(int color, int alpha) { return (color & 0x00ffffff) | (alpha << 24); }

@@ -11,7 +11,7 @@ import dev.vibe.setting.MultiSelectSetting;
 
 /** The first set of Vibe modules registered for the Fabric client. */
 public final class Modules {
-    public static final List<String> CATEGORIES = List.of("Combat", "Visual", "Movement", "World", "Meme", "Client", "Scripts");
+    public static final List<String> CATEGORIES = List.of("Combat", "Visual", "Movement", "World", "Meme", "Client");
 
     public final Option menuBackground = Option.choice("Background", "Prestige", "Prestige", "Blue Fog", "Galaxy",
             "Purple Water", "Retrowave", "Liquid Lava", "Bubbles", "Panorama");
@@ -72,9 +72,9 @@ public final class Modules {
     public final Option returnSpeed = Option.range("Rotate Back Speed", 8, 14, 0, 180, .25).when(smoothReturn::on);
     public final Module moveFix = new Module("MoveFix", "Movement", "Corrects movement for fake server rotations",
             null, List.of(correction, rotateModel, rotationRaycast, smoothReturn, returnSpeed));
-    public final Esp players = new Esp("ESP", "Highlights nearby players.", "Cyan");
-    public final Esp chests = new Esp("ChestESP", "Highlights nearby chests and ender chests.", "Gold");
-    public final Esp items = new Esp("ItemESP", "Highlights nearby dropped items.", "Violet");
+    public final Esp players = new Esp("ESP", "Highlights nearby players.");
+    public final Esp chests = new Esp("ChestESP", "Highlights nearby chests and ender chests.");
+    public final Esp items = new Esp("ItemESP", "Highlights nearby dropped items.");
     public final Module noBob = toggle("NoBob", "Visual", "Suppress walking camera bobbing", false);
     public final Module noHurtCam = toggle("NoHurtCam", "Visual", "Remove the camera tilt when taking damage", false);
     public final Module fullbright = toggle("FullBright", "Visual", "Maximise local brightness", false);
@@ -111,8 +111,19 @@ public final class Modules {
     public final FastBreak fastBreak = new FastBreak();
     public final AutoFish autoFish = new AutoFish();
     public final MemeAnimations meme = new MemeAnimations();
+    public final PocketPetsModule pets = new PocketPetsModule();
+    public final PhoneModule phone = new PhoneModule();
+    public final GirlfriendModule girlfriend = new GirlfriendModule();
     public final Module bigbrain = toggle("Bigbrain", "Meme", "Give players and mobs big heads and tiny bodies", false);
     public final BoardGames boardGames = new BoardGames();
+    public final NesEmulatorModule nes = new NesEmulatorModule();
+    public final HypixelModule hypixel = new HypixelModule();
+    public final RewoundPitModule rewoundPit = new RewoundPitModule();
+    public final Module gta7 = new Module("GTA7", "Meme", "A 3D first-person city with police, traffic and permanent upgrades", null, List.of());
+    public final dev.vibe.fabric.arcade.Arcade.Gta8Module gta8 = new dev.vibe.fabric.arcade.Arcade.Gta8Module();
+    public final Module battlefront = new Module("Battlefront 3", "Meme", "Command a Star Wars army across Geonosis and Endor; earn credits and upgrade your forces", null, List.of());
+    public boolean isArcade(Module m) { return m == gta7 || m == gta8.module || m == battlefront; }
+    public final Module slots = new Module("Slots", "Meme", "Adult-only virtual arcade with local encrypted Vibe Tokens", null, List.of());
     public final GuiParticles guiParticles = new GuiParticles();
     public final DiscordModule discord = new DiscordModule();
     public final Killsay killsay = new Killsay();
@@ -128,7 +139,7 @@ public final class Modules {
             visuals.aspectRatio, combat.projectiles.pearlCatcher, visuals.beverage, visuals.movementPredictor, visuals.collisions, visuals.glint,
             visuals.blockDebris, movement.step.module, world.noEscMenu, world.timer, movement.antiVoid.module,
             movement.reverseStep, movement.parkour, fastLadder, autoFish.module,
-            meme.bobblehead, bigbrain,
+            meme.bobblehead, bigbrain, pets.module, hypixel.module, rewoundPit.module, gta7, gta8.module, battlefront, slots, phone.module, girlfriend.module,
             players.module, espEditor, visuals.targetEsp, visuals.arrows,
             visuals.path, items.module, visuals.tntEsp, visuals.hitmarker, visuals.killEffects, visuals.motionBlur,
             chests.module, visuals.bedEsp.module, visuals.blockChange, visuals.blocks, visuals.blockOverlay.module,
@@ -145,7 +156,7 @@ public final class Modules {
             guiMove.module, movement.antiAfk.module, noSlow.module, moveFix,
             combat.killAura.module, combat.aiAura.aiAura, combat.aiAura.aiAuraV2,
             movement.speed.module, movement.fly.module, visuals.freecam, movement.longJump.module, movement.noFall.module,
-            client.blur, waifu.module, meme.dab, boardGames.chess, boardGames.ticTacToe, boardGames.fourWins,
+            client.blur, waifu.module, meme.dab, meme.wheel, nes.module, boardGames.chess, boardGames.ticTacToe, boardGames.fourWins,
             client.statistics, client.flagDetector, guiParticles.module, client.debug, debugInfo.module, language, discord.module,
             client.qol, client.shopSaver, client.joinClaim,
             movement.antiAim.module, noRotateSet, client.rawMouseInput, noJumpDelay, movement.eagle.module, world.fastPlace,
@@ -181,7 +192,7 @@ public final class Modules {
         return new Module(name, category, description, Option.toggle("Enabled", enabled), List.of(options));
     }
 
-    private static String key(String label) {
+    public static String key(String label) {
         return label.toLowerCase(Locale.ROOT).replace(' ', '_');
     }
 
@@ -196,29 +207,40 @@ public final class Modules {
     }
 
     public static final class Esp {
-        public final Option range = Option.number("Range", 48, 8, 96, 4);
-        public final Option style = Option.choice("Style", "Outline", "Outline", "Fill", "Both");
-        public final Option color;
-        public final Option throughWalls = Option.toggle("Through Walls", false);
-        public final Option fire = Option.toggle("ShaderFire", false);
-        public final Option glow = Option.toggle("ShaderGlow", false);
-        public final Option waves = Option.toggle("ShaderWaves", false);
-        public final Option glass = Option.toggle("ShaderGlass", false);
-        public final Option shaderColors = Option.choice("Shader Color Mode", "Static", "Static", "Fade", "Rainbow", "Global Gradient").when(this::hasShader);
-        public final Option occludedColor = Option.choice("Behind Wall Color", "Violet", "Cyan", "Gold", "Red", "Violet", "White").when(this::hasShader);
-        public final Option shaderStrength = Option.number("Shader Strength", 70, 10, 100, 10).when(this::hasShader);
+        public static final List<String> BOX_MODES = List.of("2D", "3D");
+        public static final List<String> SHADER_MODES = List.of("ShaderFire", "ShaderGlow", "ShaderWaves", "ShaderGlass");
+        public final Option modes;
+        public final ChestAppearance chest;
+        public final ItemAppearance item;
+        public final EspProfile profiles;
+        public final EspEffects effects;
         public final Module module;
 
-        private Esp(String name, String description, String defaultColor) {
-            color = Option.choice("Color", defaultColor, "Cyan", "Gold", "Red", "Violet", "White", "Rainbow");
-            module = toggle(name, "Visual", description, false, range, style, color, throughWalls,
-                    fire, glow, waves, glass, shaderColors, occludedColor, shaderStrength);
+        private Esp(String name, String description) {
+            boolean players = name.equals("ESP");
+            var boxes = players ? List.of("2D", "3D", "Skeletal", "Chams", "Image") : name.equals("ItemESP") ? List.of("3D") : BOX_MODES;
+            modes = Option.multi(players ? "ESP Modes" : "Modes",
+                    java.util.stream.Stream.concat(boxes.stream(), SHADER_MODES.stream()).toList(), List.of("3D"));
+            profiles = players ? new EspProfile(modes) : null;
+            chest = name.equals("ChestESP") ? new ChestAppearance(modes) : null;
+            item = name.equals("ItemESP") ? new ItemAppearance(modes) : null;
+            effects = new EspEffects(modes.multiple, profiles, item != null);
+            if (profiles != null) profiles.effects = effects;
+            if (chest != null) chest.effects = effects;
+            var options = new java.util.ArrayList<>(List.of(modes));
+            if (chest != null) options.addAll(chest.options);
+            else if (item != null) options.addAll(item.options);
+            options.addAll(effects.options);
+            if (profiles != null) options.addAll(profiles.options());
+            module = toggle(name, "Visual", description, false, options.toArray(Option[]::new));
         }
 
         public boolean hasShader() { return mask() != 0; }
 
         public int mask() {
-            return (fire.on() ? 1 : 0) | (glow.on() ? 2 : 0) | (waves.on() ? 4 : 0) | (glass.on() ? 8 : 0);
+            int mask = 0;
+            for (int i = 0; i < SHADER_MODES.size(); i++) if (modes.selected(SHADER_MODES.get(i))) mask |= 1 << i;
+            return mask;
         }
     }
 
@@ -288,6 +310,7 @@ public final class Modules {
                     s.setValue(value);
                     return s.getValue();
                 }, List.of(), 0);
+                case MultiSelectSetting s -> fromMultiSelect(s);
                 default -> throw new IllegalArgumentException("Unsupported setting " + label);
             };
             if (setting instanceof NumberSetting s) {
@@ -303,6 +326,7 @@ public final class Modules {
                 option.editableText = true;
                 option.maxLength = s.getMaxLength();
             }
+            option.legacySetting = setting;
             return option.when(setting::isVisible);
         }
 
@@ -342,8 +366,12 @@ public final class Modules {
         }
 
         public static Option multi(String label, List<String> options, List<String> selected) {
-            var setting = new MultiSelectSetting(label, options, selected);
-            var option = new Option(label, String.join(",", selected), value -> {
+            return fromMultiSelect(new MultiSelectSetting(label, options, selected));
+        }
+
+        private static Option fromMultiSelect(MultiSelectSetting setting) {
+            var options = setting.getOptions();
+            var option = new Option(setting.getRawName(), String.join(",", setting.getValue()), value -> {
                 var requested = java.util.Set.copyOf(List.of(value.split(",")));
                 var ordered = new java.util.LinkedHashSet<String>();
                 for (String choice : options) if (requested.contains(choice)) ordered.add(choice);
@@ -377,13 +405,26 @@ public final class Modules {
         }
 
         public String label() { return label; }
-        public String value() { return value; }
+        // Editors and game menus also mutate the original setting directly.
+        // Saving or reopening a control must observe those changes immediately.
+        private dev.vibe.setting.Setting<?> legacySetting;
+        public String value() {
+            return switch (legacySetting) {
+                case NumberSetting s -> scalar(s.getDouble());
+                case dev.vibe.setting.BooleanSetting s -> s.isEnabled() ? "On" : "Off";
+                case dev.vibe.setting.ModeSetting s -> s.getValue();
+                case dev.vibe.setting.StringSetting s -> s.getValue();
+                case dev.vibe.setting.ColorSetting s -> s.getHex();
+                case MultiSelectSetting s -> String.join(",", s.getValue());
+                case null, default -> value;
+            };
+        }
         public List<String> choices() { return legacyMode == null ? choices : legacyMode.getModes(); }
         public boolean visible() { return visible.getAsBoolean(); }
         public Option when(java.util.function.BooleanSupplier condition) { visible = condition; return this; }
-        public boolean on() { return "On".equals(value); }
+        public boolean on() { return "On".equals(value()); }
         public int number() { return (int)Math.round(decimal()); }
-        public double decimal() { return Double.parseDouble(value); }
+        public double decimal() { return legacySetting instanceof NumberSetting n ? n.getDouble() : Double.parseDouble(value); }
         public boolean numeric() { return step != 0; }
         public boolean text() { return step == 0 && choices().isEmpty() && !color && !editableText; }
         public boolean editableText() { return editableText; }
@@ -395,12 +436,12 @@ public final class Modules {
         public double maximum() { return maximum; }
         public double lower() { return ranged() ? range.getMin() : decimal(); }
         public double upper() { return ranged() ? range.getMax() : decimal(); }
-        public boolean selected(String choice) { return multiple != null ? multiple.isSelected(choice) : value.equals(choice); }
+        public boolean selected(String choice) { return multiple != null ? multiple.isSelected(choice) : value().equals(choice); }
 
         public String display() {
             if (ranged()) return scalar(lower()) + " – " + scalar(upper());
             if (multi()) return multiple.getValue().size() + " selected";
-            return value;
+            return value();
         }
 
         public void toggle(String choice) {
@@ -427,8 +468,9 @@ public final class Modules {
         public void onChange(java.util.function.Consumer<String> listener) { afterChange = listener; }
 
         public void set(String value) {
+            String previous = legacySetting == null || multiple != null ? this.value : value();
             String next = normalize.apply(value);
-            if (next.equals(this.value)) return;
+            if (next.equals(previous)) return;
             this.value = next;
             if (afterChange != null) afterChange.accept(next);
         }
@@ -439,7 +481,7 @@ public final class Modules {
             else if (multi()) return;
             else {
                 var options = choices();
-                if (!options.isEmpty()) set(options.get(Math.floorMod(options.indexOf(value) + direction, options.size())));
+                if (!options.isEmpty()) set(options.get(Math.floorMod(options.indexOf(value()) + direction, options.size())));
             }
         }
 

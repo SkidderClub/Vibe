@@ -21,7 +21,7 @@ public final class EspLayout {
         public Request(String id, String side, float w, float h, float order, float offset, float padding) {
             this(id, side, w, h, order, offset, padding, false);
         }
-        Request(String id, String side, float w, float h, float order, float offset, float padding,
+        public Request(String id, String side, float w, float h, float order, float offset, float padding,
                 boolean anchorToSide) {
             this.id=id; this.side=side; this.w=w; this.h=h; this.order=order; this.offset=offset; this.padding=padding;
             this.anchorToSide = anchorToSide;

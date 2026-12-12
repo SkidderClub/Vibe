@@ -4,10 +4,10 @@ import dev.vibe.account.Account;
 import dev.vibe.account.RandomUsername;
 import dev.vibe.account.MicrosoftLogin;
 import dev.vibe.account.MinecraftToken;
+import dev.vibe.account.LiveAccountSession;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.Callable;
-import java.awt.Desktop;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.world.item.component.ResolvableProfile;
 import com.mojang.authlib.GameProfile;
@@ -42,7 +42,7 @@ public final class AccountsScreen extends Screen {
     private String query = "";
     private int x, y, w, h, first, left, inner, body, searchY, listY, listWidth, rowHeight, statusY, rail;
     private boolean wide;
-    private String status = "Choose a profile for the next launch.";
+    private String status = "Choose a profile to play.";
 
     public AccountsScreen(Screen parent) {
         super(Component.literal("Alt Manager"));
@@ -112,7 +112,7 @@ public final class AccountsScreen extends Screen {
             button(rail, top + step, 190, height, "Microsoft login", false, this::toggleMicrosoftSignIn);
             button(rail, top + 2 * step, 190, height, "Token login", false, () -> show(Page.TOKEN));
             button(rail, top + 3 * step, 190, height, "Random offline", false, () -> add(RandomUsername.generate()));
-            button(rail, top + 4 * step, 190, height, "Cookie folder", false, () -> show(Page.COOKIES))
+            button(rail, top + 4 * step, 190, height, "Cookie folder", false, this::openCookieFolder)
                     .detail("Drop your cookie files here", 0);
             button(rail, footer - 34, 190, 26, "Auto login", false, this::toggleAutoLogin);
             button(rail, footer, 119, 26, "Use account", true, () -> choose(selected));
@@ -123,7 +123,7 @@ public final class AccountsScreen extends Screen {
             button(left + third + 8, body, third, 20, "Microsoft login", false, this::toggleMicrosoftSignIn);
             button(left + 2 * (third + 8), body, inner - 2 * (third + 8), 20, "Token login", false, () -> show(Page.TOKEN));
             button(left, body + 24, half, 20, "Random offline", false, () -> add(RandomUsername.generate()));
-            button(left + half + 8, body + 24, inner - half - 8, 20, "Cookie folder", false, () -> show(Page.COOKIES));
+            button(left + half + 8, body + 24, inner - half - 8, 20, "Cookie folder", false, this::openCookieFolder);
             button(left, footer, third, 24, "Use account", true, () -> choose(selected));
             button(left + third + 8, footer, third, 24, "Auto login", false, this::toggleAutoLogin);
             button(left + 2 * (third + 8), footer, inner - 2 * (third + 8), 24, "Remove", false, this::confirmRemove);
@@ -144,13 +144,23 @@ public final class AccountsScreen extends Screen {
     }
 
     private void toggleAutoLogin() {
-        if (selected != null) choose(profiles.selected(selected) ? null : selected);
+        if (selected == null) return;
+        try {
+            boolean enable = !profiles.selected(selected);
+            profiles.select(enable ? selected : null);
+            status = enable ? "Auto login enabled for " + selected.getName() + "." : "Auto login disabled.";
+        } catch (IOException error) { status = "Could not save the auto-login preference."; }
     }
 
     private void openCookieFolder() {
+        Path folder = FabricAccounts.cookieDirectory();
         try {
-            Desktop.getDesktop().open(Files.createDirectories(FabricAccounts.directory().resolve("cookies")).toFile());
-        } catch (IOException | UnsupportedOperationException error) { status = "Could not open the cookie folder."; }
+            MenuFolders.open(folder);
+            status = "Drop your cookie files here.";
+        } catch (IOException | RuntimeException error) {
+            minecraft.keyboardHandler.setClipboard(folder.toAbsolutePath().toString());
+            status = "Could not open the cookie folder. Its path was copied.";
+        }
     }
 
     @Override public void onFilesDrop(List<Path> files) {
@@ -161,7 +171,7 @@ public final class AccountsScreen extends Screen {
         }
         Path path = files.getFirst();
         beginImport("Signing in using the cookie file…",
-                () -> new MicrosoftLogin().fromCookies(path, ignored -> { }).account);
+                () -> new MicrosoftLogin().fromCookies(path, ignored -> { }));
     }
 
     private void pasteToken() {
@@ -171,21 +181,19 @@ public final class AccountsScreen extends Screen {
             return;
         }
         beginImport("Checking the Minecraft access token…",
-                () -> new MicrosoftLogin().fromAccessToken(token, ignored -> { }).account);
+                () -> new MicrosoftLogin().fromAccessToken(token, ignored -> { }));
     }
 
-    private void beginImport(String message, Callable<Account> operation) {
+    private void beginImport(String message, Callable<MicrosoftLogin.Result> operation) {
         if (loginTask != null) return;
         status = message;
         int generation = ++loginGeneration;
         loginTask = SIGN_IN.submit(() -> {
-            Account result = null;
-            try { result = operation.call(); }
-            catch (Exception ignored) {
-                if (ignored instanceof InterruptedException) Thread.currentThread().interrupt();
+            try { finishAuthentication(generation, operation.call()); }
+            catch (Exception error) {
+                if (error instanceof InterruptedException) Thread.currentThread().interrupt();
+                minecraft.execute(() -> finishSession(generation, null, null));
             }
-            Account account = result;
-            minecraft.execute(() -> finishMicrosoftSignIn(generation, account));
         });
         rebuildWidgets();
     }
@@ -209,31 +217,38 @@ public final class AccountsScreen extends Screen {
                         rebuildWidgets();
                     }
                 });
-                Account account = auth.await(code, ignored -> { }).account;
-                minecraft.execute(() -> finishMicrosoftSignIn(generation, account));
+                finishAuthentication(generation, auth.await(code, ignored -> { }));
             } catch (InterruptedException error) {
                 Thread.currentThread().interrupt();
             } catch (IOException | RuntimeException error) {
-                minecraft.execute(() -> finishMicrosoftSignIn(generation, null));
+                minecraft.execute(() -> finishSession(generation, null, null));
             }
         });
         rebuildWidgets();
     }
 
-    private void finishMicrosoftSignIn(int generation, Account account) {
+    private void finishAuthentication(int generation, MicrosoftLogin.Result result) throws IOException {
+        var session = LiveAccountSession.prepare(minecraft, FabricAccounts.user(result));
+        minecraft.execute(() -> finishSession(generation, result.account, session));
+    }
+
+    private void finishSession(int generation, Account account, LiveAccountSession.Prepared session) {
         if (generation != loginGeneration) return;
         loginTask = null;
         deviceCode = null;
-        if (account == null) status = "Microsoft sign-in failed. Try again or use the launcher.";
+        if (session == null) status = "Could not verify the account. Try signing in again.";
         else {
             try {
-                selected = profiles.save(account);
+                if (account != null) profiles.save(account);
+                ((LiveAccountSession)minecraft).vibe$useSession(session);
+                selected = profiles.accounts().stream()
+                        .filter(profile -> profile.getUuid().equals(session.user().getProfileId())).findFirst().orElse(null);
                 page = Page.ACCOUNTS;
                 query = "";
                 first = Math.max(0, profiles.accounts().size() - visibleRows());
-                status = "Saved " + account.getName() + ".";
-            } catch (IOException error) {
-                status = "Could not save the account vault.";
+                status = "Playing as " + session.user().getName() + ".";
+            } catch (IOException | IllegalStateException error) {
+                status = "Could not use this account.";
             }
         }
         if (minecraft.gui.screen() == this) rebuildWidgets();
@@ -263,13 +278,19 @@ public final class AccountsScreen extends Screen {
     }
 
     private void choose(Account account) {
-        try {
-            profiles.select(account);
-            status = account == null ? "The launcher account will be used." : "Restart Minecraft to use " + account.getName() + ".";
-            if (page == Page.ACCOUNTS) refreshRows();
-        } catch (IOException | IllegalArgumentException error) {
-            status = "Could not change the startup account.";
-        }
+        if (loginTask != null || (account == null && FabricAccounts.launcherUser() == null)) return;
+        status = "Opening the selected account…";
+        int generation = ++loginGeneration;
+        loginTask = SIGN_IN.submit(() -> {
+            try {
+                var user = account == null ? FabricAccounts.launcherUser() : profiles.resolveUser(account);
+                var session = LiveAccountSession.prepare(minecraft, user);
+                minecraft.execute(() -> finishSession(generation, null, session));
+            } catch (IOException | RuntimeException error) {
+                minecraft.execute(() -> finishSession(generation, null, null));
+            }
+        });
+        rebuildWidgets();
     }
 
     private void confirmRemove() {
@@ -367,7 +388,7 @@ public final class AccountsScreen extends Screen {
             int top = listY + (i - first) * rowHeight, avatar = wide ? 26 : 20;
             drawHead(graphics, account, left + 8, top + (rowHeight - 3 - avatar) / 2, avatar);
             boolean active = minecraft.getGameProfile().id().equals(account.getUuid());
-            String chip = active ? profiles.selected(account) ? "Active · Auto login" : "Active"
+            String chip = active ? profiles.selected(account) ? "Active (auto login)" : "Active"
                     : profiles.selected(account) ? "Auto login" : "";
             int chipWidth = chip.isEmpty() ? 0 : (int)Math.ceil(LegacyMenuFont.SMALL.width(chip)) + 16;
             int textX = left + avatar + 17, maxWidth = listWidth - avatar - 34 - chipWidth;

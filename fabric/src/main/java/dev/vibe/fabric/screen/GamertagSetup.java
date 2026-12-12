@@ -34,16 +34,18 @@ public final class GamertagSetup extends Screen {
         languageY = actionsY + buttonHeight + (compact ? 10 : 16);
         h = languageY + 14 + 28 + (compact ? 12 : 16);
         y = (height - h) / 2;
-        gamertag = addRenderableWidget(new EditBox(font, x + 27, y + fieldY + (fieldHeight - 12) / 2,
-                inner - 22, 12, Component.literal("Gamertag")));
+        int textInset = 12;
+        gamertag = addRenderableWidget(new EditBox(font, x + 16 + textInset, y + fieldY + (fieldHeight - font.lineHeight) / 2,
+                inner - 2 * textInset, font.lineHeight, Component.literal("Gamertag")));
         gamertag.setMaxLength(16);
         gamertag.setBordered(false);
         gamertag.setValue(previous);
         setInitialFocus(gamertag);
         int half = (inner - 8) / 2;
-        addRenderableWidget(new Glass.Control(theme, x + 16, y + actionsY, half, buttonHeight, "Continue", true, this::save));
-        addRenderableWidget(new Glass.Control(theme, x + 24 + half, y + actionsY, inner - half - 8, buttonHeight,
+        addRenderableWidget(new Glass.Control(theme, x + 16, y + actionsY, half, buttonHeight,
                 "Themes", false, () -> minecraft.gui.setScreen(new MenuThemeScreen(this))));
+        addRenderableWidget(new Glass.Control(theme, x + 24 + half, y + actionsY, inner - half - 8, buttonHeight,
+                "Continue", true, this::save));
         addRenderableWidget(new Glass.Control(theme, x + 16, y + languageY + 14, inner, 28, "Language", false,
                 () -> minecraft.gui.setScreen(new VibeLanguages(this)))
                 .title(LanguageManager.displayName(LanguageManager.selectedLanguage())));

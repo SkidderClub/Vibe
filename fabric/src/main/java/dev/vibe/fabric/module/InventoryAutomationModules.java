@@ -73,6 +73,13 @@ public final class InventoryAutomationModules {
             crGear, crMaterial, crStartDelay, crClickDelay, crCraftDelay, crRecipeDelay);
 
     private ChestMenu activeChest;
+    private int initialWanted, remainingWanted;
+
+    public float lootProgress(Minecraft client) {
+        return chestStealer.active() && activeChest != null && initialWanted > 0
+                && client.gui.screen() instanceof ContainerScreen screen && screen.getMenu() == activeChest
+                ? 1f - remainingWanted / (float) initialWanted : -1;
+    }
     private long nextStealMs;
     private long emptyChestAt;
     private long nextSortMs;
@@ -81,6 +88,7 @@ public final class InventoryAutomationModules {
     private long nextCraftMs;
 
     public void tick(Minecraft client) {
+        if (RewoundPitModule.reservesActions()) return;
         tickChestStealer(client);
         tickInventoryManager(client);
         tickCrafter(client);
@@ -104,6 +112,7 @@ public final class InventoryAutomationModules {
         long now = System.nanoTime() / 1_000_000L;
         if (activeChest != chest) {
             activeChest = chest;
+            initialWanted = remainingWanted = 0;
             emptyChestAt = 0;
             nextStealMs = now + sample(csStartDelay);
         }
@@ -117,6 +126,8 @@ public final class InventoryAutomationModules {
             if (stack.isEmpty()) continue;
             if (!csSmart.on() || !isBinItem(layout, stack)) wanted.add(slot);
         }
+        remainingWanted = wanted.size();
+        initialWanted = Math.max(initialWanted, remainingWanted);
         if (wanted.isEmpty()) {
             if (emptyChestAt == 0) emptyChestAt = now + sample(csCloseDelay);
             if (csAutoClose.on() && now >= emptyChestAt) {
@@ -231,7 +242,7 @@ public final class InventoryAutomationModules {
         }
     }
 
-    private static boolean isBinItem(InventorySlots<Type> layout, ItemStack stack) {
+    static boolean isBinItem(InventorySlots<Type> layout, ItemStack stack) {
         Type type = classify(stack);
         if (type == null) return false;
         for (int slot = 40; slot < 64; slot++) {

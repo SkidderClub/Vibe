@@ -8,4 +8,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface DestroyProgressAccess {
     @Accessor("destroyProgress")
     float vibe$progress();
+
+    @Accessor("destroyBlockPos")
+    net.minecraft.core.BlockPos vibe$destroyBlockPos();
 }

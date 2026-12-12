@@ -3,6 +3,7 @@ package dev.vibe.fabric.screen;
 import dev.vibe.fabric.VibeFabric;
 
 import dev.vibe.fabric.module.Modules.Option;
+import dev.vibe.hud.DashboardSettings;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
@@ -38,19 +39,18 @@ final class HudSession {
     }
 
     final HudLayout.Element killFeed = new HudLayout.Element("Kill Feed", -2, 9, 174, 76, false,
-            "CounterStrike", "CounterStrike", "Fortnite", "Skeet", "Vibe", "LiquidGlass", "Lavalamp");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "CounterStrike", "Fortnite");
     final HudLayout.Element timeline = new HudLayout.Element("Session Timeline", 8, 132, 155, 70, false);
-    final HudLayout.Element session = new HudLayout.Element("Session Info", 8, 71, 124, 54, false);
-    final HudLayout.Element stalker = new HudLayout.Element("Stalker", -2, 98, 132, 78, false);
+    final HudLayout.Element session = new HudLayout.Element("Session Info", 9, 96, 154, 56, false);
+    final HudLayout.Element stalker = new HudLayout.Element("Stalker", 9, 192, 212, 50, false);
 
-    private final Option rows = Option.number("Rows", 4, 1, 8, 1);
-    private final Option seconds = Option.number("Lifetime seconds", 7, 2, 30, 1);
-    private final Option faces = Option.toggle("Player faces", true);
-    private final Option weapon = Option.toggle("Weapon icon", true);
-    private final Option uncertain = Option.toggle("Uncertain kills", true);
-    private final Option timelineRows = Option.number("Rows", 5, 1, 10, 1);
-    private final Option stalkerRows = Option.number("Nearby players", 3, 1, 8, 1);
-    private final Option stalkerRange = Option.number("Range", 40, 8, 96, 4);
+    private final DashboardSettings feed = new DashboardSettings(setting -> setting, killFeed.name);
+    private final DashboardSettings history = new DashboardSettings(setting -> setting, timeline.name);
+    private final List<Option> feedOptions = feed.all.stream().map(Option::legacy).toList();
+    private final List<Option> historyOptions = history.all.stream().map(Option::legacy).toList();
+    private final java.util.Map<UUID, Double> walkedByAccount = new java.util.HashMap<>();
+    private net.minecraft.world.phys.Vec3 previousPosition;
+    private Player previousPlayer;
     private final Deque<Event> events = new ArrayDeque<>();
     private boolean connected, wasDead;
     private long started;
@@ -58,20 +58,38 @@ final class HudSession {
     private List<Player> nearby = List.of();
     private int sampleTicks;
 
+    HudSession() {
+        history.timelineActions(this::bookmark, () -> {
+            var client = Minecraft.getInstance();
+            if (client.gui.screen() instanceof HudEditor editor) client.gui.setScreen(new ToolScreen.Activity(editor, true));
+        });
+    }
+
     List<Option> options(HudLayout.Element element) {
-        if (element == killFeed) return List.of(rows, seconds, faces, weapon, uncertain);
-        if (element == timeline) return List.of(timelineRows);
-        if (element == stalker) return List.of(stalkerRows, stalkerRange);
+        if (element == killFeed) return feedOptions;
+        if (element == timeline) return historyOptions;
         return List.of();
     }
 
     void updateBounds() {
-        killFeed.setSize(174, stride() * rows.number());
-        timeline.setSize(155, 8 + timelineRows.number() * 12);
-        stalker.setSize(132, stalkerRows.number() * 27);
+        measure(true);
     }
 
-    private int stride() { return killFeed.theme().equals("Fortnite") ? 13 : 20; }
+    void measure(boolean preview) {
+        stalker.setSize(212, 50 * Math.max(preview ? 1 : 0, nearby.size()));
+        long time = now();
+        int kills = 0, entries = 0;
+        if (!preview && (killFeed.enabled() || timeline.enabled())) {
+            for (Event event : events) {
+                if (time - event.time <= history.lifetime.getDouble() * 1000) entries++;
+                if ((event.kind == Kind.KILL || event.kind == Kind.DEATH) && time - event.time <= feed.lifetime.getDouble() * 1000) kills++;
+            }
+        }
+        killFeed.setSize(feed.width.getInt(), 8 + Math.min(feed.rows.getInt(), preview ? 3 : kills) * stride());
+        timeline.setSize(history.width.getInt(), 8 + Math.min(history.rows.getInt(), preview ? 3 : entries) * 24);
+    }
+
+    private int stride() { return killFeed.theme().equals("Fortnite") ? 17 : 24; }
 
     void tick(Minecraft client) {
         boolean inGame = client.player != null && client.level != null;
@@ -82,7 +100,11 @@ final class HudSession {
             if (inGame) {
                 started = now();
                 deaths = confirmedKills = 0;
-            } else nearby = List.of();
+            } else {
+                nearby = List.of();
+                previousPlayer = null;
+                previousPosition = null;
+            }
             wasDead = false;
         }
         if (!inGame) return;
@@ -92,12 +114,18 @@ final class HudSession {
             add(new Event(Kind.DEATH, "", client.player.getGameProfile().name(), null, client.player.getUUID(), ItemStack.EMPTY, true, now()));
         }
         wasDead = dead;
-        if (stalker.enabled() && sampleTicks++ % 5 == 0) {
-            double maximum = stalkerRange.number();
-            nearby = client.level.players().stream().filter(p -> p != client.player && p.isAlive() && !p.isSpectator()
-                    && p.distanceToSqr(client.player) <= maximum * maximum)
-                    .sorted(java.util.Comparator.comparingDouble(p -> p.distanceToSqr(client.player)))
-                    .limit(stalkerRows.number()).map(Player.class::cast).toList();
+        if (previousPlayer == client.player && previousPosition != null) {
+            var delta = client.player.position().subtract(previousPosition);
+            double walked = delta.horizontalDistance();
+            if (walked > 0 && walked <= 4 && Math.abs(delta.y) <= 6)
+                walkedByAccount.merge(client.player.getUUID(), walked, Double::sum);
+        }
+        previousPlayer = client.player;
+        previousPosition = client.player.position();
+        if ((stalker.enabled() || client.gui.screen() instanceof HudEditor) && sampleTicks++ % 5 == 0) {
+            nearby = client.level.players().stream().filter(p -> p != client.player &&
+                            (VibeFabric.MODULES.friends.isFriend(p) || VibeFabric.TARGETS.isPriority(p.getGameProfile().name())))
+                    .limit(8).map(Player.class::cast).toList();
         }
     }
 
@@ -185,17 +213,20 @@ final class HudSession {
     }
 
     private void drawFeed(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
-        long time = now(), lifetime = 1000L * seconds.number();
+        long time = now(), lifetime = Math.round(1000 * feed.lifetime.getDouble());
+        if (killFeed.baseHeight() <= 8) return;
+        if (!killFeed.theme().equals("CounterStrike") && !killFeed.theme().equals("Fortnite"))
+            HudOverlays.panel(graphics, killFeed, feed, 0, 0, killFeed.baseWidth(), killFeed.baseHeight(), 1);
         List<Event> source = preview ? List.of(
                 new Event(Kind.KILL, "You", "Opponent", null, null, client.level == null ? ItemStack.EMPTY : new ItemStack(Items.DIAMOND_SWORD), true, time),
-                new Event(Kind.KILL, "Explorer", "Rival", null, null, ItemStack.EMPTY, true, time - 1500),
-                new Event(Kind.KILL, "You", "Scout", null, null, ItemStack.EMPTY, false, time - 3200)) : entries();
+                new Event(Kind.KILL, "Friend", "Opponent", null, null, ItemStack.EMPTY, false, time),
+                new Event(Kind.KILL, "You", "Target", null, null, ItemStack.EMPTY, true, time)) : entries();
         int slot = 0;
         for (Event event : source) {
-            if (slot == rows.number()) break;
-            if (event.kind != Kind.KILL || !event.confirmed && !uncertain.on() || time - event.time >= lifetime) continue;
-            float a = Math.min(1f, (lifetime - (time - event.time)) / 500f);
-            int y = slot++ * stride();
+            if (slot == feed.rows.getInt()) break;
+            if ((event.kind != Kind.KILL && event.kind != Kind.DEATH) || time - event.time >= lifetime) continue;
+            float a = Math.min(1f, (lifetime - (time - event.time)) / 700f);
+            int y = 4 + slot++ * stride();
             switch (killFeed.theme()) {
                 case "CounterStrike" -> counterStrike(graphics, client, event, y, a, preview);
                 case "Fortnite" -> fortnite(graphics, client.font, event, y, a);
@@ -206,7 +237,7 @@ final class HudSession {
 
     private void counterStrike(GuiGraphicsExtractor graphics, Minecraft client, Event event, int y, float a, boolean preview) {
         var font = client.font;
-        int w = killFeed.baseWidth(), advance = event.weapon.isEmpty() || !weapon.on() ? 12 : 29;
+        int w = killFeed.baseWidth() - 4, advance = event.weapon.isEmpty() || !feed.weapons.isEnabled() ? 12 : 29;
         var killer = Glass.fit(font, event.actor, (w - advance - 16) / 2);
         var victim = Glass.fit(font, event.victim, w - advance - 16 - font.width(killer));
         int left = w - (font.width(killer) + font.width(victim) + advance + 15);
@@ -239,90 +270,109 @@ final class HudSession {
     }
 
     private void themedFeed(GuiGraphicsExtractor graphics, Minecraft client, Event event, int y, float a) {
-        int w = killFeed.baseWidth(), x = 6;
-        if (a >= .9f) HudPrimitives.surface(graphics, killFeed, 0, y, w, 18);
-        else Glass.round(graphics, 0, y, w, 18, 4, HudPrimitives.alpha(0xb51b2431, a));
-        if (faces.on() && client.player != null && event.actorId != null && a > .3f) {
-            var info = client.player.connection.getPlayerInfo(event.actorId);
-            if (info != null) {
-                PlayerFaceExtractor.extractRenderState(graphics, info.getSkin(), x, y + 3, 12);
-                x += 16;
+        int w = killFeed.baseWidth(), x = 7;
+        if (feed.avatars.isEnabled()) {
+            var info = client.player == null || event.actorId == null ? null : client.player.connection.getPlayerInfo(event.actorId);
+            if (a > .3f) {
+                if (info != null) PlayerFaceExtractor.extractRenderState(graphics, info.getSkin(), x, y + 3, 14);
+                else PlayerFaceExtractor.extractRenderState(graphics, ResolvableProfile.createResolved(client.getGameProfile()), x, y + 3, 14);
             }
+            x += 18;
         }
-        int right = w - 5;
-        if (weapon.on() && !event.weapon.isEmpty()) {
-            right -= 16;
-            if (a > .3f) graphics.item(event.weapon, right, y + 1);
+        int right = w - 7;
+        if (feed.weapons.isEnabled() && !event.weapon.isEmpty()) {
+            right -= 20;
+            if (a > .3f) graphics.item(event.weapon, right + 4, y + 2);
         }
-        HudTypography.fit(graphics, event.description(), x, y + 5, right - x, HudPrimitives.alpha(Glass.TEXT, a));
+        String label = event.confirmed ? event.description() : "~ " + event.actor + " → " + event.victim;
+        graphics.text(client.font, client.font.plainSubstrByWidth(label, Math.max(10, right - x)), x, y + 6,
+                HudPrimitives.alpha(feed.text.getArgb(), a), feed.shadow.isEnabled());
+        if (!event.confirmed) graphics.fill(4, y + 20, w - 4, y + 21, 0x285e6a79);
     }
 
     private void drawTimeline(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
-        if (!preview && events.isEmpty()) return;
+        if (timeline.baseHeight() <= 8) return;
         long time = now();
         List<Event> source = preview ? List.of(
-                new Event(Kind.BOOKMARK, "Bookmark", "", null, null, ItemStack.EMPTY, true, time - 73000),
-                new Event(Kind.KILL, "You", "Scout", null, null, ItemStack.EMPTY, true, time - 136000),
-                new Event(Kind.JOIN, "Joined multiplayer", "", null, null, ItemStack.EMPTY, true, time - 624000)) : entries();
-        int count = Math.min(source.size(), timelineRows.number()), w = timeline.baseWidth();
-        HudPrimitives.surface(graphics, timeline, 0, 0, w, count * 12 + 8);
+                new Event(Kind.KILL, "You", "Opponent", null, null, ItemStack.EMPTY, true, time),
+                new Event(Kind.BOOKMARK, "Bookmark", "", null, null, ItemStack.EMPTY, true, time),
+                new Event(Kind.PROFILE, "Profile: Default", "", null, null, ItemStack.EMPTY, true, time)) : entries();
+        int count = Math.min(source.size(), history.rows.getInt()), w = timeline.baseWidth();
+        HudOverlays.panel(graphics, timeline, history, 0, 0, w, timeline.baseHeight(), 1);
         for (int i = 0; i < count; i++) {
             Event event = source.get(i);
-            String age = elapsed(time - event.time);
-            int y = 5 + i * 12, right = w - HudTypography.width(age) - 5;
-            int color = event.kind == Kind.KILL ? 0xff89ddb6 : event.kind == Kind.DEATH ? 0xffebadb3 : 0xff8ad9f8;
-            graphics.fill(6, y + 2, 9, y + 6, color);
-            HudTypography.fit(graphics, event.description(), 13, y, right - 16, Glass.TEXT);
-            HudTypography.draw(graphics, age, right, y, Glass.MUTED);
+            float a = Math.clamp((history.lifetime.getFloat() * 1000 - (time - event.time)) / 700, 0, 1);
+            if (a <= 0) break;
+            String name = event.kind.name().toLowerCase(Locale.ROOT);
+            name = Character.toUpperCase(name.charAt(0)) + name.substring(1);
+            String label = event.description();
+            if (!label.startsWith(name)) label = name + " · " + label;
+            graphics.text(client.font, client.font.plainSubstrByWidth(label, w - 14), 7, 10 + i * 24,
+                    HudPrimitives.alpha(history.text.getArgb(), a), history.shadow.isEnabled());
         }
     }
-
     private void drawSession(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
         if (!preview && !connected) return;
+        var font = client.font;
         int w = session.baseWidth();
+        String time = connected ? elapsed(now() - started) : "00:00:00";
+        String walked = Long.toString(client.player == null ? 0 : walkedByAccount.getOrDefault(client.player.getUUID(), 0d).longValue());
         HudPrimitives.surface(graphics, session, 0, 0, w, session.baseHeight());
-        HudTypography.draw(graphics, "Time", 6, 8, Glass.MUTED);
-        HudTypography.draw(graphics, "Kills", 6, 23, Glass.MUTED);
-        HudTypography.draw(graphics, "Deaths", 6, 38, Glass.MUTED);
-        right(graphics, client.font, w, 8, preview ? "14:28" : elapsed(now() - started));
-        right(graphics, client.font, w, 23, Integer.toString(preview ? 6 : confirmedKills));
-        right(graphics, client.font, w, 38, Integer.toString(preview ? 2 : deaths));
+        graphics.text(font, dev.vibe.language.LanguageManager.translate("Statistics"), 8, 7, Glass.TEXT, true);
+        graphics.text(font, dev.vibe.language.LanguageManager.translate("Session"), 8, 22, 0xff9ba8b9, true);
+        graphics.text(font, time, w - 8 - font.width(time), 22, 0xffe7eff9, true);
+        graphics.text(font, dev.vibe.language.LanguageManager.translate("Kills"), 8, 38, 0xff9ba8b9, true);
+        graphics.text(font, Integer.toString(confirmedKills), 51, 38, 0xff79d8ff, true);
+        graphics.text(font, dev.vibe.language.LanguageManager.translate("Walked"), 79, 38, 0xff9ba8b9, true);
+        graphics.text(font, walked, w - 8 - font.width(walked), 38, 0xff79d8ff, true);
     }
 
     private void drawStalker(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
-        if (preview) { stalkerRow(graphics, client, null, "Explorer", .77f, 16, 0); return; }
+        if (preview && nearby.isEmpty()) { stalkerRow(graphics, client, null, "Player", 12, 0, false); return; }
         int index = 0;
         for (Player p : nearby) {
-            if (!p.isAlive() || p.isRemoved()) continue;
-            var friend = VibeFabric.FRIENDS.find(p.getGameProfile().name());
-            String name = friend == null ? p.getName().getString() : friend.alias();
-            stalkerRow(graphics, client, p, name, p.getHealth() / Math.max(1f, p.getMaxHealth()),
-                    Math.round(p.distanceTo(client.player)), 27 * index++);
+            if (p.isRemoved() || client.player == null || p.level() != client.level) continue;
+            String username = p.getGameProfile().name();
+            var friend = VibeFabric.FRIENDS.find(username);
+            String name = friend == null ? VibeFabric.MODULES.nameProtect.displayName(client, username) : friend.alias();
+            stalkerRow(graphics, client, p, name, Math.round(p.distanceTo(client.player)), 50 * index++,
+                    VibeFabric.TARGETS.isPriority(username));
         }
     }
 
-    private void stalkerRow(GuiGraphicsExtractor graphics, Minecraft client, Player player, String name, float hp, int distance, int y) {
-        int w = stalker.baseWidth();
-        HudPrimitives.surface(graphics, stalker, 0, y, w, 24);
+    private void stalkerRow(GuiGraphicsExtractor g, Minecraft client, Player player, String name, int meters, int y, boolean target) {
+        int w = stalker.baseWidth(), accent = target ? 0xffff5b6e : 0xff5be8a6;
+        float hp = player == null ? 20 : player.getHealth();
+        float ratio = player == null ? 1 : Math.clamp(hp / Math.max(1f, player.getMaxHealth()), 0f, 1f);
+        if (stalker.theme().equals("LiquidGlass") || stalker.theme().equals("Lavalamp"))
+            HudPrimitives.surface(g, stalker, 0, y, w, 48);
+        else g.fill(0, y, w, y + 48, 0xbc141b27);
+        g.outline(0, y, w, 48, accent);
         var profile = player == null ? client.getGameProfile() : player.getGameProfile();
-        PlayerFaceExtractor.extractRenderState(graphics, ResolvableProfile.createResolved(profile), 4, y + 3, 18);
-        String meters = distance + "m";
-        HudTypography.fit(graphics, name, 27, y + 4, w - HudTypography.width(meters) - 34, Glass.TEXT);
-        right(graphics, client.font, w, y + 4, meters);
-        graphics.fill(27, y + 17, w - 6, y + 19, 0x695a7283);
-        int end = 27 + Math.round((w - 33) * Math.clamp(hp, 0f, 1f));
-        if (end > 27) graphics.fill(27, y + 17, end, y + 19, 0xff89ddb6);
-    }
-
-    private static void right(GuiGraphicsExtractor graphics, Font font, int width, int y, String text) {
-        HudTypography.draw(graphics, text, width - HudTypography.width(text) - 6, y, Glass.TEXT);
+        PlayerFaceExtractor.extractRenderState(g, ResolvableProfile.createResolved(profile), 4, y + 4, 32);
+        g.text(client.font, client.font.plainSubstrByWidth(name, w - 70) + (target ? " [T]" : " [F]"), 41, y + 5, accent, true);
+        g.text(client.font, String.format(Locale.ROOT, "%.1f HP", hp), 41, y + 17, Glass.TEXT, true);
+        g.fill(41, y + 30, 109, y + 34, 0xaa18283d);
+        if (ratio > 0) g.fill(41, y + 30, 41 + Math.round(68 * ratio), y + 34, ClickThemeDesign.mix(0xffff5b6e, 0xff5be8a6, ratio));
+        g.text(client.font, meters + "m", 41, y + 36, 0xffb8c9df, true);
+        if (player == null) return;
+        int itemX = 112;
+        for (var slot : List.of(net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.entity.EquipmentSlot.HEAD,
+                net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.entity.EquipmentSlot.LEGS,
+                net.minecraft.world.entity.EquipmentSlot.FEET)) {
+            var stack = player.getItemBySlot(slot);
+            if (!stack.isEmpty()) {
+                g.item(stack, itemX, y + 14);
+                g.itemDecorations(client.font, stack, itemX, y + 14);
+                itemX += 18;
+            }
+        }
     }
 
     private static String elapsed(long ms) {
         long sec = Math.max(0, ms / 1000);
-        return String.format(Locale.ROOT, "%d:%02d", sec / 60, sec % 60);
+        return String.format(Locale.ROOT, "%02d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60);
     }
-
     private static String plain(Object arg) { return arg instanceof Component text ? text.getString() : String.valueOf(arg); }
     private static long now() { return System.nanoTime() / 1_000_000; }
 }

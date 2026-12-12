@@ -15,7 +15,7 @@ if defined JAVA_HOME (
         exit /b 1
     )
 )
-call "%~dp0gradlew.bat" runClient --console=plain %*
+powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\tools\run-client.ps1" --fabric %*
 set "VIBE_FABRIC_EXIT=%errorlevel%"
 popd
 exit /b %VIBE_FABRIC_EXIT%

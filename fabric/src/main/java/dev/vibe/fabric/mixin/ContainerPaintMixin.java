@@ -16,7 +16,7 @@ abstract class ContainerPaintMixin {
             at = @At("HEAD"), cancellable = true)
     private void vibe$containerBackground(GuiPipeline pipeline, Identifier texture, int x, int y, float u, float v,
                                           int w, int h, int sw, int sh, CallbackInfo ci) {
-        if (ThemedContainers.backdrop((GuiGraphicsExtractor)(Object)this, pipeline, texture, x, y, u, v, w, h, sw, sh)) ci.cancel();
+        if (ThemedContainers.backdrop((GuiGraphicsExtractor)(Object)this, texture, x, y, w, h)) ci.cancel();
     }
 
     @Inject(method = "blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIII)V",

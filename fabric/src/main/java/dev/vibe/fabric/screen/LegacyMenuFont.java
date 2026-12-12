@@ -10,7 +10,10 @@ import java.awt.RenderingHints;
 import java.awt.font.FontRenderContext;
 import java.awt.font.TextLayout;
 import java.awt.image.BufferedImage;
+import java.text.BreakIterator;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
@@ -22,6 +25,9 @@ import net.minecraft.resources.Identifier;
 final class LegacyMenuFont {
     static final LegacyMenuFont BODY = new LegacyMenuFont(Font.PLAIN, 12);
     static final LegacyMenuFont SMALL = new LegacyMenuFont(Font.PLAIN, 10);
+    static final LegacyMenuFont SMALL_BOLD = new LegacyMenuFont(Font.BOLD, 10);
+    static final LegacyMenuFont TINY = new LegacyMenuFont(Font.PLAIN, 8);
+    static final LegacyMenuFont TINY_BOLD = new LegacyMenuFont(Font.BOLD, 8);
     static final LegacyMenuFont COMPACT = new LegacyMenuFont(Font.PLAIN, 9);
     static final LegacyMenuFont COMPACT_BOLD = new LegacyMenuFont(Font.BOLD, 9);
     static final LegacyMenuFont BOLD = new LegacyMenuFont(Font.BOLD, 12);
@@ -74,10 +80,31 @@ final class LegacyMenuFont {
 
     float height(String value) { return label(value, scale()).height; }
 
+    List<String> wrap(String value, int width) {
+        List<String> lines = new ArrayList<>();
+        if (value.isBlank()) return List.of("");
+        BreakIterator breaks = BreakIterator.getLineInstance();
+        breaks.setText(value);
+        int start = 0, lastFit = 0;
+        for (int end = breaks.first(); (end = breaks.next()) != BreakIterator.DONE;) {
+            if (width(value.substring(start, end).strip()) > width && lastFit > start) {
+                lines.add(value.substring(start, lastFit).strip());
+                start = lastFit;
+            }
+            lastFit = end;
+        }
+        if (start < value.length()) lines.add(value.substring(start).strip());
+        return lines;
+    }
+
     void centered(GuiGraphicsExtractor graphics, String value, float x, float y, int width, float height, int color) {
         Label label = label(value, scale());
         draw(graphics, value, x + (width - label.inkWidth) / 2 - label.bearing,
                 y + (height - label.height) / 2, color);
+    }
+
+    void aligned(GuiGraphicsExtractor graphics, String value, float x, float centerY, int color) {
+        if (!value.isBlank()) draw(graphics, value, x, centerY - label(value, scale()).height / 2, color);
     }
 
     void draw(GuiGraphicsExtractor graphics, String value, float x, float y, int color) {
