@@ -6,6 +6,19 @@ group = 'dev.vibe'
 version = '1.0.0'
 
 repositories {
+    // Shared Actions runners can hit Maven Central's IP rate limit. Loom
+    // registers Central before this block, so explicitly give the mirror priority.
+    if (System.getenv('GITHUB_ACTIONS') == 'true') {
+        def rhinoMirror = maven {
+            url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+            content {
+                includeModule 'org.mozilla', 'rhino'
+                includeModule 'org.mozilla', 'rhino-engine'
+            }
+        }
+        remove(rhinoMirror)
+        addFirst(rhinoMirror)
+    }
     mavenCentral()
     maven {
         url = 'https://api.modrinth.com/maven'
