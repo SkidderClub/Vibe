@@ -36,7 +36,8 @@ abstract class GuiMixin {
         }
         if (next != null && next.getClass() == net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen.class) {
             Screen parent = ((MultiplayerParent) next).vibe$parent();
-            if (parent instanceof VibeHome) return new dev.vibe.fabric.screen.VibeMultiplayer(parent);
+            if (parent == null || parent.getClass() == TitleScreen.class) parent = new VibeHome();
+            return new dev.vibe.fabric.screen.VibeMultiplayer(parent);
         }
         if (next != this.screen && next instanceof ContainerScreen container && container.getMenu() instanceof ChestMenu) {
             FabricEasterEggs.INSTANCE.chestOpened(minecraft);

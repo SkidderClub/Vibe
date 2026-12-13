@@ -62,11 +62,11 @@ final class HudScoreboard {
             var board = objective.getScoreboard();
             var format = objective.numberFormatOrDefault(StyledFormat.SIDEBAR_DEFAULT);
             rows = board.listPlayerScores(objective).stream()
-                    .filter(row -> !row.owner().startsWith("#"))
+                    .filter(row -> !row.isHidden())
                     .sorted(Comparator.comparingInt(PlayerScoreEntry::value).reversed()
                             .thenComparing(PlayerScoreEntry::owner, String.CASE_INSENSITIVE_ORDER))
                     .limit(15)
-                    .map(row -> new Row(PlayerTeam.formatNameForTeam(board.getPlayerTeam(row.owner()), row.ownerName()),
+                    .map(row -> new Row(PlayerTeam.formatNameForTeam(board.getPlayersTeam(row.owner()), row.ownerName()),
                             row.formatValue(format))).toList();
             title = objective.getDisplayName();
         }

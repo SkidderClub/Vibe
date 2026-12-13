@@ -38,8 +38,8 @@ public final class PitStatus {
         List<String> lines=new ArrayList<>();
         if(objective==null)return lines;
         var board=mc.level.getScoreboard();
-        for(var entry:board.listPlayerScores(objective))if(!entry.owner().startsWith("#"))
-            lines.add(PlayerTeam.formatNameForTeam(board.getPlayerTeam(entry.owner()),entry.ownerName()).getString());
+        for(var entry:board.listPlayerScores(objective))if(!entry.isHidden())
+            lines.add(PlayerTeam.formatNameForTeam(board.getPlayersTeam(entry.owner()),entry.ownerName()).getString());
         return lines;
     }
     public static PitStatus read(Minecraft mc) {

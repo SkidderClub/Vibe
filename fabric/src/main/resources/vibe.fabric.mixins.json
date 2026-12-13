@@ -101,7 +101,8 @@
     "MainMixin",
     "LiveAccountMixin",
     "RealmsAccountAccess",
-    "RealmsAccountAccess$Availability"
+    "RealmsAccountAccess$Availability",
+    "TutorialToastMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

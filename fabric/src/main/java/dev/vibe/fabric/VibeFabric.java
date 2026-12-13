@@ -169,12 +169,19 @@ public final class VibeFabric implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
             // Fabric loads options.txt after mod initialization. Install the profile keys after that load.
             controlsReady = true;
+            boolean saveOptions = false;
             if (!startupKeys.isEmpty()) {
                 startupKeys.forEach((module, key) -> moduleKeys.get(module).setKey(key));
                 startupKeys.clear();
                 KeyMapping.resetMapping();
-                client.options.save();
+                saveOptions = true;
             }
+            if (client.options.tutorialStep != net.minecraft.client.tutorial.TutorialSteps.NONE) {
+                client.options.tutorialStep = net.minecraft.client.tutorial.TutorialSteps.NONE;
+                client.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);
+                saveOptions = true;
+            }
+            if (saveOptions) client.options.save();
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(HUD::stopMedia);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {

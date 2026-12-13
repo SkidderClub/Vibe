@@ -30,7 +30,22 @@ dependencies {
     minecraft 'com.mojang:minecraft:26.4'
     implementation 'net.fabricmc:fabric-loader:0.20.1'
     implementation 'net.fabricmc.fabric-api:fabric-api:0.169.3+26.4'
-    runtimeOnly 'maven.modrinth:AANobbMI:Q5eO2uNw' // Sodium 0.9.4 for Minecraft 26.4
+    // Bundled optimization mods (Jar-in-Jar via Fabric Loader META-INF/jars).
+    // Fabric Loader loads them automatically and prefers newer external copies if present.
+    def bundledOptimizationMods = [
+        'maven.modrinth:AANobbMI:Q5eO2uNw', // Sodium 0.9.4 for Minecraft 26.4
+        'maven.modrinth:PtjYWJkn:ay38rG5p', // Sodium Extra 0.9.9 for Minecraft 26.4
+        'maven.modrinth:Bh37bMuy:Yswi3f0r', // Reese's Sodium Options 2.2.9 for Minecraft 26.4
+        'maven.modrinth:gvQqBUqZ:TeGISspc', // Lithium 0.27.0 for Minecraft 26.4
+        'maven.modrinth:uXXizFIs:d5ddUdiB', // FerriteCore 9.0.0 for Minecraft 26.4
+        'maven.modrinth:5ZwdcRci:VMPIPJjH', // ImmediatelyFast 1.18.0 for Minecraft 26.4
+        'maven.modrinth:fQEb0iXm:2nI9XGAq', // Krypton 0.3.3 for Minecraft 26.4
+        'maven.modrinth:LQ3K71Q1:OmooUgIq', // Dynamic FPS 3.11.11 for Minecraft 26.4
+    ]
+    bundledOptimizationMods.each { modCoord ->
+        runtimeOnly modCoord
+        include modCoord
+    }
     runtimeOnly 'maven.modrinth:YL57xq9U:ZPKMScvh' // Iris 1.12.4, built for Sodium 0.9.4
 
     // ViaFabricPlus 5.2.0 for 26.4, including its protocol libraries.

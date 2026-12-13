@@ -108,8 +108,8 @@ final class HudInstruments {
         long now = millis();
         var next = new LinkedHashMap<String, Countdown>();
         for (var entry : board.listPlayerScores(objective)) {
-            if (entry.owner().startsWith("#")) continue;
-            String name = clean(PlayerTeam.formatNameForTeam(board.getPlayerTeam(entry.owner()), entry.ownerName()).getString());
+            if (entry.isHidden()) continue;
+            String name = clean(PlayerTeam.formatNameForTeam(board.getPlayersTeam(entry.owner()), entry.ownerName()).getString());
             var match = TIMER.matcher(name);
             if (!match.matches() || !EVENT.matcher(match.group(1).trim()).matches()) continue;
             String label = match.group(1).trim();
