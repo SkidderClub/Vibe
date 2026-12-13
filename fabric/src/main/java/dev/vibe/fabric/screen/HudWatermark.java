@@ -77,8 +77,7 @@ final class HudWatermark {
                 pieces.add(new Piece(separator, cursor, height, Kind.SEPARATOR));
                 cursor += gap;
             }
-            pieces.add(new Piece(tag, cursor, height,
-                    details.selected("Username") && i == tags.size() - 1 ? Kind.USERNAME : Kind.TAG));
+            pieces.add(new Piece(tag, cursor, height, Kind.TAG));
             cursor += advance;
         }
         element.setSize(Math.max(width, cursor) + 20, height + 26);
@@ -109,7 +108,8 @@ final class HudWatermark {
         if (details.selected("Date")) tags.add(date);
         if (details.selected("Time")) tags.add(time);
         if (details.selected("Username"))
-            tags.add(VibeFabric.MODULES.nameProtect.displayName(client, client.getUser().getName()));
+            tags.add(net.minecraft.ChatFormatting.stripFormatting(
+                    VibeFabric.MODULES.nameProtect.displayName(client, client.getUser().getName())));
         return tags;
     }
 
@@ -120,19 +120,15 @@ final class HudWatermark {
             return;
         }
         var theme = Glass.Theme.from(element.theme());
-        Glass.field(graphics, theme, 0, 0, element.baseWidth(), element.baseHeight(), false);
+        HudPrimitives.surface(graphics, element, 0, 0, element.baseWidth(), element.baseHeight());
         if (outline.on() && theme != Glass.Theme.SKEET)
-            SkeetToolPaint.border(graphics, 0, 0, element.baseWidth(), element.baseHeight(),
+            Glass.roundOutline(graphics, 0, 0, element.baseWidth(), element.baseHeight(), theme.radius, 1,
                     ClickThemeDesign.alpha(Glass.activeAccent(theme), 118));
         int top = (26 - font.lineHeight) / 2;
         for (Piece piece : pieces) {
             int x = 10 + piece.x, y = top + piece.y;
-            var protect = VibeFabric.MODULES.nameProtect;
-            boolean styledUser = piece.kind == Kind.USERNAME && protect.module.active()
-                    && protect.overrideColor.on() && !protect.ownAlias().isEmpty();
-            if (piece.kind == Kind.TITLE || styledUser) {
-                var textStyle = styledUser ? protect.style : style.client;
-                textStyle.draw(font::width, (glyph, gx, gy, color) -> {
+            if (piece.kind == Kind.TITLE) {
+                style.client.draw(font::width, (glyph, gx, gy, color) -> {
                     var pose = graphics.pose();
                     pose.pushMatrix().translate(gx, gy);
                     graphics.text(font, glyph, 0, 0, color, false);
@@ -149,9 +145,12 @@ final class HudWatermark {
         int base = style.client.color.getArgb();
         float[] hsb = Color.RGBtoHSB(base >> 16 & 255, base >> 8 & 255, base & 255, null);
         float x = 1;
-        for (int i = 0; i < text.value().length(); i++) {
-            String glyph = text.value().substring(i, i + 1);
-            float brightness = 1 - Math.abs((float)Math.sin((now - i * 300L) % 6000F / 6000F * Math.PI * 2) * .6F);
+        String name = text.value();
+        for (int i = 0, offset = 0; offset < name.length(); i++) {
+            int end = name.offsetByCodePoints(offset, 1);
+            String glyph = name.substring(offset, end);
+            offset = end;
+            float brightness = 1 - Math.abs((float)Math.sin((now - i * 300L) % 6000L / 6000F * Math.PI * 2) * .6F);
             novolineText(graphics, glyph, x, 1.5F, Color.HSBtoRGB(hsb[0], hsb[1], brightness));
             x += NOVOLINE.width(glyph);
         }
@@ -169,6 +168,6 @@ final class HudWatermark {
         NOVOLINE.draw(graphics, text, x, y, color);
     }
 
-    private enum Kind { TITLE, TAG, USERNAME, SEPARATOR }
+    private enum Kind { TITLE, TAG, SEPARATOR }
     private record Piece(String text, int x, int y, Kind kind) { }
 }

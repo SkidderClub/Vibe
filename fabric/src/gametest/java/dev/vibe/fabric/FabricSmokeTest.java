@@ -33,6 +33,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
         if (!loader.isModLoaded("sodium") || !loader.isModLoaded("iris"))
             throw new AssertionError("The Fabric runtime must load Sodium and Iris");
+        if (!loader.isModLoaded("viafabricplus")) throw new AssertionError("ViaFabricPlus must load at launch");
         context.waitForScreen(dev.vibe.fabric.screen.GamertagSetup.class);
         click(context, "Continue");
         context.waitForScreen(dev.vibe.fabric.screen.GamertagSetup.class);
@@ -133,6 +134,19 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitFor(client -> client.gui.screen().getTitle().getString().equals("Protocol version"), 120);
         context.waitTicks(5);
         context.takeScreenshot("vibe-protocol-picker");
+        context.runOnClient(client -> {
+            var screen = client.gui.screen();
+            var box = screen.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                    .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
+            screen.setFocused(box);
+            box.setValue("1.8");
+            box.moveCursorToEnd(false);
+            box.setHighlightPos(0);
+            screen.mouseClicked(new MouseButtonEvent(1, 1, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
+            if (box.isFocused() || !box.getHighlighted().isEmpty() || !"1.8".equals(box.getValue()))
+                throw new AssertionError("Clicking away should release the selection and preserve the search");
+            box.setValue("");
+        });
         click(context, "Auto detect");
         context.waitForScreen(VibeMultiplayer.class);
         context.runOnClient(client -> {

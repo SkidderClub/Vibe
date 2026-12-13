@@ -2,6 +2,7 @@ package dev.vibe.features;
 
 import dev.vibe.core.MoveFixTransformer;
 import dev.vibe.core.NoEscMenuTransformer;
+import dev.vibe.core.WorldLoadGcTransformer;
 import dev.vibe.inventory.AutomationFixture;
 import dev.vibe.module.impl.world.NoEscMenuModule;
 import dev.vibe.path.PathTestFixture;
@@ -55,6 +56,51 @@ public class GameplayHooksTest implements Opcodes {
             checkAutomatic(read(jar.getInputStream(jar.getJarEntry("bfk.class"))),true);
         }
     }
+
+    @Test public void worldSwitchDoesNotForceCollectionAndKeepsOtherCollectionSites() throws Exception {
+        String mapped = "net.minecraft.client.Minecraft";
+        checkWorldLoadCollection(mapped, mapped, resource(mapped),
+                "loadWorld", "(Lnet/minecraft/client/multiplayer/WorldClient;Ljava/lang/String;)V");
+        try (JarFile jar = officialJar()) {
+            checkWorldLoadCollection("ave", mapped, read(jar.getInputStream(jar.getJarEntry("ave.class"))),
+                    "a", "(Lbdb;Ljava/lang/String;)V");
+        }
+    }
+
+    private void checkWorldLoadCollection(String raw, String mapped, byte[] original, String name, String descriptor) throws Exception {
+        WorldLoadGcTransformer transformer = new WorldLoadGcTransformer();
+        byte[] result = transformer.transform(raw, mapped, original);
+        assertArrayEquals(result, transformer.transform(raw, mapped, result));
+        ClassNode before = new ClassNode(), after = new ClassNode();
+        new ClassReader(original).accept(before, 0);
+        new ClassReader(result).accept(after, 0);
+        assertEquals(before.methods.size(), after.methods.size());
+        int matched = 0;
+        for (int index = 0; index < after.methods.size(); index++) {
+            MethodNode previous = (MethodNode) before.methods.get(index);
+            MethodNode patched = (MethodNode) after.methods.get(index);
+            int expected = explicitCollections(previous);
+            if (patched.name.equals(name) && patched.desc.equals(descriptor)) {
+                assertEquals("Original world switch forces collection", 1, expected);
+                expected = 0;
+                matched++;
+                new Analyzer(new BasicVerifier()).analyze(after.name, patched);
+            }
+            assertEquals(patched.name + patched.desc, expected, explicitCollections(patched));
+        }
+        assertEquals(1, matched);
+    }
+
+    private static int explicitCollections(MethodNode method) {
+        int calls = 0;
+        for (AbstractInsnNode instruction : method.instructions.toArray()) {
+            if (!(instruction instanceof MethodInsnNode)) continue;
+            MethodInsnNode call = (MethodInsnNode) instruction;
+            if (call.owner.equals("java/lang/System") && call.name.equals("gc") && call.desc.equals("()V")) calls++;
+        }
+        return calls;
+    }
+
     private void check(String raw,String mapped,byte[] original,boolean obfuscated)throws Exception{
         byte[] moved=new MoveFixTransformer().transform(raw,mapped,original);NoEscMenuTransformer t=new NoEscMenuTransformer();byte[] result=t.transform(raw,mapped,moved);
         assertArrayEquals(result,t.transform(raw,mapped,result));ClassNode node=new ClassNode();new ClassReader(result).accept(node,0);

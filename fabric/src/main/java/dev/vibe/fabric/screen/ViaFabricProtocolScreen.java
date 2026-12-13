@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.MouseButtonEvent;
 
 /** The multiplayer protocol picker shares Vibe's Lavalamp menu compositor and controls. */
 final class ViaFabricProtocolScreen extends ToolScreen {
@@ -30,14 +31,30 @@ final class ViaFabricProtocolScreen extends ToolScreen {
         }
         capacity = Math.max(1, (h - 92) / 22);
         search = input(x + 12, y + 34, w - 24, "Search versions", query, 48);
+        search.setInvertHighlightedTextColor(false);
+        search.setTextShadow(false);
+        search.setCanLoseFocus(true);
+        search.moveCursorToEnd(false);
         search.setResponder(value -> {
             query = value;
-            String term = query.strip().toLowerCase(Locale.ROOT);
-            filtered = protocols.choices.stream().filter(choice -> matches(choice, term)).toList();
             scroll = 0;
-            refreshRows();
+            filter();
         });
+        filter();
+    }
+
+    private void filter() {
+        String term = query.strip().toLowerCase(Locale.ROOT);
+        filtered = protocols.choices.stream().filter(choice -> matches(choice, term)).toList();
         refreshRows();
+    }
+
+    @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (search != null && !search.isMouseOver(event.x(), event.y())) {
+            search.setHighlightPos(search.getCursorPosition());
+            if (getFocused() == search) setFocused(null);
+        }
+        return super.mouseClicked(event, doubleClick);
     }
 
     private static boolean matches(ViaFabricProtocols.Choice choice, String term) {
@@ -51,7 +68,7 @@ final class ViaFabricProtocolScreen extends ToolScreen {
         scroll = Math.clamp(scroll, 0, Math.max(0, filtered.size() - capacity));
         for (int i = scroll; i < Math.min(filtered.size(), scroll + capacity); i++) {
             var choice = filtered.get(i);
-            rows.add(button(x + 12, y + 60 + (i - scroll) * 22, w - 28, choice.name(), choice.equals(protocols.current), () -> {
+            rows.add(button(x + 12, y + 60 + (i - scroll) * 22, w - 28, choice.name(), false, () -> {
                 if (protocols.select(choice)) onClose();
                 else error = "The protocol could not be changed.";
             }));
@@ -81,6 +98,11 @@ final class ViaFabricProtocolScreen extends ToolScreen {
         String selection = protocols.current == null ? "" : "Selected: " + protocols.current.name();
         LegacyMenuFont.SMALL.draw(graphics, error.isEmpty() ? selection : error, x + 12, y + h - 20,
                 error.isEmpty() ? Glass.MUTED : 0xffff969f);
+        int current = protocols.current == null ? -1 : filtered.indexOf(protocols.current);
+        if (current >= scroll && current < scroll + capacity) {
+            int top = y + 64 + (current - scroll) * 22;
+            Glass.round(graphics, x + 19, top, 2, 10, 1, Glass.TEXT);
+        }
         if (filtered.size() > capacity) {
             int height = capacity * 22 - 4, thumb = Math.max(10, height * capacity / filtered.size());
             int top = y + 60 + (height - thumb) * scroll / (filtered.size() - capacity);

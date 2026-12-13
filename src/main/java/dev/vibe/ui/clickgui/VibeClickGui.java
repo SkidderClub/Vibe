@@ -140,7 +140,7 @@ public final class VibeClickGui extends GuiScreen {
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        if(isAdjustTheme()){adjust.draw(width,height,mouseX,mouseY,partialTicks);
+        if(isAdjustTheme()){adjust.draw(this,width,height,mouseX,mouseY);
         } else if(isLavalampTheme()){
             lavalamp.draw(width,height,mouseX,mouseY,partialTicks);
         } else if(isBreezeTheme()){
@@ -1510,7 +1510,7 @@ public final class VibeClickGui extends GuiScreen {
 
     private final net.minecraft.client.gui.GuiButton diabloConfigButton=new net.minecraft.client.gui.GuiButton(90417,0,0,"Config Menu");
     private boolean isBreezeTheme(){ClickGuiModule clickGui=Vibe.getInstance().getModuleManager().getModule(ClickGuiModule.class);return clickGui!=null&&clickGui.getTheme().is("Breeze");}
-    private boolean isAdjustTheme(){ClickGuiModule clickGui=Vibe.getInstance().getModuleManager().getModule(ClickGuiModule.class);return clickGui!=null&&clickGui.getTheme().is("Adjust");}
+    private boolean isAdjustTheme(){ClickGuiModule clickGui=Vibe.getInstance().getModuleManager().getModule(ClickGuiModule.class);return clickGui!=null&&clickGui.isAdjustTheme();}
     private boolean isLavalampTheme(){ClickGuiModule clickGui=Vibe.getInstance().getModuleManager().getModule(ClickGuiModule.class);return clickGui!=null&&clickGui.getTheme().is("Lavalamp");}
     public boolean isTypingForMovement(){
         if(isAugustusTheme())return AugustusImGui.wantsTextInput();

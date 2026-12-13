@@ -1146,7 +1146,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public void onScriptWorldJoin(EntityJoinWorldEvent event) {
         ScriptRuntime scripts = Vibe.getInstance().getScriptRuntime();
-        if (scripts != null) scripts.worldJoin(event.entity);
+        if (scripts != null && event.entity != null) scripts.worldJoin(event.entity);
     }
 
     @SubscribeEvent

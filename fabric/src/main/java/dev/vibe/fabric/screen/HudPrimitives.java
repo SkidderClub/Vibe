@@ -66,7 +66,7 @@ final class HudPrimitives {
         var theme = Glass.Theme.from(element.theme());
         if (theme == Glass.Theme.LAVALAMP || theme == Glass.Theme.LIQUIDGLASS)
             LegacyMenuPaint.hudGlass(graphics, x, y, w, h, 8, Glass.activeAccent(theme), 1,
-                    theme == Glass.Theme.LAVALAMP, element.name.hashCode() + y);
+                    theme == Glass.Theme.LAVALAMP, element.name.hashCode());
         else Glass.field(graphics, theme, x, y, w, h, false);
     }
 }

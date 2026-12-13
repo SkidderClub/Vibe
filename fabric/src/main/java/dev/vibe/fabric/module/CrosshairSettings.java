@@ -1,0 +1,47 @@
+package dev.vibe.fabric.module;
+
+import dev.vibe.setting.BooleanSetting;
+import dev.vibe.setting.ColorSetting;
+import dev.vibe.setting.ModeSetting;
+import dev.vibe.setting.NumberSetting;
+
+public final class CrosshairSettings extends VisualSettings {
+    public final ModeSetting style = addSetting(new ModeSetting("Style", "Cross", "Cross", "Cross Dot", "Dot", "Circle", "Dynamic"));
+    public final ColorSetting color = addSetting(new ColorSetting("Color", 0xFFFFFFFF));
+    public final BooleanSetting rainbow = addSetting(new BooleanSetting("Rainbow", false));
+    public final NumberSetting rainbowSpeed = addSetting(new NumberSetting("Rainbow Speed", 1.0D, 0.1D, 5.0D, 0.1D,
+            () -> rainbow.isEnabled()));
+    public final NumberSetting opacity = addSetting(new NumberSetting("Opacity", 255.0D, 20.0D, 255.0D, 1.0D));
+    public final NumberSetting length = addSetting(new NumberSetting("Arm Length", 6.0D, 1.0D, 20.0D, 1.0D,
+            () -> !style.is("Dot") && !style.is("Circle")));
+    public final NumberSetting thickness = addSetting(new NumberSetting("Thickness", 1.0D, 1.0D, 5.0D, 1.0D));
+    public final NumberSetting gap = addSetting(new NumberSetting("Gap", 3.0D, 0.0D, 16.0D, 1.0D,
+            () -> !style.is("Dot") && !style.is("Circle")));
+    public final BooleanSetting centerDot = addSetting(new BooleanSetting("Center Dot", false,
+            () -> !style.is("Dot") && !style.is("Cross Dot")));
+    public final NumberSetting circleRadius = addSetting(new NumberSetting("Circle Radius", 7.0D, 2.0D, 32.0D, 1.0D,
+            () -> style.is("Circle")));
+    public final NumberSetting circleSegments = addSetting(new NumberSetting("Circle Segments", 32.0D, 12.0D, 96.0D, 2.0D,
+            () -> style.is("Circle")));
+    public final BooleanSetting movementGap = addSetting(new BooleanSetting("Movement Gap", true,
+            () -> style.is("Dynamic")));
+    public final NumberSetting movementGapAmount = addSetting(new NumberSetting("Movement Gap Amount", 5.0D, 0.0D, 16.0D, 0.5D,
+            () -> style.is("Dynamic") && movementGap.isEnabled()));
+    public final BooleanSetting rotate = addSetting(new BooleanSetting("Rotate", false));
+    public final NumberSetting rotationSpeed = addSetting(new NumberSetting("Rotation Speed", 1.0D, 0.1D, 6.0D, 0.1D,
+            () -> rotate.isEnabled()));
+    public final NumberSetting horizontalOffset = addSetting(new NumberSetting("Horizontal Offset", 0.0D, -80.0D, 80.0D, 1.0D));
+    public final NumberSetting verticalOffset = addSetting(new NumberSetting("Vertical Offset", 0.0D, -80.0D, 80.0D, 1.0D));
+    public final BooleanSetting outline = addSetting(new BooleanSetting("Outline", true));
+    public final ColorSetting outlineColor = addSetting(new ColorSetting("Outline Color", 0xC0000000,
+            () -> outline.isEnabled()));
+    public final NumberSetting outlineSize = addSetting(new NumberSetting("Outline Size", 1.0D, 1.0D, 3.0D, 1.0D,
+            () -> outline.isEnabled()));
+    public final BooleanSetting breakCircle = addSetting(new BooleanSetting("Break Circle", true));
+    public final NumberSetting breakCircleRadius = addSetting(new NumberSetting("Break Circle Radius", 12.0D, 4.0D, 40.0D, 1.0D,
+            () -> breakCircle.isEnabled()));
+    public final NumberSetting breakCircleWidth = addSetting(new NumberSetting("Break Circle Width", 1.5D, 1.0D, 5.0D, 0.5D,
+            () -> breakCircle.isEnabled()));
+    public final ColorSetting breakCircleColor = addSetting(new ColorSetting("Break Circle Color", 0xFF2DE2C2,
+            () -> breakCircle.isEnabled()));
+}

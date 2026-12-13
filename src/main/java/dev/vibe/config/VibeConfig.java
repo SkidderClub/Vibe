@@ -596,6 +596,11 @@ public final class VibeConfig {
                             savedSetting = new JsonPrimitive("NoGround");
                         }
                     }
+                    if (module instanceof dev.vibe.module.impl.client.ClickGuiModule
+                            && setting == ((dev.vibe.module.impl.client.ClickGuiModule) module).getTheme()
+                            && savedSetting.isJsonPrimitive() && "Adjust".equalsIgnoreCase(savedSetting.getAsString())) {
+                        savedSetting = new JsonPrimitive(dev.vibe.module.impl.client.ClickGuiModule.ADJUST_SEPARATED);
+                    }
                     // The former BHop Custom mode was removed. Keep its
                     // profile selectable by mapping it to Speed's Custom
                     // branch instead of restoring a second hop mode.

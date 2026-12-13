@@ -15,19 +15,10 @@ public final class VisualModules {
             ratio, customRatio, aspectHand);
 
     public final Module shulkerPreview = visual("Shulker Preview", "Show all 27 slots when hovering over a shulker box.");
-    public final Option crosshairMode = Option.choice("Shape", "Cross", "Cross", "Dot", "Circle", "Chevron");
-    public final Option crosshairColor = color("White");
-    public final Option crosshairLength = Option.number("Length", 5, 2, 20, 1);
-    public final Option crosshairGap = Option.number("Gap", 4, 0, 15, 1);
-    public final Option crosshairThickness = Option.number("Thickness", 1, 1, 4, 1);
-    public final Option crosshairOutline = Option.toggle("Outline", true);
-    public final Option crosshairDynamic = Option.toggle("Movement gap", true);
-    public final Option crosshairBreak = Option.toggle("Break circle", true);
+    public final CrosshairSettings hair = new CrosshairSettings();
     public final Option crosshairCooldown = Option.toggle("Cooldown Indicator", true);
-    public final Module crosshair = visual("CustomCrosshair", "Draw a configurable crosshair and mining indicator.",
-            crosshairMode, crosshairColor, crosshairLength, crosshairGap, crosshairThickness, crosshairOutline, crosshairDynamic, crosshairBreak, crosshairCooldown);
-
-    public final Paint blockOverlay = new Paint("BlockOverlay", "Highlight the shape of the block under the crosshair.", "Cyan", false);
+    public final Module crosshair = hair.module("CustomCrosshair", "Custom first-person crosshair", crosshairCooldown);
+    public final BlockOverlaySettings blockOverlay = new BlockOverlaySettings();
     public final Paint bedEsp = new Paint("BedESP", "Highlight nearby beds in loaded chunks.", "Rose", true);
     public final Paint blockEsp = new Paint("BlockESP", "Highlight blocks selected in the block editor.", "Cyan", true);
     public final Option blockList = Option.text("Selected blocks", "minecraft:diamond_ore,minecraft:deepslate_diamond_ore").when(() -> false);
@@ -167,21 +158,10 @@ public final class VisualModules {
     public final Module animations = visual("Animations", "Change first-person sword poses when holding the use key.",
             animationStyle, handOffsetX, handOffsetY, handOffsetZ);
 
-    public final Option cosmeticHat = Option.toggle("China Hat", true);
-    public final Option cosmeticHatPitch = Option.toggle("Follow head pitch", true).when(cosmeticHat::on);
-    public final Option cosmeticTrail = Option.toggle("Trail", false);
-    public final Option cosmeticJump = Option.toggle("Jump circle", false);
-    public final Option cosmeticFoot = Option.toggle("Footprints", false);
-    public final Option cosmeticDust = Option.toggle("Landing dust", false);
-    public final Option cosmeticTargetRing = Option.toggle("Target circle", false);
-    public final Option cosmeticRainbow = Option.toggle("Rainbow", false);
-    public final Option cosmeticColor = color("Rose");
-    public final Module cosmetics = visual("CustomCosmetics", "Draw local cosmetic effects and bouncy landing fragments.", cosmeticHat,
-            cosmeticHatPitch, cosmeticTrail, cosmeticJump, cosmeticFoot, cosmeticDust, cosmeticTargetRing, cosmeticRainbow, cosmeticColor);
-    public final Option cuteColor = Option.choice("Color", "Love", "Love", "Cyan", "Mint", "Amber", "Rose", "Violet", "White");
-    public final Option cuteHearts = Option.toggle("Heart trail", true);
-    public final Option cuteBed = Option.toggle("Bed burst", true);
-    public final Module cute = visual("Cute Visuals", "Leave rising hearts and react to nearby bed destruction.", cuteColor, cuteHearts, cuteBed);
+    public final CosmeticSettings effects = new CosmeticSettings();
+    public final Module cosmetics = effects.module("CustomCosmetics", "China hat, player trail and detailed jump circles");
+    public final CuteSettings particles = new CuteSettings();
+    public final Module cute = particles.module("Cute Visuals", "Bed-break bursts and heart or dot trails");
 
     public final Option customSwords = Option.toggle("Swords", true);
     public final Option customAvatar = Option.toggle("Player model", true);

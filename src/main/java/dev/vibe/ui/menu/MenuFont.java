@@ -6,6 +6,7 @@ import java.awt.*;
 import java.awt.font.*;
 import java.awt.image.BufferedImage;
 import java.util.*;
+import java.util.function.DoubleSupplier;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import org.lwjgl.opengl.*;
@@ -14,13 +15,19 @@ import org.lwjgl.opengl.*;
 public final class MenuFont {
     public static final MenuFont BODY=new MenuFont(Font.PLAIN,12),SMALL=new MenuFont(Font.PLAIN,10),BOLD=new MenuFont(Font.BOLD,12),TITLE=new MenuFont(Font.BOLD,18);
     private static final FontRenderContext CONTEXT = new FontRenderContext(null, true, true);
-    private final int style;
+    private static final FontRenderContext HINTED_CONTEXT = new FontRenderContext(null, true, false);
+    private final Font face;
     private final float size;
+    private final DoubleSupplier rasterScale;
+    private final boolean hinted;
     private final LinkedHashMap<String,Label> labels = new LinkedHashMap<String,Label>(64,.75F,true);
     private MenuFont bold;
 
-    public MenuFont(int style,float size){this.style=style;this.size=size;}
-    private float scale(){return Math.max(1,Math.round(MenuGlass.scale()));}
+    public MenuFont(int style,float size){this(style,size,()->Math.max(1,Math.round(MenuGlass.scale())));}
+    public MenuFont(int style,float size,DoubleSupplier rasterScale){this(new Font("Segoe UI",style,12),size,rasterScale,false);}
+    public MenuFont(Font face,float size,DoubleSupplier rasterScale){this(face,size,rasterScale,true);}
+    private MenuFont(Font face,float size,DoubleSupplier rasterScale,boolean hinted){this.face=face;this.size=size;this.rasterScale=rasterScale;this.hinted=hinted;}
+    private float scale(){return (float)rasterScale.getAsDouble();}
     public float width(String text){return label(clean(text),scale()).advance;}
     public float inkHeight(String text){return label(clean(text),scale()).height;}
     public float inkTop(String text){return 0;}
@@ -60,6 +67,22 @@ public final class MenuFont {
         float baseline = y + (height - reference.height) * .5F - reference.ink.y / scale;
         draw(text, x, baseline + content.ink.y / scale, color);
     }
+
+    public void drawLine(String text,float x,float centerY,int color){
+        text=clean(text);
+        if(text.isEmpty())return;
+        float scale=scale();
+        Label reference=label("Ag",scale),line=label(text,scale);
+        float top=centerY+(line.ink.y-reference.ink.y-reference.ink.height*.5F)/scale;
+        plain(line,x,top,color,scale);
+    }
+    public void drawBaseline(String text, float x, float baseline, int color) {
+        String value = clean(text);
+        if (value.isEmpty()) return;
+        float scale = scale();
+        Label line = label(value, scale);
+        plain(line, x, baseline + line.ink.y / scale, color, scale);
+    }
     public void centerX(String text,float center,float y,int color){Label label=label(clean(text),scale());draw(text,center-label.inkWidth*.5F-label.bearing,y,color);}
     public void draw(String text,float x,float y,int color){
         text=LanguageManager.scriptFontText(text==null?"":text);
@@ -75,10 +98,13 @@ public final class MenuFont {
             }else run.append(text.charAt(i));
         }
     }
-    private MenuFont bold(){if((style&Font.BOLD)!=0)return this;if(bold==null)bold=new MenuFont(Font.BOLD,size);return bold;}
+    private MenuFont bold(){if(face.isBold())return this;if(bold==null)bold=new MenuFont(face.deriveFont(Font.BOLD),size,rasterScale,hinted);return bold;}
     private void plain(String text,float x,float y,int color){
         if(text.isEmpty())return;
-        float scale=scale();Label label=label(text,scale);if(label.texture==null)label.upload();
+        float scale=scale();plain(label(text,scale),x,y,color,scale);
+    }
+    private void plain(Label label,float x,float y,int color,float scale){
+        if(label.texture==null)label.upload();
         boolean alpha=GL11.glIsEnabled(GL11.GL_ALPHA_TEST);
         GlStateManager.enableTexture2D();GlStateManager.enableBlend();GlStateManager.disableAlpha();
         GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA,GL11.GL_ONE_MINUS_SRC_ALPHA,GL11.GL_ONE,GL11.GL_ONE_MINUS_SRC_ALPHA);
@@ -91,23 +117,27 @@ public final class MenuFont {
     }
     private Label label(String text,float scale){
         String key=scale+":"+text;Label label=labels.get(key);
-        if(label==null){label=new Label(text,scale,new Font("Segoe UI",style,12).deriveFont(size*scale));labels.put(key,label);
+        if(label==null){float pixels=hinted?Math.max(1,Math.round(size*scale)):size*scale;
+            label=new Label(text,scale,face.deriveFont(pixels),hinted?HINTED_CONTEXT:CONTEXT);labels.put(key,label);
             if(labels.size()>384){Iterator<Label> iterator=labels.values().iterator();Label oldest=iterator.next();if(oldest.texture!=null)oldest.texture.deleteGlTexture();iterator.remove();}}
         return label;
     }
     private static final class Label {
         final TextLayout layout;final Rectangle ink;final float advance,bearing,inkWidth,height;
-        final int pixelWidth,pixelHeight;DynamicTexture texture;
-        Label(String text,float scale,Font font){
+        final int pixelWidth,pixelHeight;
+        final FontRenderContext context;
+        DynamicTexture texture;
+        Label(String text,float scale,Font font,FontRenderContext context){
+            this.context=context;
             font=NeverLoseFont.forText(font,text);
-            layout=new TextLayout(text.isEmpty()?" ":text,font,CONTEXT);ink=layout.getPixelBounds(CONTEXT,0,0);
+            layout=new TextLayout(text.isEmpty()?" ":text,font,context);ink=layout.getPixelBounds(context,0,0);
             advance=text.isEmpty()?0:layout.getAdvance()/scale;bearing=ink.x/scale;inkWidth=ink.width/scale;height=ink.height/scale;
             pixelWidth=Math.max(1,ink.width+4);pixelHeight=Math.max(1,ink.height+4);
         }
         void upload(){
             BufferedImage image=new BufferedImage(pixelWidth,pixelHeight,BufferedImage.TYPE_INT_ARGB);Graphics2D graphics=image.createGraphics();
             graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            graphics.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,RenderingHints.VALUE_FRACTIONALMETRICS_ON);graphics.setColor(Color.WHITE);
+            graphics.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,context.getFractionalMetricsHint());graphics.setColor(Color.WHITE);
             layout.draw(graphics,2-ink.x,2-ink.y);graphics.dispose();
             int[] pixels=image.getRGB(0,0,pixelWidth,pixelHeight,null,0,pixelWidth);for(int i=0;i<pixels.length;i++)pixels[i]|=0x00FFFFFF;
             image.setRGB(0,0,pixelWidth,pixelHeight,pixels,0,pixelWidth);texture=new DynamicTexture(image);texture.setBlurMipmap(true,false);

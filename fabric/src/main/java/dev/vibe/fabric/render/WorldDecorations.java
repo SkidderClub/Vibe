@@ -1,8 +1,9 @@
 package dev.vibe.fabric.render;
 
 import dev.vibe.fabric.VibeFabric;
-import dev.vibe.fabric.module.VisualModules;
 import dev.vibe.fabric.module.Ambience;
+import dev.vibe.fabric.module.CosmeticSettings;
+import dev.vibe.fabric.module.VisualModules;
 import java.awt.Color;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -12,9 +13,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.gizmos.GizmoPrimitives;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
-import net.minecraft.gizmos.TextGizmo;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -24,15 +25,16 @@ import net.minecraft.world.phys.Vec3;
 public final class WorldDecorations {
     private static final VisualModules OPTIONS = VibeFabric.MODULES.visuals;
     private static final Ambience ATMOSPHERE = OPTIONS.atmosphere;
-    private static final double STEP = 2 * Math.PI / 26;
-    private final ArrayDeque<Mark> trail = new ArrayDeque<>(), jumps = new ArrayDeque<>(), steps = new ArrayDeque<>(),
-            hearts = new ArrayDeque<>(), bedBursts = new ArrayDeque<>();
-    private final ArrayDeque<Dust> dust = new ArrayDeque<>();
+    private static final CosmeticSettings EFFECTS = OPTIONS.effects;
+    private final CuteVisuals cute = new CuteVisuals();
+    private final ArrayDeque<Mark> trail = new ArrayDeque<>(), jumps = new ArrayDeque<>(), steps = new ArrayDeque<>();
+    private final ArrayDeque<LandingDust> dust = new ArrayDeque<>();
     private final List<Firefly> flies = new ArrayList<>();
     private ClientLevel world;
     private Vec3 lastFootprint, lastPosition;
     private boolean grounded, leftFoot;
-    private long nextHeart, nextMeteor;
+    private long lastJump, lastDust, nextMeteor;
+    private double fallSpeed;
     private Meteor meteor;
 
     public void tick(Minecraft client) {
@@ -41,56 +43,70 @@ public final class WorldDecorations {
             clear();
             world = client.level;
         }
-        if (world == null || client.player == null) return;
+        if (world == null || client.player == null) {
+            clear();
+            return;
+        }
         long now = millis();
         var player = client.player;
         Vec3 pos = player.position();
-        boolean moved = lastPosition != null && lastPosition.distanceToSqr(pos) > .003 && lastPosition.distanceToSqr(pos) < 9;
         if (lastPosition == null) grounded = player.onGround();
         if (OPTIONS.cosmetics.active()) {
-            if (OPTIONS.cosmeticTrail.on() && moved) add(trail, new Mark(pos.add(0, .35, 0), now, 0), 64);
-            if (grounded && !player.onGround() && player.getDeltaMovement().y > .18 && OPTIONS.cosmeticJump.on())
-                add(jumps, new Mark(pos.add(0, .04, 0), now, 0), 6);
-            if (player.onGround() && moved && OPTIONS.cosmeticFoot.on()
-                    && (lastFootprint == null || lastFootprint.distanceToSqr(pos) >= .31)) {
+            if (EFFECTS.active("Trail")) {
+                Vec3 point = pos.add(0, .08, 0);
+                if (trail.isEmpty() || trail.getLast().pos.distanceToSqr(point) > .0016)
+                    add(trail, new Mark(point, now, 0), 128);
+                long age = (long)(EFFECTS.trailLength.getDouble() * 1000);
+                while (!trail.isEmpty() && now - trail.getFirst().time > age) trail.removeFirst();
+            } else trail.clear();
+            if (EFFECTS.active("Jump Circle")) {
+                if (grounded && !player.onGround() && player.getDeltaMovement().y > .05 && now - lastJump >= 110) {
+                    add(jumps, new Mark(pos.add(0, .03, 0), now, 0), 40);
+                    lastJump = now;
+                }
+                jumps.removeIf(mark -> now - mark.time > EFFECTS.jumpDuration.getInt());
+            } else jumps.clear();
+            if (!EFFECTS.active("Footprints")) {
+                steps.clear();
+                lastFootprint = null;
+            } else if (player.onGround() && (lastFootprint == null || lastFootprint.distanceToSqr(pos) > .16)) {
                 Vec3 direction = Vec3.directionFromRotation(0, player.getYRot());
                 var side = new Vec3(direction.z, 0, -direction.x);
-                Vec3 foot = pos.add(side.scale(leftFoot ? .11 : -.11));
-                var hit = world.clip(new ClipContext(foot.add(0, .25, 0), foot.add(0, -.32, 0),
+                Vec3 foot = pos.add(side.scale(leftFoot ? .13 : -.13));
+                var hit = world.clip(new ClipContext(foot.add(0, .06, 0), foot.add(0, -.5, 0),
                         ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
                 if (hit.getType() == HitResult.Type.BLOCK && hit.getDirection() == Direction.UP) {
-                    add(steps, new Mark(hit.getLocation().add(0, .012, 0), now, player.getYRot()), 36);
+                    add(steps, new Mark(hit.getLocation().add(0, .006, 0), now, player.getYRot()), EFFECTS.limit.getInt());
                     leftFoot = !leftFoot;
                     lastFootprint = pos;
                 }
             }
-            if (!grounded && player.onGround() && OPTIONS.cosmeticDust.on() && lastPosition != null
-                    && lastPosition.y - pos.y > .075) {
-                var block = BlockPos.containing(pos.add(0, -.06, 0));
-                var state = world.getBlockState(block);
-                int color = state.getMapColor(world, block).col;
-                spawn(pos.add(0, .09, 0), now, 13, color == 0 ? 0xffaaa6a0 : 0xff000000 | color);
+            while (!steps.isEmpty() && (now - steps.getFirst().time > EFFECTS.lifetime.getInt()
+                    || steps.size() > EFFECTS.limit.getInt())) steps.removeFirst();
+            if (!EFFECTS.active("Landing Dust")) clearDust();
+            else {
+                if (!grounded && player.onGround() && fallSpeed > .18 && now - lastDust >= EFFECTS.dust.delay.getInt()) {
+                    var block = BlockPos.containing(pos.add(0, -.02, 0));
+                    var state = world.getBlockState(block);
+                    if (!state.isAir() && state.getFluidState().isEmpty()) {
+                        spawnDust(client, pos.add(0, .15, 0), block, state);
+                        lastDust = now;
+                    }
+                }
+                dust.removeIf(bit -> !bit.isAlive());
+                while (dust.size() > EFFECTS.dust.limit.getInt()) dust.removeFirst().remove();
             }
+            fallSpeed = player.onGround() ? 0 : Math.max(fallSpeed, -player.getDeltaMovement().y);
         } else {
             trail.clear();
             jumps.clear();
             steps.clear();
-            dust.clear();
+            clearDust();
+            lastFootprint = null;
+            fallSpeed = 0;
         }
-        if (OPTIONS.cute.active() && moved && OPTIONS.cuteHearts.on() && now >= nextHeart) {
-            nextHeart = now + 175;
-            add(hearts, new Mark(pos.add(0, .43, 0), now, 0), 16);
-        }
-        if (!OPTIONS.cute.active()) {
-            hearts.clear();
-            bedBursts.clear();
-        }
-        trail.removeIf(mark -> now - mark.time > 2200);
-        jumps.removeIf(mark -> now - mark.time > 1000);
-        steps.removeIf(mark -> now - mark.time > 3900);
-        hearts.removeIf(mark -> now - mark.time > 1500);
-        bedBursts.removeIf(mark -> now - mark.time > 1300);
-        updateDust(client, now);
+        if (OPTIONS.cute.active()) cute.tick(client, now);
+        else cute.clear();
         updateSky(client, now);
         grounded = player.onGround();
         lastPosition = pos;
@@ -143,38 +159,29 @@ public final class WorldDecorations {
         }
     }
 
-    private void updateDust(Minecraft client, long now) {
-        dust.removeIf(bit -> now - bit.born >= 760);
-        for (Dust bit : dust) {
-            Vec3 end = bit.pos.add(bit.velocity);
-            var hit = world.clip(new ClipContext(bit.pos, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, client.player));
-            if (hit.getType() == HitResult.Type.BLOCK) {
-                Direction normal = hit.getDirection();
-                Vec3 n = new Vec3(normal.getStepX(), normal.getStepY(), normal.getStepZ());
-                bit.pos = hit.getLocation().add(n.scale(.009));
-                bit.velocity = bit.velocity.subtract(n.scale(1.63 * bit.velocity.dot(n))).scale(.80);
-            } else {
-                bit.pos = end;
-                bit.velocity = bit.velocity.scale(.93).add(0, -.040, 0);
-            }
+    private void clearDust() {
+        while (!dust.isEmpty()) dust.removeFirst().remove();
+    }
+
+    private void spawnDust(Minecraft client, Vec3 pos, BlockPos block, BlockState material) {
+        double strength = Math.clamp(fallSpeed * 2, .3, 3);
+        int count = Math.min(EFFECTS.dust.count.getInt(), EFFECTS.dust.limit.getInt());
+        for (int i = 0; i < count; i++) {
+            var bit = new LandingDust(world, pos, block, material, strength, EFFECTS.dust);
+            if (!world.noCollision(bit.bounds())) continue;
+            dust.addLast(bit);
+            client.particleEngine.add(bit);
         }
     }
 
-    private void spawn(Vec3 pos, long time, int count, int color) {
-        var random = world.getRandom();
-        for (int i = 0; i < count; i++) {
-            double theta = random.nextDouble() * Math.PI * 2, speed = .05 + random.nextDouble() * .18;
-            dust.addLast(new Dust(pos, new Vec3(Math.sin(theta) * speed, .12 + random.nextDouble() * .17, Math.cos(theta) * speed), time, color));
-        }
-        while (dust.size() > 36) dust.removeFirst();
+    public void watchBreak(BlockPos pos) {
+        if (OPTIONS.cute.active() && world != null && world.getBlockState(pos).getBlock() instanceof BedBlock)
+            cute.watch(pos, millis());
     }
 
     public void changed(ClientLevel level, BlockPos pos, BlockState before, BlockState after) {
-        if (level != world || !OPTIONS.cute.active() || !OPTIONS.cuteBed.on() || !(before.getBlock() instanceof BedBlock)
-                || after.getBlock() instanceof BedBlock || lastPosition == null || lastPosition.distanceToSqr(Vec3.atCenterOf(pos)) > 9 * 9) return;
-        Vec3 at = Vec3.atCenterOf(pos);
-        if (!bedBursts.isEmpty() && bedBursts.getLast().pos.distanceToSqr(at) < 4 && millis() - bedBursts.getLast().time < 100) return;
-        add(bedBursts, new Mark(at, millis(), 0), 5);
+        if (level == world && OPTIONS.cute.active() && before.getBlock() instanceof BedBlock
+                && !(after.getBlock() instanceof BedBlock)) cute.broken(pos, millis());
     }
 
     public void submit(LevelSubmitContext context) {
@@ -183,84 +190,148 @@ public final class WorldDecorations {
         long now = millis();
         try (var collector = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
             if (OPTIONS.cosmetics.active()) cosmetics(context, client, now);
-            if (OPTIONS.cute.active()) cute(now);
+            if (OPTIONS.cute.active()) cute.draw(context.levelState().cameraRenderState.pos, now);
             if (OPTIONS.ambience.active()) sky(context, client, now);
         }
     }
 
     private void cosmetics(LevelSubmitContext context, Minecraft client, long now) {
-        int base = VisualModules.tint(OPTIONS.cosmeticColor.value());
         float partial = context.levelState().cameraRenderState.cameraEntityPartialTicks;
         boolean third = !client.options.getCameraType().isFirstPerson() || VibeFabric.CAMERA.flying();
         Vec3 player = client.player.getPosition(partial);
-        if (OPTIONS.cosmeticHat.on() && third) hat(client, player, base);
-        if (OPTIONS.cosmeticTrail.on()) {
-            Mark previous = null;
-            for (Mark mark : trail) {
-                if (previous != null) {
-                    int color = OPTIONS.cosmeticRainbow.on() ? gradient(mark.time, 4400) : base;
-                    Gizmos.line(previous.pos, mark.pos, VisualWorld.alpha(color, 1 - (now - mark.time) / 2200f), 1.8f);
+        Gizmos.addGizmo((out, opacity) -> {
+            if (EFFECTS.active("China Hat") && (third || !EFFECTS.hatOnlyThirdPerson.isEnabled()))
+                hat(out, client, player, partial, now);
+            if (third || !EFFECTS.trailOnlyThirdPerson.isEnabled()) drawTrail(out, now);
+            if (third || !EFFECTS.jumpOnlyThirdPerson.isEnabled())
+                for (Mark mark : jumps) jump(out, mark, now);
+            var aura = VibeFabric.MODULES.combat.killAura;
+            if (EFFECTS.active("Killaura Circle") && aura.module.active() && (third || !EFFECTS.auraOnlyThirdPerson.isEnabled())) {
+                double radius = client.player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ENTITY_INTERACTION_RANGE)
+                        + aura.reach.upper();
+                Vec3 center = player.add(0, EFFECTS.auraHeight.getDouble(), 0);
+                int detail = EFFECTS.auraDetail.getInt();
+                Vec3 previous = center.add(radius, 0, 0);
+                for (int i = 1; i <= detail; i++) {
+                    float t = i / (float)detail;
+                    float alpha = EFFECTS.auraFade.isEnabled() ? .35f + .65f * (float)Math.sin(t * Math.PI) : 1;
+                    Vec3 next = polar(center, radius, t * Math.TAU);
+                    out.addLine(previous, next, color(t, alpha, now), EFFECTS.auraWidth.getFloat());
+                    previous = next;
                 }
-                previous = mark;
             }
-        }
-        if (OPTIONS.cosmeticJump.on()) for (Mark mark : jumps) {
-            float t = (now - mark.time) / 1000f;
-            Gizmos.circle(mark.pos, .18f + t * 1.45f, GizmoStyle.stroke(VisualWorld.alpha(base, 1 - t), 2f));
-            Gizmos.circle(mark.pos, .12f + t * 1.2f, GizmoStyle.stroke(VisualWorld.alpha(base, .54f * (1 - t)), 1.2f));
-        }
-        if (OPTIONS.cosmeticFoot.on()) for (Mark mark : steps) {
-            var f = Vec3.directionFromRotation(0, mark.yaw);
-            var right = new Vec3(f.z, 0, -f.x);
-            var toe = mark.pos.add(f.scale(.12));
-            var heel = mark.pos.subtract(f.scale(.10));
-            int color = VisualWorld.alpha(base, .46f * (1 - (now - mark.time) / 3900f));
-            Gizmos.rect(heel.add(right.scale(.05)), heel.subtract(right.scale(.05)),
-                    toe.subtract(right.scale(.06)), toe.add(right.scale(.06)), GizmoStyle.fill(color));
-        }
-        if (OPTIONS.cosmeticDust.on()) for (Dust bit : dust)
-            Gizmos.point(bit.pos, VisualWorld.alpha(bit.color, 1 - (now - bit.born) / 760f), 2.8f);
-        if (OPTIONS.cosmeticTargetRing.on()) for (var target : client.level.players()) if (VibeFabric.HUD.recentTarget(target)) {
-            Gizmos.circle(target.getPosition(partial).add(0, .04, 0), .54f, GizmoStyle.stroke(base, 2));
-            break;
+            for (Mark mark : steps) {
+                var f = Vec3.directionFromRotation(0, mark.yaw);
+                var right = new Vec3(f.z, 0, -f.x);
+                float fade = Math.max(0, 1 - (now - mark.time) / EFFECTS.lifetime.getFloat());
+                int tint = VisualWorld.alpha(EFFECTS.footprintColor.getArgb(), fade * fade);
+                print(out, mark.pos, f, right, .02, .14, .055, tint);
+                print(out, mark.pos, f, right, -.11, -.015, .04, tint);
+            }
+        });
+        if (!dust.isEmpty() && (EFFECTS.dust.glow.isEnabled() || EFFECTS.dust.throughWalls.isEnabled())) {
+            var layer = Gizmos.addGizmo((out, opacity) -> {
+                for (LandingDust bit : dust) bit.drawGlow(out, partial);
+            });
+            if (EFFECTS.dust.throughWalls.isEnabled()) layer.setAlwaysOnTop();
         }
     }
 
-    private static void hat(Minecraft client, Vec3 player, int color) {
-        float pitch = OPTIONS.cosmeticHatPitch.on() ? client.player.getXRot() : 0;
-        var front = Vec3.directionFromRotation(pitch, client.player.getYRot());
-        var flat = Vec3.directionFromRotation(0, client.player.getYRot());
-        var right = new Vec3(flat.z, 0, -flat.x);
-        var up = front.cross(right).normalize();
-        Vec3 head = player.add(0, client.player.getEyeHeight() - .08, 0);
-        Vec3 rim = head.add(up.scale(.30)), peak = head.add(up.scale(.51));
-        for (int i = 0; i < 26; i++) {
-            double a = i * STEP, b = a + STEP;
-            var first = rim.add(right.scale(Math.cos(a) * .53)).add(front.scale(Math.sin(a) * .53));
-            var next = rim.add(right.scale(Math.cos(b) * .53)).add(front.scale(Math.sin(b) * .53));
-            int shade = OPTIONS.cosmeticRainbow.on() ? gradient(millis() + i * 120, 4200) : color;
-            Gizmos.rect(peak, first, next, peak, GizmoStyle.fill(VisualWorld.alpha(shade, .29f)));
-            Gizmos.line(first, next, shade, 1.35f);
+    private static void print(GizmoPrimitives out, Vec3 pos, Vec3 forward, Vec3 side, double a, double b, double width, int color) {
+        Vec3 from = pos.add(forward.scale(a)), to = pos.add(forward.scale(b)), offset = side.scale(width);
+        out.addQuad(from.subtract(offset), from.add(offset), to.add(offset), to.subtract(offset), color);
+    }
+
+    private void drawTrail(GizmoPrimitives out, long now) {
+        if (trail.size() < 2) return;
+        Mark previous = null;
+        int index = 0;
+        float width = EFFECTS.trailWidth.getFloat();
+        Vec3 offset = new Vec3(width * .012, 0, width * .012);
+        for (Mark mark : trail) {
+            float alpha = EFFECTS.trailFade.isEnabled() ? (index + 1f) / trail.size() : 1;
+            int color = color(index++ / (float)trail.size(), alpha, now);
+            if (EFFECTS.trailMode.is("Dots")) out.addPoint(mark.pos, color, Math.max(1, width));
+            else if (previous != null) {
+                out.addLine(previous.pos, mark.pos, color, Math.max(.5f, width));
+                if (EFFECTS.trailMode.is("Ribbon"))
+                    out.addQuad(previous.pos.subtract(offset), previous.pos.add(offset), mark.pos.add(offset), mark.pos.subtract(offset), color);
+            }
+            previous = mark;
         }
     }
 
-    private void cute(long now) {
-        for (Mark heart : hearts) {
-            float t = (now - heart.time) / 1500f;
-            int color = OPTIONS.cuteColor.value().equals("Love") ? gradient(heart.time, 4800) : VisualModules.tint(OPTIONS.cuteColor.value());
-            Gizmos.billboardText("♥", heart.pos.add(Math.sin(t * 4) * .22, t * 1.3, 0),
-                    TextGizmo.Style.forColorAndCentered(VisualWorld.alpha(color, 1 - t)));
+    private static void jump(GizmoPrimitives out, Mark mark, long now) {
+        float t = Math.clamp((now - mark.time) / EFFECTS.jumpDuration.getFloat(), 0, 1);
+        float smooth = t * t * (3 - 2 * t);
+        float alpha = EFFECTS.jumpFade.isEnabled() ? 1 - smooth : 1;
+        if (alpha <= .002f) return;
+        String mode = EFFECTS.jumpMode.getValue();
+        boolean spiral = mode.equals("Spiral");
+        double radius = EFFECTS.jumpRadius.getDouble() * (mode.equals("Ring") ? 1 : .4 + smooth * .9);
+        double rise = mode.equals("Pulse") || spiral ? smooth * .38 : 0;
+        Vec3 center = mark.pos.add(0, rise, 0);
+        int detail = EFFECTS.jumpDetail.getInt();
+        var points = new Vec3[detail + 2];
+        points[0] = center;
+        for (int i = 0; i <= detail; i++) {
+            double angle = Math.TAU * i / detail;
+            double r = switch (mode) {
+                case "Star" -> radius * (i % 2 == 0 ? 1 : .43);
+                case "Flower" -> radius * (.7 + .3 * Math.sin(angle * 4));
+                case "Spiral" -> radius * i / detail;
+                default -> radius;
+            };
+            points[i + 1] = polar(center, r, angle + (spiral ? rise * 7 : 0));
+            if (i > 0) out.addLine(points[i], points[i + 1], color(i / (float)detail, alpha, now), EFFECTS.jumpLineWidth.getFloat());
         }
-        for (Mark burst : bedBursts) {
-            float t = (now - burst.time) / 1300f;
-            Gizmos.circle(burst.pos.add(0, .18 + .6 * t, 0), .22f + 2.1f * t,
-                    GizmoStyle.stroke(VisualWorld.alpha(gradient(burst.time, 4200), 1 - t), 2.1f));
-            for (int i = 0; i < 18; i++) {
-                double a = i * Math.PI * 2 / 18 + t * 1.1;
-                Vec3 p = burst.pos.add(Math.cos(a) * t * 1.5, Math.max(-.1, 4 * t * (1 - t)), Math.sin(a) * t * 1.5);
-                Gizmos.point(p, VisualWorld.alpha(gradient(burst.time + i * 125, 4200), 1 - t), 4f);
+        if (EFFECTS.jumpFill.isEnabled() && !spiral && !mode.equals("Star"))
+            out.addTriangleFan(points, color(.25f, alpha * .17f, now));
+        if (mode.equals("Flower")) for (int petal = 0; petal < 4; petal++) {
+            Vec3 previous = center;
+            for (int i = 1; i <= detail / 2; i++) {
+                double angle = Math.TAU * i / detail;
+                Vec3 next = polar(center, radius * Math.sin(angle), angle + petal * Math.PI / 2);
+                out.addLine(previous, next, color(i / (float)detail, alpha, now), EFFECTS.jumpLineWidth.getFloat());
+                previous = next;
             }
         }
+    }
+
+    private static Vec3 polar(Vec3 center, double radius, double angle) {
+        return center.add(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+    }
+
+    private static void hat(GizmoPrimitives out, Minecraft client, Vec3 player, float partial, long now) {
+        float pitch = EFFECTS.followHeadPitch.isEnabled() ? client.player.getViewXRot(partial) : 0;
+        float yaw = client.player.getViewYRot(partial);
+        Vec3 front = Vec3.directionFromRotation(pitch, yaw), flat = Vec3.directionFromRotation(0, yaw);
+        Vec3 right = new Vec3(flat.z, 0, -flat.x), up = front.cross(right).normalize();
+        double pivot = 1.5078125 * .9375;
+        if (client.player.isCrouching()) pivot -= .125 + (.2 + 1.0 / 16) * .9375;
+        if (client.player.isSwimming() || client.player.isFallFlying()) pivot = client.player.getEyeHeight() - .21;
+        Vec3 head = player.add(0, pivot, 0);
+        Vec3 rim = head.add(up.scale(9.1 / 16 * .9375)), peak = rim.add(up.scale(EFFECTS.hatHeight.getDouble() * .9375));
+        double radius = EFFECTS.hatRadius.getDouble() * .9375;
+        int detail = EFFECTS.hatSegments.getInt();
+        Vec3 previous = right.scale(radius);
+        for (int i = 1; i <= detail; i++) {
+            double angle = i * Math.TAU / detail;
+            Vec3 next = right.scale(Math.cos(angle) * radius).add(front.scale(Math.sin(angle) * radius));
+            int shade = color(i / (float)detail, 1, now);
+            if (EFFECTS.hatFill.isEnabled()) out.addQuad(peak.add(previous.scale(.012)), rim.add(previous),
+                    rim.add(next), peak.add(next.scale(.012)), shade);
+            if (EFFECTS.hatOutline.isEnabled()) out.addLine(rim.add(previous), rim.add(next), shade, 1.4f);
+            previous = next;
+        }
+    }
+
+    private static int color(float phase, float opacity, long now) {
+        int value = EFFECTS.rainbow.isEnabled()
+                ? Color.HSBtoRGB((float)((now / 3500.0 * EFFECTS.rainbowSpeed.getDouble() + phase) % 1), .8f, 1)
+                : VisualWorld.blend(EFFECTS.primaryColor.getArgb(), EFFECTS.secondaryColor.getArgb(),
+                        .5f - .5f * (float)Math.cos(phase * Math.TAU));
+        return VisualWorld.alpha(value, opacity * EFFECTS.opacity.getFloat());
     }
 
     private void sky(LevelSubmitContext context, Minecraft client, long now) {
@@ -352,12 +423,13 @@ public final class WorldDecorations {
         trail.clear();
         jumps.clear();
         steps.clear();
-        hearts.clear();
-        bedBursts.clear();
-        dust.clear();
+        cute.clear();
+        clearDust();
         flies.clear();
         lastFootprint = lastPosition = null;
-        nextMeteor = nextHeart = 0;
+        lastJump = lastDust = nextMeteor = 0;
+        fallSpeed = 0;
+        leftFoot = false;
         meteor = null;
     }
 
@@ -366,7 +438,6 @@ public final class WorldDecorations {
         while (list.size() > limit) list.removeFirst();
     }
 
-    private static int gradient(long time, int period) { return Color.HSBtoRGB(Math.floorMod(time, period) / (float)period, .53f, 1f); }
     private static long millis() { return System.nanoTime() / 1_000_000L; }
 
     private record Mark(Vec3 pos, long time, float yaw) { }
@@ -377,13 +448,5 @@ public final class WorldDecorations {
         Vec3 position;
         final ArrayDeque<Vec3> tail = new ArrayDeque<>();
         Firefly(Vec3 anchor, Vec3 position, double seed) { this.anchor = anchor; this.position = position; this.seed = seed; }
-    }
-    private static final class Dust {
-        Vec3 pos, velocity;
-        final long born;
-        final int color;
-        Dust(Vec3 pos, Vec3 velocity, long born, int color) {
-            this.pos = pos; this.velocity = velocity; this.born = born; this.color = color;
-        }
     }
 }

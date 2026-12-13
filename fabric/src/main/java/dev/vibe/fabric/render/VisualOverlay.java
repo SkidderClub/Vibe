@@ -19,49 +19,70 @@ public final class VisualOverlay {
     public static boolean crosshair(GuiGraphicsExtractor graphics) {
         var client = Minecraft.getInstance();
         if (!OPTIONS.crosshair.active() || client.player == null || client.player.isSpectator()) return false;
-        int x = graphics.guiWidth() / 2, y = graphics.guiHeight() / 2;
-        int color = VisualModules.tint(OPTIONS.crosshairColor.value());
-        int gap = OPTIONS.crosshairGap.number(), length = OPTIONS.crosshairLength.number(), thickness = OPTIONS.crosshairThickness.number();
-        if (OPTIONS.crosshairDynamic.on()) gap += (int)Math.min(5, client.player.getDeltaMovement().horizontalDistance() * 14);
-        if (OPTIONS.crosshairOutline.on()) drawHair(graphics, x, y, gap, length, thickness + 2, 0xcb000000);
-        drawHair(graphics, x, y, gap, length, thickness, color);
+        var settings = OPTIONS.hair;
+        int x = graphics.guiWidth() / 2 + settings.horizontalOffset.getInt();
+        int y = graphics.guiHeight() / 2 + settings.verticalOffset.getInt();
+        int gap = settings.gap.getInt(), length = settings.length.getInt(), thickness = settings.thickness.getInt();
+        if (settings.style.is("Dynamic") && settings.movementGap.isEnabled()) {
+            double motion = client.player.getDeltaMovement().horizontalDistance() * 9;
+            gap += (int)Math.round(Math.min(1, motion) * settings.movementGapAmount.getDouble());
+        }
+        long now = System.currentTimeMillis();
+        int color = fade(settings.color.getArgb(), settings.opacity.getFloat() / 255);
+        if (settings.rainbow.isEnabled()) {
+            float hue = (float)(now / 12000.0 * settings.rainbowSpeed.getDouble() % 1);
+            color = color & 0xff000000 | java.awt.Color.HSBtoRGB(hue, .82f, 1) & 0xffffff;
+        }
+        int border = settings.outline.isEnabled() ? settings.outlineSize.getInt() : 0;
+        int outline = fade(settings.outlineColor.getArgb(), settings.opacity.getFloat() / 255);
+        float mining = settings.breakCircle.isEnabled() && client.gameMode != null && client.gameMode.isDestroying()
+                ? Math.clamp(((DestroyProgressAccess)client.gameMode).vibe$progress(), 0f, 1f) : 0;
+        var pose = graphics.pose();
+        pose.pushMatrix().translate(x, y);
+        try {
+            if (settings.rotate.isEnabled()) pose.rotate((float)(now / 10000.0 * settings.rotationSpeed.getDouble() % 1 * Math.TAU));
+            if (settings.style.is("Circle")) {
+                int radius = settings.circleRadius.getInt(), detail = settings.circleSegments.getInt();
+                if (border > 0) ring(graphics, radius, detail, detail, outline, thickness + border * 2);
+                ring(graphics, radius, detail, detail, color, thickness);
+            } else if (!settings.style.is("Dot")) {
+                int start = -thickness / 2, end = (thickness + 1) / 2;
+                arm(graphics, -gap - length, start, -gap, end, color, border, outline);
+                arm(graphics, gap + 1, start, gap + length + 1, end, color, border, outline);
+                arm(graphics, start, -gap - length, end, -gap, color, border, outline);
+                arm(graphics, start, gap + 1, end, gap + length + 1, color, border, outline);
+            }
+            if (settings.style.is("Dot") || settings.style.is("Cross Dot")
+                    || !settings.style.is("Circle") && settings.centerDot.isEnabled())
+                arm(graphics, 0, 0, 1, 1, color, border, outline);
+            if (mining > 0) ring(graphics, settings.breakCircleRadius.getInt(), 96, Math.max(1, Math.round(mining * 96)),
+                    settings.breakCircleColor.getArgb(), settings.breakCircleWidth.getFloat());
+        } finally { pose.popMatrix(); }
         if (OPTIONS.crosshairCooldown.on()) {
             float partial = graphics.deltaTracker().getGameTimeDeltaPartialTick(false);
             float attack = client.player.getAttackStrengthScale(partial);
             float item = client.player.getCooldowns().getCooldownPercent(client.player.getMainHandItem(), partial);
             float ready = Math.clamp(Math.min(attack, 1 - item), 0f, 1f);
             if (ready < 1f) {
-                int top = y + gap + length + thickness + 4;
-                if (OPTIONS.crosshairBreak.on() && client.gameMode != null && client.gameMode.isDestroying()) top += 5;
+                int extent = settings.style.is("Circle") ? settings.circleRadius.getInt() : settings.style.is("Dot") ? 1 : gap + length;
+                if (mining > 0) extent = Math.max(extent, settings.breakCircleRadius.getInt());
+                int top = y + extent + thickness + border + 3;
                 graphics.fill(x - 10, top - 1, x + 10, top + 3, 0xb0000000);
                 graphics.fill(x - 9, top, x + 9, top + 2, 0x55ffffff);
                 graphics.fill(x - 9, top, x - 9 + Math.round(18 * ready), top + 2, color);
             }
         }
-        if (OPTIONS.crosshairBreak.on() && client.gameMode != null && client.gameMode.isDestroying()) {
-            float amount = Math.clamp(((DestroyProgressAccess)client.gameMode).vibe$progress(), 0f, 1f);
-            int steps = Math.round(amount * 36);
-            if (steps > 0) ring(graphics, x, y, length + gap + 5, 36, 0x653d6376, 1);
-            ring(graphics, x, y, length + gap + 5, steps, 0xff74eec7, 2);
-        }
         return true;
     }
 
-    private static void drawHair(GuiGraphicsExtractor g, int x, int y, int gap, int length, int t, int c) {
-        switch (OPTIONS.crosshairMode.value()) {
-            case "Dot" -> g.fill(x - t, y - t, x + t + 1, y + t + 1, c);
-            case "Circle" -> ring(g, x, y, gap + length / 2, 36, c, t);
-            case "Chevron" -> {
-                line(g, x - length, y + gap, x, y, t, c);
-                line(g, x, y, x + length, y + gap, t, c);
-            }
-            default -> {
-                line(g, x - gap - length, y, x - gap, y, t, c);
-                line(g, x + gap, y, x + gap + length, y, t, c);
-                line(g, x, y - gap - length, x, y - gap, t, c);
-                line(g, x, y + gap, x, y + gap + length, t, c);
-            }
-        }
+    private static int fade(int color, float opacity) {
+        return color & 0xffffff | Math.round((color >>> 24) * opacity) << 24;
+    }
+
+    private static void arm(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom,
+                            int color, int border, int outline) {
+        if (border > 0) graphics.fill(left - border, top - border, right + border, bottom + border, outline);
+        graphics.fill(left, top, right, bottom, color);
     }
 
     public static void arrows(GuiGraphicsExtractor graphics) {
@@ -99,11 +120,17 @@ public final class VisualOverlay {
         }
     }
 
-    private static void ring(GuiGraphicsExtractor g, int x, int y, int r, int count, int color, int t) {
+    private static void ring(GuiGraphicsExtractor g, int radius, int segments, int count, int color, float width) {
+        float stroke = width / (float)Minecraft.getInstance().getWindow().getGuiScale();
+        float length = (float)(2 * radius * Math.sin(Math.PI / segments));
+        var pose = g.pose();
+        float top = -(float)(radius * Math.cos(Math.PI / segments)) - stroke / 2;
         for (int i = 0; i < count; i++) {
-            double a = Math.PI * i / 18, b = Math.PI * (i + 1) / 18;
-            line(g, x + (float)Math.sin(a) * r, y - (float)Math.cos(a) * r, x + (float)Math.sin(b) * r,
-                    y - (float)Math.cos(b) * r, t, color);
+            pose.pushMatrix().rotate((float)(Math.TAU * (i + .5) / segments))
+                    .translate(-length / 2, top)
+                    .scale(length, stroke);
+            g.fill(0, 0, 1, 1, color);
+            pose.popMatrix();
         }
     }
 

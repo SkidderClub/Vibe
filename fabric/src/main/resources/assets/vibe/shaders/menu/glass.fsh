@@ -6,8 +6,10 @@
 #endif
 
 uniform sampler2D Sampler0;
+const float CLOCK_SIDE = 4096.; // LegacyMenuPaint.clock
 layout(location = 0) in vec2 texCoord0;
 layout(location = 1) in vec4 vertexColor;
+layout(location = 2) flat in vec2 tile;
 layout(location = 0) out vec4 fragColor;
 
 float seeded(float value) { return fract(sin(value * 12.9898 + 78.233) * 43758.5453); }
@@ -21,13 +23,13 @@ void main() {
     float scale = float(max(1, state & 15));
     bool window = (state & 16) != 0;
     float hover = float(state >> 5) / 7.;
-    vec2 uv = (fract(texCoord0) - .25) * 2.;
+    vec2 uv = (texCoord0 - .25) * 2.;
     vec2 size = .5 / max(fwidth(texCoord0), vec2(.00001));
     float radius = min(scale * (window ? 14. : 10.), min(size.x, size.y) * .5);
 #if defined(HUD_LAVA) || defined(HUD_GLASS)
     window = true;
     hover = 0.;
-    vec2 parameters = floor(texCoord0 / 240.);
+    vec2 parameters = floor(tile / CLOCK_SIDE);
     radius = min(scale * (parameters.x + parameters.y * 8.), min(size.x, size.y) * .5);
 #endif
     vec2 local = (uv - .5) * size;
@@ -68,8 +70,8 @@ void main() {
     fragColor = vec4(mix(tint, gleam, reflection), (.55 + reflection * .45) * pane * float(state >> 4) / 15.);
     return;
 #endif
-    vec2 clockTile = mod(floor(texCoord0), 240.);
-    float time = (clockTile.x + clockTile.y * 240.) / 60.;
+    vec2 clockTile = mod(tile, CLOCK_SIDE);
+    float time = (clockTile.x + clockTile.y * CLOCK_SIDE) / 1000.;
     vec2 p = vec2(uv.x * size.x / size.y, 1. - uv.y);
     float wax = min(p.y - .105 - .008 * sin(p.x * 7. + time * .7) - .006 * sin(p.x * 12. - time * .46),
                     .925 + .009 * sin(p.x * 6.2 - time * .47) + .005 * sin(p.x * 13. + time * .61) - p.y);

@@ -13,15 +13,22 @@ import java.util.List;
 import org.lwjgl.input.Keyboard;
 
 public final class ClickGuiModule extends Module {
+    public static final String ADJUST_SEPARATED = "Separated adjust";
+    public static final String ADJUST_COMPACT = "Compact adjust";
 
     // Each style renders through VibeClickGui's shared Module/Setting model,
     // so switching the look never changes bindings, values, or config data.
-    private final ModeSetting theme = addSetting(new ModeSetting("Theme", "Skeet", "Skeet", "Futuristic", "NeverLose", "Augustus", "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Lavalamp", "Wurst", "Diablo", "Adjust", "Fan"));
+    private final ModeSetting theme = addSetting(new ModeSetting("Theme", "Skeet", "Skeet", "Futuristic", "NeverLose", "Augustus", "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Lavalamp", "Wurst", "Diablo", ADJUST_SEPARATED, ADJUST_COMPACT, "Fan"));
+    private final NumberSetting adjustScale = addSetting(new NumberSetting("Adjust Scale", 100, 65, 200, 5, this::isAdjustTheme));
+    private final ColorSetting adjustColor = addSetting(new ColorSetting("Adjust Color", 0xFF435AD1, this::isAdjustTheme));
+    private final BooleanSetting adjustSecondary = addSetting(new BooleanSetting("Adjust Secondary", false, this::isAdjustTheme));
+    private final ColorSetting adjustSecondaryColor = addSetting(new ColorSetting("Adjust Secondary Color", 0xFF9451AB,
+            () -> isAdjustTheme() && adjustSecondary.isEnabled()));
     private final ModeSetting moduleSorting = addSetting(new ModeSetting("Module Sorting", "Normal", "Normal", "Alphabetic"));
     private final ModeSetting breezePalette = addSetting(new ModeSetting("Breeze Theme", "Default", () -> theme.is("Breeze"), "Default", "Fancy", "Silence", "Flarial", "Leaf", "Pink", "Quantum", "Hello Kitty"));
     private final dev.vibe.setting.StringSetting breezeFavorites = addSetting(new dev.vibe.setting.StringSetting("Breeze Favorites", "", 8192, () -> false));
-    private final ColorSetting primaryColor = addSetting(new ColorSetting("Primary Color", 0xFF2DE2C2, () -> !isDropdownTheme()&&!theme.is("Breeze")&&!theme.is("Lavalamp")));
-    private final ColorSetting secondaryColor = addSetting(new ColorSetting("Secondary Color", 0xFFA855F7, () -> !isDropdownTheme()&&!theme.is("Breeze")&&!theme.is("Lavalamp")));
+    private final ColorSetting primaryColor = addSetting(new ColorSetting("Primary Color", 0xFF2DE2C2, () -> !isAdjustTheme()&&!isDropdownTheme()&&!theme.is("Breeze")&&!theme.is("Lavalamp")));
+    private final ColorSetting secondaryColor = addSetting(new ColorSetting("Secondary Color", 0xFFA855F7, () -> !isAdjustTheme()&&!isDropdownTheme()&&!theme.is("Breeze")&&!theme.is("Lavalamp")));
     private final BooleanSetting augustusRoundedCorners = addSetting(new BooleanSetting("Rounded Corners", true, () -> theme.is("Augustus")));
     private final NumberSetting augustusBackgroundAlpha = addSetting(new NumberSetting("Background Alpha", 200, 0, 255, 1, () -> theme.is("Augustus")));
     private final ModeSetting packetAccent = addSetting(new ModeSetting("Packet Color Mode", "Fade", () -> theme.is("PacketV3"), "Fade", "Static", "Rainbow"));
@@ -44,6 +51,10 @@ public final class ClickGuiModule extends Module {
     }
 
     public ModeSetting getTheme() { return theme; }
+    public boolean isAdjustTheme() { return theme.is(ADJUST_SEPARATED) || theme.is(ADJUST_COMPACT); }
+    public NumberSetting getAdjustScale() { return adjustScale; }
+    public int getAdjustColor() { return adjustColor.getArgb(); }
+    public int getAdjustSecondaryColor() { return adjustSecondary.isEnabled() ? adjustSecondaryColor.getArgb() : getAdjustColor(); }
     public ModeSetting getModuleSorting() { return moduleSorting; }
     /** Sort a display copy; module registration and update order must stay intact. */
     public static List<Module> sortedModules(List<Module> modules) {

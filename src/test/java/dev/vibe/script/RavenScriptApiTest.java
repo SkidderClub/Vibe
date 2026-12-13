@@ -1,15 +1,34 @@
 package dev.vibe.script;
 
+import dev.vibe.path.PathTestFixture;
 import java.net.URI;
 import java.nio.file.Files;
 import java.util.*;
 import javax.tools.*;
+import keystrokesmod.script.model.Entity;
+import net.minecraft.entity.item.EntityItem;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertSame;
 
 /** Raven B4 calls that real scripts use must compile exactly as ScriptRuntime wraps a script. */
 public class RavenScriptApiTest {
+    @Test public void nativeEntityInstancesWithReusedIdsKeepSeparateWrappers() throws Exception {
+        EntityItem old = PathTestFixture.allocate(EntityItem.class);
+        EntityItem replacement = PathTestFixture.allocate(EntityItem.class);
+        old.setEntityId(17);
+        replacement.setEntityId(17);
+        assertEquals(old, replacement);
+        Entity oldWrapper = Entity.convert(old);
+        Entity replacementWrapper = Entity.convert(replacement);
+        assertNotSame(oldWrapper, replacementWrapper);
+        assertSame(old, oldWrapper.entity);
+        assertSame(replacement, replacementWrapper.entity);
+        assertSame(oldWrapper, Entity.convert(old));
+    }
+
     static List<String> compileErrors(String name, String body) throws Exception {
         String className = "raven_api_check";
         final String code = ScriptRuntime.header(className, name) + body + "\n}";

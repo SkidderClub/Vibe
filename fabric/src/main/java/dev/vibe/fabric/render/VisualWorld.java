@@ -145,7 +145,7 @@ public final class VisualWorld {
                 || OPTIONS.path.active() || OPTIONS.breakProgress.active())) return;
         try (var collector = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
             if (OPTIONS.blockOverlay.module.active() && client.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK)
-                blockShape(hit.getBlockPos(), OPTIONS.blockOverlay);
+                BlockOverlay.draw(client, hit.getBlockPos(), OPTIONS.blockOverlay);
             if (OPTIONS.bedEsp.module.active()) for (BlockPos pos : beds) {
                 if (world.getBlockState(pos).getBlock() instanceof BedBlock) blockShape(pos, OPTIONS.bedEsp);
             }
@@ -389,6 +389,15 @@ public final class VisualWorld {
             case "Both" -> GizmoStyle.strokeAndFill(color, paint.width.number(), fill);
             default -> GizmoStyle.stroke(color, paint.width.number());
         };
+    }
+
+    static int blend(int first, int second, float amount) {
+        int result = 0;
+        for (int shift = 0; shift <= 24; shift += 8) {
+            int a = first >>> shift & 255, b = second >>> shift & 255;
+            result |= (int)(a + (b - a) * amount) << shift;
+        }
+        return result;
     }
 
     static int alpha(int c, float a) { return Math.round((c >>> 24) * Math.clamp(a, 0f, 1f)) << 24 | c & 0x00ffffff; }

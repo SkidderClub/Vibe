@@ -194,6 +194,7 @@ public final class ScriptRuntime {
             String source = resolveLoads(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8), file);
             compile(program, source);
             if (program.instance == null) throw new IllegalStateException("No script class was created");
+            program.methods = program.type.getDeclaredMethods();
             invoke(name, "onLoad");
         } catch (Exception exception) {
             programs.remove(key);
@@ -350,16 +351,8 @@ public final class ScriptRuntime {
     }
 
     private Object invoke(Program program, String methodName, Object... args) {
-        Method method = callback(program, methodName, args.length);
+        Method method = program.callback(methodName, args.length);
         return method == null ? null : invokeCallback(program, method, args);
-    }
-
-    private static Method callback(Program program, String methodName, int parameters) {
-        if (program.instance == null) return null;
-        for (Method method : program.type.getDeclaredMethods()) {
-            if (method.getName().equalsIgnoreCase(methodName) && method.getParameterCount() == parameters) return method;
-        }
-        return null;
     }
 
     private Object invokeCallback(Program program, Method method, Object... args) {
@@ -405,7 +398,7 @@ public final class ScriptRuntime {
         Entity wrapper = null;
         for (Program program : new ArrayList<>(programs.values())) {
             if (!program.module.isEnabled()) continue;
-            Method method = callback(program, "onWorldJoin", 1);
+            Method method = program.callback("onWorldJoin", 1);
             if (method == null) continue;
             if (wrapper == null) wrapper = Entity.convert(entity);
             invokeCallback(program, method, wrapper);
@@ -491,7 +484,14 @@ public final class ScriptRuntime {
     private static final class Program {
         private final String name; private final File file; private final ScriptModule module;
         private String className; private Class<?> type; private Object instance; private ClassLoader loader;
+        private Method[] methods = new Method[0];
         private Program(String name, File file, ScriptModule module) { this.name = name; this.file = file; this.module = module; }
+        private Method callback(String name, int parameterCount) {
+            for (Method method : methods) {
+                if (method.getName().equalsIgnoreCase(name) && method.getParameterCount() == parameterCount) return method;
+            }
+            return null;
+        }
         private ScriptInfo info() { return new ScriptInfo(name, file, module.isEnabled(), instance != null); }
     }
     public static final class ScriptInfo {

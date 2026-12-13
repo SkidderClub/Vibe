@@ -113,7 +113,7 @@ public final class AccountsScreen extends Screen {
             button(rail, top + 2 * step, 190, height, "Token login", false, () -> show(Page.TOKEN));
             button(rail, top + 3 * step, 190, height, "Random offline", false, () -> add(RandomUsername.generate()));
             button(rail, top + 4 * step, 190, height, "Cookie folder", false, this::openCookieFolder)
-                    .detail("Drop your cookie files here", 0);
+                    .detail("Open the local folder", 0);
             button(rail, footer - 34, 190, 26, "Auto login", false, this::toggleAutoLogin);
             button(rail, footer, 119, 26, "Use account", true, () -> choose(selected));
             button(rail + 127, footer, 63, 26, "Remove", false, this::confirmRemove);
@@ -156,7 +156,7 @@ public final class AccountsScreen extends Screen {
         Path folder = FabricAccounts.cookieDirectory();
         try {
             MenuFolders.open(folder);
-            status = "Drop your cookie files here.";
+            status = "Opened the local cookie folder.";
         } catch (IOException | RuntimeException error) {
             minecraft.keyboardHandler.setClipboard(folder.toAbsolutePath().toString());
             status = "Could not open the cookie folder. Its path was copied.";

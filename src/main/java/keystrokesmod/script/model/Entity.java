@@ -1,10 +1,9 @@
 package keystrokesmod.script.model;
 
-import com.google.common.cache.CacheBuilder;
-import com.google.common.cache.CacheLoader;
-import com.google.common.cache.LoadingCache;
+import com.google.common.collect.MapMaker;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ConcurrentMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.item.EntityItem;
@@ -19,13 +18,9 @@ public class Entity {
     public String type;
     public int entityId;
     public boolean isLiving, isPlayer, isUser;
-    // A wrapper owns its native entity. Weak values keep the cache from pinning that entity and its world.
-    private static final LoadingCache<net.minecraft.entity.Entity, Entity> CACHE = CacheBuilder.newBuilder()
-            .weakKeys()
-            .weakValues()
-            .build(new CacheLoader<net.minecraft.entity.Entity, Entity>() {
-                @Override public Entity load(net.minecraft.entity.Entity entity) { return new Entity(entity); }
-            });
+    // Compare native instances by identity. A cached wrapper references its native entity, so the values must also be weak.
+    private static final ConcurrentMap<net.minecraft.entity.Entity, Entity> CACHE =
+            new MapMaker().weakKeys().weakValues().makeMap();
     public Entity(net.minecraft.entity.Entity value) {
         entity=value; if(value==null)return; type=value.getClass().getSimpleName(); entityId=value.getEntityId();
         isLiving=value instanceof EntityLivingBase; isPlayer=value instanceof EntityPlayer;
@@ -33,11 +28,16 @@ public class Entity {
     }
     public static Entity convert(net.minecraft.entity.Entity value) {
         if (value == null) return null;
-        Entity wrapper = CACHE.getUnchecked(value);
+        Entity wrapper = CACHE.get(value);
+        if (wrapper == null) {
+            wrapper = new Entity(value);
+            Entity previous = CACHE.putIfAbsent(value, wrapper);
+            if (previous != null) wrapper = previous;
+        }
         wrapper.entityId = value.getEntityId();
         return wrapper;
     }
-    public static void clearCache() { CACHE.invalidateAll(); }
+    public static void clearCache() { CACHE.clear(); }
     public boolean allowEditing(){return entity instanceof EntityPlayer && ((EntityPlayer)entity).capabilities.allowEdit;}
     public double distanceTo(Vec3 pos){return entity.getDistance(pos.x,pos.y,pos.z);} public double distanceToSq(Vec3 pos){return entity.getDistanceSq(pos.x,pos.y,pos.z);}
     public double distanceToGround(){ if(entity==null||Minecraft.getMinecraft().theWorld==null)return 0; double y=entity.posY; while(y>0&&!Minecraft.getMinecraft().theWorld.isAirBlock(new net.minecraft.util.BlockPos(entity.posX,y-1,entity.posZ))) y--; return entity.posY-y; }

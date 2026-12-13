@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import dev.vibe.Vibe;
 import dev.vibe.hud.HudManager;
 import dev.vibe.module.ModuleManager;
+import dev.vibe.module.impl.client.ClickGuiModule;
 import dev.vibe.module.impl.client.HudModule;
 import dev.vibe.module.impl.combat.CriticalsModule;
 import dev.vibe.module.impl.combat.KillAuraModule;
@@ -36,6 +37,7 @@ public class VibeConfigFirstRunTest {
     private Field minecraftField, vibeField;
 
     @Before public void prepareClient() throws Exception {
+        dev.vibe.camera.DroneCollisionsTest.registerBlocks();
         minecraftField = field(Minecraft.class, "theMinecraft");
         vibeField = field(Vibe.class, "instance");
         previousMinecraft = minecraftField.get(null); previousVibe = vibeField.get(null);
@@ -120,7 +122,7 @@ public class VibeConfigFirstRunTest {
         assertEquals("Rewound", criticals.getValue());
     }
 
-    @Test public void migratesVelocitySelectionAndRemovedBhopCustomMode() throws Exception {
+    @Test public void migratesLegacyModeSelections() throws Exception {
         Vibe vibe = new Vibe(); vibeField.set(null, vibe);
         ModuleManager manager = new ModuleManager();
         File forgeConfig = temporary.newFolder("forge-config");
@@ -132,12 +134,20 @@ public class VibeConfigFirstRunTest {
         JsonArray modules = new JsonArray();
         modules.add(module("velocity", "Mode", "AACReverse"));
         modules.add(module("bhop", "Mode", "Custom"));
+        modules.add(module("clickgui", "Theme", "Adjust"));
         root.add("modules", modules);
         Files.createDirectories(config.getDirectory().toPath());
         Files.write(new File(config.getDirectory(), "legacy.json").toPath(),
                 root.toString().getBytes(StandardCharsets.UTF_8));
 
         assertTrue(config.load("legacy", manager));
+        ClickGuiModule clickGui = manager.getModule(ClickGuiModule.class);
+        assertEquals(ClickGuiModule.ADJUST_SEPARATED, clickGui.getTheme().getValue());
+        clickGui.getTheme().setValue(ClickGuiModule.ADJUST_COMPACT);
+        assertTrue(config.save("compact", manager));
+        clickGui.getTheme().resetToDefault();
+        assertTrue(config.load("compact", manager));
+        assertEquals(ClickGuiModule.ADJUST_COMPACT, clickGui.getTheme().getValue());
         MultiSelectSetting modes = setting(manager.getModule(VelocityModule.class), "Modes", MultiSelectSetting.class);
         assertTrue(modes.isSelected("AACReverse"));
         assertEquals(1, modes.getValue().size());

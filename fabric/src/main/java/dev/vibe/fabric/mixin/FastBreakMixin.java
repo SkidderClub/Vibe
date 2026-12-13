@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 abstract class FastBreakMixin {
     @org.spongepowered.asm.mixin.injection.Inject(method = "destroyBlock", at = @At("HEAD"))
     private void vibe$breakVoice(BlockPos pos, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> ci) {
+        VibeFabric.DECORATIONS.watchBreak(pos);
         var companion = VibeFabric.MODULES.girlfriend;
         var world = net.minecraft.client.Minecraft.getInstance().level;
         if (world != null && companion.module.active())

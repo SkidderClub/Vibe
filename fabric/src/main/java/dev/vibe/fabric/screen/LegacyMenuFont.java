@@ -16,7 +16,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
@@ -46,6 +45,10 @@ final class LegacyMenuFont {
     private LegacyMenuFont(Font font, int size) {
         this.font = font;
         this.size = size;
+    }
+
+    static LegacyMenuFont arrayFace(int style) {
+        return new LegacyMenuFont(new Font(Font.SANS_SERIF, style, 18), 9);
     }
 
     static LegacyMenuFont asset(String path, int size) {
@@ -108,15 +111,21 @@ final class LegacyMenuFont {
     }
 
     void draw(GuiGraphicsExtractor graphics, String value, float x, float y, int color) {
+        draw(graphics, value, x, y, color, null);
+    }
+
+    void draw(GuiGraphicsExtractor graphics, String value, float x, float y, int color, String baselineSample) {
         if (value.isBlank()) return;
         int guiScale = scale();
         float projectedScale = (float)Math.hypot(graphics.pose().m00(), graphics.pose().m01());
         int rasterScale = Math.clamp(Math.round(guiScale * Math.max(1f, projectedScale)), 1, 12);
         Label label = label(value, rasterScale);
+        // Match the reference line's baseline even for separate gradient glyphs and suffixes.
+        if (baselineSample != null) y += (label.ink.y - label(baselineSample, rasterScale).ink.y) / (float)rasterScale;
         if (label.texture == null) label.upload();
         var pose = graphics.pose().pushMatrix();
         pose.translate(x + label.bearing - 2f / rasterScale, y - 2f / rasterScale).scale(1f / rasterScale);
-        graphics.blit(GuiPipeline.TEXTURED, label.texture, 0, 0, 0, 0, label.pixelWidth, label.pixelHeight,
+        graphics.blit(LegacyMenuPaint.GLYPH, label.texture, 0, 0, 0, 0, label.pixelWidth, label.pixelHeight,
                 label.pixelWidth, label.pixelHeight, color);
         pose.popMatrix();
     }
@@ -194,7 +203,8 @@ final class LegacyMenuFont {
             texture = Identifier.fromNamespaceAndPath("vibe", "menu_font/" + nextTexture++);
             try (NativeImage pixels = new NativeImage(pixelWidth, pixelHeight, false)) {
                 for (int y = 0; y < pixelHeight; y++) for (int x = 0; x < pixelWidth; x++) {
-                    pixels.setPixel(x, y, image.getRGB(x, y) | 0x00ffffff);
+                    int coverage = image.getRGB(x, y) >>> 24;
+                    pixels.setPixel(x, y, coverage * 0x01010101);
                 }
                 var resource = TextureResources.from2dImage(() -> texture.toString(), pixels, sampler);
                 Minecraft.getInstance().getTextureManager().registerProvider(texture, new ExternalTextureProvider(resource));

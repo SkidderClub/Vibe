@@ -22,13 +22,15 @@ import org.lwjgl.input.Keyboard;
 /** Friend roster editor with live in-world skin, armour and held-item preview. */
 public final class FriendEditorGui extends GuiScreen {
     private final FriendEditorModule module;
+    private final GuiScreen parent;
     private final ParticlesRenderer particles = new ParticlesRenderer();
     private GuiTextField name;
     private GuiTextField alias;
     private Friend selected;
     private int left, top, scroll;
 
-    public FriendEditorGui(FriendEditorModule module) { this.module = module; }
+    public FriendEditorGui(FriendEditorModule module) { this.module = module; this.parent = null; }
+    public FriendEditorGui(GuiScreen parent) { this.module = null; this.parent = parent; }
     private float uiScale = 1;
     @Override public void initGui() {
         uiScale = Math.min(1F, Math.min(width / 440F, height / 330F));
@@ -123,8 +125,8 @@ public final class FriendEditorGui extends GuiScreen {
         int wheel = org.lwjgl.input.Mouse.getEventDWheel();
         if (wheel != 0) scroll = Math.max(0, Math.min(Math.max(0, Vibe.getInstance().getFriendManager().getFriends().size() - 5), scroll + (wheel > 0 ? -1 : 1)));
     }
-    @Override protected void keyTyped(char typedChar, int keyCode) throws IOException { if (keyCode == Keyboard.KEY_ESCAPE) { mc.displayGuiScreen(null); return; } if (!name.textboxKeyTyped(typedChar, keyCode)) alias.textboxKeyTyped(typedChar, keyCode); }
-    @Override public void onGuiClosed() { if (module.isEnabled()) module.setEnabled(false); super.onGuiClosed(); }
+    @Override protected void keyTyped(char typedChar, int keyCode) throws IOException { if (keyCode == Keyboard.KEY_ESCAPE) { mc.displayGuiScreen(parent); return; } if (!name.textboxKeyTyped(typedChar, keyCode)) alias.textboxKeyTyped(typedChar, keyCode); }
+    @Override public void onGuiClosed() { if (module != null && module.isEnabled()) module.setEnabled(false); super.onGuiClosed(); }
     @Override public boolean doesGuiPauseGame() { return false; }
     private FriendProfileProvider profiles() {
         return Vibe.getInstance().getExtensions() == null ? null

@@ -13,6 +13,7 @@ import dev.vibe.chatter.ChatterEngine;
 import dev.vibe.fabric.command.FabricCommands;
 import dev.vibe.fabric.command.FabricSettingCommands;
 import dev.vibe.fabric.module.Modules;
+import dev.vibe.fabric.module.VisualModules;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.screen.HudLayout;
@@ -400,6 +401,7 @@ public final class ClientSettings {
                         if (module == modules.visuals.ambience && !settings.has("Effects") && settings.has("Time ticks")) {
                             settings = adaptOldAmbience(settings);
                         }
+                        settings = adaptVisuals(modules.visuals, module, settings);
                         var esp = espModule(modules, module);
                         if (esp != null && !settings.has(esp.modes.label()))
                             settings = adaptEsp(settings, esp);
@@ -495,6 +497,92 @@ public final class ClientSettings {
         }
         adapted.add(esp.modes.label(), modes);
         return adapted;
+    }
+
+    // Session saves retain unknown keys. Check for the new fields first so old values
+    // left in a profile cannot overwrite later edits to the Legacy controls.
+    private static JsonObject adaptVisuals(VisualModules visuals, Module module, JsonObject old) {
+        if (module == visuals.crosshair && old.has("Shape") && !old.has("Style")) {
+            var settings = old.deepCopy();
+            String shape = getString(old, "Shape", "Cross");
+            boolean dynamic = enabled(old, "Movement gap", true);
+            settings.addProperty("Style", switch (shape) {
+                case "Dot", "Circle" -> shape;
+                default -> dynamic ? "Dynamic" : "Cross";
+            });
+            settings.addProperty("Arm Length", getInt(old, "Length", 5));
+            settings.addProperty("Circle Radius", getInt(old, "Length", 5));
+            settings.addProperty("Movement Gap", dynamic);
+            settings.addProperty("Break Circle", enabled(old, "Break circle", true));
+            settings.addProperty("Color", VisualModules.tint(getString(old, "Color", "White")));
+            return settings;
+        }
+        if (module == visuals.blockOverlay.module && old.has("Style") && !old.has("Outline Mode")) {
+            var settings = old.deepCopy();
+            String shape = getString(old, "Style", "Outline");
+            String mode = getString(old, "Color mode", "Static");
+            int color = VisualModules.tint(getString(old, "Color", "Cyan"));
+            int alpha = Math.round(Math.clamp(getInt(old, "Fill opacity", 23), 0, 100) * 255f / 100) << 24;
+            settings.addProperty("Outline", !shape.equals("Fill"));
+            settings.addProperty("Fill", !shape.equals("Outline"));
+            settings.addProperty("Outline Mode", mode);
+            settings.addProperty("Fill Mode", mode);
+            settings.addProperty("Outline Primary Color", color);
+            settings.addProperty("Outline Secondary Color", 0xffb49aff);
+            settings.addProperty("Fill Primary Color", alpha | color & 0xffffff);
+            settings.addProperty("Fill Secondary Color", alpha | 0xb49aff);
+            settings.addProperty("Through Walls", enabled(old, "Through walls", false));
+            settings.addProperty("Outline Width", getInt(old, "Line width", 2));
+            return settings;
+        }
+        if (module == visuals.cosmetics && !old.has("Cosmetics") && (old.has("China Hat") || old.has("Trail"))) {
+            var settings = old.deepCopy();
+            var effects = new JsonArray();
+            if (enabled(old, "China Hat", true)) effects.add("China Hat");
+            if (enabled(old, "Trail", false)) effects.add("Trail");
+            if (enabled(old, "Jump circle", false)) effects.add("Jump Circle");
+            if (enabled(old, "Target circle", false)) effects.add("Killaura Circle");
+            if (enabled(old, "Footprints", false)) effects.add("Footprints");
+            if (enabled(old, "Landing dust", false)) effects.add("Landing Dust");
+            settings.add("Cosmetics", effects);
+            settings.addProperty("Hat Follow Head Pitch", enabled(old, "Follow head pitch", true));
+            settings.addProperty("Primary Color", VisualModules.tint(getString(old, "Color", "Rose")));
+            return settings;
+        }
+        if (module == visuals.cute && !old.has("Color Preset") && (old.has("Heart trail") || old.has("Bed burst"))) {
+            var settings = old.deepCopy();
+            settings.addProperty("Hearts", enabled(old, "Heart trail", true));
+            settings.addProperty("Bed Burst", enabled(old, "Bed burst", true));
+            String color = getString(old, "Color", "Love");
+            settings.addProperty("Color Preset", color.equals("Love") ? "Love" : "Custom");
+            if (!color.equals("Love")) {
+                settings.addProperty("Primary Color", VisualModules.tint(color));
+                settings.addProperty("Secondary Color", VisualModules.tint(color));
+            }
+            return settings;
+        }
+        return old;
+    }
+
+    private static boolean enabled(JsonObject settings, String label, boolean fallback) {
+        String value = getString(settings, label, Boolean.toString(fallback));
+        return "On".equalsIgnoreCase(value) || Boolean.parseBoolean(value);
+    }
+
+    private static void migrateVisualProperties(VisualModules visuals, Module module, Properties data, String... names) {
+        String prefix = module.key() + ".";
+        var old = new JsonObject();
+        for (String name : names) {
+            String value = data.getProperty(prefix + Modules.key(name));
+            if (value != null) old.addProperty(name, value);
+        }
+        var migrated = adaptVisuals(visuals, module, old);
+        if (migrated == old) return;
+        for (Option option : module.options()) {
+            if (!migrated.has(option.label())) continue;
+            readOption(option, migrated.get(option.label()));
+            data.setProperty(prefix + Modules.key(option.label()), option.value());
+        }
     }
 
     private static JsonObject adaptOldAmbience(JsonObject old) {
@@ -681,6 +769,13 @@ public final class ClientSettings {
             String former = data.getProperty("break_progress." + key);
             if (former != null) data.putIfAbsent("breakprogress." + key, former);
         }
+        var visuals = modules.visuals;
+        migrateVisualProperties(visuals, visuals.crosshair, data, "Shape", "Style", "Color", "Length", "Movement gap", "Break circle");
+        migrateVisualProperties(visuals, visuals.blockOverlay.module, data, "Style", "Outline Mode", "Color",
+                "Color mode", "Line width", "Fill opacity", "Through walls");
+        migrateVisualProperties(visuals, visuals.cosmetics, data, "Cosmetics", "China Hat", "Trail", "Jump circle",
+                "Landing dust", "Footprints", "Target circle", "Follow head pitch", "Color");
+        migrateVisualProperties(visuals, visuals.cute, data, "Color Preset", "Heart trail", "Bed burst", "Color");
         if (!data.containsKey("ambience.effects") && data.containsKey("ambience.time_ticks")) {
             JsonObject old = new JsonObject();
             for (String label : List.of("Time", "Time ticks", "Weather", "Weather mode", "Fog", "Fog color mode", "Fog color", "Fog fade color",

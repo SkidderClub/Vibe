@@ -51,4 +51,70 @@ public class ClientSettingsTest {
         assertEquals("Low",restored.gta8.graphics.getValue());
         assertEquals("Corners", restored.chests.chest.boxStyle.value());
     }
+
+    @Test public void keepsFabricVisualPreferencesAcrossLegacyPortAndResave() throws Exception {
+        var directory = temporary.getRoot().toPath();
+        Files.writeString(directory.resolve("session.json"), """
+                {"sessionVersion":1,"modules":[
+                  {"id":"CustomCrosshair","settings":{"Shape":"Cross","Movement gap":true,
+                    "Length":11,"Color":"#aa1122","Cooldown Indicator":false}},
+                  {"id":"BlockOverlay","settings":{"Style":"Both","Color":"Mint","Color mode":"Fade",
+                    "Through walls":true,"Fill opacity":50,"Line width":3}},
+                  {"id":"CustomCosmetics","settings":{"China Hat":false,"Trail":true,"Target circle":true}},
+                  {"id":"Cute Visuals","settings":{"Heart trail":false,"Bed burst":true,"Color":"Violet"}}
+                ]}
+                """);
+        var store = new ClientSettings(directory, new dev.vibe.fabric.screen.HudLayout());
+        var modules = new Modules();
+        store.load(modules);
+        var visual = modules.visuals;
+        assertTrue(visual.hair.style.is("Dynamic"));
+        assertEquals(11, visual.hair.length.getInt());
+        assertEquals(0xffaa1122, visual.hair.color.getArgb());
+        assertFalse(visual.crosshairCooldown.on());
+        assertTrue(visual.blockOverlay.outline.isEnabled());
+        assertTrue(visual.blockOverlay.fill.isEnabled());
+        assertTrue(visual.blockOverlay.throughWalls.isEnabled());
+        assertEquals(0x8074eec7, visual.blockOverlay.fillPrimary.getArgb());
+        assertEquals(3, visual.blockOverlay.outlineWidth.getInt());
+        assertFalse(visual.effects.active("China Hat"));
+        assertTrue(visual.effects.active("Trail"));
+        assertTrue(visual.effects.active("Killaura Circle"));
+        assertFalse(visual.particles.hearts.isEnabled());
+        assertTrue(visual.particles.bedBurst.isEnabled());
+        assertTrue(visual.particles.colorPreset.is("Custom"));
+        visual.hair.style.setValue("Circle");
+        visual.hair.color.setValue(0xa0113344);
+        visual.effects.effects.toggle("Trail");
+        store.save(modules);
+        var restored = new Modules();
+        store.load(restored);
+        assertTrue(restored.visuals.hair.style.is("Circle"));
+        assertEquals(0xa0113344, restored.visuals.hair.color.getArgb());
+        assertFalse(restored.visuals.effects.active("Trail"));
+        assertFalse(restored.visuals.crosshairCooldown.on());
+    }
+
+    @Test public void mapsOldPropertiesAndUpdatesHiddenList() throws Exception {
+        var directory = temporary.getRoot().toPath();
+        Files.writeString(directory.resolve("client.properties"), """
+                customcrosshair.shape=Dot
+                customcrosshair.color=Amber
+                customcosmetics.china_hat=Off
+                customcosmetics.jump_circle=On
+                cute_visuals.heart_trail=Off
+                """);
+        var modules = new Modules();
+        new ClientSettings(directory, new dev.vibe.fabric.screen.HudLayout()).load(modules);
+        var visual = modules.visuals;
+        assertTrue(visual.hair.style.is("Dot"));
+        assertEquals(0xffffce72, visual.hair.color.getArgb());
+        assertFalse(visual.effects.active("China Hat"));
+        assertTrue(visual.effects.active("Jump Circle"));
+        assertFalse(visual.particles.hearts.isEnabled());
+        modules.toggleArrayVisibility(visual.crosshair);
+        assertFalse(modules.arrayVisible(visual.crosshair));
+        modules.toggleArrayVisibility(visual.crosshair);
+        assertTrue(modules.arrayVisible(visual.crosshair));
+    }
 }

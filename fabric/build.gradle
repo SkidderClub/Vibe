@@ -154,6 +154,7 @@ sourceSets.main.java {
     include 'dev/vibe/setting/ModeSetting.java', 'dev/vibe/setting/BooleanSetting.java', 'dev/vibe/setting/ColorSetting.java'
     include 'dev/vibe/setting/StringSetting.java'
     include 'dev/vibe/ambience/AmbienceSettings.java'
+    include 'dev/vibe/hitmarker/HitParticleSettings.java'
     include 'dev/vibe/ambience/FogSettings.java', 'dev/vibe/ui/VisualPalette.java'
     include 'dev/vibe/ui/ScrollbarDrag.java'
     include 'dev/vibe/hud/OverlaySettings.java', 'dev/vibe/hud/HealthColorGrading.java', 'dev/vibe/hud/TargetHudSettings.java'

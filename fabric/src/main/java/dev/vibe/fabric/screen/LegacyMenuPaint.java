@@ -13,8 +13,18 @@ import net.minecraft.resources.Identifier;
 
 final class LegacyMenuPaint {
     private static final long START = System.nanoTime();
+    // Two 12-bit tiles hold millisecond time. The fractional UVs remain exactly
+    // representable even when the upper bits also carry the HUD corner radius.
+    private static final int CLOCK_SIDE = 4096;
+    private static int clock(int seed) {
+        long offset = 137L * seed * 1000 / 60;
+        return Math.floorMod((System.nanoTime() - START) / 1_000_000L + offset, CLOCK_SIDE * CLOCK_SIDE);
+    }
+
     private static final Identifier QUAD = Identifier.fromNamespaceAndPath("vibe", "branding/ghost-static.png");
     private static final Identifier SHADER = Identifier.fromNamespaceAndPath("vibe", "menu/glass");
+    static final GuiPipeline GLYPH = GuiPipeline.of(() -> pipeline("glyph", null,
+            Identifier.fromNamespaceAndPath("vibe", "menu/glyph")));
     private static final GuiPipeline GLASS = GuiPipeline.of(() -> pipeline("glass", null));
     private static final GuiPipeline FROSTED = GuiPipeline.of(() -> pipeline("glass_frosted", "FROSTED"));
     private static final GuiPipeline HUD_LAVA = GuiPipeline.of(() -> pipeline("hud_lava", "HUD_LAVA"));
@@ -34,7 +44,7 @@ final class LegacyMenuPaint {
     private static RenderPipeline pipeline(String name, String variant, Identifier shader) {
         var builder = RenderPipeline.builder()
             .withLocation(Identifier.fromNamespaceAndPath("vibe", "menu/" + name))
-            .withVertexShader("core/position_tex_color")
+            .withVertexShader(shader.equals(SHADER) ? SHADER : Identifier.withDefaultNamespace("core/position_tex_color"))
             .withFragmentShader(shader)
             .withBindGroupLayout(BindGroupLayouts.PROJECTION)
             .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
@@ -100,9 +110,9 @@ final class LegacyMenuPaint {
             if (!lava) return;
         }
         // Encode radius, scale and clock in the integer UV tiles. Alpha remains available for transitions.
-        int frame = Math.floorMod((System.nanoTime() - START) / 16_666_667L + 137L * seed, 57600);
-        float u = frame % 240 + 240 * (Math.clamp(radius, 0, 31) % 8) + .25f;
-        float v = frame / 240 + 240 * (Math.clamp(radius, 0, 31) / 8) + .25f;
+        int frame = clock(seed);
+        float u = frame % CLOCK_SIDE + CLOCK_SIDE * (Math.clamp(radius, 0, 31) % 8) + .25f;
+        float v = frame / CLOCK_SIDE + CLOCK_SIDE * (Math.clamp(radius, 0, 31) / 8) + .25f;
         int color = ClickThemeDesign.alpha(accent, scale | (Math.round(Math.clamp(opacity, 0f, 1f) * 15) << 4));
         graphics.blit(inWorld ? WAX : lava ? HUD_LAVA : HUD_GLASS, QUAD, x, y, u * (2 * w), v * (2 * h), w, h, w, h, 2 * w, 2 * h, color);
     }
@@ -123,9 +133,9 @@ final class LegacyMenuPaint {
         // GUI pipelines have no per-widget uniforms. Keep each quad's local UVs
         // in the middle half of a tile, and carry the wall clock in its tile indices.
         // Minecraft's GameTime uniform stops at the title screen and in paused worlds.
-        int frame = (int)(((System.nanoTime() - START) / 16_666_667L) % 57600);
-        float u = frame % 240 + .25f;
-        float v = frame / 240 + .25f;
+        int frame = clock(0);
+        float u = frame % CLOCK_SIDE + .25f;
+        float v = frame / CLOCK_SIDE + .25f;
         if (MenuCompositor.inside()) MenuCompositor.placeGlass(graphics, FROSTED, x, y, w, h, u, v, color);
         else graphics.blit(GLASS, QUAD, x, y, u * (2 * w), v * (2 * h), w, h, w, h, 2 * w, 2 * h, color);
         if (rect != null) MenuCompositor.endWindow(graphics);

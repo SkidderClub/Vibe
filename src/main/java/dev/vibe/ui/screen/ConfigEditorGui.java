@@ -19,6 +19,7 @@ import org.lwjgl.input.Mouse;
 /** Searchable profile manager with creator/audit metadata. */
 public final class ConfigEditorGui extends GuiScreen {
     private final ConfigEditorModule module;
+    private final GuiScreen parent;
     private final ParticlesRenderer particles = new ParticlesRenderer();
     private final List<String> configs = new ArrayList<String>();
     private GuiTextField name;
@@ -31,7 +32,12 @@ public final class ConfigEditorGui extends GuiScreen {
     private static boolean loadWithKeybinds;
     private static boolean loadWithVisuals = true;
 
-    public ConfigEditorGui(ConfigEditorModule module) { this.module = module; }
+    public ConfigEditorGui(ConfigEditorModule module) { this.module = module; this.parent = null; }
+    public ConfigEditorGui(GuiScreen parent, boolean onlineTab) {
+        this.module = null;
+        this.parent = parent;
+        this.onlineTab = onlineTab;
+    }
 
     private float uiScale = 1;
     @Override public void initGui() {
@@ -47,6 +53,7 @@ public final class ConfigEditorGui extends GuiScreen {
         name.setMaxStringLength(48);
         name.setEnableBackgroundDrawing(false);
         refresh();
+        if (onlineTab) refreshOnline(false);
     }
 
     private void refresh() {
@@ -243,7 +250,7 @@ public final class ConfigEditorGui extends GuiScreen {
     }
 
     @Override protected void keyTyped(char typedChar, int keyCode) throws IOException {
-        if (keyCode == Keyboard.KEY_ESCAPE) { mc.displayGuiScreen(null); return; }
+        if (keyCode == Keyboard.KEY_ESCAPE) { mc.displayGuiScreen(parent); return; }
         if (search.isFocused()) search.textboxKeyTyped(typedChar, keyCode); else name.textboxKeyTyped(typedChar, keyCode);
     }
     @Override public void onGuiClosed() { request++; fetching = false; if (module != null && module.isEnabled()) module.setEnabled(false); super.onGuiClosed(); }

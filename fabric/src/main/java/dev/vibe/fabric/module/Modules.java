@@ -55,8 +55,17 @@ public final class Modules {
         };
     }
 
+    private String hiddenNames = "";
+    private java.util.Set<String> hiddenKeys = java.util.Set.of();
+
     public boolean arrayVisible(Module module) {
-        return !List.of(hiddenArray.value().split(",")).contains(module.key());
+        String names = hiddenArray.value();
+        if (names.isEmpty()) return true;
+        if (!names.equals(hiddenNames)) {
+            hiddenKeys = java.util.Set.copyOf(List.of(names.split(",")));
+            hiddenNames = names;
+        }
+        return !hiddenKeys.contains(module.key());
     }
 
     public void toggleArrayVisibility(Module module) {
