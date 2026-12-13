@@ -1454,7 +1454,9 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             });
             context.waitTicks(10);
             session.getServer().runCommand("setblock 30 -60 33 minecraft:stone");
-            context.waitTicks(20);
+            var obstruction = new net.minecraft.core.BlockPos(30, -60, 33);
+            context.waitFor(c -> c.level.getBlockState(obstruction).is(net.minecraft.world.level.block.Blocks.STONE), 120);
+            session.getConnection().waitForChunksRender();
             verifyChamsDepth(context.takeScreenshot("vibe-chams-depth"));
             context.runOnClient(client -> {
                 var esp = VibeFabric.MODULES.players;
@@ -1517,12 +1519,14 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         try {
             var image = javax.imageio.ImageIO.read(screenshot.toFile());
             int exposed = 0, hidden = 0;
+            // The one-block wall covers the legs but leaves the upper body visible.
+            int split = image.getHeight() * 60 / 100;
             for (int y = image.getHeight() * 45 / 100; y < image.getHeight() * 74 / 100; y++) {
                 for (int x = image.getWidth() * 46 / 100; x < image.getWidth() * 54 / 100; x++) {
                     int color = image.getRGB(x,y);
                     int red = color >> 16 & 255, green = color >> 8 & 255, blue = color & 255;
-                    if (green > 215 && red < 55 && blue > 32 && blue < 115) exposed++;
-                    if (red > 215 && green < 90 && blue > 45 && blue < 135) hidden++;
+                    if (y < split && green > 215 && red < 55 && blue > 32 && blue < 115) exposed++;
+                    if (y >= split && red > 215 && green < 90 && blue > 45 && blue < 135) hidden++;
                 }
             }
             if (exposed < 40 || hidden < 40)

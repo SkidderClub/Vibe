@@ -319,6 +319,17 @@ fabricApi {
     }
 }
 
+tasks.named('runClientGameTest') {
+    // The test window is hidden. At Dynamic FPS's 1 FPS cap, game ticks can
+    // advance past a screenshot before Sodium has drawn the updated chunk.
+    def fpsConfig = layout.buildDirectory.file('run/clientGameTest/config/dynamic_fps.json')
+    doFirst {
+        def config = fpsConfig.get().asFile
+        config.parentFile.mkdirs()
+        config.text = '{"enabled":false}'
+    }
+}
+
 tasks.named('processGametestResources') {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand(version: project.version) }
