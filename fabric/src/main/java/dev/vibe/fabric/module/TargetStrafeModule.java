@@ -14,7 +14,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -120,9 +119,6 @@ public final class TargetStrafeModule {
         float[] keys = OrbitSteering.analogKeys(vec[0], vec[1], yaw);
         boolean jump = player.input.keyPresses.jump() || shouldAutoJump(player, vec, flying);
         MoveFix.setForcedMovement(OWNER, keys[0], keys[1], jump);
-        Input orig = player.input.keyPresses;
-        player.input.keyPresses = new Input(keys[0] > 0.2f, keys[0] < -0.2f,
-                keys[1] > 0.2f, keys[1] < -0.2f, jump, orig.shift(), orig.sprint());
     }
 
     public void tick(Minecraft client) {

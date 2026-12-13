@@ -8,6 +8,9 @@ import java.util.function.Predicate;
 
 /** Legacy inventory assignments without the Minecraft item dependencies. */
 public final class InventorySlots<T extends Enum<T>> {
+    // Keep the entire Legacy bin (40..63) stable in saved layouts.
+    public static final int OFFHAND = 64;
+    private static boolean bin(int slot) { return slot >= 40 && slot < OFFHAND; }
     public static final String MUSIC_RULE_VERSION = "music-rules=1;";
     private final Map<Integer, T> entries = new LinkedHashMap<>();
     private final Predicate<T> repeatable;
@@ -22,7 +25,7 @@ public final class InventorySlots<T extends Enum<T>> {
             if (pair.length != 2) continue;
             try {
                 int slot = Integer.parseInt(pair[0]);
-                if (slot >= 0 && slot <= 63) layout.entries.put(slot, Enum.valueOf(type, pair[1]));
+                if (slot >= 0 && slot <= OFFHAND) layout.entries.put(slot, Enum.valueOf(type, pair[1]));
             } catch (IllegalArgumentException ignored) { }
         }
         return layout;
@@ -40,25 +43,25 @@ public final class InventorySlots<T extends Enum<T>> {
     public T get(int slot) { return entries.get(slot); }
 
     public void set(int slot, T type) {
-        if (slot < 0 || slot > 63) return;
+        if (slot < 0 || slot > OFFHAND) return;
         if (type == null) entries.remove(slot);
         else {
             Iterator<Map.Entry<Integer, T>> iterator = entries.entrySet().iterator();
             while (iterator.hasNext()) {
                 Map.Entry<Integer, T> entry = iterator.next();
                 if (entry.getKey() != slot && entry.getValue() == type
-                        && (!repeatable.test(type) || slot >= 40 || entry.getKey() >= 40)) iterator.remove();
+                        && (!repeatable.test(type) || bin(slot) || bin(entry.getKey()))) iterator.remove();
             }
             entries.put(slot, type);
         }
-        if (slot >= 40) normalizeBin();
+        normalizeBin();
     }
 
     public boolean isAssigned(T type) { return type != null && entries.containsValue(type); }
 
     public boolean isDropType(T type) {
         for (Map.Entry<Integer, T> entry : entries.entrySet())
-            if (entry.getKey() >= 40 && entry.getValue() == type) return true;
+            if (bin(entry.getKey()) && entry.getValue() == type) return true;
         return false;
     }
 
@@ -72,7 +75,7 @@ public final class InventorySlots<T extends Enum<T>> {
 
     public int getDropBinSize() {
         int count = 0;
-        for (int slot : entries.keySet()) if (slot >= 40) count++;
+        for (int slot : entries.keySet()) if (bin(slot)) count++;
         return Math.min(24, count + 1);
     }
 
@@ -86,6 +89,7 @@ public final class InventorySlots<T extends Enum<T>> {
     }
 
     public static int toContainerSlot(int slot) {
+        if (slot == OFFHAND) return 45;
         if (slot >= 0 && slot <= 8) return slot + 36;
         if (slot >= 9 && slot <= 35) return slot;
         if (slot >= 36 && slot <= 39) return slot - 31;

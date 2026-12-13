@@ -25,6 +25,19 @@ public final class VisualOverlay {
         if (OPTIONS.crosshairDynamic.on()) gap += (int)Math.min(5, client.player.getDeltaMovement().horizontalDistance() * 14);
         if (OPTIONS.crosshairOutline.on()) drawHair(graphics, x, y, gap, length, thickness + 2, 0xcb000000);
         drawHair(graphics, x, y, gap, length, thickness, color);
+        if (OPTIONS.crosshairCooldown.on()) {
+            float partial = graphics.deltaTracker().getGameTimeDeltaPartialTick(false);
+            float attack = client.player.getAttackStrengthScale(partial);
+            float item = client.player.getCooldowns().getCooldownPercent(client.player.getMainHandItem(), partial);
+            float ready = Math.clamp(Math.min(attack, 1 - item), 0f, 1f);
+            if (ready < 1f) {
+                int top = y + gap + length + thickness + 4;
+                if (OPTIONS.crosshairBreak.on() && client.gameMode != null && client.gameMode.isDestroying()) top += 5;
+                graphics.fill(x - 10, top - 1, x + 10, top + 3, 0xb0000000);
+                graphics.fill(x - 9, top, x + 9, top + 2, 0x55ffffff);
+                graphics.fill(x - 9, top, x - 9 + Math.round(18 * ready), top + 2, color);
+            }
+        }
         if (OPTIONS.crosshairBreak.on() && client.gameMode != null && client.gameMode.isDestroying()) {
             float amount = Math.clamp(((DestroyProgressAccess)client.gameMode).vibe$progress(), 0f, 1f);
             int steps = Math.round(amount * 36);

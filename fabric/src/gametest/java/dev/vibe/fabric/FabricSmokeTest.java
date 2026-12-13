@@ -3,6 +3,10 @@ package dev.vibe.fabric;
 import com.mojang.authlib.GameProfile;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.screen.HudEditor;
+import dev.vibe.fabric.module.InventoryEditor.Type;
+import dev.vibe.inventory.InventorySlots;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
 import dev.vibe.fabric.screen.VibeMultiplayer;
 import net.minecraft.client.input.KeyEvent;
 import dev.vibe.fabric.rotation.MoveFix;
@@ -305,6 +309,18 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x + 177 * scale, y + 142 * scale, right), false);
             if (VibeFabric.MODULES.inventoryEditor.layout().get(0) != null)
                 throw new AssertionError("Inventory Editor did not clear the hotbar slot");
+            var chest = new net.minecraft.client.input.MouseButtonEvent(x + 402 * scale, y + 69 * scale, down);
+            for (Type expected : new Type[] {Type.CHESTPLATE, Type.ELYTRA, null}) {
+                screen.mouseClicked(chest, false);
+                if (VibeFabric.MODULES.inventoryEditor.layout().get(37) != expected)
+                    throw new AssertionError("Unexpected chest rule, expected " + expected);
+            }
+            screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x + 22 * scale, y + 71 * scale, down), false);
+            screen.mouseReleased(new net.minecraft.client.input.MouseButtonEvent(x + 179 * scale, y + 192 * scale, down));
+            var assigned = VibeFabric.MODULES.inventoryEditor.layout();
+            if (assigned.get(InventorySlots.OFFHAND) != Type.SWORD || assigned.isDropType(Type.SWORD))
+                throw new AssertionError("Offhand rule collided with drop bin");
+            screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x + 179 * scale, y + 192 * scale, right), false);
         });
         context.takeScreenshot("vibe-inventory-editor");
         context.runOnClient(client -> client.gui.screen().onClose());
@@ -533,6 +549,31 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 if (!MoveFix.request(client.player, "vibe-test", 1, 90, 12)) throw new AssertionError("Rotation request was refused");
                 if (MoveFix.angles(client.player).yaw() != 90 || client.player.getYRot() != 0)
                     throw new AssertionError("Rotation request changed the local camera");
+                var player = client.player;
+                var previousKeys = player.input.keyPresses;
+                var velocity = player.getDeltaMovement();
+                boolean sprint = player.isSprinting();
+                String correction = VibeFabric.MODULES.correction.value();
+                try {
+                    VibeFabric.MODULES.correction.set("Silent");
+                    player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                    player.setSprinting(true);
+                    player.jumpFromGround();
+                    if (player.getDeltaMovement().x > -.19 || Math.abs(player.getDeltaMovement().z) > .001)
+                        throw new AssertionError("Sprint jump did not follow the requested yaw");
+                    MoveFix.setForcedMovement("vibe-test", 1, 0, true);
+                    MoveFix.applyForcedKeys(player);
+                    var vector = MoveFix.movement(player, net.minecraft.world.phys.Vec2.ZERO);
+                    var keys = MoveFix.input(player, player.input.keyPresses);
+                    if (!keys.forward() || !keys.jump() || Math.abs(vector.x + 1) > .001 || Math.abs(vector.y) > .001)
+                        throw new AssertionError("Forced input did not use the requested yaw exactly once");
+                } finally {
+                    MoveFix.clearForcedMovement("vibe-test");
+                    player.input.keyPresses = previousKeys;
+                    player.setSprinting(sprint);
+                    player.setDeltaMovement(velocity);
+                    VibeFabric.MODULES.correction.set(correction);
+                }
             });
             context.waitTicks(20);
             context.takeScreenshot("vibe-world-esp");
@@ -1407,6 +1448,53 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 esp.effects.chams("Players",true).getColor().setHex("#FF5B6EBF");
                 esp.modes.set("3D");
                 esp.module.enabled().set("Off");
+            });
+            session.getServer().runCommand("gamemode survival @p");
+            session.getServer().runCommand("item replace entity @p armor.chest with minecraft:iron_chestplate");
+            session.getServer().runCommand("item replace entity @p inventory.0 with minecraft:elytra");
+            session.getServer().runCommand("item replace entity @p inventory.1 with minecraft:shield");
+            context.waitFor(c -> c.player.getInventory().getItem(10).is(Items.SHIELD), 160);
+            var editor = VibeFabric.MODULES.inventoryEditor;
+            var oldLayout = context.computeOnClient(c -> editor.layout());
+            var manager = VibeFabric.MODULES.world.inventory;
+            context.runOnClient(c -> {
+                var layout = editor.layout();
+                layout.set(InventorySlots.OFFHAND, Type.SHIELD);
+                layout.set(37, Type.ELYTRA);
+                editor.save(layout);
+                manager.imMode.set("Vanilla");
+                manager.inventoryManager.enabled().set("On");
+            });
+            context.waitFor(c -> c.player.getOffhandItem().is(Items.SHIELD)
+                    && c.player.inventoryMenu.getSlot(6).getItem().is(Items.ELYTRA), 160);
+            context.waitTicks(8);
+            context.runOnClient(c -> {
+                if (!c.player.inventoryMenu.getCarried().isEmpty() || !c.player.getInventory().getItem(9).is(Items.IRON_CHESTPLATE))
+                    throw new AssertionError("Chest swap did not return the previous armor");
+                manager.inventoryManager.enabled().set("Off");
+                manager.imMode.set("OpenInv");
+                editor.save(oldLayout);
+                var box = new ItemStack(Items.SHULKER_BOX);
+                var slots = net.minecraft.core.NonNullList.withSize(27, ItemStack.EMPTY);
+                slots.set(0, new ItemStack(Items.DIAMOND, 12));
+                slots.set(26, new ItemStack(Items.GOLD_INGOT, 32));
+                box.set(net.minecraft.core.component.DataComponents.CONTAINER,
+                        net.minecraft.world.item.component.ItemContainerContents.fromItems(slots));
+                VibeFabric.MODULES.visuals.shulkerPreview.enabled().set("On");
+                if (!(net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent.create(
+                        box.getTooltipImage().orElseThrow()) instanceof dev.vibe.fabric.render.ShulkerPreview))
+                    throw new AssertionError("Shulker tooltip not installed");
+                c.gui.setScreen(new net.minecraft.client.gui.screens.Screen(net.minecraft.network.chat.Component.empty()) {
+                    @Override public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor g) {
+                        g.setTooltipForNextFrame(font, box, width / 4, height / 2);
+                    }
+                });
+            });
+            context.waitTicks(3);
+            context.takeScreenshot("vibe-shulker-preview");
+            context.runOnClient(c -> {
+                c.gui.setScreen(null);
+                VibeFabric.MODULES.visuals.shulkerPreview.enabled().set("Off");
             });
         }
     }

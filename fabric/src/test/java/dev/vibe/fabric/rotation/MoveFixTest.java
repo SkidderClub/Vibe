@@ -7,6 +7,13 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class MoveFixTest {
+    @Test public void silentKeysMatchLegacyGridAtReducedSpeed() {
+        assertEquals(new Vec2(0, 1), MoveFix.closestKeys(new Vec2(0, .3f), 0, 25));
+        assertEquals(new Vec2(1, 1), MoveFix.closestKeys(new Vec2(0, .3f), 0, 35));
+        for (int yaw = -360; yaw <= 360; yaw++)
+            assertNotEquals(Vec2.ZERO, MoveFix.closestKeys(new Vec2(.3f, .3f), 0, yaw));
+    }
+
     @Test public void adjacentYawStaysContinuousAcrossBoundary() {
         assertEquals(181f, RotationMath.nearest(-179f, 179f), 0);
         assertEquals(721f, RotationMath.nearest(1f, 719f), 0);

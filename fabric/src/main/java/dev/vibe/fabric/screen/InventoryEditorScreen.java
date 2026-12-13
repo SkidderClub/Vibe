@@ -70,12 +70,20 @@ public final class InventoryEditorScreen extends Screen {
             for (int i = 0; i < 27; i++) slot(graphics, 170 + i % 9 * SLOT, 60 + i / 9 * SLOT, 9 + i, mx, my);
             text(graphics, "HOTBAR", 170, 123, SkeetToolPaint.MUTED);
             for (int i = 0; i < 9; i++) slot(graphics, 170 + i * SLOT, 135, i, mx, my);
+            SkeetToolPaint.panel(graphics, font, 166, 164, 188, 46, "Offhand");
+            slot(graphics, 170, 184, InventorySlots.OFFHAND, mx, my);
+            Type hand = layout.get(InventorySlots.OFFHAND);
+            text(graphics, hand == null ? "Drag an item here" : hand.label(), 194, 189, SkeetToolPaint.MUTED);
             for (int index = 0; index < ARMOR.length; index++) {
                 int x = 364 + index * 30;
-                boolean active = layout.get(36 + index) == ARMOR[index];
+                Type worn = layout.get(36 + index);
+                boolean active = worn != null;
                 SkeetToolPaint.row(graphics, x, 60, 18, 18, active, inside(mx, my, x, 60, 18, 18));
-                if (active) icon(graphics, ARMOR[index], x + 1, 61);
-                text(graphics, ARMOR_LABELS[index], x + 7, 82, SkeetToolPaint.MUTED);
+                if (active) icon(graphics, worn, x + 1, 61);
+                text(graphics, worn == Type.ELYTRA ? "E" : ARMOR_LABELS[index], x + 7, 82, SkeetToolPaint.MUTED);
+                if (inside(mx, my, x, 60, 18, 18))
+                    graphics.setTooltipForNextFrame(Component.literal((active ? worn.label() : "None") +
+                            " → " + (nextArmor(index) == null ? "None" : nextArmor(index).label())), mouseX, mouseY);
             }
             text(graphics, "DROP BIN", 364, 101, 0xffff8799);
             int bin = layout.getDropBinSize();
@@ -117,6 +125,12 @@ public final class InventoryEditorScreen extends Screen {
         return type.ordinal() < Type.HELMET.ordinal() && (type.repeatable() || !layout.isAssigned(type));
     }
 
+    private Type nextArmor(int index) {
+        Type current = layout.get(36 + index);
+        if (current == null) return ARMOR[index];
+        return current == Type.CHESTPLATE ? Type.ELYTRA : null;
+    }
+
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         int mx = localX(event.x()), my = localY(event.y());
         if (event.buttonInfo().isLeftMouse()) {
@@ -128,7 +142,7 @@ public final class InventoryEditorScreen extends Screen {
             }
             for (int i = 0; i < ARMOR.length; i++) {
                 if (!inside(mx, my, 364 + i * 30, 60, 18, 18)) continue;
-                set(36 + i, layout.get(36 + i) == ARMOR[i] ? null : ARMOR[i]);
+                set(36 + i, nextArmor(i));
                 return true;
             }
         }
@@ -153,6 +167,7 @@ public final class InventoryEditorScreen extends Screen {
     }
 
     private int slotAt(int x, int y) {
+        if (inside(x, y, 170, 184, 18, 18)) return InventorySlots.OFFHAND;
         for (int i = 0; i < 27; i++) if (inside(x, y, 170 + i % 9 * SLOT, 60 + i / 9 * SLOT, 18, 18)) return 9 + i;
         for (int i = 0; i < 9; i++) if (inside(x, y, 170 + i * SLOT, 135, 18, 18)) return i;
         for (int i = 0; i < layout.getDropBinSize(); i++)

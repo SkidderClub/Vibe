@@ -14,6 +14,7 @@ public final class VisualModules {
     public final Module aspectRatio = visual("Aspect Ratio", "Change world proportions independently of the HUD and first-person hand",
             ratio, customRatio, aspectHand);
 
+    public final Module shulkerPreview = visual("Shulker Preview", "Show all 27 slots when hovering over a shulker box.");
     public final Option crosshairMode = Option.choice("Shape", "Cross", "Cross", "Dot", "Circle", "Chevron");
     public final Option crosshairColor = color("White");
     public final Option crosshairLength = Option.number("Length", 5, 2, 20, 1);
@@ -22,8 +23,9 @@ public final class VisualModules {
     public final Option crosshairOutline = Option.toggle("Outline", true);
     public final Option crosshairDynamic = Option.toggle("Movement gap", true);
     public final Option crosshairBreak = Option.toggle("Break circle", true);
+    public final Option crosshairCooldown = Option.toggle("Cooldown Indicator", true);
     public final Module crosshair = visual("CustomCrosshair", "Draw a configurable crosshair and mining indicator.",
-            crosshairMode, crosshairColor, crosshairLength, crosshairGap, crosshairThickness, crosshairOutline, crosshairDynamic, crosshairBreak);
+            crosshairMode, crosshairColor, crosshairLength, crosshairGap, crosshairThickness, crosshairOutline, crosshairDynamic, crosshairBreak, crosshairCooldown);
 
     public final Paint blockOverlay = new Paint("BlockOverlay", "Highlight the shape of the block under the crosshair.", "Cyan", false);
     public final Paint bedEsp = new Paint("BedESP", "Highlight nearby beds in loaded chunks.", "Rose", true);

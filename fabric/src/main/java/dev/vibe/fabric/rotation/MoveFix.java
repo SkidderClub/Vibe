@@ -92,6 +92,14 @@ public final class MoveFix {
         return hasForcedMovement() && forcedMove.jump();
     }
 
+    public static void applyForcedKeys(LocalPlayer source) {
+        Vec2 v = forcedVector();
+        if (v == null || source != player || VibeFabric.CAMERA.flying()) return;
+        Input old = source.input.keyPresses;
+        source.input.keyPresses = new Input(v.y > .2f, v.y < -.2f, v.x > .2f, v.x < -.2f,
+                forcedJump(), old.shift(), old.sprint());
+    }
+
     public static void tick(Minecraft client) {
         tick++;
         if (player != client.player || client.level == null || client.player == null || client.player.isPassenger()
@@ -170,6 +178,9 @@ public final class MoveFix {
 
     public static Vec2 movement(LocalPlayer source, Vec2 input) {
         float camera = source.getYRot(), requested = angles(source).yaw();
+        // Forced vectors are already in the requested yaw frame.
+        if (source == player && hasForcedMovement() && !VibeFabric.CAMERA.flying())
+            return rebase(forcedVector(), requested, camera);
         if (camera == requested || input.equals(Vec2.ZERO)) return input;
         return switch (VibeFabric.MODULES.correction.value()) {
             case "Direct" -> rebase(input, requested, camera);
@@ -183,6 +194,7 @@ public final class MoveFix {
     }
 
     public static Input input(LocalPlayer source, Input original) {
+        if (source == player && hasForcedMovement()) return original;
         float camera = source.getYRot(), requested = angles(source).yaw();
         if (camera == requested || !"Silent".equals(VibeFabric.MODULES.correction.value())) return original;
         return correctedInput(original, camera, requested);
@@ -197,12 +209,17 @@ public final class MoveFix {
                 input.jump(), input.shift(), input.sprint());
     }
 
-    private static Vec2 closestKeys(Vec2 input, float fromYaw, float toYaw) {
-        double heading = Math.toRadians(fromYaw);
-        double x = input.x * Math.cos(heading) - input.y * Math.sin(heading);
-        double z = input.x * Math.sin(heading) + input.y * Math.cos(heading);
-        float[] keys = OrbitSteering.keys(x, z, toYaw);
-        return new Vec2(keys[1], keys[0]);
+    static Vec2 closestKeys(Vec2 input, float fromYaw, float toYaw) {
+        // Legacy compares nine equally spaced key pairs at the input scale.
+        // In the requested yaw frame that is nearest-grid rounding per axis.
+        float scale = Math.max(Math.abs(input.x), Math.abs(input.y));
+        if (scale == 0) return Vec2.ZERO;
+        Vec2 local = rebase(input, fromYaw, toYaw);
+        return new Vec2(key(local.x, scale), key(local.y, scale));
+    }
+
+    private static int key(float component, float scale) {
+        return component < -scale * .5f ? -1 : component > scale * .5f ? 1 : 0;
     }
 
     /** Convert a movement vector between two yaw frames without changing its magnitude. */

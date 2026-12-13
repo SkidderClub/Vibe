@@ -49,12 +49,12 @@ public class PortedModulesTest {
             counts.merge(module.category(), 1, Integer::sum);
         }
         assertEquals(Integer.valueOf(23), counts.get("Combat"));
-        assertEquals(Integer.valueOf(42), counts.get("Visual"));
+        assertEquals(Integer.valueOf(43), counts.get("Visual"));
         assertEquals(Integer.valueOf(23), counts.get("Movement"));
         assertEquals(Integer.valueOf(16), counts.get("World"));
         assertEquals(Integer.valueOf(17), counts.get("Meme"));
         assertEquals(Integer.valueOf(27), counts.get("Client"));
-        assertEquals(148, modules.all.size());
+        assertEquals(149, modules.all.size());
     }
 
     @Test public void ambienceEffectsRetainIndependentLegacyControls() {

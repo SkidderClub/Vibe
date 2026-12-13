@@ -8,6 +8,18 @@ import org.junit.rules.TemporaryFolder;
 import static org.junit.Assert.*;
 
 public class ClientSettingsTest {
+    @Test public void auraReachUsesOffsetsAndMigratesOldProfiles() {
+        var option = new Modules().combat.killAura.reach;
+        assertEquals("Reach Extend", option.label());
+        assertEquals(0, option.upper(), .0001);
+        ClientSettings.migrateAuraReach(option, com.google.gson.JsonParser.parseString("{\"min\":3.15,\"max\":4.5}"));
+        assertEquals(.15, option.lower(), .0001);
+        assertEquals(1.5, option.upper(), .0001);
+        ClientSettings.migrateAuraReach(option, new com.google.gson.JsonPrimitive("3;6.5"));
+        assertEquals(0, option.lower(), .0001);
+        assertEquals(3.5, option.upper(), .0001);
+    }
+
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
     @Test public void restoresOnlyRegisteredSettingsWithValidatedValues() throws Exception {

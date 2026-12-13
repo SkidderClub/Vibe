@@ -16,6 +16,9 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
@@ -155,7 +158,7 @@ public final class InventoryAutomationModules {
             invOpenSeen = false;
             return;
         }
-        if (client.gui.screen() != null && !inInventory) {
+        if (p.containerMenu != p.inventoryMenu || client.gui.screen() != null && !inInventory) {
             invOpenSeen = false;
             return;
         }
@@ -169,6 +172,42 @@ public final class InventoryAutomationModules {
         var menu = p.inventoryMenu;
         InventorySlots<Type> layout = VibeFabric.MODULES.inventoryEditor.layout();
 
+        for (int rule : EQUIPMENT) {
+            Type desired = layout.get(rule);
+            if (desired == null || desired == Type.IGNORE) continue;
+            int target = InventorySlots.toContainerSlot(rule);
+            Slot worn = menu.getSlot(target);
+            if (matchesType(worn.getItem(), desired) || !worn.mayPickup(p)) continue;
+            if (rule == InventorySlots.OFFHAND && desired == Type.BARRIER && !worn.hasItem()) continue;
+            for (int i = 9; i < 45; i++) {
+                Slot source = menu.getSlot(i);
+                ItemStack stack = source.getItem();
+                Type reserved = layout.get(i >= 36 ? i - 36 : i);
+                if (reserved == Type.IGNORE || !source.mayPickup(p)) continue;
+                if (desired == Type.BARRIER) {
+                    if (!stack.isEmpty() || reserved != null) continue;
+                } else if (!matchesType(stack, desired) || !worn.mayPlace(stack)) continue;
+                if (rule == InventorySlots.OFFHAND) {
+                    client.gameMode.handleContainerInput(menu.containerId, i,
+                            net.minecraft.world.entity.player.Inventory.SLOT_OFFHAND, ContainerInput.SWAP, p);
+                } else {
+                    if (stack.getCount() != 1 || stack.isBroken() || p.isFallFlying()) continue;
+                    if (i >= 36) {
+                        client.gameMode.handleContainerInput(menu.containerId, target, i - 36, ContainerInput.SWAP, p);
+                    } else {
+                        // Return the previous equipment to the source even with a full inventory.
+                        client.gameMode.handleContainerInput(menu.containerId, i, 0, ContainerInput.PICKUP, p);
+                        if (!menu.getCarried().isEmpty())
+                            client.gameMode.handleContainerInput(menu.containerId, target, 0, ContainerInput.PICKUP, p);
+                        if (!menu.getCarried().isEmpty())
+                            client.gameMode.handleContainerInput(menu.containerId, i, 0, ContainerInput.PICKUP, p);
+                    }
+                }
+                nextSortMs = now + sample(imDelay);
+                return;
+            }
+        }
+
         // 1. Move matching items into their preferred hotbar slots (0..8 -> menu slots 36..44)
         for (int hotbar = 0; hotbar < 9; hotbar++) {
             Type desired = layout.get(hotbar);
@@ -178,6 +217,8 @@ public final class InventoryAutomationModules {
             for (int slotIdx = 9; slotIdx < 45; slotIdx++) {
                 if (slotIdx == 36 + hotbar) continue;
                 ItemStack stack = menu.slots.get(slotIdx).getItem();
+                Type reserved = layout.get(slotIdx >= 36 ? slotIdx - 36 : slotIdx);
+                if (reserved == Type.IGNORE || reserved == desired) continue;
                 if (!stack.isEmpty() && matchesType(stack, desired)) {
                     client.gameMode.handleContainerInput(menu.containerId, slotIdx, hotbar, ContainerInput.SWAP, p);
                     nextSortMs = now + sample(imDelay);
@@ -242,6 +283,8 @@ public final class InventoryAutomationModules {
         }
     }
 
+    private static final int[] EQUIPMENT = {InventorySlots.OFFHAND, 36, 37, 38, 39};
+
     static boolean isBinItem(InventorySlots<Type> layout, ItemStack stack) {
         Type type = classify(stack);
         if (type == null) return false;
@@ -252,11 +295,53 @@ public final class InventoryAutomationModules {
     }
 
     private static boolean matchesType(ItemStack stack, Type desired) {
-        return stack != null && !stack.isEmpty() && classify(stack) == desired;
+        if (stack == null || stack.isEmpty()) return false;
+        if (desired == Type.DISK)
+            return stack.has(DataComponents.JUKEBOX_PLAYABLE) || stack.is(Items.JUKEBOX) || stack.is(Items.NOTE_BLOCK);
+        if (desired == Type.POTION || desired == Type.HEALING_POTION) {
+            if (!stack.is(Items.POTION) && !stack.is(Items.SPLASH_POTION) && !stack.is(Items.LINGERING_POTION))
+                return false;
+            var contents = stack.get(DataComponents.POTION_CONTENTS);
+            if (contents == null) return false;
+            boolean beneficial = false;
+            for (var effect : contents.getAllEffects()) {
+                var kind = effect.getEffect();
+                if (kind.equals(MobEffects.INSTANT_HEALTH) || kind.equals(MobEffects.REGENERATION))
+                    return desired == Type.HEALING_POTION;
+                beneficial |= kind.value().isBeneficial();
+            }
+            return beneficial && desired == Type.POTION;
+        }
+        if (stack.getItem() instanceof BlockItem block) {
+            var state = block.getBlock().defaultBlockState();
+            switch (desired) {
+                case STAIRS -> { return state.is(BlockTags.STAIRS); }
+                case SLAB -> { return state.is(BlockTags.SLABS); }
+                case FLOWER -> { return state.is(BlockTags.FLOWERS); }
+                case SAND -> { return block.getBlock() instanceof FallingBlock; }
+                default -> { }
+            }
+        }
+        return classify(stack) == desired;
     }
 
     private static Type classify(ItemStack stack) {
         if (stack.isEmpty()) return null;
+        if (stack.is(Items.ELYTRA)) return Type.ELYTRA;
+        if (stack.is(Items.SHIELD)) return Type.SHIELD;
+        if (stack.is(Items.TOTEM_OF_UNDYING)) return Type.TOTEM;
+        if (stack.is(Items.FIREWORK_ROCKET)) return Type.ROCKET;
+        if (stack.is(Items.TORCH) || stack.is(Items.SOUL_TORCH)) return Type.TORCH;
+        var equipment = stack.get(DataComponents.EQUIPPABLE);
+        if (equipment != null && !stack.is(Items.PLAYER_HEAD) && !(stack.getItem() instanceof BlockItem)) {
+            switch (equipment.slot()) {
+                case HEAD -> { return Type.HELMET; }
+                case CHEST -> { return Type.CHESTPLATE; }
+                case LEGS -> { return Type.LEGGINGS; }
+                case FEET -> { return Type.BOOTS; }
+                default -> { }
+            }
+        }
         if (stack.is(ItemTags.SWORDS)) return Type.SWORD;
         if (stack.is(ItemTags.PICKAXES)) return Type.PICKAXE;
         if (stack.is(ItemTags.AXES)) return Type.AXE;

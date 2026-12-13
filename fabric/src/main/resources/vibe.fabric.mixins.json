@@ -4,6 +4,8 @@
   "package": "dev.vibe.fabric.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "ShulkerTooltipMixin",
+    "ShulkerComponentMixin",
     "ChestOutlineMixin",
     "EntityOutlineMixin",
     "EspArmorMixin",
@@ -95,6 +97,7 @@
     "CombatMixin$Attack",
     "CombatMixin$Velocity",
     "LocalPlayerMixin",
+    "MoveFixJumpMixin",
     "MainMixin",
     "LiveAccountMixin",
     "RealmsAccountAccess",

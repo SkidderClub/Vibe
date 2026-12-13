@@ -145,7 +145,7 @@ public final class Modules {
             chests.module, visuals.bedEsp.module, visuals.blockChange, visuals.blocks, visuals.blockOverlay.module,
             visuals.cute, visuals.trajectories, fullbright, visuals.saturation, visuals.breakProgress,
             visuals.fovChanger, noHurtCam, noBob, visuals.fakePlayer, visuals.smoothF5, visuals.freeLook,
-            visuals.itemGlow, visuals.itemPhysics, visuals.damageEsp, visuals.crosshair, visuals.cosmetics,
+            visuals.itemGlow, visuals.itemPhysics, visuals.damageEsp, visuals.crosshair, visuals.shulkerPreview, visuals.cosmetics,
             visuals.customModels, visuals.chunkAnimation, client.music, visuals.animations, visuals.ambience,
             targets.module, keepSprint, client.disabler,
             movement.jesus.module, movement.phase.module, combat.aimAssist.module, combat.projectiles.antiFireball,

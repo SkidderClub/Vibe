@@ -405,6 +405,10 @@ public final class ClientSettings {
                             settings = adaptEsp(settings, esp);
                         for (Option option : module.options()) {
                             JsonElement saved = settings.get(option.label());
+                            if (saved == null && option == modules.combat.killAura.reach && settings.has("Reach")) {
+                                migrateAuraReach(option, settings.get("Reach"));
+                                continue;
+                            }
                             if (saved == null && option == modules.chests.chest.distance) saved = settings.get("Range");
                             if (saved == null && option.multi() && "Modes".equals(option.label())) {
                                 saved = settings.get("Mode");
@@ -564,6 +568,16 @@ public final class ClientSettings {
         return new JsonPrimitive(option.value());
     }
 
+    static void migrateAuraReach(Option option, JsonElement old) {
+        if (old == null || old.isJsonNull()) return;
+        var absolute = Option.range("Reach", 3, 3, 3, 6.5, .05);
+        if (old.isJsonPrimitive()) {
+            String value = old.getAsString();
+            absolute.set(value.contains(";") ? value : value + ";" + value);
+        } else readOption(absolute, old);
+        option.set((absolute.lower() - 3) + ";" + (absolute.upper() - 3));
+    }
+
     public static void readOption(Option option, JsonElement element) {
         if (element == null || element.isJsonNull()) return;
         try {
@@ -661,6 +675,8 @@ public final class ClientSettings {
     private void readProperties(Modules modules, Path source) throws IOException {
         Properties data = new Properties();
         try (var input = Files.newInputStream(source)) { data.load(input); }
+        if (!data.containsKey("killaura.reach_extend") && data.containsKey("killaura.reach"))
+            migrateAuraReach(modules.combat.killAura.reach, new JsonPrimitive(data.getProperty("killaura.reach")));
         for (String key : List.of("color", "enabled")) {
             String former = data.getProperty("break_progress." + key);
             if (former != null) data.putIfAbsent("breakprogress." + key, former);

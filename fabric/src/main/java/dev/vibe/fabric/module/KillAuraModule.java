@@ -27,7 +27,7 @@ import net.minecraft.world.phys.Vec3;
 public final class KillAuraModule {
     private static final String OWNER = "killaura";
 
-    public final Option reach = Option.range("Reach", 3.0, 3.0, 3.0, 6.5, 0.05);
+    public final Option reach = Option.range("Reach Extend", 0, 0, 0, 3.5, 0.05);
     public final Option targetAmount = Option.number("Target Amount", 1, 1, 20, 1);
     public final Option autoblock = Option.choice("Autoblock Mode", "None",
             "None", "Vanilla", "Fake", "Legit", "AAC330", "Hypixel", "Rewound");
@@ -84,7 +84,10 @@ public final class KillAuraModule {
             clear();
             return;
         }
-        List<LivingEntity> targets = collectTargets(client, p);
+        // Use the synchronized attribute directly. The mouse-over Reach module
+        // modifies entityInteractionRange() and must not add its offset twice.
+        double base = p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ENTITY_INTERACTION_RANGE);
+        List<LivingEntity> targets = collectTargets(client, p, base);
         if (targets.isEmpty()) {
             clear();
             return;
@@ -105,7 +108,7 @@ public final class KillAuraModule {
         rotation.advance(wanted[0], wanted[1], speed, accel, sensitivity);
         MoveFix.request(p, OWNER, 20, rotation.getYaw(), rotation.getPitch());
 
-        double attackReach = reach.lower() + random.nextDouble() * Math.max(0.0, reach.upper() - reach.lower());
+        double attackReach = base + reach.lower() + random.nextDouble() * Math.max(0.0, reach.upper() - reach.lower());
         double clickDist = Math.max(attackReach, clickingRange.decimal());
         double dist = CombatSupport.distanceToBox(p, target);
         long now = System.nanoTime() / 1_000_000L;
@@ -169,8 +172,8 @@ public final class KillAuraModule {
         return true;
     }
 
-    private List<LivingEntity> collectTargets(Minecraft client, LocalPlayer p) {
-        double maxDist = Math.max(reach.upper(), clickingRange.decimal()) + 0.5;
+    private List<LivingEntity> collectTargets(Minecraft client, LocalPlayer p, double base) {
+        double maxDist = Math.max(base + reach.upper(), clickingRange.decimal()) + 0.5;
         List<LivingEntity> list = new ArrayList<>();
         for (Entity e : client.level.entitiesForRendering()) {
             if (!(e instanceof LivingEntity living) || !VibeFabric.MODULES.targets.canTarget(living)) continue;

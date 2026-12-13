@@ -48,10 +48,15 @@ public final class InventoryEditor {
         FLINT_STEEL("Flint & Steel", Items.FLINT_AND_STEEL),
         WATER_BUCKET("Water Bucket", Items.WATER_BUCKET),
         LAVA_BUCKET("Lava Bucket", Items.LAVA_BUCKET),
+        SHIELD("Shield", Items.SHIELD),
+        TOTEM("Totem of Undying", Items.TOTEM_OF_UNDYING),
+        ROCKET("Firework Rocket", Items.FIREWORK_ROCKET),
+        TORCH("Torch", Items.TORCH),
         HELMET("Helmet", Items.DIAMOND_HELMET, false),
         CHESTPLATE("Chestplate", Items.DIAMOND_CHESTPLATE, false),
         LEGGINGS("Leggings", Items.DIAMOND_LEGGINGS, false),
-        BOOTS("Boots", Items.DIAMOND_BOOTS, false);
+        BOOTS("Boots", Items.DIAMOND_BOOTS, false),
+        ELYTRA("Elytra", Items.ELYTRA, false);
 
         private final String label;
         private final Item item;
@@ -69,6 +74,8 @@ public final class InventoryEditor {
                 case FLOWER -> "block/poppy";
                 case SAND -> "block/sand";
                 case TNT -> "block/tnt_side";
+                case TORCH -> "block/torch";
+                case SHIELD -> "gui/sprites/container/slot/shield";
                 case BARRIER -> "item/barrier";
                 case COMPASS -> "item/compass_16";
                 case HEALING_POTION, POTION -> "item/splash_potion";
