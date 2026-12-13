@@ -33,6 +33,9 @@ dependencies {
     runtimeOnly 'maven.modrinth:AANobbMI:Q5eO2uNw' // Sodium 0.9.4 for Minecraft 26.4
     runtimeOnly 'maven.modrinth:YL57xq9U:ZPKMScvh' // Iris 1.12.4, built for Sodium 0.9.4
 
+    // ViaFabricPlus 5.2.0 for 26.4, including its protocol libraries.
+    runtimeOnly include('maven.modrinth:rIC2XJV4:DOkce4YT')
+
     // The existing authentication implementation also supports cookie exports on Legacy.
     implementation 'org.apache.httpcomponents:httpclient:4.5.14'
     include 'org.apache.httpcomponents:httpclient:4.5.14'

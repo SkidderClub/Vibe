@@ -11,6 +11,10 @@ This file records third-party libraries, assets and implementation references us
 by Vibe. Each component retains its own license and attribution; Vibe's
 [GPLv3 license](GPL-3.0.txt) does not replace those terms.
 
+## ViaFabricPlus
+
+The Fabric client bundles [ViaFabricPlus 5.2.0](https://github.com/ViaVersion/ViaFabricPlus/tree/d043d546) by Florian Reuth, RK_01 and contributors under GPLv3. The nested JAR retains its upstream metadata and libraries.
+
 ## License scope
 
 This is the central license and attribution guide. The project README covers
@@ -60,7 +64,7 @@ checks documentation and packaging consistency, not permission to distribute.
 
 ### Optional Miniblox translation layer
 
-Vibe can download and run [7GrandDad's Miniblox Translation Layer](https://github.com/7GrandDadPGN/MinibloxTranslationLayer)
+Vibe can download and run [7GrandDad's Miniblox Translation Layer](https://github.com/7GrandArchive/MinibloxTranslationLayer)
 as a separate local Node.js process. The integration pins revision
 `842d2fd9779982bb8689a536c9f91e7f428eb7b0`. Its source and `LICENSE.md`
 (AGPL-3.0-or-later) remain in the downloaded installation; the upstream server code

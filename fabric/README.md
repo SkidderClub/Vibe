@@ -6,6 +6,8 @@ The startup console exits once a menu is visible. Logs continue in the repositor
 
 ## Controls
 
+- **Multiplayer → Protocol version** lets you select a server version or use **Auto detect**. Vibe includes ViaFabricPlus 5.2.0, so no separate installation is needed.
+
 - **Right Shift** opens ClickGUI. The theme selector switches between Legacy's category panels, card layouts, and dedicated workspaces. In Lavalamp, left-click a module to toggle it or right-click to open its settings. Middle-click a module to set its keybind.
 - **H** opens the HUD editor. Drag a widget to move it, and drag its lower-right handle to resize it. The inspector controls visibility, scale and theme.
 - **Custom Chat**, **Custom Hotbar**, **Custom Health**, and **Custom Tab** style Minecraft's own overlays. Custom Chat has separate width and height controls and preserves clickable text. Custom Tab can open while held or toggle on keypress.

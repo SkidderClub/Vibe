@@ -401,9 +401,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         }
         LegacyMenuFont.SMALL.draw(graphics, latency, right - 75, y + 6, Glass.MUTED);
         String description = miniblox
-                ? (dev.vibe.fabric.miniblox.FabricMiniblox.isViaFabricPlusLoaded()
-                    ? "Miniblox Translation Layer · Ready"
-                    : "Miniblox Translation Layer · Needs ViaFabricPlus 26.4")
+                ? "Miniblox Translation Layer · Ready"
                 : (server.motd == null ? "" : server.motd.getString().lines().findFirst().orElse(""));
         if (description.isEmpty()) description = "Checking server...";
         LegacyMenuFont.BODY.draw(graphics, LegacyMenuFont.BODY.fit(description, textBudget), textX, y + 21, Glass.MUTED);

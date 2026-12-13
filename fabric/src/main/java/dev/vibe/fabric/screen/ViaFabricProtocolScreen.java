@@ -1,12 +1,10 @@
 package dev.vibe.fabric.screen;
 
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 
 /** The multiplayer protocol picker shares Vibe's Lavalamp menu compositor and controls. */
 final class ViaFabricProtocolScreen extends ToolScreen {
@@ -28,8 +26,6 @@ final class ViaFabricProtocolScreen extends ToolScreen {
         rows.clear();
         if (!protocols.unavailable.isEmpty()) {
             notice = LegacyMenuFont.BODY.wrap(protocols.unavailable, w - 24);
-            button(x + 12, y + h - 31, 134, "View downloads", true,
-                    () -> ConfirmLinkScreen.confirmLinkNow(this, URI.create(ViaFabricProtocols.DOWNLOADS)));
             return;
         }
         capacity = Math.max(1, (h - 92) / 22);

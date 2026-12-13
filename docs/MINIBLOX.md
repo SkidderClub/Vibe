@@ -6,8 +6,8 @@ reorder it, or edit its name/resource-pack preference. Its reserved address rema
 account-specific join history, double-click, Enter, Join and Reconnect work normally.
 
 Joining opens a cancellable installation screen. The first connection downloads
-[7GrandDad's Miniblox Translation Layer](https://github.com/7GrandDadPGN/MinibloxTranslationLayer)
-at revision `842d2fd9779982bb8689a536c9f91e7f428eb7b0` and installs its production npm
+[7GrandDad's Miniblox Translation Layer](https://github.com/7GrandArchive/MinibloxTranslationLayer)
+at revision `842d2fd9779982bb8689a536c9f91e7f428eb7b0` and verifies the archive SHA-256 before installing its production npm
 dependencies with lifecycle scripts disabled. Later connections reuse that installation.
 Windows automatically downloads portable Node.js 24 when Node 22+ with npm is absent,
 verifying its archive against Node's official SHA-256 manifest. Other operating systems
@@ -49,8 +49,8 @@ mentions `/q`, but the installed revision's local handler only registers `/play`
 and `/queue`; use those full commands.
 
 Verified against the installed, unmodified revision's
-[chat handler](https://github.com/7GrandDadPGN/MinibloxTranslationLayer/blob/842d2fd9779982bb8689a536c9f91e7f428eb7b0/miniblox/handlers/impl/misc.js)
-and [queue request](https://github.com/7GrandDadPGN/MinibloxTranslationLayer/blob/842d2fd9779982bb8689a536c9f91e7f428eb7b0/index.js).
+[chat handler](https://github.com/7GrandArchive/MinibloxTranslationLayer/blob/842d2fd9779982bb8689a536c9f91e7f428eb7b0/miniblox/handlers/impl/misc.js)
+and [queue request](https://github.com/7GrandArchive/MinibloxTranslationLayer/blob/842d2fd9779982bb8689a536c9f91e7f428eb7b0/index.js).
 
 ## Movement compatibility
 

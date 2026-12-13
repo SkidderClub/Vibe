@@ -8,7 +8,6 @@ import java.net.SocketAddress;
 import java.nio.file.Path;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
@@ -20,7 +19,7 @@ import net.minecraft.resources.Identifier;
 
 /**
  * Miniblox translation-layer runtime and 45-byte {@code miniblox:movepacket} bridge for Fabric 26.4.
- * Requires ViaFabricPlus (for 26.4 -> 1.8.9 protocol translation) once a 26.4 build is installed.
+ * Uses the bundled ViaFabricPlus for protocol translation.
  */
 public final class FabricMiniblox {
     public static final String ADDRESS = "miniblox.io";
@@ -33,10 +32,6 @@ public final class FabricMiniblox {
     }
 
     public MinibloxRuntime runtime() { return runtime; }
-
-    public static boolean isViaFabricPlusLoaded() {
-        return FabricLoader.getInstance().isModLoaded("viafabricplus");
-    }
 
     public static boolean isMiniblox(ServerData data, ServerAddress address) {
         if (data != null && data.ip != null && ADDRESS.equalsIgnoreCase(data.ip.trim())) return true;

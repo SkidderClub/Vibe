@@ -133,7 +133,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitFor(client -> client.gui.screen().getTitle().getString().equals("Protocol version"), 120);
         context.waitTicks(5);
         context.takeScreenshot("vibe-protocol-picker");
-        click(context, "Back");
+        click(context, "Auto detect");
         context.waitForScreen(VibeMultiplayer.class);
         context.runOnClient(client -> {
             var screen = (VibeMultiplayer)client.gui.screen();

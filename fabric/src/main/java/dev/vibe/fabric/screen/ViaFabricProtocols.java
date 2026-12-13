@@ -4,11 +4,10 @@ import dev.vibe.fabric.VibeFabric;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
-import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.multiplayer.ServerData;
 
-/** Uses the documented ViaFabricPlus API only when the optional Fabric mod is loaded. */
+/** Accesses the protocol API nested inside the bundled ViaFabricPlus JAR. */
 final class ViaFabricProtocols {
-    static final String DOWNLOADS = "https://modrinth.com/mod/viafabricplus/versions";
     private static final String VFP = "com.viaversion.viafabricplus.";
     private static final String PROTOCOL = "com.viaversion.viaversion.api.protocol.version.ProtocolVersion";
 
@@ -28,14 +27,30 @@ final class ViaFabricProtocols {
         this.setTargetVersion = setter;
     }
 
+    private static Object translationApi() throws ReflectiveOperationException {
+        Object api = Class.forName(VFP + "ViaFabricPlus").getMethod("api").invoke(null);
+        return Class.forName(VFP + "api.ViaFabricPlusAPI").getMethod("protocolTranslation").invoke(api);
+    }
+
+    // Only the temporary loopback entry speaks 1.8.9 (protocol 47).
+    static boolean configureMiniblox(ServerData server) {
+        try {
+            Class<?> protocol = Class.forName(PROTOCOL);
+            Class.forName(VFP + "api.protocoltranslator.ProtocolTranslation")
+                    .getMethod("setServerVersion", ServerData.class, protocol)
+                    .invoke(translationApi(), server, protocol.getField("v1_8").get(null));
+            return true;
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+            VibeFabric.LOGGER.warn("Could not select the Miniblox bridge protocol", error);
+            return false;
+        }
+    }
+
     static ViaFabricProtocols read() {
-        if (!FabricLoader.getInstance().isModLoaded("viafabricplus"))
-            return unavailable("Install a Minecraft 26.4 build of ViaFabricPlus in your mods folder, then restart Vibe.");
         try {
             Class<?> protocol = Class.forName(PROTOCOL);
             Class<?> translationApi = Class.forName(VFP + "api.protocoltranslator.ProtocolTranslation");
-            Object api = Class.forName(VFP + "ViaFabricPlus").getMethod("api").invoke(null);
-            Object translation = Class.forName(VFP + "api.ViaFabricPlusAPI").getMethod("protocolTranslation").invoke(api);
+            Object translation = translationApi();
             Object active = translationApi.getMethod("targetVersion").invoke(translation);
             Object automatic = translationApi.getField("AUTO_DETECT_VERSION").get(null);
             Method name = protocol.getMethod("getName");
@@ -52,7 +67,7 @@ final class ViaFabricProtocols {
             return new ViaFabricProtocols(List.copyOf(result), current, "", translation,
                     translationApi.getMethod("setTargetVersion", protocol));
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
-            VibeFabric.LOGGER.debug("Could not read the optional ViaFabricPlus protocol API", error);
+            VibeFabric.LOGGER.warn("Could not read the ViaFabricPlus protocol API", error);
             return unavailable("This ViaFabricPlus build does not expose a compatible protocol API.");
         }
     }

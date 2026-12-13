@@ -13,7 +13,8 @@ import java.util.zip.*;
 /** Installs the separate upstream bridge on first use. No work runs on the render thread. */
 public final class MinibloxRuntime implements AutoCloseable {
     public static final String REVISION = "842d2fd9779982bb8689a536c9f91e7f428eb7b0";
-    public static final String PROJECT = "https://github.com/7GrandDadPGN/MinibloxTranslationLayer";
+    private static final String SOURCE_SHA256 = "a423982155ea40e66f4e25bed82fdabd1cd6d356c34e3fc94ac9a7bf52bebc04";
+    public static final String PROJECT = "https://github.com/7GrandArchive/MinibloxTranslationLayer";
     private final Path root;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> {
         Thread t = new Thread(task, "Vibe Miniblox installer"); t.setDaemon(true); return t;
@@ -128,7 +129,9 @@ public final class MinibloxRuntime implements AutoCloseable {
         Path staging = Files.createTempDirectory(root, "install-");
         try {
             Path archive = staging.resolve("source.zip");
-            download("https://codeload.github.com/7GrandDadPGN/MinibloxTranslationLayer/zip/" + REVISION, archive, 25 * 1024 * 1024L, request);
+            download("https://codeload.github.com/7GrandArchive/MinibloxTranslationLayer/zip/" + REVISION, archive, 25 * 1024 * 1024L, request);
+            if (!SOURCE_SHA256.equalsIgnoreCase(sha256(archive)))
+                throw new IOException("Miniblox source checksum mismatch. Installation stopped.");
             Path unpacked = staging.resolve("unpacked");
             extract(archive, unpacked, 100 * 1024 * 1024L, request);
             Path layer = unpacked.resolve("MinibloxTranslationLayer-" + REVISION);
@@ -236,7 +239,7 @@ public final class MinibloxRuntime implements AutoCloseable {
         connection.setConnectTimeout(15000); connection.setReadTimeout(30000);
         connection.setRequestProperty("User-Agent", "Vibe-Miniblox/1.0");
         try {
-            if (connection.getResponseCode() != 200) throw new IOException("Download failed (HTTP " + connection.getResponseCode() + "). Please retry.");
+            if (connection.getResponseCode() != 200) throw new IOException("Download from " + connection.getURL().getHost() + " failed (HTTP " + connection.getResponseCode() + ").");
             if (connection.getContentLengthLong() > max) throw new IOException("The download is unexpectedly large.");
             try (InputStream input = connection.getInputStream(); OutputStream output = Files.newOutputStream(target)) {
                 byte[] buffer = new byte[32768]; long total = 0; int count;

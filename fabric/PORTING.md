@@ -12,14 +12,12 @@ This audit includes the features from [PR #23](https://github.com/SkidderClub/Vi
 | Easter eggs | Shared calendar and startup quiz, first-person Halloween, native Christmas snow and Santa skin, New Year and Lunar New Year fireworks, April effects, and Pirate Token in chest windows. The crash prank checks the actual fullscreen state. | Compare each effect with Legacy in game, including triggering conditions and rendering. |
 | Configs | JSON profiles and sessions, older Fabric properties imports, Legacy numeric bindings and HUD anchors, and online profiles. Local Chatter rules are sealed with the vault key. Unported HUD and module settings survive round trips. | Add migration rules where setting names or types differ. |
 | Extensions | Fabric extension JAR discovery, lifecycle hooks, skin and cape overrides, friend cosmetic presets, and the separately built MoveFix example. | Port Cosmetica and LEGO, custom model providers, resource packs, and Statistics listeners. |
-| ViaFabricPlus | Optional Lavalamp protocol picker in Multiplayer. | Verify connection translation with a 26.4-compatible upstream build. |
+| ViaFabricPlus | Bundled protocol picker in Multiplayer. | Verify connections to servers running older versions. |
 | HUD, menus and ClickGUI | All 34 HUD element names and all 14 ClickGUI theme names are available. The Themes menu has shader thumbnails, imported shaders and live custom previews. HUD glass uses a shared scene capture for blur and refraction. | Verify each theme against Legacy at multiple GUI scales and finish the remaining screen-specific layouts. |
 
 ### ViaFabricPlus integration
 
-The Lavalamp **Protocol version** picker is in Multiplayer. Install a 26.4-compatible ViaFabricPlus JAR in the Fabric instance's `mods` directory and restart to enable protocol search and selection. ViaFabricPlus controls the actual translation. The picker shows installation information when the mod is absent.
-
-ViaFabricPlus lists 26.3 as its latest supported client release. The upstream 26.4 build failed to resolve its translation dependencies, so live protocol changes and connections are awaiting a compatible build. [ViaFabricPlus releases](https://github.com/ViaVersion/ViaFabricPlus/releases) · [26.4 build](https://github.com/ViaVersion/ViaFabricPlus/actions/runs/48617152898)
+Vibe bundles ViaFabricPlus 5.2.0 for Minecraft 26.4. Use **Multiplayer → Protocol version** to search for a version or select **Auto detect**. ViaFabricPlus handles translation.
 
 | Category | Legacy registrations | Fabric counterparts | Missing registrations |
 | --- | ---: | ---: | ---: |
