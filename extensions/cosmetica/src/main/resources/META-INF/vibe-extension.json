@@ -1,4 +1,5 @@
 {
+  "platform": "fabric-26.4",
   "apiVersion": 1,
   "id": "cosmetica",
   "name": "Cosmetica cosmetics",

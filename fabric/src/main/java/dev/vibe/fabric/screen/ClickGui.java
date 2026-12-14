@@ -180,9 +180,9 @@ public final class ClickGui extends Screen {
         boolean actionable = module.enabled() != null || hasEditor(module);
         label(BOLD, module.name(), cx, body, actionable ? cw - toggleW - 8 : cw, titleH, design.text);
         if (module.enabled() == null && actionable) button("Open editor", cx + cw - toggleW, body, toggleW, titleH, () -> openModule(module));
-        else if (module.enabled() != null) control(ENABLE, module.active() ? "Enabled" : "Disabled", "", cx + cw - toggleW, body, toggleW, titleH,
-                module.active(), module.active(), "", () -> toggle(module)).motionKey = module;
-        String description = module == modules.autoFish.module && module.active()
+        else if (module.enabled() != null) control(ENABLE, displayEnabled(module) ? "Enabled" : "Disabled", "", cx + cw - toggleW, body, toggleW, titleH,
+                displayEnabled(module), displayEnabled(module), "", () -> toggle(module)).motionKey = module;
+        String description = module == modules.autoFish.module && displayEnabled(module)
                 ? module.description() + " · " + modules.autoFish.status() : module.description();
         label(SMALL, description, cx, body + titleH + 2, cw, 13, design.muted);
         int bindY = compact ? body + titleH + 17 : body + 61;
@@ -401,7 +401,7 @@ public final class ClickGui extends Screen {
                     label(SMALL, "Enabled", x + 10, top + 19, cardW - 91, 28, design.text);
                     keyButton(module, x + cardW - 76, top + 25, 32, 15);
                     var toggle = control(TOGGLE, "Enabled", "", x + cardW - 36, top + 27, 25, 13,
-                            module.active(), module.active(), module.category(), () -> toggle(module));
+                            displayEnabled(module), displayEnabled(module), module.category(), () -> toggle(module));
                     toggle.motionKey = module;
                 } else if (hasEditor(module)) button("Open editor", x + 10, top + 24, cardW - 20, 18, () -> openModule(module));
             }
@@ -487,7 +487,7 @@ public final class ClickGui extends Screen {
         } else {
             Module module = state.selected;
             control(VIBE_CARD, module.name(), module.description(), cx, y + 50, cw, 49,
-                    module.active(), module.active(), module.category(), () -> toggle(module));
+                    displayEnabled(module), displayEnabled(module), module.category(), () -> toggle(module));
             control(ICON, "Back", "", cx + 1, y + 12, 24, 26, false, false, "back",
                     () -> { state.selected = null; rebuildWidgets(); });
             control(ICON, "Favorite", "", cx + cw - 38, y + 56, 32, 33, false, false,
@@ -638,7 +638,7 @@ public final class ClickGui extends Screen {
 
     private void moduleControl(Module module, int x, int y, int w, int h, Role role, boolean selectOnPress) {
         boolean lava = design.layout == Layout.LAVALAMP;
-        boolean selected = selectOnPress ? state.selected == module : module.active();
+        boolean selected = selectOnPress ? state.selected == module || module == modules.clickGui || module == modules.targets.module : displayEnabled(module);
         boolean hasSettings = module.options().stream().anyMatch(Option::visible);
         boolean originalSuffix = design.layout == Layout.SKEET || design.theme == Glass.Theme.FUTURISTIC;
         String label = bindCapture == module && !originalSuffix ? "Press a key" : module.name();
@@ -651,7 +651,7 @@ public final class ClickGui extends Screen {
         } else if (design.layout == Layout.DROPDOWN && design.theme != Glass.Theme.WURST
                 && design.theme != Glass.Theme.DIABLO && design.theme != Glass.Theme.PACKETV3 && hasSettings)
             detail = state.expanded.contains(module) ? "⌃" : "⌄";
-        Control row = control(role, label, detail, x, y, w, h, selected, module.active(), module.category(), () -> {
+        Control row = control(role, label, detail, x, y, w, h, selected, displayEnabled(module), module.category(), () -> {
             if (design.layout == Layout.AUGUSTUS && module.enabled() != null) {
                 state.selected = module;
                 toggle(module);
@@ -772,8 +772,8 @@ public final class ClickGui extends Screen {
                 label(COMPACT, "Bind", area.x + 4, y, area.w / 2, step - 1, design.muted);
                 keyButton(module, area.right() - Math.min(70, area.w / 2), y + 1, Math.min(68, area.w / 2 - 2), step - 3);
                 if (design.layout == Layout.XANAX || design.layout == Layout.AUGUSTUS) {
-                    control(TOGGLE, module.active() ? "On" : "Off", "", area.x + 27, y + (step - 12) / 2, 14, 12,
-                            module.active(), module.active(), module.category(), () -> toggle(module));
+                    control(TOGGLE, displayEnabled(module) ? "On" : "Off", "", area.x + 27, y + (step - 12) / 2, 14, 12,
+                            displayEnabled(module), displayEnabled(module), module.category(), () -> toggle(module));
                 }
             }
             y += step;
@@ -1089,7 +1089,7 @@ public final class ClickGui extends Screen {
                     Glass.round(g, a.x, a.y, a.w, a.h, 7, design.border);
                     Glass.round(g, a.x + 1, a.y + 1, a.w - 2, a.h - 2, 6, design.raised);
                 } else {
-                    int color = card.module.active() ? ClickThemeDesign.alpha(ClickThemeDesign.legacyAccent(
+                    int color = displayEnabled(card.module) ? ClickThemeDesign.alpha(ClickThemeDesign.legacyAccent(
                             Modules.CATEGORIES.indexOf(card.module.category()) * .2f + card.lane * .13f), 190) : design.border;
                     fill(g, a.x, a.y, a.w, a.h, color);
                     fill(g, a.x + 1, a.y + 1, a.w - 2, a.h - 2, 0xff161616);
@@ -1177,8 +1177,8 @@ public final class ClickGui extends Screen {
                 ClickThemeDesign.lavaHalo(g, bar.x, top, 2, size, 1, design.accent, .4f);
                 fill(g, bar.x, top, 2, size, ClickThemeDesign.alpha(design.accent, 215));
             } else {
-                fill(g, area.right() + 1, area.y, 2, area.h, ClickThemeDesign.alpha(design.accent, 40));
-                fill(g, area.right() + 1, top, 2, size, ClickThemeDesign.alpha(design.accent, 155));
+                fill(g, area.right() - 3, area.y, 2, area.h, ClickThemeDesign.alpha(design.accent, 40));
+                fill(g, area.right() - 3, top, 2, size, ClickThemeDesign.alpha(design.accent, 155));
             }
         }
         if (panelPan != null) {
@@ -1201,8 +1201,12 @@ public final class ClickGui extends Screen {
         return new Area(frame.right() - size, frame.bottom() - size, size, size, "Resize");
     }
 
+    private boolean displayEnabled(Module module) {
+        return module == modules.clickGui || module == modules.targets.module || module.active();
+    }
+
     private Area scrollbar(Area area) {
-        return new Area(area.right() + 1, area.y, 2, area.h, area.name);
+        return new Area(area.right() - 3, area.y, 2, area.h, area.name);
     }
 
     private int scrollThumb(Area area, int limit) {
@@ -1266,8 +1270,8 @@ public final class ClickGui extends Screen {
         if (rounded) {
             Glass.round(g, gauge.left, gauge.y - 2, w, 4, 2, 0xff18252d);
             if (upper > lower) Glass.round(g, gauge.left + lower, gauge.y - 2, upper - lower, 4, 2, accent);
-            Glass.round(g, gauge.left + upper - 3, gauge.y - 3, 6, 6, 3, 0xffeef3ff);
-            if (gauge.option.ranged()) Glass.round(g, gauge.left + lower - 3, gauge.y - 3, 6, 6, 3, 0xffeef3ff);
+            LegacyMenuPaint.espBox(g, gauge.left + upper - 3, gauge.y - 3, 6, 6, 3, 0, 0, 0xffeef3ff);
+            if (gauge.option.ranged()) LegacyMenuPaint.espBox(g, gauge.left + lower - 3, gauge.y - 3, 6, 6, 3, 0, 0, 0xffeef3ff);
         } else {
             fill(g, gauge.left, gauge.y - 2, w, 4, 0xff282830);
             fill(g, gauge.left + lower, gauge.y - 2, upper - lower, 4, accent);
@@ -1323,8 +1327,9 @@ public final class ClickGui extends Screen {
             if (choice != null && event.buttonInfo().isLeftMouse()) {
                 popup.option.set(choice);
                 saved();
+                return true;
             }
-            return true;
+            if (choice != null) return true;
         }
         if (picker != null) {
             if (!picker.area.contains(mx, my) || !event.buttonInfo().isLeftMouse()) closePicker();
@@ -1342,9 +1347,9 @@ public final class ClickGui extends Screen {
                 resizeMouseY = my;
                 return true;
             }
-            if (lavaGlass()) for (var entry : scrollLimits.entrySet()) {
+            for (var entry : scrollLimits.entrySet()) {
                 var bar = scrollbar(entry.getKey());
-                if (entry.getValue() <= 0 || !new Area(bar.x - 3, bar.y, 8, bar.h, bar.name).contains(mx, my)) continue;
+                if (entry.getValue() <= 0 || !new Area(bar.x - 1, bar.y, 4, bar.h, bar.name).contains(mx, my)) continue;
                 draggingScrollbar = bar;
                 scrollTo(my);
                 return true;
@@ -1475,8 +1480,12 @@ public final class ClickGui extends Screen {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
-        if (modePopup != null && event.key() == InputConstants.KEY_ESCAPE) {
+        boolean escape = event.key() == InputConstants.KEY_ESCAPE;
+        if (bindCapture == null && (escape && (modePopup != null || expanded != null)
+                || InputConstants.getKey(event).equals(VibeFabric.moduleKey(VibeFabric.MODULES.clickGui)))) {
             modePopup = null;
+            expanded = null;
+            onClose();
             return true;
         }
         if (picker != null && event.key() == InputConstants.KEY_ESCAPE) {
@@ -1489,7 +1498,7 @@ public final class ClickGui extends Screen {
             rebuildWidgets();
             return true;
         }
-        if (event.key() == InputConstants.KEY_ESCAPE && (choosingTheme || expanded != null)) {
+        if (escape && choosingTheme) {
             choosingTheme = false;
             expanded = null;
             rebuildWidgets();

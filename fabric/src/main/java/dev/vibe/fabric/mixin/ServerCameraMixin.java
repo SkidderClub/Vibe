@@ -46,6 +46,7 @@ abstract class ServerCameraMixin {
         var client = Minecraft.getInstance();
         if (client.isSameThread()) {
             VibeFabric.MODULES.movement.phase.onServerCorrection();
+            VibeFabric.MODULES.world.scaffoldAndBlockIn.onCorrection();
             VibeFabric.MODULES.client.observePositionCorrection(client, packet);
         }
         vibe$keepCamera(() -> vanilla.call(packet));

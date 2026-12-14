@@ -101,7 +101,7 @@ final class HudExtras {
         int rowHeight = TargetThemes.height(targetStyle);
         if (preview) {
             var player = client.player;
-            float fraction = player == null ? .66f : Math.clamp(player.getHealth() / Math.max(1f, player.getMaxHealth()), 0f, 1f);
+            float fraction = player == null ? .66f : Math.clamp(dev.vibe.fabric.VibeFabric.MODULES.targets.health(player) / Math.max(1f, player.getMaxHealth()), 0f, 1f);
             previewData = TargetThemes.Data.of(client, player, fraction, 28, targetStyle.absorption.isEnabled());
             target.setSize(TargetThemes.width(targetStyle, previewData, client.font), rowHeight);
             return;
@@ -116,7 +116,7 @@ final class HudExtras {
                     targetStyle.animations.isEnabled() ? targetStyle.animationDuration.getFloat() : 0, "Smoothstep");
             if (pop < .001f || cards.size() >= capacity) continue;
             Player player = card.player;
-            float amount = Math.clamp(player.getHealth() / Math.max(1f, player.getMaxHealth()), 0f, 1f);
+            float amount = Math.clamp(dev.vibe.fabric.VibeFabric.MODULES.targets.health(player) / Math.max(1f, player.getMaxHealth()), 0f, 1f);
             float delta = Math.clamp((frameTime - card.lastFrame) / 1000f, 0f, .1f);
             card.lastFrame = frameTime;
             card.display += (amount - card.display) * (targetStyle.smoothing.isEnabled() ? 1 - (float)Math.exp(-delta * 12) : 1);
@@ -330,7 +330,7 @@ final class HudExtras {
             this.player = player;
             transition.snap(0);
             hit = lastFrame = now;
-            display = Math.clamp(player.getHealth() / Math.max(1f, player.getMaxHealth()), 0f, 1f);
+            display = Math.clamp(dev.vibe.fabric.VibeFabric.MODULES.targets.health(player) / Math.max(1f, player.getMaxHealth()), 0f, 1f);
         }
     }
 }

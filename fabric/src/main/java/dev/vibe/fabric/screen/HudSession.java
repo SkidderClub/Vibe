@@ -342,7 +342,7 @@ final class HudSession {
 
     private void stalkerRow(GuiGraphicsExtractor g, Minecraft client, Player player, String name, int meters, int y, boolean target) {
         int w = stalker.baseWidth(), accent = target ? 0xffff5b6e : 0xff5be8a6;
-        float hp = player == null ? 20 : player.getHealth();
+        float hp = player == null ? 20 : VibeFabric.MODULES.targets.health(player);
         float ratio = player == null ? 1 : Math.clamp(hp / Math.max(1f, player.getMaxHealth()), 0f, 1f);
         if (stalker.theme().equals("LiquidGlass") || stalker.theme().equals("Lavalamp"))
             HudPrimitives.surface(g, stalker, 0, y, w, 48);

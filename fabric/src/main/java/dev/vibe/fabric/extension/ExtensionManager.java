@@ -58,17 +58,18 @@ public final class ExtensionManager implements AutoCloseable {
         if (discovered) return;
         discovered = true;
         Path dir = extensionsDirectory();
-        if (!Files.isDirectory(dir)) return;
-
         List<Path> jars = new ArrayList<>();
-        try (var stream = Files.list(dir)) {
+        // Gradle supplies the two built artifacts directly. Leave user-installed files alone.
+        for (String file : System.getProperty("vibe.bundledExtensions", "").split(java.io.File.pathSeparator))
+            if (!file.isBlank()) jars.add(Path.of(file));
+        int bundled = jars.size();
+        if (Files.isDirectory(dir)) try (var stream = Files.list(dir)) {
             stream.filter(Files::isRegularFile)
                     .filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
                     .sorted(Comparator.comparing(p -> p.toAbsolutePath().toString(), String.CASE_INSENSITIVE_ORDER))
                     .forEach(jars::add);
         } catch (IOException error) {
             report("extensions-jar", "Cannot scan extension directory", error);
-            return;
         }
 
         Map<Path, ExtensionDescriptor> candidates = new LinkedHashMap<>();
@@ -78,6 +79,9 @@ public final class ExtensionManager implements AutoCloseable {
             try (JarFile archive = new JarFile(jar.toFile())) {
                 ExtensionDescriptor descriptor = ExtensionDescriptor.read(archive, vibeVersion);
                 if (descriptor == null) continue;
+                if (bundled != 0 && !jars.subList(0, bundled).contains(jar)
+                        && jars.subList(0, bundled).stream().map(candidates::get).filter(java.util.Objects::nonNull)
+                        .anyMatch(b -> b.id.equals(descriptor.id))) continue;
                 candidates.put(jar, descriptor);
                 ids.merge(descriptor.id, 1, Integer::sum);
                 entrypoints.merge(descriptor.entrypoint, 1, Integer::sum);

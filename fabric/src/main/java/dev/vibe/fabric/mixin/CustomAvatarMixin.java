@@ -20,6 +20,11 @@ abstract class CustomAvatarMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/UvMapping;I)V"))
     private void vibe$avatarModel(SubmitNodeCollector collector, Model<?> model, Object state, PoseStack pose, RenderType type,
                                    int light, int overlay, int tint, UvMapping uv, int outline, Operation<Void> draw) {
+        if (model instanceof PlayerModel body && state instanceof AvatarRenderState statePlayer)
+            VibeFabric.EXTENSIONS.queryService(dev.vibe.fabric.extension.AvatarLayer.class, layer -> {
+                layer.submit(body, statePlayer, pose, collector, light, overlay);
+                return true;
+            }, false);
         if (!(model instanceof PlayerModel player) || !(state instanceof AvatarRenderState avatar)
                 || dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE.replacesPlayerModel(net.minecraft.client.Minecraft.getInstance(), avatar.id)
                 || !VibeFabric.MODELS.submitPlayer(player, avatar, pose, collector, light, overlay, tint, outline))

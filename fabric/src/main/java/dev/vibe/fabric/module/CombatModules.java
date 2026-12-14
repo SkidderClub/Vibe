@@ -9,6 +9,7 @@ import net.minecraft.world.entity.LivingEntity;
 public final class CombatModules {
     public final ReachAndVelocity reachAndVelocity = new ReachAndVelocity();
     public final CriticalsAndReset critAndReset = new CriticalsAndReset();
+    public final ShieldBreaker shieldBreaker = new ShieldBreaker();
     public final LeftClickerModule leftClicker = new LeftClickerModule();
     public final AimAssistModule aimAssist = new AimAssistModule();
     public final KillAuraModule killAura = new KillAuraModule();

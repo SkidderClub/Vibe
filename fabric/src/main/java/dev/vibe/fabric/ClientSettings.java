@@ -519,6 +519,55 @@ public final class ClientSettings {
     // Session saves retain unknown keys. Check for the new fields first so old values
     // left in a profile cannot overwrite later edits to the Legacy controls.
     private static JsonObject adaptVisuals(VisualModules visuals, Module module, JsonObject old) {
+        if (module == visuals.blockDebris && old.has("Count") && !old.has("Particle Count")) {
+            var settings = old.deepCopy();
+            settings.add("Particle Count", old.get("Count"));
+            return settings;
+        }
+        if (module == visuals.animations && old.has("Blocking style") && !old.has("Items")) {
+            var settings = old.deepCopy();
+            settings.add("Blocking Style", old.get("Blocking style"));
+            for (String axis : List.of("X", "Y", "Z"))
+                settings.addProperty(axis + " Offset", getInt(old, axis + " offset", 0) / 100.0);
+            return settings;
+        }
+        if (module == visuals.path && old.has("Range") && !old.has("Max Range")) {
+            var settings = old.deepCopy();
+            settings.add("Max Range", old.get("Range"));
+            settings.addProperty("Through Walls", enabled(old, "Through walls", false));
+            settings.addProperty("Show Partial Path", enabled(old, "Show partial path", true));
+            settings.addProperty("Gradient", "Fade".equals(getString(old, "Color mode", "")));
+            settings.addProperty("Line Width", getInt(old, "Line width", 2));
+            settings.addProperty("Color", VisualModules.tint(getString(old, "Color", "Mint")));
+            return settings;
+        }
+        if (module == visuals.freecam && !old.has("Flight Mode") && (old.has("Camera path") || old.has("Speed"))) {
+            var settings = old.deepCopy();
+            settings.addProperty("Collisions", enabled(old, "Camera collision", false));
+            settings.addProperty("Drone Trail", enabled(old, "Drone trail", false));
+            settings.addProperty("Color", VisualModules.tint(getString(old, "Color", "Cyan")));
+            String path = getString(old, "Camera path", "");
+            if (!path.isBlank()) {
+                settings.addProperty("Camera Rig", true);
+                settings.addProperty("Rig Poses", dev.vibe.fabric.render.CameraRoute.convert(path, getInt(old, "Seconds per pose", 3)));
+            }
+            return settings;
+        }
+        if (module == visuals.customModels && !old.has("Modes") && (old.has("Swords") || old.has("Sword file"))) {
+            var settings = old.deepCopy();
+            var modes = new JsonArray();
+            String sword = getString(old, "Sword file", "");
+            String avatar = getString(old, "Player file", "");
+            if (enabled(old, "Swords", true) && !sword.isBlank()) modes.add("Swords");
+            if (enabled(old, "Player model", true) && !avatar.isBlank()) modes.add("Player Model");
+            settings.add("Modes", modes);
+            if (!sword.isBlank()) settings.addProperty("Sword Model", sword);
+            if (!avatar.isBlank()) settings.addProperty("Character Model", avatar);
+            settings.addProperty("Sword Scale", getInt(old, "Sword scale", 100) / 100.0);
+            settings.addProperty("Inventory and Hotbar", enabled(old, "Inventory and dropped items", false));
+            settings.addProperty("Player Targets", enabled(old, "Other players", false) ? "Self,Friends,Others" : "Self");
+            return settings;
+        }
         if (module == visuals.targetEsp && old.has("Marker") && !old.has("Modes")) {
             var settings = old.deepCopy();
             String mode = "Diablo".equals(getString(old, "Marker", "")) ? "Diablo" : "Circle";
@@ -672,6 +721,7 @@ public final class ClientSettings {
     }
 
     private static JsonElement writeOption(Option option) {
+        if (option.json()) return com.google.gson.JsonParser.parseString(option.value());
         if (option.ranged()) {
             JsonObject range = new JsonObject();
             range.addProperty("min", option.lower());
@@ -711,7 +761,8 @@ public final class ClientSettings {
     public static void readOption(Option option, JsonElement element) {
         if (element == null || element.isJsonNull()) return;
         try {
-            if (option.ranged() && element.isJsonObject()) {
+            if (option.json() && element.isJsonObject()) option.set(element.toString());
+            else if (option.ranged() && element.isJsonObject()) {
                 JsonObject obj = element.getAsJsonObject();
                 if (obj.has("min") && obj.has("max")) {
                     option.set(obj.get("min").getAsDouble() + ";" + obj.get("max").getAsDouble());
@@ -812,6 +863,13 @@ public final class ClientSettings {
             if (former != null) data.putIfAbsent("breakprogress." + key, former);
         }
         var visuals = modules.visuals;
+        migrateVisualProperties(visuals, visuals.animations, data, "Blocking style", "Items", "X offset", "Y offset", "Z offset");
+        migrateVisualProperties(visuals, visuals.blockDebris, data, "Count", "Particle Count");
+        migrateVisualProperties(visuals, visuals.path, data, "Range", "Max Range", "Through walls", "Show partial path", "Color mode", "Color", "Line width");
+        migrateVisualProperties(visuals, visuals.freecam, data, "Flight Mode", "Camera path", "Speed", "Camera collision",
+                "Drone trail", "Color", "Seconds per pose");
+        migrateVisualProperties(visuals, visuals.customModels, data, "Modes", "Swords", "Sword file", "Player file",
+                "Player model", "Sword scale", "Inventory and dropped items", "Other players");
         migrateVisualProperties(visuals, visuals.targetEsp, data, "Marker", "Modes", "Color", "Line width");
         migrateVisualProperties(visuals, visuals.hitmarker, data, "Modes", "2D crosshair", "3D world", "Torus", "Hologram",
                 "Comic", "Particles", "Sounds", "Sound", "Color", "Duration ms", "Size", "Volume");

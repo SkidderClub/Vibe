@@ -45,10 +45,16 @@ public final class InventoryAutomationModules {
             .when(() -> csMode.value().equals("Default"));
     public final Option csCursorSpeed = Option.range("Cursor Speed", 175, 260, 25, 900, 5)
             .when(() -> csMode.value().equals("Advanced"));
+    public final Option csRandomPath = Option.number("Path Variation (%)", 0, 0, 100, 1)
+            .when(() -> csMode.value().equals("Advanced"));
+    public final Option csPath = Option.toggle("Show Cursor Path", true).when(() -> csMode.value().equals("Advanced"));
+    public final Option csHighlight = Option.toggle("Highlight Items", true);
+    public final Option csColor = Option.legacy(new dev.vibe.setting.ColorSetting("Highlight Color", 0xff4ce3cb,
+            () -> csHighlight.on() || csPath.visible() && csPath.on()));
     public final Module chestStealer = Modules.toggle("ChestStealer", "World",
             "Loot useful items and optionally open nearby chests", false,
             csMode, csSilent, csSmart, csStartDelay, csStealDelay, csAutoClose, csTitleCheck,
-            csCloseDelay, csSelection, csCursorSpeed);
+            csCloseDelay, csSelection, csCursorSpeed, csRandomPath, csPath, csHighlight, csColor);
 
     // Inventory Manager
     public final Option imMode = Option.choice("Mode", "OpenInv", "OpenInv", "Vanilla");
@@ -57,13 +63,15 @@ public final class InventoryAutomationModules {
     public final Option imDropDuplicates = Option.toggle("Drop Duplicates", false);
     public final Option imMaxFood = Option.number("Max Food Slots", 8, 0, 36, 1);
     public final Option imMaxBlocks = Option.number("Max Block Slots", 18, 0, 36, 1);
+    public final Option imHighlight = Option.toggle("Highlight Items", true);
+    public final Option imColor = Option.legacy(new dev.vibe.setting.ColorSetting("Highlight Color", 0xff79adff, imHighlight::on));
     public final Module inventoryManager = Modules.toggle("Inventory Manager", "World",
             "Sort tools, armour and supplies into the Inventory Editor layout", false,
-            imMode, imStartDelay, imDelay, imDropDuplicates, imMaxFood, imMaxBlocks);
+            imMode, imStartDelay, imDelay, imDropDuplicates, imMaxFood, imMaxBlocks, imHighlight, imColor);
 
     // Crafter
     public final Option crGear = Option.multi("Craft",
-            List.of("Sword", "Helmet", "Chestplate", "Leggings", "Boots", "Boat", "Planks"),
+            List.of("Sword", "Helmet", "Chestplate", "Leggings", "Boots", "Boat", "Planks", "Shield"),
             List.of("Sword", "Helmet", "Chestplate", "Leggings", "Boots"));
     public final Option crMaterial = Option.choice("Material", "Best Available",
             "Best Available", "Diamond", "Iron", "Gold", "Stone", "Wood", "Leather");
@@ -87,14 +95,112 @@ public final class InventoryAutomationModules {
     private long emptyChestAt;
     private long nextSortMs;
     private boolean invOpenSeen;
-    private AbstractContainerMenu activeCraftMenu;
-    private long nextCraftMs;
+    private final CraftingController crafting = new CraftingController(this);
 
     public void tick(Minecraft client) {
-        if (RewoundPitModule.reservesActions()) return;
+        if (RewoundPitModule.reservesActions()) {
+            activeChest = null;
+            route.clear();
+            invOpenSeen = false;
+            markedMenu = null;
+            return;
+        }
         tickChestStealer(client);
         tickInventoryManager(client);
-        tickCrafter(client);
+        crafting.tick(client);
+    }
+
+    private final List<Slot> route = new ArrayList<>();
+    private float cursorX, cursorY, startX, startY;
+    private long depart, arrive;
+    private int variation = -1;
+    private AbstractContainerMenu markedMenu;
+    private int sourceSlot, targetSlot;
+    private long markedAt;
+
+    void startCursor(Slot bottomMiddle) {
+        cursorX = startX = bottomMiddle.x + 8;
+        cursorY = startY = bottomMiddle.y + 8;
+        route.clear();
+        depart = arrive = 0;
+    }
+
+    private static double distance(Slot slot, float x, float y) {
+        return Math.hypot(slot.x + 8 - x, slot.y + 8 - y);
+    }
+
+    static List<Slot> plan(List<Slot> candidates, float x, float y, int chance, java.util.random.RandomGenerator rng) {
+        var pool = new ArrayList<>(candidates);
+        var path = new ArrayList<Slot>(pool.size());
+        while (!pool.isEmpty()) {
+            Slot next = pool.getFirst();
+            double closest = distance(next, x, y);
+            for (Slot slot : pool) {
+                double d = distance(slot, x, y);
+                if (d < closest) { closest = d; next = slot; }
+            }
+            if (closest > 0 && chance > 0 && rng.nextInt(100) < chance) {
+                Slot nearest = next;
+                int alternatives = 0;
+                for (Slot slot : pool) {
+                    if (slot != nearest && distance(slot, x, y) <= closest + 18 && rng.nextInt(++alternatives) == 0)
+                        next = slot;
+                }
+            }
+            pool.remove(next);
+            path.add(next);
+            x = next.x + 8;
+            y = next.y + 8;
+        }
+        return path;
+    }
+
+    private void travel(long now) {
+        if (route.isEmpty()) return;
+        var next = route.getFirst();
+        startX = cursorX;
+        startY = cursorY;
+        float lastCursorTravel = (float)distance(next, startX, startY);
+        cursorX = next.x + 8;
+        cursorY = next.y + 8;
+        depart = now;
+        arrive = now + Math.max(18, Math.round(1000.0 * Math.max(4, lastCursorTravel) / sample(csCursorSpeed)));
+    }
+
+    public record Path(float x, float y, List<Slot> slots, int color) {}
+    public Path path(AbstractContainerMenu menu, long now) {
+        if (menu != activeChest || !chestStealer.active() || !csPath.on() || !csMode.value().equals("Advanced")
+                || route.isEmpty()) return null;
+        float t = Math.clamp((now - depart) / (float)Math.max(1, arrive - depart), 0f, 1f);
+        t = t * t * (3 - 2 * t);
+        return new Path(startX + t * (cursorX - startX), startY + t * (cursorY - startY), route, csColor.argb());
+    }
+
+    private void mark(AbstractContainerMenu menu, int source, int destination, long now) {
+        markedMenu = menu;
+        sourceSlot = source;
+        targetSlot = destination;
+        markedAt = now;
+    }
+
+    public int highlight(AbstractContainerMenu menu, Slot slot, long now) {
+        if (menu == activeChest && chestStealer.active() && csHighlight.on()) {
+            if (!route.isEmpty() && route.getFirst() == slot) return csColor.argb();
+            if (slot.index < activeChest.getRowCount() * 9 && slot.hasItem()
+                    && (!csSmart.on() || !isBinItem(VibeFabric.MODULES.inventoryEditor.layout(), slot.getItem())))
+                return fade(csColor.argb(), .38f);
+        }
+        if (menu != markedMenu || now - markedAt >= 420) return 0;
+        int color;
+        if (menu == activeChest && chestStealer.active() && csHighlight.on()) color = csColor.argb();
+        else if (!(menu instanceof ChestMenu) && inventoryManager.active() && imHighlight.on() && invOpenSeen)
+            color = targetSlot < 0 ? 0xffff697b : slot.index == targetSlot ? 0xff50e6a3 : imColor.argb();
+        else return 0;
+        return slot.index == sourceSlot || slot.index == targetSlot ? fade(color, 1 - (now - markedAt) / 420f) : 0;
+    }
+
+    private static int fade(int color, float alpha) {
+        return (color & 0xffffff) | Math.round((color >>> 24) * alpha) << 24;
     }
 
     private void tickChestStealer(Minecraft client) {
@@ -103,6 +209,7 @@ public final class InventoryAutomationModules {
                 || !(client.gui.screen() instanceof ContainerScreen screen)
                 || !(screen.getMenu() instanceof ChestMenu chest)) {
             activeChest = null;
+            route.clear();
             emptyChestAt = 0;
             return;
         }
@@ -115,11 +222,15 @@ public final class InventoryAutomationModules {
         long now = System.nanoTime() / 1_000_000L;
         if (activeChest != chest) {
             activeChest = chest;
+            startCursor(chest.getSlot(chest.getRowCount() * 9 - 5));
             initialWanted = remainingWanted = 0;
             emptyChestAt = 0;
             nextStealMs = now + sample(csStartDelay);
         }
-        if (now < nextStealMs) return;
+        if (!chest.getCarried().isEmpty()) {
+            route.clear();
+            return;
+        }
         int chestSlots = chest.getRowCount() * 9;
         InventorySlots<Type> layout = VibeFabric.MODULES.inventoryEditor.layout();
         List<Slot> wanted = new ArrayList<>();
@@ -132,6 +243,8 @@ public final class InventoryAutomationModules {
         remainingWanted = wanted.size();
         initialWanted = Math.max(initialWanted, remainingWanted);
         if (wanted.isEmpty()) {
+            route.clear();
+            if (now < nextStealMs) return;
             if (emptyChestAt == 0) emptyChestAt = now + sample(csCloseDelay);
             if (csAutoClose.on() && now >= emptyChestAt) {
                 p.closeContainer();
@@ -141,10 +254,27 @@ public final class InventoryAutomationModules {
             return;
         }
         emptyChestAt = 0;
-        Slot pick = csSelection.value().equals("Left To Right") ? wanted.getFirst()
-                : wanted.get(ThreadLocalRandom.current().nextInt(wanted.size()));
+        boolean advanced = csMode.value().equals("Advanced");
+        Slot pick;
+        if (advanced) {
+            if (variation != csRandomPath.number() || wanted.size() != route.size() || !wanted.containsAll(route)) {
+                variation = csRandomPath.number();
+                route.clear();
+                route.addAll(plan(wanted, cursorX, cursorY, variation, ThreadLocalRandom.current()));
+                travel(Math.max(now, nextStealMs));
+            }
+            if (now < arrive) return;
+            pick = route.removeFirst();
+        } else {
+            if (!route.isEmpty()) startCursor(chest.getSlot(chestSlots - 5));
+            if (now < nextStealMs) return;
+            pick = csSelection.value().equals("Left To Right") ? wanted.getFirst()
+                    : wanted.get(ThreadLocalRandom.current().nextInt(wanted.size()));
+        }
+        mark(chest, pick.index, -1, now);
         client.gameMode.handleContainerInput(chest.containerId, pick.index, 0, ContainerInput.QUICK_MOVE, p);
-        nextStealMs = now + sample(csStealDelay);
+        nextStealMs = now + (advanced ? 0 : sample(csStealDelay));
+        if (advanced) travel(now);
     }
 
     private void tickInventoryManager(Minecraft client) {
@@ -203,6 +333,7 @@ public final class InventoryAutomationModules {
                             client.gameMode.handleContainerInput(menu.containerId, i, 0, ContainerInput.PICKUP, p);
                     }
                 }
+                mark(menu, i, target, now);
                 nextSortMs = now + sample(imDelay);
                 return;
             }
@@ -221,6 +352,7 @@ public final class InventoryAutomationModules {
                 if (reserved == Type.IGNORE || reserved == desired) continue;
                 if (!stack.isEmpty() && matchesType(stack, desired)) {
                     client.gameMode.handleContainerInput(menu.containerId, slotIdx, hotbar, ContainerInput.SWAP, p);
+                    mark(menu, slotIdx, 36 + hotbar, now);
                     nextSortMs = now + sample(imDelay);
                     return;
                 }
@@ -234,51 +366,9 @@ public final class InventoryAutomationModules {
             ItemStack stack = menu.slots.get(slotIdx).getItem();
             if (!stack.isEmpty() && isBinItem(layout, stack)) {
                 client.gameMode.handleContainerInput(menu.containerId, slotIdx, 1, ContainerInput.THROW, p);
+                mark(menu, slotIdx, -1, now);
                 nextSortMs = now + sample(imDelay);
                 return;
-            }
-        }
-    }
-
-    private void tickCrafter(Minecraft client) {
-        LocalPlayer p = client.player;
-        if (!crafter.active() || p == null || client.gameMode == null || !p.isAlive()) {
-            activeCraftMenu = null;
-            return;
-        }
-        boolean workbench = client.gui.screen() instanceof CraftingScreen && p.containerMenu instanceof CraftingMenu;
-        boolean personal = client.gui.screen() instanceof InventoryScreen && p.containerMenu == p.inventoryMenu
-                && crGear.selected("Planks");
-        if (!workbench && !personal) {
-            activeCraftMenu = null;
-            return;
-        }
-        long now = System.nanoTime() / 1_000_000L;
-        if (activeCraftMenu != p.containerMenu) {
-            activeCraftMenu = p.containerMenu;
-            nextCraftMs = now + sample(crStartDelay);
-            return;
-        }
-        if (now < nextCraftMs || !activeCraftMenu.getCarried().isEmpty()) return;
-
-        // If result slot (0) is already crafted, take it!
-        if (!activeCraftMenu.slots.getFirst().getItem().isEmpty()) {
-            client.gameMode.handleContainerInput(activeCraftMenu.containerId, 0, 0, ContainerInput.QUICK_MOVE, p);
-            nextCraftMs = now + sample(crCraftDelay);
-            return;
-        }
-
-        // Convert logs into planks when Planks is enabled and crafting grid is empty
-        if (crGear.selected("Planks")) {
-            int invStart = workbench ? 10 : 9;
-            for (int i = invStart; i < activeCraftMenu.slots.size(); i++) {
-                ItemStack stack = activeCraftMenu.slots.get(i).getItem();
-                if (!stack.isEmpty() && stack.is(ItemTags.LOGS)) {
-                    client.gameMode.handleContainerInput(activeCraftMenu.containerId, i, 0, ContainerInput.PICKUP, p);
-                    client.gameMode.handleContainerInput(activeCraftMenu.containerId, 1, 0, ContainerInput.PICKUP, p);
-                    nextCraftMs = now + sample(crClickDelay);
-                    return;
-                }
             }
         }
     }
@@ -366,7 +456,7 @@ public final class InventoryAutomationModules {
         return null;
     }
 
-    private static long sample(Option range) {
+    static long sample(Option range) {
         long lo = Math.round(range.lower()), hi = Math.round(range.upper());
         return hi <= lo ? lo : ThreadLocalRandom.current().nextLong(lo, hi + 1);
     }

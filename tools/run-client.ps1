@@ -2,7 +2,7 @@
 # as PowerShell's own common Debug parameter.
 $GradleArguments = [string[]]$args
 $keepConsole = $GradleArguments -contains '--keep-console'
-$fabric = $GradleArguments -contains '--fabric'
+
 $GradleArguments = [string[]]@($GradleArguments | Where-Object { $_ -ne '--keep-console' -and $_ -ne '--fabric' })
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -12,43 +12,7 @@ $reader = $null
 $worker = $null
 $readyFile = $null
 
-function Import-FirstRunMinecraftOptions {
-    param([string]$ProjectRoot)
-    $profile = Join-Path $ProjectRoot 'run\client'
-    $marker = Join-Path $profile '.vibe-minecraft-settings-imported'
-    if (Test-Path -LiteralPath $marker) { return }
-    New-Item -ItemType Directory -Path $profile -Force -ErrorAction Stop | Out-Null
-    $appData = $env:APPDATA
-    if ([string]::IsNullOrWhiteSpace($appData)) { $appData = [Environment]::GetFolderPath('ApplicationData') }
-    $minecraft = if ([string]::IsNullOrWhiteSpace($appData)) { $null } else { Join-Path $appData '.minecraft' }
-    if ($minecraft -and (Test-Path -LiteralPath $minecraft -PathType Container)) {
-        Get-ChildItem -LiteralPath $minecraft -File -Filter 'options*.txt' -ErrorAction SilentlyContinue | ForEach-Object {
-            $destination = Join-Path $profile $_.Name
-            if (-not (Test-Path -LiteralPath $destination)) {
-                Copy-Item -LiteralPath $_.FullName -Destination $destination -Force -ErrorAction Stop
-            }
-        }
-        foreach ($folderName in @('resourcepacks', 'texturepacks')) {
-            $source = Join-Path $minecraft $folderName
-            $destination = Join-Path $profile $folderName
-            if (-not (Test-Path -LiteralPath $source -PathType Container)) { continue }
-            New-Item -ItemType Directory -Path $destination -Force -ErrorAction Stop | Out-Null
-            Get-ChildItem -LiteralPath $source -Force -ErrorAction SilentlyContinue | ForEach-Object {
-                $target = Join-Path $destination $_.Name
-                if (-not (Test-Path -LiteralPath $target)) {
-                    Copy-Item -LiteralPath $_.FullName -Destination $target -Recurse -Force -ErrorAction Stop
-                }
-            }
-        }
-    }
-    [System.IO.File]::WriteAllText($marker, 'completed' + [Environment]::NewLine)
-}
-
 try {
-    # A shared baseline supplies video settings and selected pack files to
-    # every isolated game instance. It is imported only once and never
-    # overwrites Vibe's existing client profile.
-    if (-not $fabric) { Import-FirstRunMinecraftOptions -ProjectRoot $projectRoot }
     New-Item -ItemType Directory -Path $logDirectory -Force -ErrorAction Stop | Out-Null
     $stamp = Get-Date -Format 'yyyy-MM-dd-HH-mm-ss-fff'
     $logFile = Join-Path $logDirectory "$stamp-$PID.log"
@@ -61,7 +25,7 @@ try {
     # therefore cannot close Minecraft or stop logging. Environment variables
     # carry arguments as data, without another round of command-line quoting.
     $env:VIBE_LAUNCH_ARGUMENTS = ConvertTo-Json -InputObject $GradleArguments -Compress
-    $env:VIBE_LAUNCH_EDITION = if ($fabric) { 'fabric' } else { 'forge' }
+
     $env:VIBE_LAUNCH_LOG_FILE = $logFile
     $env:VIBE_LAUNCH_READY_FILE = $readyFile
     $workerScript = Join-Path $PSScriptRoot 'run-client-worker.ps1'

@@ -2,25 +2,42 @@
 #extension GL_ARB_separate_shader_objects : require
 
 uniform sampler2D Sampler0;
-layout(std140) uniform Glow { vec4 Tint; vec4 RadiusAndMode; };
+uniform sampler2D Sampler1;
+layout(std140) uniform Glow {
+    vec4 Primary;
+    vec4 Secondary;
+    vec4 StrengthFalloffInnerMode;
+    vec4 PhaseWidthSource;
+    vec4 MaskTransform;
+};
 layout(location = 0) in vec2 texCoord;
 layout(location = 0) out vec4 fragColor;
 
-float shape(vec2 uv) { return step(.00001, texture(Sampler0, uv).r); }
-
 void main() {
-    float base = shape(texCoord), near = 0., far = 0.;
-    vec2 sampleStep = RadiusAndMode.xy;
-    for (int i = 0; i < 8; i++) {
-        float a = .7853981634 * float(i);
-        vec2 d = vec2(cos(a), sin(a)) * sampleStep;
-        near += shape(texCoord + d * .45);
-        far += shape(texCoord + d);
+    vec2 at = texCoord * MaskTransform.xy + MaskTransform.zw;
+    float coverage = 0.0;
+    if (all(greaterThanEqual(at, vec2(0))) && all(lessThanEqual(at, vec2(1)))) {
+        if (PhaseWidthSource.z == 2.0) coverage = texture(Sampler0, vec2(at.x, 1.0 - at.y)).a;
+        else coverage = step(.00001, texture(Sampler0, at).r);
     }
-    float fill = 0.;
-    if (RadiusAndMode.z != 1.) fill += (1. - base) * (near * .085 + far * .033);
-    if (RadiusAndMode.z != 0.) fill += base * (.09 + (8. - near) * .046 + (8. - far) * .017);
-    float alpha = min(.85, fill * Tint.a);
-    if (alpha <= .0001) discard;
-    fragColor = vec4(Tint.rgb * alpha, alpha);
+    vec4 tint = mix(Primary, Secondary, smoothstep(0.0, 1.0, texCoord.y));
+    float strength = StrengthFalloffInnerMode.x * tint.a;
+    float blurred = texture(Sampler1, texCoord).r;
+    float halo = pow(clamp(blurred * 1.8, 0.0, 1.0), StrengthFalloffInnerMode.y);
+    halo *= 1.0 - step(.001, coverage);
+
+    float inner = 0.0;
+    if (StrengthFalloffInnerMode.z > 0.0 && coverage > .001) {
+        inner = coverage;
+        int mode = int(StrengthFalloffInnerMode.w);
+        if (mode == 1) inner *= .15 + .85 * smoothstep(.2, .95, blurred);
+        else if (mode == 2) inner *= 1.0 - smoothstep(.3, .95, blurred);
+        else if (mode == 3) inner *= .25 + .75 * (.5 + .5 * sin(PhaseWidthSource.x * 6.2831853));
+        else if (mode == 4) {
+            float band = abs(fract(texCoord.y + PhaseWidthSource.x) - .5);
+            inner *= 1.0 - smoothstep(0.0, PhaseWidthSource.y, band);
+        }
+    }
+    vec3 light = tint.rgb * (halo + inner * StrengthFalloffInnerMode.z) * strength;
+    fragColor = vec4(clamp(light, 0.0, 1.0), 1.0);
 }

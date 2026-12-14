@@ -20,8 +20,32 @@ final class WorldModulesMixin {
     abstract static class Client {
         @Shadow private int rightClickDelay;
 
+        private static final String VIBE_TITLE = "Vibe v" + net.fabricmc.loader.api.FabricLoader.getInstance()
+                .getModContainer("vibe").orElseThrow().getMetadata().getVersion().getFriendlyString()
+                + " | Minecraft " + net.minecraft.SharedConstants.getCurrentVersion().id();
+
+        @Inject(method = "createTitle", at = @At("HEAD"), cancellable = true)
+        private void vibe$title(CallbackInfoReturnable<String> ci) { ci.setReturnValue(VIBE_TITLE); }
+
+        @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method = "startAttack")
+        private boolean vibe$toolAttack(Operation<Boolean> original) {
+            return VibeFabric.MODULES.world.autoToolAndWater.withTool(() -> original.call());
+        }
+
+        @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method = "continueAttack")
+        private void vibe$toolMining(boolean held, Operation<Void> original) {
+            VibeFabric.MODULES.world.autoToolAndWater.withTool(() -> original.call(held));
+        }
+
         @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
         private void vibe$manualAttack(CallbackInfoReturnable<Boolean> ci) {
+            var client = (Minecraft)(Object)this;
+            if (VibeFabric.MODULES.combat.shieldBreaker.busy()
+                    && client.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit
+                    && VibeFabric.MODULES.combat.shieldBreaker.handles(hit.getEntity())) {
+                ci.setReturnValue(false);
+                return;
+            }
             if (VibeFabric.MODULES.girlfriend.hit((Minecraft)(Object)this)) ci.setReturnValue(false);
             else VibeFabric.MODULES.autoFish.manualAction();
         }
@@ -40,6 +64,9 @@ final class WorldModulesMixin {
 
         @Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;handleKeybinds()V"))
         private void vibe$fastPlace(CallbackInfo ci) {
+            var client = (Minecraft)(Object)this;
+            VibeFabric.MODULES.combat.shieldBreaker.tick(client);
+            VibeFabric.MODULES.world.autoToolAndWater.tickAutoTool(client);
             int cooldown = VibeFabric.MODULES.world.placeCooldown((Minecraft)(Object)this, rightClickDelay);
             if (cooldown < rightClickDelay) {
                 rightClickDelay = cooldown;
@@ -51,6 +78,10 @@ final class WorldModulesMixin {
         private void vibe$clearInactiveClicker(CallbackInfo ci) {
             var client = (Minecraft)(Object)this;
             var clicker = VibeFabric.MODULES.combat.leftClicker;
+            if (client.gui.screen() != null || client.player == null) {
+                VibeFabric.MODULES.combat.shieldBreaker.tick(client);
+                VibeFabric.MODULES.world.autoToolAndWater.tickAutoTool(client);
+            }
             if (client.gui.screen() != null || client.player == null || !clicker.module.active())
                 clicker.resetInput();
         }

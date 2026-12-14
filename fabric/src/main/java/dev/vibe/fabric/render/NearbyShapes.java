@@ -45,7 +45,7 @@ final class NearbyShapes {
         collision.update(level, center, options.collisionRange.number(), Set.of(), options.collisions.active());
     }
 
-    record Shape(AABB bounds, int color, int mask, Identifier id) {
+    record Shape(AABB bounds, int color, int mask, Identifier id, net.minecraft.world.phys.Vec3 center) {
         boolean exposed(Direction face) { return (mask & 1 << face.ordinal()) != 0; }
     }
 
@@ -92,7 +92,10 @@ final class NearbyShapes {
                 var state = chunk.getBlockState(pos);
                 if (state.isAir() || !collision && !blocks.contains(state.getBlock())) continue;
                 var shape = collision ? state.getCollisionShape(level, pos) : state.getShape(level, pos);
-                if (shape.isEmpty()) continue;
+                if (shape.isEmpty()) {
+                    if (collision) continue;
+                    shape = Shapes.block();
+                }
                 int exposed = 63;
                 if (collision) {
                     for (Direction side : Direction.values()) {
@@ -103,8 +106,10 @@ final class NearbyShapes {
                     if (exposed == 0) continue;
                 }
                 int color = collision ? 0 : state.getMapColor(level, pos).col;
+                var centerPoint = collision ? null : net.minecraft.world.phys.Vec3.atCenterOf(pos);
                 for (AABB cell : shape.toAabbs()) {
-                    pending.add(new Shape(cell.move(pos), color, exposed, collision ? null : BuiltInRegistries.BLOCK.getKey(state.getBlock())));
+                    pending.add(new Shape(cell.move(pos), color, exposed, collision ? null : BuiltInRegistries.BLOCK.getKey(state.getBlock()), centerPoint));
+                    centerPoint = null;
                     if (pending.size() >= (collision ? 540 : 320)) break;
                 }
                 if (pending.size() >= (collision ? 540 : 320)) { cursor = volume(); break; }

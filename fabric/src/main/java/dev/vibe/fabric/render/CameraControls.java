@@ -1,6 +1,10 @@
 package dev.vibe.fabric.render;
 
 import dev.vibe.camera.PerspectiveTransition;
+import dev.vibe.camera.FpvFlight;
+import dev.vibe.fabric.module.FreecamSettings;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.VisualModules;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
@@ -18,23 +22,54 @@ import net.minecraft.world.phys.Vec3;
 public final class CameraControls {
     private static final VisualModules OPTIONS = VibeFabric.MODULES.visuals;
     private ClientLevel world;
-    private Vec3 position = Vec3.ZERO, previous = Vec3.ZERO;
+    private Vec3 position = Vec3.ZERO;
     private float yaw, pitch;
     private boolean flying, looking, reviewing;
     private Entity lookPlayer;
     private Entity perspectivePlayer;
     private final PerspectiveTransition perspective = new PerspectiveTransition();
-    private long playbackStarted;
-    private java.util.List<CameraRoute.Pose> route = java.util.List.of();
-    private final java.util.ArrayDeque<Vec3> trail = new java.util.ArrayDeque<>();
+    private static final FreecamSettings S = OPTIONS.flight;
+    private final FpvFlight flight = new FpvFlight();
+    private double elapsed;
+    private int segment;
+    private long lastFrame;
+    private java.util.List<CameraRoute.Frame> route = java.util.List.of(), preview = java.util.List.of();
+    private String previewData = "";
+    private record Trail(Vec3 point, long born) {}
+    private final java.util.ArrayDeque<Trail> trail = new java.util.ArrayDeque<>();
+
+    private Vec3 collide(Vec3 start, Vec3 delta) {
+        return Entity.collideBoundingBox(CollisionContext.empty(), delta, AABB.ofSize(start, .4, .2, .4), world, java.util.List.of());
+    }
+
+    private final FpvFlight.Movement collisions = new FpvFlight.Movement() {
+        public boolean supports(FpvFlight drone) {
+            return collide(new Vec3(drone.x, drone.y, drone.z), new Vec3(0, -.002, 0)).y > -.002;
+        }
+        public void move(FpvFlight drone, double x, double y, double z) {
+            Vec3 delta = collide(new Vec3(drone.x, drone.y, drone.z), new Vec3(x, y, z));
+            drone.x += delta.x;
+            drone.y += delta.y;
+            drone.z += delta.z;
+            if (delta.x != x) drone.impact(-Math.signum(x), 0, 0);
+            if (delta.y != y) drone.impact(0, -Math.signum(y), 0);
+            if (delta.z != z) drone.impact(0, 0, -Math.signum(z));
+        }
+    };
 
     public void tick(Minecraft client) {
         if (world != client.level) {
             world = client.level;
+            previewData = "";
+            preview = java.util.List.of();
             flying = looking = reviewing = false;
             perspectivePlayer = null;
             trail.clear();
             stopPath();
+        }
+        if (S.openRig.isEnabled()) {
+            S.openRig.setEnabled(false);
+            client.gui.setScreen(new dev.vibe.fabric.screen.ToolScreen.Rig(client.gui.screen()));
         }
         var player = client.player;
         if (lookPlayer != null && player != lookPlayer) {
@@ -60,40 +95,61 @@ public final class CameraControls {
         boolean wantLook = !wantFly && lookPlayer == player && client.gui.screen() == null
                 && client.mouseHandler.isMouseGrabbed();
         if (wantFly && !flying || wantLook && !looking) {
-            position = previous = client.gameRenderer.mainCamera().position();
-            if (position.distanceToSqr(player.getEyePosition()) > 60) position = previous = player.getEyePosition();
+            position = client.gameRenderer.mainCamera().position();
+            if (position.distanceToSqr(player.getEyePosition()) > 60) position = player.getEyePosition();
             yaw = player.getYRot();
             pitch = player.getXRot();
+            flight.reset(position.x, position.y, position.z, yaw);
+            lastFrame = System.nanoTime();
             trail.clear();
         }
         flying = wantFly;
         looking = wantLook;
         if (!flying) { stopPath(); return; }
-        previous = position;
+        if (S.cameraRig.isEnabled() && S.rigPreview.isEnabled()) {
+            if (!previewData.equals(S.rigData.getValue())) {
+                previewData = S.rigData.getValue();
+                var points = CameraRoute.saved();
+                preview = points.stream().allMatch(p -> CameraRoute.valid(client, p)) ? CameraRoute.frames(points) : java.util.List.of();
+            }
+        } else {
+            preview = java.util.List.of();
+            previewData = "";
+        }
+    }
+
+    private void frame(Minecraft client) {
+        long now = System.nanoTime();
+        double dt = Math.clamp((now - lastFrame) * 1e-9, 0, .05);
+        lastFrame = now;
+        var review = client.gui.screen() instanceof dev.vibe.fabric.screen.WorldTools.DeathReview view ? view : null;
+        if (client.isPaused() || client.gui.screen() != null && review == null) return;
+        if (!S.cameraRig.isEnabled()) stopPath();
         if (!route.isEmpty()) {
-            playTick(client);
-            if (OPTIONS.droneTrail.on()) recordTrail();
-            return;
+            playTick(dt);
+        } else {
+            float forward = (client.options.keyUp.isDown() ? 1 : 0) - (client.options.keyDown.isDown() ? 1 : 0);
+            float strafe = (client.options.keyLeft.isDown() ? 1 : 0) - (client.options.keyRight.isDown() ? 1 : 0);
+            float lift = (client.options.keyJump.isDown() ? 1 : 0) - (client.options.keyShift.isDown() ? 1 : 0);
+            if (review != null) {
+                Vec3 keys = review.movement();
+                forward = (float)keys.z;
+                strafe = (float)keys.x;
+                lift = (float)keys.y;
+            }
+            flight.step(dt, forward, -strafe, lift, S.flightMode.is("Angle"), S.rates.getDouble(), S.maxTilt.getDouble(),
+                    S.thrust.getDouble(), S.drag.getDouble(), S.collisions.isEnabled() ? collisions : null);
         }
-        if (client.gui.screen() != null && review == null) return;
-        float forward = (client.options.keyUp.isDown() ? 1 : 0) - (client.options.keyDown.isDown() ? 1 : 0);
-        float strafe = (client.options.keyLeft.isDown() ? 1 : 0) - (client.options.keyRight.isDown() ? 1 : 0);
-        float lift = (client.options.keyJump.isDown() ? 1 : 0) - (client.options.keyShift.isDown() ? 1 : 0);
-        if (reviewing) {
-            Vec3 keys = review.movement();
-            forward = (float)keys.z;
-            strafe = (float)keys.x;
-            lift = (float)keys.y;
+        position = new Vec3(flight.x, flight.y, flight.z);
+        double tilt = route.isEmpty() ? S.cameraTilt.getDouble() : 0;
+        yaw = (float)flight.cameraYaw(tilt);
+        pitch = (float)flight.cameraPitch(tilt);
+        if (!S.droneTrail.isEnabled()) trail.clear();
+        else {
+            if (trail.isEmpty() || trail.getLast().point.distanceToSqr(position) > .0025) trail.addLast(new Trail(position, now));
+            while (!trail.isEmpty() && (trail.size() > 256 || now - trail.getFirst().born > S.trailLifetime.getDouble() * 1e9))
+                trail.removeFirst();
         }
-        float out = (float)Math.toRadians(yaw);
-        Vec3 delta = new Vec3(-Math.sin(out) * forward + Math.cos(out) * strafe, lift,
-                Math.cos(out) * forward + Math.sin(out) * strafe);
-        double speed = OPTIONS.freecamSpeed.number() / 20.0 * (client.options.keySprint.isDown() ? 2 : 1);
-        Vec3 dest = position.add(delta.normalize().scale(speed));
-        if (dest.distanceToSqr(player.position()) > 160 * 160) return;
-        position = OPTIONS.freecamCollision.on() ? limit(client, position, dest) : dest;
-        if (OPTIONS.droneTrail.on()) recordTrail();
-        else trail.clear();
     }
 
     public boolean play(Minecraft client, java.util.List<CameraRoute.Pose> points) {
@@ -102,37 +158,63 @@ public final class CameraControls {
         flying = true;
         OPTIONS.freecam.enabled().set("On");
         var first = points.getFirst();
-        position = previous = first.point();
+        position = first.point();
         yaw = first.yaw();
         pitch = first.pitch();
-        route = points.size() > 1 ? java.util.List.copyOf(points) : java.util.List.of();
-        playbackStarted = System.nanoTime();
+        S.cameraRig.setEnabled(true);
+        flight.reset(position.x, position.y, position.z, yaw);
+        flight.pose(position.x, position.y, position.z, yaw, pitch, first.roll());
+        route = points.size() > 1 ? CameraRoute.frames(points) : java.util.List.of();
+        elapsed = 0;
+        segment = 0;
+        lastFrame = System.nanoTime();
         trail.clear();
         return true;
     }
 
     public void stopPath() { route = java.util.List.of(); }
 
-    private void playTick(Minecraft client) {
-        double advance = (System.nanoTime() - playbackStarted) / (OPTIONS.cameraSegment.number() * 1e9);
-        int part = Math.min(route.size() - 2, (int)advance);
-        float blend = (float)Math.min(1, advance - part);
-        CameraRoute.Pose pose = CameraRoute.interpolate(route.get(part), route.get(part + 1), blend);
-        position = OPTIONS.freecamCollision.on() ? limit(client, position, pose.point()) : pose.point();
-        yaw = pose.yaw();
-        pitch = pose.pitch();
-        if (part == route.size() - 2 && blend >= 1) stopPath();
+    private void playTick(double dt) {
+        boolean fixed = S.rigMode.is("Fixed Speed");
+        elapsed += dt;
+        double value = fixed ? elapsed * S.rigSpeed.getDouble() : elapsed;
+        while (segment + 2 < route.size()) {
+            var next = route.get(segment + 1);
+            if ((fixed ? next.distance() : next.time()) > value) break;
+            segment++;
+        }
+        var a = route.get(segment);
+        var b = route.get(segment + 1);
+        double start = fixed ? a.distance() : a.time(), end = fixed ? b.distance() : b.time();
+        float t = end == start ? 1 : (float)Math.clamp((value - start) / (end - start), 0, 1);
+        Vec3 point = a.point().lerp(b.point(), t);
+        Vec3 delta = point.subtract(position);
+        if (S.rigCollision.isEnabled() && (!world.hasChunkAt(net.minecraft.core.BlockPos.containing(point))
+                || collide(position, delta).distanceToSqr(delta) > 1e-8)) {
+            stopPath();
+            return;
+        }
+        flight.pose(point.x, point.y, point.z, CameraRoute.angle(a.yaw(), b.yaw(), t),
+                CameraRoute.angle(a.pitch(), b.pitch(), t), CameraRoute.angle(a.roll(), b.roll(), t));
+        if (segment + 2 == route.size() && t == 1) stopPath();
     }
 
-    private void recordTrail() {
-        if (trail.isEmpty() || trail.getLast().distanceToSqr(position) > .04) trail.addLast(position);
-        while (trail.size() > 44) trail.removeFirst();
+    public float roll() { return flying ? (float)flight.roll() : 0; }
+
+    public void droneHud(net.minecraft.client.gui.GuiGraphicsExtractor graphics) {
+        if (!flying || !S.droneHud.isEnabled()) return;
+        new FreecamHud(graphics).draw(flight, S.flightMode.getValue(), S.cameraTilt.getDouble(),
+                S.fov.getDouble(), S.collisions.isEnabled(), graphics.guiWidth(), graphics.guiHeight());
     }
 
     public boolean flying() { return flying; }
 
     public boolean turn(double x, double y) {
         if (!flying && !looking) return false;
+        if (flying) {
+            if (route.isEmpty()) flight.look(x * .15, y * .15, S.flightMode.is("Angle"));
+            return true;
+        }
         yaw = Mth.wrapDegrees(yaw + (float)x * .15f);
         pitch = Math.clamp(pitch + (float)y * .15f, -90f, 90f);
         return true;
@@ -147,7 +229,8 @@ public final class CameraControls {
         var type = client.options.getCameraType();
         if (flying) {
             perspectivePlayer = null;
-            Vec3 from = previous.lerp(position, partial);
+            frame(client);
+            Vec3 from = position;
             float a = yaw, b = pitch;
             if (!reviewing && !type.isFirstPerson()) {
                 Vec3 look = Vec3.directionFromRotation(pitch, yaw);
@@ -202,24 +285,31 @@ public final class CameraControls {
 
     public void submit(LevelSubmitContext context) {
         Minecraft client = Minecraft.getInstance();
-        if (!flying || client.options.getCameraType().isFirstPerson() || !OPTIONS.droneModel.on() && !OPTIONS.droneTrail.on()) return;
-        Vec3 at = previous.lerp(position, context.levelState().cameraRenderState.cameraEntityPartialTicks);
+        if (!flying) return;
+        Vec3 at = position;
         int color = 0xff81d8f6;
         try (var collector = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
-            if (OPTIONS.droneTrail.on()) {
-                Vec3 before = null;
-                int index = 0, ink = VisualModules.tint(OPTIONS.droneColor.value());
-                for (Vec3 point : trail) {
-                    if (before != null) {
-                        float a = index / (float)trail.size();
-                        Gizmos.line(before, point, VisualWorld.alpha(ink, .24f * a), 4f);
-                        Gizmos.line(before, point, VisualWorld.alpha(ink, a), 1.5f);
-                    }
-                    before = point;
-                    index++;
-                }
+            for (int i = 1; i < preview.size(); i++) {
+                Gizmos.line(preview.get(i - 1).point(), preview.get(i).point(), color, 1.5f);
             }
-            if (!OPTIONS.droneModel.on()) return;
+            if (client.options.getCameraType().isFirstPerson()) return;
+            Vec3 before = null;
+            int index = 0;
+            for (Trail sample : trail) {
+                Vec3 point = sample.point;
+                if (before != null) {
+                    float t = (float)((System.nanoTime() * 2e-7 * S.speed.getDouble() + index * .018) % 1);
+                    int ink = S.primary.getArgb();
+                    if (S.mode.is("Rainbow")) ink = (ink & 0xff000000) | (java.awt.Color.HSBtoRGB(t, .65f, 1) & 0xffffff);
+                    if (S.mode.is("Fade")) ink = VisualWorld.blend(ink, S.secondary.getArgb(), (float)(.5 - .5 * Math.cos(t * Math.TAU)));
+                    float alpha = index / (float)trail.size();
+                    if (S.fade.isEnabled()) alpha *= (float)Math.clamp((128 - point.distanceTo(at)) / 44.8, 0, 1);
+                    if (S.glow.isEnabled()) Gizmos.line(before, point, VisualWorld.alpha(ink, .24f * alpha), S.width.getFloat() * 3);
+                    Gizmos.line(before, point, VisualWorld.alpha(ink, alpha), S.width.getFloat());
+                }
+                before = point;
+                index++;
+            }
             Gizmos.cuboid(new net.minecraft.world.phys.AABB(at.add(-.2, -.09, -.12), at.add(.2, .08, .12)),
                     GizmoStyle.strokeAndFill(color, 2, 0x7d26384c));
             for (float dx : new float[]{-.29f, .29f}) for (float dz : new float[]{-.21f, .21f}) {

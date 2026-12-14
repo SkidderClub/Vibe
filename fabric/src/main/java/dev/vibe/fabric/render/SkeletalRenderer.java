@@ -12,7 +12,10 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-import net.minecraft.gizmos.Gizmos;
+import com.mojang.blaze3d.buffers.Std140Builder;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import org.lwjgl.system.MemoryStack;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
@@ -79,11 +82,43 @@ public final class SkeletalRenderer {
         return origin.add(point.x, point.y, point.z);
     }
 
-    static void ghost(Vec3[] pose, int color, float width, boolean throughWalls) {
-        for (int[] pair : BONES) {
-            var line = Gizmos.line(pose[pair[0]], pose[pair[1]], color, width);
-            if (throughWalls) line.setAlwaysOnTop();
+    public static Vec3[] preview(AvatarRenderState state) {
+        var renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(state);
+        var model = (net.minecraft.client.model.player.PlayerModel)renderer.getModel();
+        var pose = new PoseStack();
+        var access = (AvatarPoseAccess)renderer;
+        access.vibe$setupRotations(state, pose, state.bodyRot, state.scale);
+        pose.scale(-1, -1, 1);
+        access.vibe$scale(state, pose);
+        pose.translate(0, -1.501f, 0);
+        model.setupAnim(state);
+        return points(state, model, pose, Vec3.ZERO);
+    }
+
+    public static void segments(java.util.function.BiConsumer<Integer, Integer> consumer) {
+        for (var pair : BONES) consumer.accept(pair[0], pair[1]);
+    }
+
+    private record Figure(Vec3[] joints, int color, float width, boolean border, boolean walls) {}
+    private static final java.util.List<Figure> figures = new java.util.ArrayList<>();
+
+    public static void begin() { figures.clear(); }
+
+    public static void render(RenderTarget main, CameraRenderState camera) {
+        if (figures.isEmpty() || !main.hasDepth()) return;
+        for (var figure : figures) try (var stack = MemoryStack.stackPush()) {
+            int c = figure.color;
+            var data = Std140Builder.onStack(stack, 64 + 32 + 9 * 32)
+                    .putMat4f(new org.joml.Matrix4f(camera.projectionMatrix).mul(camera.viewRotationMatrix))
+                    .putVec4(main.width, main.height, figure.width, figure.border ? 1 : 0)
+                    .putVec4((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, (c >>> 24) / 255f);
+            for (var pair : BONES) for (int i : pair) {
+                var point = figure.joints[i].subtract(camera.pos);
+                data.putVec4((float)point.x, (float)point.y, (float)point.z, figure.walls ? 1 : 0);
+            }
+            ImpactRenderer.skeleton(main, data, BONES.length * 6);
         }
+        figures.clear();
     }
 
     public static int color(SkeletalSettings style, int override, int id, int team, boolean hurt) {
@@ -103,13 +138,7 @@ public final class SkeletalRenderer {
         if (!(player instanceof AbstractClientPlayer avatar)) return;
         AvatarPose pose = pose(avatar, partial);
         if (pose == null) return;
-        Vec3[] world = pose.joints();
-        for (int layer = style.getDepthBackplate().isEnabled() ? 1 : 0; layer >= 0; layer--) {
-            for (int[] pair : BONES) {
-                var line = Gizmos.line(world[pair[0]], world[pair[1]], layer == 0 ? color : 0xb8000000,
-                        style.getLineWidth().getFloat() + 2 * layer);
-                if (style.getThroughWalls().isEnabled()) line.setAlwaysOnTop();
-            }
-        }
+        figures.add(new Figure(pose.joints(), color, style.getLineWidth().getFloat(),
+                style.getDepthBackplate().isEnabled(), style.getThroughWalls().isEnabled()));
     }
 }

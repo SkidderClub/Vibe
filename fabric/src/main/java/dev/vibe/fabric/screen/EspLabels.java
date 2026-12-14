@@ -71,7 +71,7 @@ public final class EspLabels {
         this.hurt = hurt;
         this.blocks = blocks;
         scale = EspLayout.scale(box.h, settings.distanceScaling.getFloat());
-        health = preview ? 15 : player.getHealth();
+        health = preview ? 15 : VibeFabric.MODULES.targets.health(player);
         maxHealth = preview ? 20 : player.getMaxHealth();
         armor = preview ? 16 : player.getArmorValue();
         team = preview ? 0xff55aaff : player.getTeam() == null ? 0

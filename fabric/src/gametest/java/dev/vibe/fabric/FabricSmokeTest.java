@@ -46,6 +46,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitForScreen(VibeHome.class);
         context.waitTicks(6);
         context.takeScreenshot("vibe-home");
+        if (Boolean.getBoolean("vibe.inventorySmoke")) {
+            inventoryAndIndicators(context);
+            return;
+        }
         testChamsDepth(context);
         context.waitForScreen(VibeHome.class);
         context.runOnClient(client -> VibeFabric.LOGGER.info("Title-screen sample: {} FPS", client.getFps()));
@@ -808,9 +812,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             context.runOnClient(client -> {
                 var visual = VibeFabric.MODULES.visuals;
                 visual.customModels.enabled().set("On");
-                visual.swordFile.set("Preview.obj");
-                visual.avatarFile.set("Preview.obj");
-                visual.modelOtherPlayers.set("On");
+                VibeFabric.MODELS.refresh();
+                visual.models.swordModel.setValue("Preview.obj");
+                visual.models.playerModel.setValue("Preview.obj");
+                if (!visual.models.playerTargets.isSelected("Others")) visual.models.playerTargets.toggle("Others");
                 VibeFabric.MODULES.players.module.enabled().set("Off");
                 visual.itemGlow.enabled().set("On");
                 visual.cosmetics.enabled().set("On");
@@ -1574,6 +1579,150 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 throw new AssertionError("Chams must show both depth colors. Exposed pixels " + exposed + ", hidden pixels " + hidden);
         } catch (java.io.IOException error) {
             throw new java.io.UncheckedIOException(error);
+        }
+    }
+
+    private static void chatAndGlow(ClientGameTestContext context) {
+        context.runOnClient(c -> {
+            var chat = c.gui.hud.getChat();
+            chat.clearMessages(false);
+            c.options.chatScale().set(1.0);
+            c.options.chatWidth().set(.5);
+            c.options.chatLineSpacing().set(0.0);
+            var config = new java.util.Properties();
+            config.setProperty("hud.custom_chat.shown", "Off");
+            VibeFabric.HUD.load(config);
+            String name = c.getUser().getName();
+            var msg = net.minecraft.network.chat.Component.literal(name.substring(0, 1) + "§a" + name.substring(1) + " move freely");
+            var protect = VibeFabric.MODULES.nameProtect;
+            protect.module.enabled().set("On");
+            if (!protect.protect(c, msg, true).getString().equals(protect.ownAlias() + " move freely"))
+                throw new AssertionError("NameProtect did not replace a username containing a formatting code");
+            chat.addClientSystemMessage(msg);
+            c.gui.setScreen(new net.minecraft.client.gui.screens.ChatScreen("", false));
+        });
+        context.waitTicks(4);
+        context.runOnClient(c -> {
+            var window = c.getWindow();
+            c.setLastInputType(InputType.MOUSE);
+            int y = window.getGuiScaledHeight() - 45;
+            int x = net.minecraft.client.gui.components.ChatComponent.getWidth(.5) + 13;
+            c.mouseHandler.onMove(window.handle(), x * window.getGuiScale(), y * window.getGuiScale(), 0, 0);
+        });
+        context.waitTicks(3);
+        context.takeScreenshot("vibe-chat-actions");
+        context.runOnClient(c -> {
+            int y = c.getWindow().getGuiScaledHeight() - 45;
+            int x = net.minecraft.client.gui.components.ChatComponent.getWidth(.5) + 13;
+            var screen = c.gui.screen();
+            String saved = c.keyboardHandler.getClipboard();
+            try {
+                screen.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(1, 0)), false);
+                String expected = VibeFabric.MODULES.nameProtect.ownAlias() + " move freely";
+                if (!expected.equals(c.keyboardHandler.getClipboard())) throw new AssertionError("Copy did not use the protected chat text");
+            } finally { c.keyboardHandler.setClipboard(saved); }
+            screen.mouseClicked(new MouseButtonEvent(x + 10, y, new MouseButtonInfo(1, 0)), false);
+            c.gui.hud.getChat().rescaleChat();
+        });
+        context.waitTicks(2);
+        context.runOnClient(c -> {
+            var screen = c.gui.screen();
+            var window = c.getWindow();
+            int h = window.getGuiScaledHeight(), w = window.getGuiScaledWidth();
+            int x = net.minecraft.client.gui.components.ChatComponent.getWidth(.5) + 13;
+            if (screen.mouseClicked(new MouseButtonEvent(x, h - 45, new MouseButtonInfo(1, 0)), false))
+                throw new AssertionError("Removed chat message returned after a refresh");
+            screen.mouseClicked(new MouseButtonEvent(w - 12, h - 26, new MouseButtonInfo(1, 0)), false);
+            for (int letter : "German".codePoints().toArray())
+                screen.charTyped(new net.minecraft.client.input.CharacterEvent(letter));
+            screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false));
+            if (!VibeFabric.IDENTITY.getOutgoingChatLanguage().equals("German"))
+                throw new AssertionError("Language search did not select German");
+            screen.onClose();
+
+            c.player.getInventory().setItem(0, new net.minecraft.world.item.ItemStack(Items.DIAMOND_SWORD));
+            c.player.getInventory().setSelectedSlot(0);
+            var glow = VibeFabric.MODULES.visuals.glow;
+            glow.module.enabled().set("On");
+            glow.innerGlow.set("0.3");
+            glow.innerMode.set("Scan");
+            glow.fade.set("Off");
+            VibeFabric.MODULES.phone.module.enabled().set("On");
+            VibeFabric.MODULES.phone.hideSometimes.setValue(false);
+        });
+        context.waitTicks(90);
+        context.takeScreenshot("vibe-item-glow");
+        context.runOnClient(c -> {
+            VibeFabric.MODULES.visuals.glow.module.enabled().set("Off");
+            VibeFabric.MODULES.phone.module.enabled().set("Off");
+        });
+    }
+
+    private static void inventoryAndIndicators(ClientGameTestContext context) {
+        context.runOnClient(c -> {
+            var parent = c.gui.screen();
+            VibeFabric.MODULES.theme.set("PacketV3");
+            VibeFabric.MODULES.moduleSorting.set("Alphabetic");
+            var gui = new ClickGui(parent);
+            c.gui.setScreen(gui);
+            java.util.function.Function<String, AbstractButton> button = name -> gui.children().stream()
+                    .filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast)
+                    .filter(b -> name.equals(b.getMessage().getString())).findFirst()
+                    .orElseThrow(() -> new AssertionError("Missing PacketV3 control " + name));
+            var aim = button.apply("AimAssist");
+            gui.mouseClicked(new MouseButtonEvent(aim.getX() + 6, aim.getY() + 5, new MouseButtonInfo(3, 0)), false);
+            var modes = button.apply("1 selected");
+            gui.mouseClicked(new MouseButtonEvent(modes.getX() + 5, modes.getY() + 5, new MouseButtonInfo(1, 0)), false);
+            button.apply("Aim"); // First visible choice in the expanded multi-select.
+            gui.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false));
+            if (c.gui.screen() != parent) throw new AssertionError("Escape did not close PacketV3 with modes open");
+        });
+        try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
+            context.waitFor(c -> c.player != null && c.level != null && c.gui.screen() == null, 300);
+            session.getServer().runCommand("tp @p 30.5 -60 30.5 0 0");
+            session.getServer().runCommand("setblock 30 -60 32 minecraft:chest");
+            for (int i : new int[]{0, 7, 11, 22, 24})
+                session.getServer().runCommand("item replace block 30 -60 32 container." + i + " with minecraft:diamond");
+            context.waitFor(c -> c.level.getBlockEntity(new net.minecraft.core.BlockPos(30, -60, 32)) instanceof ChestBlockEntity, 120);
+            chatAndGlow(context);
+            context.runOnClient(c -> {
+                var targets = VibeFabric.MODULES.targets;
+                targets.simulateHealth.set("On");
+                var dummy = new RemotePlayer(c.level, new GameProfile(UUID.randomUUID(), "Preview"));
+                dummy.setId(264000);
+                dummy.setPos(c.player.position().add(2, 0, 3));
+                c.level.addEntity(dummy);
+                dummy.setHealth(6);
+                targets.simulation.attack(c.player, dummy);
+                if (targets.health(dummy) != 20) throw new AssertionError("A swing must not inflict damage");
+                targets.simulation.damage(dummy, c.player.damageSources().playerAttack(c.player));
+                if (targets.health(dummy) >= 20 || dummy.getHealth() != 6) throw new AssertionError("Health estimate");
+                var visual = VibeFabric.MODULES.visuals;
+                visual.crosshair.enabled().set("On");
+                visual.hair.showReady.setValue(true);
+                visual.hair.cooldownStyle.setValue("Ring");
+            });
+            context.waitTicks(10);
+            context.takeScreenshot("vibe-cooldown-ring");
+            context.runOnClient(c -> {
+                var inv = VibeFabric.MODULES.world.inventory;
+                inv.csMode.set("Advanced");
+                inv.csRandomPath.set("30");
+                inv.csStartDelay.set("800;800");
+                inv.csSmart.set("Off");
+                inv.chestStealer.enabled().set("On");
+                var hit = new net.minecraft.world.phys.BlockHitResult(new net.minecraft.world.phys.Vec3(30.5, -59.5, 32.0),
+                        net.minecraft.core.Direction.NORTH, new net.minecraft.core.BlockPos(30, -60, 32), false);
+                c.gameMode.useItemOn(c.player, net.minecraft.world.InteractionHand.MAIN_HAND, hit);
+            });
+            context.waitForScreen(net.minecraft.client.gui.screens.inventory.ContainerScreen.class);
+            context.waitTicks(4);
+            context.takeScreenshot("vibe-chest-route");
+            context.waitFor(c -> c.player.getInventory().countItem(Items.DIAMOND) == 5, 240);
+            context.runOnClient(c -> {
+                VibeFabric.MODULES.world.inventory.chestStealer.enabled().set("Off");
+                if (c.gui.screen() != null) c.gui.screen().onClose();
+            });
         }
     }
 

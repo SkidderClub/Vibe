@@ -1,0 +1,138 @@
+package dev.vibe.cosmetic;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.extension.AvatarLayer;
+import dev.vibe.fabric.extension.PlayerSkinProvider;
+import dev.vibe.fabric.module.Modules.Module;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.core.ClientAsset;
+import net.minecraft.world.entity.player.PlayerSkin;
+
+public final class OutfitRenderer implements AvatarLayer, PlayerSkinProvider {
+    static final int PREVIEW = Integer.MIN_VALUE + 42;
+    private final CosmeticPresetManager presets;
+    private final CosmeticaCatalogService catalog;
+    private final Module module;
+    private final Map<String, CompletableFuture<Optional<PlayerSkin>>> skins = new HashMap<>();
+
+    public OutfitRenderer(CosmeticPresetManager presets, CosmeticaCatalogService catalog, Module module) {
+        this.presets = presets;
+        this.catalog = catalog;
+        this.module = module;
+    }
+
+    private CosmeticPreset resolve(AbstractClientPlayer player) {
+        var client = Minecraft.getInstance();
+        if (!module.active()) return null;
+        if (player == client.player) return presets.getSelected();
+        var friend = VibeFabric.FRIENDS.find(player.getGameProfile().name());
+        return friend == null ? null : presets.findById(friend.cosmeticPreset());
+    }
+
+    private static int frame(CosmeticaAccessory a) {
+        return (int)(System.nanoTime() / 50000000L / Math.max(1, a.getTicksPerFrame()) % Math.max(1, a.getFrames()));
+    }
+
+    @Override public PlayerSkin skin(AbstractClientPlayer player, PlayerSkin original) {
+        var preset = resolve(player);
+        if (preset == null) return original;
+        return appearance(preset, original, player == Minecraft.getInstance().player
+                && preset.isOnlyThirdPerson() && Minecraft.getInstance().options.getCameraType().isFirstPerson());
+    }
+
+    PlayerSkin appearance(CosmeticPreset preset, PlayerSkin original, boolean hideCape) {
+        var client = Minecraft.getInstance();
+        var body = original.body();
+        var model = original.model();
+        String name = preset.getSkinName();
+        if ("xheist_".equalsIgnoreCase(name)) {
+            var id = catalog.defaultSkin();
+            if (id != null) body = new ClientAsset.ResourceTexture(id, id);
+        } else if (!name.isBlank()) {
+            var skin = skins.computeIfAbsent(name, n -> CompletableFuture.supplyAsync(() -> client.localProfileResolver().fetchByName(n))
+                    .thenCompose(profile -> profile.map(client.getSkinManager()::get)
+                            .orElseGet(() -> CompletableFuture.completedFuture(Optional.empty())))
+                    .exceptionally(error -> Optional.empty())).getNow(Optional.empty());
+            if (skin.isPresent()) {
+                body = skin.get().body();
+                model = skin.get().model();
+            }
+        }
+        var cape = original.cape();
+        if (!hideCape && preset.getCape() != null) {
+            var item = preset.getCape();
+            var id = catalog.texture(item, false, frame(item));
+            if (id != null) cape = new ClientAsset.ResourceTexture(id, id);
+        }
+        return new PlayerSkin(body, cape, original.elytra(), model, false);
+    }
+
+    @Override public void submit(PlayerModel body, AvatarRenderState state, PoseStack pose, SubmitNodeCollector submits,
+                                 int light, int overlay) {
+        var client = Minecraft.getInstance();
+        CosmeticPreset preset;
+        if (state.id == PREVIEW) preset = presets.getSelected();
+        else {
+            if (!module.active() || client.level == null ||
+                    !(client.level.getEntity(state.id) instanceof AbstractClientPlayer player)) return;
+            preset = resolve(player);
+            if (preset == null || player == client.player && preset.isOnlyThirdPerson()
+                    && client.options.getCameraType().isFirstPerson()) return;
+        }
+        if (preset.getAccessories().isEmpty()) return;
+        body.setupAnim(state);
+        for (var a : preset.getAccessories()) {
+            if (!a.isEnabled() || a.isCape() || hidden(a, state)) continue;
+            var vertices = catalog.model(a);
+            if (vertices.length == 0) continue;
+            var id = catalog.texture(a, false, -1);
+            if (id == null) continue;
+            boolean mirror = a.isMirrored();
+            var part = switch (a.getAttachment()) {
+                case "head" -> body.head;
+                case "left_arm" -> mirror ? body.rightArm : body.leftArm;
+                case "right_arm" -> mirror ? body.leftArm : body.rightArm;
+                case "left_leg" -> mirror ? body.rightLeg : body.leftLeg;
+                case "right_leg" -> mirror ? body.leftLeg : body.rightLeg;
+                default -> body.body;
+            };
+            pose.pushPose();
+            try {
+                part.translateAndRotate(pose);
+                pose.scale(mirror ? -1 : 1, -1, -1);
+                pose.rotateDegrees(Axis.YP, 180);
+                float inset = state.skin.model().name().equals("SLIM") ? .5f : 1;
+                float x = a.getAttachment().equals("right_arm") ? inset : a.getAttachment().equals("left_arm") ? -inset : 0;
+                float y = part == body.head ? 4 : x == 0 ? -8 : -6;
+                pose.translate((a.getOffsetX() + x) / 16, (a.getOffsetY() + y) / 16, a.getOffsetZ() / 16);
+                int frame = frame(a), frames = Math.max(1, a.getFrames());
+                submits.submitCustomGeometry(pose, RenderTypes.entityTranslucent(id, false), (matrix, out) -> {
+                    for (int i = 0; i < vertices.length; i += 5)
+                        out.addVertex(matrix, vertices[i], vertices[i+1], vertices[i+2]).setColor(-1)
+                                .setUv(vertices[i+3], (frame + vertices[i+4]) / frames).setOverlay(overlay)
+                                .setLight(light).setNormal(matrix, 0, 1, 0);
+                });
+            } finally { pose.popPose(); }
+        }
+    }
+
+    private static boolean hidden(CosmeticaAccessory a, AvatarRenderState state) {
+        return a.hasVisibilityFlag(CosmeticaAccessory.HIDE_WITH_HELMET) && !state.headEquipment.isEmpty()
+                || a.hasVisibilityFlag(CosmeticaAccessory.HIDE_WITH_CHESTPLATE) && !state.chestEquipment.isEmpty()
+                || a.hasVisibilityFlag(CosmeticaAccessory.HIDE_WITH_LEGGINGS) && !state.legsEquipment.isEmpty()
+                || a.hasVisibilityFlag(CosmeticaAccessory.HIDE_WITH_BOOTS) && !state.feetEquipment.isEmpty()
+                || a.hasVisibilityFlag(CosmeticaAccessory.HIDE_WITH_CLOAK) && state.skin.cape() != null
+                || a.hasVisibilityFlag(CosmeticaAccessory.HIDE_WITH_PARROT)
+                        && (state.parrotOnLeftShoulder != null || state.parrotOnRightShoulder != null)
+                || a.hasVisibilityFlag(CosmeticaAccessory.HIDE_WITH_ELYTRA) && state.chestEquipment.is(net.minecraft.world.item.Items.ELYTRA);
+    }
+}

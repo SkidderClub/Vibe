@@ -336,17 +336,14 @@ public final class EspEditorScreen extends Screen {
                 var style = active.effects.skeletal(kind);
                 if (!occluded[tab] || style.getThroughWalls().isEnabled()) {
                     int color = dev.vibe.fabric.render.SkeletalRenderer.color(style, active.profiles.override(kind), 0, 0xff55aaff, hurt);
-                    float side = (float)Math.cos(Math.toRadians(yaw));
+                    var joints = dev.vibe.fabric.render.SkeletalRenderer.preview((AvatarRenderState)shaderSample);
                     for (int layer = style.getDepthBackplate().isEnabled() ? 1 : 0; layer >= 0; layer--) {
-                        float line = style.getLineWidth().getFloat() + 2 * layer;
+                        float line = (style.getLineWidth().getFloat() + 2 * layer)
+                                / (scale * (float)minecraft.getWindow().getGuiScale());
                         int ink = layer == 0 ? color : 0xb8000000;
-                        HudPrimitives.line(g,193,271,193,352,line,ink);
-                        HudPrimitives.line(g,193-30*side,302,193+30*side,302,line,ink);
-                        HudPrimitives.line(g,193-10*side,352,193+10*side,352,line,ink);
-                        for (float dx : new float[]{side,-side}) {
-                            HudPrimitives.line(g,193+30*dx,302,193+31*dx,352,line,ink);
-                            HudPrimitives.line(g,193+10*dx,352,193+10*dx,411,line,ink);
-                        }
+                        dev.vibe.fabric.render.SkeletalRenderer.segments((a, b) ->
+                                HudPrimitives.line(g, 193 - (float)joints[a].x * 83, 333 + (.9f - (float)joints[a].y) * 83,
+                                        193 - (float)joints[b].x * 83, 333 + (.9f - (float)joints[b].y) * 83, line, ink));
                     }
                 }
             }
@@ -422,14 +419,31 @@ public final class EspEditorScreen extends Screen {
     }
 
     private void previewWireframe(GuiGraphicsExtractor g, Appearance appearance, int x, int y, int w, int h) {
-        int tint = appearance.outline();
-        int offset = Math.round(15 * (float)Math.sin(Math.toRadians(currentYaw() + 42))), rise = 11;
-        if ((appearance.fill() >>> 24) != 0) g.fill(x, y, x + w, y + h, appearance.fill());
-        if ((tint >>> 24) == 0) return;
-        LegacyMenuPaint.espBox(g, x, y, w, h, 0, appearance.width(), 0, tint);
-        LegacyMenuPaint.espBox(g, x + offset, y - rise, w, h, 0, appearance.width(), 0, tint);
-        for (int dx : new int[]{0, w - 1}) for (int dy : new int[]{0, h - 1})
-            HudPrimitives.line(g, x + dx, y + dy, x + dx + offset, y + dy - rise, appearance.width(), tint);
+        double yaw = Math.toRadians(currentYaw()), pitch = tab == 0 ? .12 : .24;
+        float[] px = new float[8], py = new float[8];
+        float radius = w * (tab == 0 ? .39f : .45f);
+        for (int i = 0; i < 8; i++) {
+            double dx = (i & 1) == 0 ? -radius : radius, dz = (i & 2) == 0 ? -radius : radius;
+            double depth = dz * Math.cos(yaw) - dx * Math.sin(yaw);
+            px[i] = x + w * .5f + (float)(dx * Math.cos(yaw) + dz * Math.sin(yaw));
+            py[i] = y + ((i & 4) == 0 ? 0 : h) + (float)(depth * Math.sin(pitch));
+        }
+        // Fill each vertical face using its projected edge, then draw all twelve edges.
+        for (int i = 0; i < 8; i++) for (int bit = 1; bit <= 4; bit <<= 1) {
+            if ((i & bit) != 0) continue;
+            int j = i | bit;
+            if (j < 4 && appearance.fill() >>> 24 != 0) {
+                for (int col = (int)Math.ceil(Math.min(px[i], px[j])); col < Math.max(px[i], px[j]); col++) {
+                    int top = Math.round(py[i] + (col - px[i]) / (px[j] - px[i]) * (py[j] - py[i]));
+                    g.fill(col, top, col + 1, top + h, appearance.fill());
+                }
+            }
+        }
+        if (appearance.outline() >>> 24 == 0) return;
+        for (int i = 0; i < 8; i++) for (int bit = 1; bit <= 4; bit <<= 1) {
+            if ((i & bit) == 0) HudPrimitives.line(g, px[i], py[i], px[i | bit], py[i | bit],
+                    appearance.width(), appearance.outline());
+        }
     }
 
     private void drawSettings(GuiGraphicsExtractor g) {

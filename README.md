@@ -83,67 +83,23 @@ For Forge development, use the [Legacy branch and its build guide](https://githu
 
 ## Checks
 
-`build` runs the unit tests. Rendering checks are separate because they need a real
-OpenGL driver: they draw offscreen, open no Minecraft window, leave player profiles
-untouched and write screenshots beneath `build/`. `./gradlew tasks --group verification`
-lists all of them, for example:
-
-| Task | Checks |
-| --- | --- |
-| `verifyNeverLoseRendering` | NeverLose controls and clipping. |
-| `verifyXanaxRendering` | Xanax rendering, controls, profiles and small-screen layouts. |
-| `verifyDiabloRendering` | Diablo panels, controls, fonts, TargetHUD, target marker and blocking poses. |
-| `verifyClickGuiReopen` | Saved scroll positions and input cleanup across ClickGUI themes. |
-| `verifyChamsRendering` | Chams materials, transparency, partial cover, armor/skin toggles and OpenGL state. |
-| `verifyEspRendering` | ESP rendering and the ESP editor. |
-| `verifyCustomModelRendering` | CustomModelRenderer knives in first person and characters in several poses. |
-| `verifyGta8Rendering` | GTA8 scenes, actors, HUD and a vehicle/character gallery, with frame timings. |
-| `verifyRavenScripts -PvibeScriptDir=<folder>` | Compiles external Raven scripts against Vibe's script API. |
+Run `build.bat` on Windows or `./gradlew build` on Linux and macOS with Java 25.
+The build runs the core and Cosmetica tests and writes three JARs to `fabric/build/libs`.
+The development client loads both extensions from those files. In an installed client,
+put the core JAR in `mods` and the Example and Cosmetica JARs in `vibe/extensions-jar`.
 
 ## Project layout
 
 | Path | Contents |
 | --- | --- |
-| `src/main/java/dev/vibe/` | The mod; see the package overview below. |
-| `src/main/java/keystrokesmod/` | Raven-compatible script API. The package name is part of the API that scripts compile against. |
-| `src/main/resources/assets/vibe/` | Core Vibe assets, including Girlfriend sounds, menu shaders and Waifu presets. |
-| `extensions/` | Optional Cosmetica and example modules, assets and tests. |
-| `src/main/resources/assets/minecraft/` | Assets loaded through the Minecraft resource namespace. |
-| `src/test/` | Unit tests and the offscreen rendering checks. |
-| `launcher/` | The standalone Vibe Launcher, a separate Java 8 Swing application. |
-| `gradle/` | Build logic applied by `build.gradle` (client runs, OptiFine, licenses, checks) and the Gradle wrapper. |
-| `tools/` | Helper scripts: `run.bat` launch workers, asset and language catalog generators. |
-| `docs/` | Changelog and feature guides. |
-| `LICENSES/` | License texts and attribution. |
-| `build/`, `.gradle/`, `run/`, `logs/` | Generated build output, local caches and game data; ignored by Git. |
-
-| Package (`dev.vibe.`) | Contents |
-| --- | --- |
-| `Vibe`, `BuildInfo` | Forge entry point; `BuildInfo` is generated from the version in `build.gradle`. |
-| `module`, `module.impl.<category>` | Module base classes and the modules, one package per ClickGUI category: `combat`, `visual`, `movement`, `world`, `meme`, `client`. |
-| `setting` | Module setting types. |
-| `ui` | Shared rendering and GUI helpers. |
-| `ui.clickgui` | The ClickGUI workspaces, themes and setting controls. |
-| `ui.screen` | Editor and tool screens opened by modules (ESP, config, keybinds, cosmetics, scripts, ...). |
-| `ui.menu`, `ui.account` | Main menu, first-start and license screens; Alt Manager screens and skin heads. |
-| `ui.render`, `ui.render.esp`, `ui.effect` | In-world and overlay renderers, ESP/Chams, and shader effects. |
-| `ui.game` | Screens of the Meme games (GTA7, GTA8, Battlefront 3, arcade, NES). |
-| `game.*` | Game logic of the Meme games, independent of the screens. |
-| `hud` | HUD elements and the HUD editor. |
-| `combat`, `movement`, `input`, `inventory`, `network`, `target` | Logic shared by modules: rotations, ranges, pathfinding, clicks, packets. |
-| `model` | CustomModelRenderer's glTF/GLB/OBJ loaders, knife and character fitting, GPU upload and Sketchfab downloads. |
-| `core` | Forge core plugin and ASM transformers. They reference hook classes by name, so keep those strings in sync when moving classes. |
-| `account`, `config`, `command`, `event`, `language`, `media`, `script`, ... | Services created by `Vibe` at startup. |
-
-The root contains the Windows build and development launch scripts (`build.bat`, `run.bat`, `run-fresh.bat`),
-the README and the standard Gradle files (`build.gradle`, `settings.gradle`,
-`gradle.properties`, `gradlew`, `gradlew.bat`).
-
-Add bundled assets beneath `src/main/resources/assets/vibe/`. Gradle packages them
-automatically and generates preset lists for `shader/`, `waifu/` and the MP3 event
-folders in `girlfriend/`. The Cosmetica download helper writes to `extensions/cosmetica/src/main/resources/assets/vibe/cosmetica/` for the optional extension.
-Libraries shaded into the JAR must be Java 8 bytecode: Minecraft 1.8.9 runs on Java 8,
-and Forge cannot read newer class files.
+| `fabric/src/main/java/dev/vibe/` | Fabric entry point, modules, screens, renderers and shared libraries |
+| `fabric/src/main/resources/` | Fabric metadata, mixins, shaders and textures |
+| `src/main/resources/` | Media, game assets, translations and other resources used by Fabric |
+| `extensions/` | Cosmetica and Example sources and assets |
+| `fabric/src/test/` | Core tests and extension loading checks |
+| `launcher/` | Standalone launcher |
+| `tools/` | Launch workers and asset generators |
+| `LICENSES/` | License texts and attribution |
 
 ## License and credits
 

@@ -2,6 +2,8 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $fixture = Join-Path $projectRoot ('build/launcher check ' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path (Join-Path $fixture 'tools') -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $fixture 'fabric') -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $projectRoot 'fabric/run.bat') -Destination (Join-Path $fixture 'fabric')
 Copy-Item -LiteralPath (Join-Path $projectRoot 'run.bat') -Destination $fixture
 Copy-Item -LiteralPath (Join-Path $projectRoot 'tools/run-client.ps1') -Destination (Join-Path $fixture 'tools')
 Copy-Item -LiteralPath (Join-Path $projectRoot 'tools/run-client-worker.ps1') -Destination (Join-Path $fixture 'tools')
@@ -25,7 +27,7 @@ shift
 goto arguments
 :done
 exit /b %VIBE_TEST_EXIT%
-'@ | Set-Content -LiteralPath (Join-Path $fixture 'build.bat') -Encoding ASCII
+'@ | Set-Content -LiteralPath (Join-Path $fixture 'fabric/gradlew.bat') -Encoding ASCII
 
 $originalNoPause = $env:VIBE_NO_PAUSE
 $originalExit = $env:VIBE_TEST_EXIT
@@ -51,25 +53,13 @@ $launchCount = 0
         $logFile = Get-ChildItem -LiteralPath (Join-Path $fixture 'logs') -File | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
         $log = Get-Content -LiteralPath $logFile.FullName -Raw -Encoding UTF8
         foreach ($expected in @('LAUNCHER_STDOUT', 'LAUNCHER_STDERR', 'NESTED_PAUSE=1', 'ARG=[runClient]',
-            'ARG=[-PvibeOptifine]', 'ARG=[-PvibePersistentRun]', '--console=plain',
-'ARG=[--info]', 'ARG=[--stacktrace]', 'INSTANCE=', 'ARG=[--debug]', 'ARG=[-PlaunchCheck=with spaces]',
+            '--console=plain', 'ARG=[--debug]', 'ARG=[-PlaunchCheck=with spaces]',
             "Client task exited with code $expectedExit.")) {
             Assert-Contains $output $expected
             Assert-Contains $log $expected
         }
-if ($output -notmatch 'INSTANCE=\d+-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{3}') {
-            throw "Launcher did not propagate a unique instance id. $output"
-        }
     }
-    $importedProfile = Join-Path $fixture 'run/client'
-    Assert-Contains (Get-Content -LiteralPath (Join-Path $importedProfile 'options.txt') -Raw) 'DO_NOT_IMPORT'
-    if (-not (Test-Path -LiteralPath (Join-Path $importedProfile 'resourcepacks/test.zip'))) {
-        throw 'Launcher did not import the first-run resource pack.'
-    }
-    Assert-Contains (Get-Content -LiteralPath (Join-Path $importedProfile 'resourcepacks/test.zip') -Raw) 'DO_NOT_IMPORT'
-    if (-not (Test-Path -LiteralPath (Join-Path $importedProfile '.vibe-minecraft-settings-imported'))) {
-        throw 'Launcher did not record first-run settings import.'
-    }
+    if (Test-Path -LiteralPath (Join-Path $fixture 'run/client')) { throw 'Unexpected Forge profile.' }
     Assert-Contains (Get-Content -LiteralPath (Join-Path $sourceProfile 'options.txt') -Raw) 'SHOULD_NOT_REIMPORT'
     # Simulate the rendered menu, then hold the game open until the foreground
     # launcher has exited. It must keep logging without its original console.
@@ -77,7 +67,7 @@ if ($output -notmatch 'INSTANCE=\d+-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{3}') 
 @echo off
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0simulate-client.ps1"
 exit /b %ERRORLEVEL%
-'@ | Set-Content -LiteralPath (Join-Path $fixture 'build.bat') -Encoding ASCII
+'@ | Set-Content -LiteralPath (Join-Path $fixture 'fabric/gradlew.bat') -Encoding ASCII
     @'
 Write-Output 'BEFORE_MENU'
 Start-Sleep -Milliseconds 350
@@ -89,11 +79,8 @@ while (-not (Test-Path -LiteralPath $env:VIBE_TEST_RELEASE)) {
 }
 Write-Output 'AFTER_CONSOLE_CLOSED'
 exit 0
-'@ | Set-Content -LiteralPath (Join-Path $fixture 'simulate-client.ps1') -Encoding ASCII
+'@ | Set-Content -LiteralPath (Join-Path $fixture 'fabric/simulate-client.ps1') -Encoding ASCII
     $env:VIBE_TEST_RELEASE = Join-Path $fixture 'release-game'
-    $legacyReady = Join-Path $fixture 'run/client/vibe/launcher'
-    New-Item -ItemType Directory -Path $legacyReady -Force | Out-Null
-    Set-Content -LiteralPath (Join-Path $legacyReady 'game-visible') -Value 'stale marker'
     $output = (& (Join-Path $fixture 'run.bat') 2>&1 | Out-String)
     if ($LASTEXITCODE -ne 0) { throw "Handoff failed: $output" }
     Assert-Contains $output 'BEFORE_MENU'
@@ -115,7 +102,7 @@ exit 0
     Assert-Contains $output 'AFTER_CONSOLE_CLOSED'
     Assert-Contains $output 'Client task exited with code 0.'
     if ($output.Contains('Minecraft is ready.')) { throw 'Keep-console detached unexpectedly.' }
-Write-Output 'Launcher checks passed: arguments, one-time profile import, startup errors, menu handoff, continued logging and keep-console.'
+Write-Output 'Launcher checks passed: arguments, profile isolation, startup errors, menu handoff, continued logging and keep-console.'
 } finally {
     $env:VIBE_NO_PAUSE = $originalNoPause
     $env:VIBE_TEST_EXIT = $originalExit

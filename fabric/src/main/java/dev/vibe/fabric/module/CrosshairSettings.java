@@ -44,4 +44,29 @@ public final class CrosshairSettings extends VisualSettings {
             () -> breakCircle.isEnabled()));
     public final ColorSetting breakCircleColor = addSetting(new ColorSetting("Break Circle Color", 0xFF2DE2C2,
             () -> breakCircle.isEnabled()));
+    public final NumberSetting breakX = offset("Break Circle X", breakCircle);
+    public final NumberSetting breakY = offset("Break Circle Y", breakCircle);
+    public final ColorSetting breakTrack = addSetting(new ColorSetting("Break Circle Track", 0x85070a11, breakCircle::isEnabled));
+    public final BooleanSetting breakReverse = addSetting(new BooleanSetting("Break Counterclockwise", false, breakCircle::isEnabled));
+    public final BooleanSetting cooldown = addSetting(new BooleanSetting("Cooldown Indicator", true));
+    public final ModeSetting cooldownStyle = addSetting(new ModeSetting("Cooldown Style", "Bar", cooldown::isEnabled, "Bar", "Ring"));
+    public final ModeSetting cooldownSource = addSetting(new ModeSetting("Cooldown Source", "Both", cooldown::isEnabled,
+            "Both", "Attack", "Item"));
+    public final NumberSetting cooldownX = offset("Cooldown X", cooldown);
+    public final NumberSetting cooldownY = offset("Cooldown Y", cooldown);
+    public final NumberSetting cooldownLength = addSetting(new NumberSetting("Cooldown Length", 18, 5, 80, 1,
+            () -> cooldown.isEnabled() && cooldownStyle.is("Bar")));
+    public final NumberSetting cooldownRadius = addSetting(new NumberSetting("Cooldown Radius", 16, 3, 60, 1,
+            () -> cooldown.isEnabled() && cooldownStyle.is("Ring")));
+    public final NumberSetting cooldownWidth = addSetting(new NumberSetting("Cooldown Thickness", 2, .5, 8, .25, cooldown::isEnabled));
+    public final BooleanSetting cooldownMatch = addSetting(new BooleanSetting("Match Crosshair Color", true, cooldown::isEnabled));
+    public final ColorSetting cooldownColor = addSetting(new ColorSetting("Cooldown Color", 0xff70bcff,
+            () -> cooldown.isEnabled() && !cooldownMatch.isEnabled()));
+    public final ColorSetting cooldownTrack = addSetting(new ColorSetting("Cooldown Track", 0x99070a11, cooldown::isEnabled));
+    public final BooleanSetting cooldownReverse = addSetting(new BooleanSetting("Reverse Cooldown", false, cooldown::isEnabled));
+    public final BooleanSetting showReady = addSetting(new BooleanSetting("Show When Ready", false, cooldown::isEnabled));
+
+    private NumberSetting offset(String label, BooleanSetting enabled) {
+        return addSetting(new NumberSetting(label, 0, -160, 160, 1, enabled::isEnabled));
+    }
 }

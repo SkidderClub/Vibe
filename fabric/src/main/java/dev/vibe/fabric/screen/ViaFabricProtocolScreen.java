@@ -24,7 +24,7 @@ final class ViaFabricProtocolScreen extends ToolScreen {
         filtered = protocols.choices;
     }
 
-    @Override void build() {
+    @Override protected void build() {
         rows.clear();
         if (!protocols.unavailable.isEmpty()) {
             notice = LegacyMenuFont.BODY.wrap(protocols.unavailable, w - 24);
@@ -84,7 +84,7 @@ final class ViaFabricProtocolScreen extends ToolScreen {
         return super.mouseScrolled(mx, my, dx, dy);
     }
 
-    @Override void decorate(GuiGraphicsExtractor graphics) {
+    @Override protected void decorate(GuiGraphicsExtractor graphics) {
         if (!protocols.unavailable.isEmpty()) {
             int row = y + 44;
             for (String line : notice) {

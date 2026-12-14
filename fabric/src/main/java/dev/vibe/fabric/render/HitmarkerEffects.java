@@ -14,7 +14,6 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.Gizmos;
-import net.minecraft.gizmos.TextGizmo;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -28,7 +27,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 final class HitmarkerEffects {
     private static final String CROSSHAIR = "2D (Crosshair)", WORLD = "3D (World)", TORUS = "Torus",
             HOLOGRAM = "Hologram", PARTICLE = "Particle", COMIC = "Comic", SOUNDS = "Sounds";
-    private static final String[] WORDS = {"POW!", "BAM!", "WHAM!", "KAPOW!", "BONK!"};
+    static final String[] WORDS = {"POW!", "BAM!", "WHAM!", "KAPOW!", "BONK!"};
     private static final HitmarkerSettings S = VibeFabric.MODULES.visuals.hit;
     private static final long CONFIRM_WINDOW = 600;
     private final Map<Integer, Contact> pending = new HashMap<>();
@@ -69,13 +68,13 @@ final class HitmarkerEffects {
         var marker = new Marker(contact.impact, contact.look, now);
         if (has(WORLD)) add(markers, marker, 24);
         if (has(TORUS) && now - lastTorus >= S.torusDelay.getInt()) {
-            add(rings, marker, 16);
+            add(rings, marker, 18);
             lastTorus = now;
         }
         if (has(HOLOGRAM) && now - lastGhost >= S.hologramDelay.getInt() && target instanceof AbstractClientPlayer avatar) {
             var pose = SkeletalRenderer.pose(avatar, 1);
             if (pose != null) {
-                add(ghosts, new Ghost(pose, pose.joints(), now), 16);
+                add(ghosts, new Ghost(ImpactRenderer.freeze(pose), now), 16);
                 lastGhost = now;
             }
         }
@@ -84,7 +83,7 @@ final class HitmarkerEffects {
             int first = random.nextInt(WORDS.length);
             for (int i = 0; i < S.comicCount.getInt(); i++) {
                 double offset = (i - (S.comicCount.getInt() - 1) * .5) * .27;
-                add(words, new Word(WORDS[(first + i) % WORDS.length], origin, contact.look, offset, now), 40);
+                add(words, new Word((first + i) % WORDS.length, origin, offset, (float)Math.toRadians(random.nextFloat() * 26 - 13), now), 40);
             }
         }
         if (has(PARTICLE) && now - lastParticle >= S.particleSettings.delay.getInt()) {
@@ -121,13 +120,13 @@ final class HitmarkerEffects {
         for (Particle p : particles) {
             Vec3 velocity = p.velocity.add(0, -settings.gravity.getDouble() / 400, 0);
             Vec3 delta = Entity.collideBoundingBox(CollisionContext.empty(), velocity,
-                    AABB.ofSize(p.at, p.size, p.size, p.size), level, java.util.List.of());
+                    AABB.ofSize(p.at, 2*p.size, 2*p.size, 2*p.size), level, java.util.List.of());
             p.previous = p.at;
             p.at = p.at.add(delta);
             double bounce = settings.bounce.getDouble();
             double friction = delta.y != velocity.y && velocity.y < 0 ? 1 - settings.friction.getDouble() : 1;
             p.velocity = new Vec3(velocity.x * friction * (delta.x == velocity.x ? 1 : -bounce),
-                    velocity.y * (delta.y == velocity.y ? 1 : -bounce),
+                    delta.y == velocity.y ? velocity.y : Math.abs(velocity.y) < .035 ? 0 : -velocity.y * (velocity.y < 0 ? Math.min(.92, bounce * 1.25) : bounce),
                     velocity.z * friction * (delta.z == velocity.z ? 1 : -bounce))
                     .scale(Math.exp(-settings.drag.getDouble() * .05));
         }
@@ -137,8 +136,8 @@ final class HitmarkerEffects {
         if (!has(CROSSHAIR) || crosshair == 0) return;
         float age = progress(now, crosshair, S.duration.getInt());
         if (age >= 1) return;
-        int color = VisualWorld.alpha(S.color.getArgb(), fade(age, S.fade.isEnabled(), S.fadeEasing.getValue()));
-        float size = S.size2d.getFloat(), width = S.width2d.getFloat();
+        int color = VisualWorld.alpha(S.color.getArgb(), S.fade.isEnabled() ? 1 - age : 1);
+        float size = S.size2d.getFloat() * (.72f + age * .28f), width = S.width2d.getFloat() / Minecraft.getInstance().getWindow().getGuiScale();
         var pose = graphics.pose();
         for (int i = 0; i < 4; i++) {
             float gap = Math.max(2, size * .38f);
@@ -150,31 +149,26 @@ final class HitmarkerEffects {
         }
     }
 
-    void submitModels(net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext context, long now) {
-        if (!has(HOLOGRAM)) return;
+    private final ImpactRenderer materials = new ImpactRenderer();
+
+    void close() { materials.close(); }
+
+    boolean hasMaterials() { return !rings.isEmpty() || !ghosts.isEmpty() || !words.isEmpty() || !particles.isEmpty(); }
+
+    void materials(com.mojang.blaze3d.pipeline.RenderTarget main,
+                   net.minecraft.client.renderer.state.level.CameraRenderState camera, long now) {
+        if (!main.hasDepth() || !hasMaterials()) { close(); return; }
+        materials.begin(main, !rings.isEmpty(), !ghosts.isEmpty() && S.hologramGlow.isEnabled());
+        for (Marker hit : rings) {
+            float age = progress(now, hit.time, S.torusLifetime.getInt());
+            if (age < 1) materials.torus(main, camera, hit.at, hit.look, age);
+        }
         for (Ghost ghost : ghosts) {
             float age = progress(now, ghost.time, S.hologramLifetime.getInt());
-            if (age >= 1) continue;
-            var frozen = ghost.model;
-            boolean skin = S.hologramSkin.isEnabled();
-            float ink = hologramOpacity(age) * (skin ? S.hologramSkinOpacity.getFloat() / 100 : 1);
-            int tint = hologramColor(age);
-            if (skin && S.hologramBrightness.isEnabled()) {
-                int luminance = Math.max(tint >>> 16 & 255, Math.max(tint >>> 8 & 255, tint & 255));
-                tint = tint & 0xff000000 | luminance * 0x010101;
-            }
-            var texture = skin ? frozen.state().skin.body().texturePath() : Identifier.fromNamespaceAndPath("vibe", "textures/effect/solid.png");
-            var type = net.minecraft.client.renderer.rendertype.RenderTypes.entityTranslucentEmissive(texture);
-            var transform = context.poseStack();
-            transform.pushPose();
-            try {
-                transform.translate(frozen.origin().subtract(context.levelState().cameraRenderState.pos));
-                transform.mulPose(frozen.transform().last().pose());
-                context.submitNodeCollector().submitModel(frozen.model(), frozen.state(), transform, type,
-                        0xf000f0, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
-                        VisualWorld.alpha(tint, ink));
-            } finally { transform.popPose(); }
+            if (age < 1) materials.ghost(main, camera, ghost.model, hologramColor(age), hologramOpacity(age));
         }
+        materials.finish(main);
+        sprites(main, camera, now);
     }
 
     private static int hologramColor(float age) {
@@ -184,88 +178,65 @@ final class HitmarkerEffects {
 
     private static float hologramOpacity(float age) {
         return fade(age, S.hologramFade.isEnabled(), S.hologramEasing.getValue())
-                * (1 - S.hologramTransparency.getFloat() / 100);
+                * (1 - S.hologramTransparency.getFloat() / 100) * (hologramColor(age) >>> 24) / 255f;
     }
 
-    void draw(long now, float partial) {
+    void draw(long now) {
         for (Marker hit : markers) {
             float age = progress(now, hit.time, S.duration.getInt());
             if (age >= 1) continue;
-            float opacity = fade(age, S.fade.isEnabled(), S.fadeEasing.getValue());
-            double size = S.size3d.getDouble() * (S.worldAnimation.is("Expand") ? .7 + age * .8 : 1);
+            float amount = !S.fade.isEnabled() || S.fadeEasing.is("Linear") ? 1 - age
+                    : S.fadeEasing.is("Ease In") ? (1 - age) * (1 - age) : 1 - age * age;
+            float opacity = S.fade.isEnabled() ? amount : 1;
+            double size = S.size3d.getDouble() * (S.worldAnimation.is("Expand") ? .62 + (1 - amount) * 1.35 : 1);
             Vec3 right = right(hit.look);
             Vec3 up = right.cross(hit.look).normalize();
             var g = Gizmos.addGizmo((out, alpha) -> {
                 for (int side : new int[]{-1, 1}) for (int vertical : new int[]{-1, 1}) {
                     Vec3 axis = right.scale(side).add(up.scale(vertical));
-                    Vec3 a = hit.at.add(axis.scale(S.gap3d.getDouble())), b = hit.at.add(axis.scale(size + S.gap3d.getDouble()));
-                    if (S.outline3d.isEnabled()) out.addLine(a, b, VisualWorld.alpha(S.outlineColor3d.getArgb(), opacity), S.width3d.getFloat() + 2);
+                    double gap = Math.min(size * .86, Math.max(.005, S.gap3d.getDouble()));
+                    Vec3 a = hit.at.add(axis.scale(gap)), b = hit.at.add(axis.scale(size));
+                    if (S.outline3d.isEnabled()) out.addLine(a, b, VisualWorld.alpha(S.outlineColor3d.getArgb(), opacity), S.width3d.getFloat() + 1.5f);
                     out.addLine(a, b, VisualWorld.alpha(S.color.getArgb(), opacity), S.width3d.getFloat());
                 }
             });
             if (S.throughWalls.isEnabled()) g.setAlwaysOnTop();
         }
-        for (Marker hit : rings) {
-            float age = progress(now, hit.time, S.torusLifetime.getInt());
-            if (age >= 1) continue;
-            var g = Gizmos.addGizmo((out, alpha) -> {
-                int tint = VisualWorld.alpha(S.color.getArgb(), (1 - age) * .68f);
-                double radius = (.15 + age * .60) * S.torusScale.getDouble(), minor = .07 * S.torusScale.getDouble();
-                Vec3 right = right(hit.look), up = right.cross(hit.look).normalize();
-                for (int j = 0; j < 8; j++) {
-                    double theta = Math.TAU * j / 8;
-                    Vec3 center = hit.at.add(hit.look.scale(minor * Math.sin(theta)));
-                    double ring = radius + minor * Math.cos(theta);
-                    Vec3 last = center.add(right.scale(ring));
-                    for (int i = 1; i <= 36; i++) {
-                        double angle = Math.TAU * i / 36;
-                        double r = ring + Math.sin(angle * 5 + theta * 2 + age * 9) * S.torusNoise.getDouble() * .00035;
-                        Vec3 next = center.add(right.scale(Math.cos(angle) * r)).add(up.scale(Math.sin(angle) * r));
-                        out.addLine(last, next, tint, 1.5f);
-                        last = next;
-                    }
-                }
-            });
-            if (!S.torusDepth.isEnabled()) g.setAlwaysOnTop();
-        }
-        for (Ghost ghost : ghosts) {
-            float age = progress(now, ghost.time, S.hologramLifetime.getInt());
-            if (age >= 1) continue;
-            int color = hologramColor(age);
-            float opacity = hologramOpacity(age);
-            if (S.hologramGlow.isEnabled()) SkeletalRenderer.ghost(ghost.pose, VisualWorld.alpha(color, opacity * .24f),
-                    4 + S.hologramGlowStrength.getFloat() * 3, S.hologramThroughWalls.isEnabled());
-            if (S.hologramThroughWalls.isEnabled())
-                SkeletalRenderer.ghost(ghost.pose, VisualWorld.alpha(color, opacity), 3, true);
-        }
+    }
+
+    private void sprites(com.mojang.blaze3d.pipeline.RenderTarget main,
+                         net.minecraft.client.renderer.state.level.CameraRenderState camera, long now) {
         for (Word word : words) {
             float age = progress(now, word.time, S.comicDuration.getInt());
-            int color = VisualWorld.alpha(S.comicColor.getArgb(), 1 - age * age);
-            var style = TextGizmo.Style.forColorAndCentered(color);
-            style = style.withScale(style.scale() * S.comicSize.getFloat());
-            var glyph = Gizmos.billboardText(word.word, word.at.add(right(word.look).scale(word.offset * (1 + age)))
-                    .add(0, .35 * age, 0), style);
-            if (S.comicWalls.isEnabled()) glyph.setAlwaysOnTop();
+            float pop = Math.min(1, age * 8);
+            float scale = (.55f + .65f * (1 - (1 - pop) * (1 - pop)) - .2f * age) * .033f * S.comicSize.getFloat();
+            int color = VisualWorld.alpha(S.comicColor.getArgb(), Math.min(1, (1 - age) * 2));
+            Vec3 offset = new Vec3(word.offset * (1 + age), .2 + age * .55 + Math.abs(word.offset) * .45, 0);
+            var relative = camera.orientation.transform(offset.toVector3f());
+            materials.sprite(word.at.add(relative.x, relative.y, relative.z), 40 * scale, 10 * scale,
+                    word.angle, word.glyph, S.comicWalls.isEnabled(), color);
         }
+        materials.flush(main, camera, false);
         var p = S.particleSettings;
-        if (particles.isEmpty()) return;
-        var layer = Gizmos.addGizmo((out, alpha) -> {
+        for (int pass = p.glow.isEnabled() ? 0 : 1; pass <= 1; pass++) {
+            boolean glow = pass == 0;
             for (Particle part : particles) {
                 float age = progress(now, part.time, part.life);
                 int color = switch (p.colorMode.getValue()) {
                     case "Fade" -> VisualWorld.blend(p.color.getArgb(), p.endColor.getArgb(), age);
-                    case "Rainbow" -> Color.HSBtoRGB((part.seed + age * .3f) % 1, .65f, 1);
+                    case "Rainbow" -> (p.color.getArgb() & 0xff000000) | (Color.HSBtoRGB((part.seed + age * .3f) % 1, .65f, 1) & 0xffffff);
                     default -> p.color.getArgb();
                 };
                 float remaining = Math.min(1, (1 - age) / .4f);
                 float opacity = fade(1 - remaining, p.fade.isEnabled(), p.easing.getValue());
-                Vec3 at = part.previous.lerp(part.at, partial);
-                if (p.glow.isEnabled()) out.addPoint(at, VisualWorld.alpha(color, opacity * p.glowStrength.getFloat() * .19f),
-                        part.size * 70 * p.glowRadius.getFloat());
-                out.addPoint(at, VisualWorld.alpha(color, opacity), part.size * 70);
+                Vec3 at = part.previous.lerp(part.at, camera.cameraEntityPartialTicks);
+                float radius = part.size * (glow ? p.glowRadius.getFloat() : 1);
+                if (glow) opacity *= p.glowStrength.getFloat() * .35f;
+                else color = VisualWorld.blend(color, color | 0xffffff, .55f);
+                materials.sprite(at, radius, radius, 0, -1, p.throughWalls.isEnabled(), VisualWorld.alpha(color, opacity));
             }
-        });
-        if (p.throughWalls.isEnabled()) layer.setAlwaysOnTop();
+            materials.flush(main, camera, glow);
+        }
     }
 
     private static Vec3 right(Vec3 direction) {
@@ -296,8 +267,8 @@ final class HitmarkerEffects {
 
     private record Contact(LivingEntity target, Vec3 impact, Vec3 look, long time) {}
     private record Marker(Vec3 at, Vec3 look, long time) {}
-    private record Word(String word, Vec3 at, Vec3 look, double offset, long time) {}
-    private record Ghost(SkeletalRenderer.AvatarPose model, Vec3[] pose, long time) {}
+    private record Word(int glyph, Vec3 at, double offset, float angle, long time) {}
+    private record Ghost(ImpactRenderer.Frozen model, long time) {}
 
     private static final class Particle {
         Vec3 at, previous, velocity;

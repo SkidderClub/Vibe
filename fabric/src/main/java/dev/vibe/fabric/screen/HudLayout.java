@@ -543,6 +543,7 @@ public final class HudLayout {
             this.height = height;
             this.shown = Option.toggle("Visible", shown);
             this.style = style;
+            if (style.choices().contains("Lavalamp")) style.set("Lavalamp");
             scale = Option.number("Scale", 100, 50, 200, 1);
         }
 

@@ -42,7 +42,7 @@ public final class VisualFeedback {
         long time = now();
         attacks.put(target.getId(), time);
         if (OPTIONS.hitmarker.active()) hitmarker.attack(target, time);
-        samples.putIfAbsent(target.getId(), new Observation(target.getHealth(), target.hurtTime, target.isAlive()));
+        samples.putIfAbsent(target.getId(), new Observation(VibeFabric.MODULES.targets.health(target), target.hurtTime, target.isAlive()));
     }
 
     public void tick(Minecraft client) {
@@ -79,7 +79,7 @@ public final class VisualFeedback {
             if (seen.size() >= 128) break;
             int id = living.getId();
             seen.add(id);
-            float health = living.getHealth();
+            float health = VibeFabric.MODULES.targets.health(living);
             boolean alive = !living.isDeadOrDying();
             Observation old = samples.put(id, new Observation(health, living.hurtTime, alive));
             if (old == null) continue;
@@ -143,15 +143,23 @@ public final class VisualFeedback {
         if (client.gui.screen() == null && client.player != null && OPTIONS.hitmarker.active()) hitmarker.hud(graphics, now());
     }
 
-    public void submitHitmarkerModels(LevelSubmitContext context) {
-        if (world != null && OPTIONS.hitmarker.active()) hitmarker.submitModels(context, now());
+    public boolean hasHitMaterials() {
+        return world != null && OPTIONS.hitmarker.active() && hitmarker.hasMaterials();
     }
+
+    public void hitMaterials(com.mojang.blaze3d.pipeline.RenderTarget main,
+                             net.minecraft.client.renderer.state.level.CameraRenderState camera) {
+        if (hasHitMaterials()) hitmarker.materials(main, camera, now());
+        else hitmarker.close();
+    }
+
+    public void closeHitMaterials() { hitmarker.close(); }
 
     public void submit(LevelSubmitContext context) {
         if (world == null || hitmarker.isEmpty() && numbers.isEmpty() && deaths.isEmpty()) return;
         long time = now();
         try (var collector = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
-            if (OPTIONS.hitmarker.active()) hitmarker.draw(time, context.levelState().cameraRenderState.cameraEntityPartialTicks);
+            if (OPTIONS.hitmarker.active()) hitmarker.draw(time);
             for (Damage damage : numbers) {
                 float t = (time - damage.time) / (float)OPTIONS.damageLife.number();
                 if (t >= 1f) continue;

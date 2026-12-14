@@ -29,22 +29,22 @@ public final class CustomModelItemMixin {
         private void vibe$markItem(ItemStackRenderState state, ItemStack item, ItemDisplayContext display, Level level,
                                     ItemOwner owner, int seed, CallbackInfo ci) {
             var options = VibeFabric.MODULES.visuals;
-            boolean custom = options.customModels.active() && options.customSwords.on() && FabricModels.swordContext(display);
-            ((FabricModels.SwordRenderFlag)state).vibe$sword(custom && item.is(ItemTags.SWORDS));
+            boolean custom = options.customModels.active() && item.is(ItemTags.SWORDS);
+            ((FabricModels.SwordRenderFlag)state).vibe$sword(custom ? FabricModels.swordSlot(display, item, owner) : -1);
         }
     }
 
     @Mixin(ItemStackRenderState.class)
     public abstract static class State implements FabricModels.SwordRenderFlag {
-        @Unique private boolean vibe$customSword;
-        @Override public void vibe$sword(boolean value) { vibe$customSword = value; }
+        @Unique private int vibe$customSword = -1;
+        @Override public void vibe$sword(int value) { vibe$customSword = value; }
 
         @Inject(method = "clear", at = @At("HEAD"))
-        private void vibe$clearCustom(CallbackInfo ci) { vibe$customSword = false; }
+        private void vibe$clearCustom(CallbackInfo ci) { vibe$customSword = -1; }
 
         @WrapMethod(method = "submit")
         private void vibe$submitModel(PoseStack pose, SubmitNodeCollector collector, int light, int overlay, int border, Operation<Void> draw) {
-            boolean previous = FabricModels.SWORD_SCOPE.get();
+            int previous = FabricModels.SWORD_SCOPE.get();
             FabricModels.SWORD_SCOPE.set(vibe$customSword);
             try { draw.call(pose, collector, light, overlay, border); }
             finally { FabricModels.SWORD_SCOPE.set(previous); }
@@ -57,7 +57,7 @@ public final class CustomModelItemMixin {
                 target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitItem(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/item/ItemDisplayContext;III[ILnet/minecraft/client/resources/model/geometry/ItemQuads;Lnet/minecraft/client/renderer/item/ItemStackRenderState$FoilType;)V"))
         private void vibe$submitSword(SubmitNodeCollector submits, PoseStack pose, ItemDisplayContext display, int light, int overlay,
                                        int outline, int[] tints, ItemQuads quads, ItemStackRenderState.FoilType foil, Operation<Void> draw) {
-            if (!FabricModels.SWORD_SCOPE.get() || !VibeFabric.MODELS.submitSword(pose, submits, light, overlay))
+            if (!VibeFabric.MODELS.submitSword(pose, submits, light, overlay, foil != ItemStackRenderState.FoilType.NONE))
                 draw.call(submits, pose, display, light, overlay, outline, tints, quads, foil);
         }
     }

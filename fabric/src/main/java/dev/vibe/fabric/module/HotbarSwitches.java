@@ -100,6 +100,10 @@ public final class HotbarSwitches {
 
         private void sync() { ((HotbarControllerMixin)controller).vibe$syncSelectedSlot(); }
 
+        void keepSelection() {
+            if (active == this && !silent) active = null;
+        }
+
         @Override public void close() {
             if (active != this) return;
             active = null;

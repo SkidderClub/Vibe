@@ -14,12 +14,12 @@ import net.minecraft.world.phys.Vec3;
 
 /** Port of Legacy's AimAssistModule with identical settings and target scoring. */
 public final class AimAssistModule {
-    public final Option mode = Option.choice("Mode", "Simple", "Simple", "Adaptive");
+    public final Option modes = Option.multi("Modes", List.of("Aim", "Boost"), List.of("Aim"));
+    public final Option mode = Option.choice("Mode", "Simple", "Simple", "Adaptive").when(() -> modes.selected("Aim"));
     public final Option requireMouseDown = Option.toggle("Require Mouse Down", true);
     public final Option aimVertically = Option.toggle("Aim Vertically", false);
-    public final Option boostAim = Option.toggle("Boost Aim", false);
-    public final Option boostTowards = Option.decimal("Boost Towards", 1.5, 1.0, 3.0, 0.05).when(boostAim::on);
-    public final Option slowAway = Option.decimal("Slow Away", 0.45, 0.0, 1.0, 0.05).when(boostAim::on);
+    public final Option boostTowards = Option.decimal("Boost Towards", 1.5, 1.0, 3.0, 0.05).when(() -> modes.selected("Boost"));
+    public final Option slowAway = Option.decimal("Slow Away", 0.45, 0.0, 1.0, 0.05).when(() -> modes.selected("Boost"));
     public final Option strafeIncrease = Option.toggle("Strafe Increase", false);
     public final Option checkBlockBreak = Option.toggle("Check Block Break", false);
     public final Option breakBlocksWhitelist = Option.toggle("Break Blocks Whitelist", false).when(checkBlockBreak::on);
@@ -40,49 +40,52 @@ public final class AimAssistModule {
     public final Option targetMode = Option.choice("Target Mode", "Yaw", "Yaw", "Distance", "Armor", "Threat", "Health");
 
     public final Module module = Modules.toggle("AimAssist", "Combat", "Smoothly aims at the best Vibe target", false,
-            mode, requireMouseDown, aimVertically, boostAim, boostTowards, slowAway, strafeIncrease,
+            modes, mode, requireMouseDown, aimVertically, boostTowards, slowAway, strafeIncrease,
             checkBlockBreak, breakBlocksWhitelist, breakBlockItems, limitToItems, allowedItems,
             verticalSpeed, horizontalSpeed, maxAngle, yawDeadzone, pitchDeadzone, distance,
             throughWalls, targetArea, targetMode);
 
     private LivingEntity target;
-    private float previousYaw;
+    private float previousYaw, previousPitch;
     private boolean hasPreviousYaw;
 
     public LivingEntity target() { return target; }
 
     public void tick(Minecraft client) {
         LocalPlayer p = client.player;
-        if (!module.active() || p == null || client.level == null || client.gui.screen() != null
+        if (!module.active() || !modes.selected("Aim") && !modes.selected("Boost") || p == null || client.level == null || client.gui.screen() != null
                 || (requireMouseDown.on() && !client.options.keyAttack.isDown()) || !canAim(client, p)) {
             target = null;
             hasPreviousYaw = false;
             return;
         }
         target = findBestTarget(client, p);
-        if (target == null) return;
+        if (target == null) { hasPreviousYaw = false; return; }
         boolean closest = targetArea.value().equals("Closest");
         float[] rot = CombatSupport.rotationsTo(p.getEyePosition(), CombatSupport.aimPoint(p, target, closest, closest));
         float yawDelta = RotationMath.difference(rot[0], p.getYRot());
         float pitchDelta = rot[1] - p.getXRot();
         if (Math.abs(yawDelta) <= yawDeadzone.decimal()) yawDelta = 0f;
         if (Math.abs(pitchDelta) <= pitchDeadzone.decimal()) pitchDelta = 0f;
-        float yawSpeed = speed((float) horizontalSpeed.decimal(), Math.abs(yawDelta));
-        if (boostAim.on() && hasPreviousYaw) {
-            float mouseDir = RotationMath.difference(p.getYRot(), previousYaw);
-            if (Math.abs(mouseDir) > 0.001f) {
-                boolean towards = Math.signum(mouseDir) == Math.signum(yawDelta);
-                yawSpeed *= (float) (towards ? boostTowards.decimal() : slowAway.decimal());
-            }
-        }
-        if (strafeIncrease.on() && Math.abs(p.input.getMoveVector().x) > 0.01f) yawSpeed *= 1.6f;
-        p.setYRot(p.getYRot() + RotationMath.clamp(yawDelta, -yawSpeed, yawSpeed));
-        if (aimVertically.on()) {
-            float pitchSpeed = speed((float) verticalSpeed.decimal(), Math.abs(pitchDelta));
-            p.setXRot(RotationMath.clamp(p.getXRot() + RotationMath.clamp(pitchDelta, -pitchSpeed, pitchSpeed), -90f, 90f));
-        }
+        float multiplier = strafeIncrease.on() && Math.abs(p.input.getMoveVector().x) > .01f ? 1.6f : 1;
+        p.setYRot(p.getYRot() + correction(yawDelta, RotationMath.difference(p.getYRot(), previousYaw),
+                (float)horizontalSpeed.decimal(), multiplier));
+        if (aimVertically.on()) p.setXRot(RotationMath.clamp(p.getXRot() + correction(pitchDelta,
+                p.getXRot() - previousPitch, (float)verticalSpeed.decimal(), 1), -90f, 90f));
+        previousPitch = p.getXRot();
         previousYaw = p.getYRot();
         hasPreviousYaw = true;
+    }
+
+    private float correction(float error, float motion, float configured, float multiplier) {
+        if (error == 0) return 0;
+        float step = modes.selected("Aim") ? speed(configured, Math.abs(error)) * multiplier : 0;
+        float adjustment = RotationMath.clamp(error, -step, step);
+        if (modes.selected("Boost") && hasPreviousYaw && Math.abs(motion) < 90) {
+            double factor = Math.signum(error) == Math.signum(motion) ? boostTowards.decimal() : slowAway.decimal();
+            adjustment += motion * (float)(factor - 1);
+        }
+        return RotationMath.clamp(adjustment, Math.min(0, error), Math.max(0, error));
     }
 
     private boolean canAim(Minecraft client, LocalPlayer p) {
@@ -117,7 +120,7 @@ public final class AimAssistModule {
             case "Distance" -> p.distanceTo(candidate);
             case "Armor" -> candidate.getArmorValue() * 100.0 + p.distanceTo(candidate);
             case "Threat" -> -candidate.getArmorValue() * 100.0 + p.distanceTo(candidate);
-            case "Health" -> candidate.getHealth() * 100.0 + p.distanceTo(candidate);
+            case "Health" -> VibeFabric.MODULES.targets.health(candidate) * 100.0 + p.distanceTo(candidate);
             default -> yawDiff;
         };
     }

@@ -57,6 +57,7 @@ public final class EspRenderer {
     }
 
     public void submit(LevelSubmitContext context) {
+        SkeletalRenderer.begin();
         Minecraft client = Minecraft.getInstance();
         if (client.level == null || client.player == null) return;
         Esp players = VibeFabric.MODULES.players, containers = VibeFabric.MODULES.chests, items = VibeFabric.MODULES.items;

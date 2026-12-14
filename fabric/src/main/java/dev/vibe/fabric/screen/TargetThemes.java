@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
+import dev.vibe.fabric.VibeFabric;
 import dev.vibe.hud.TargetHudIconArt;
 import dev.vibe.hud.TargetHudSettings;
 import java.util.ArrayList;
@@ -476,8 +477,8 @@ final class TargetThemes {
             float angle = (player.getYRot() - client.player.getYRot()) % 360;
             if (angle < 0) angle += 360;
             var name = dev.vibe.fabric.VibeFabric.MODULES.nameProtect.displayName(client, player.getGameProfile().name());
-            return new Data(player, player.getGameProfile(), name, player.getHealth(),
-                    player.getMaxHealth(), absorption ? player.getAbsorptionAmount() : 0, player.hurtTime, ping, ratio,
+            return new Data(player, player.getGameProfile(), name, VibeFabric.MODULES.targets.health(player),
+                    player.getMaxHealth(), absorption ? VibeFabric.MODULES.targets.absorption(player) : 0, player.hurtTime, ping, ratio,
                     client.player.getHealth() + client.player.getAbsorptionAmount(), angle, toward.length());
         }
     }

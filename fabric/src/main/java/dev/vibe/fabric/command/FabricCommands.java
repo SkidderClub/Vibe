@@ -547,8 +547,8 @@ public final class FabricCommands {
         Boolean kind = parts.length >= 3 ? parseModelKind(parts[2]) : null;
         if ("info".equals(action)) {
             say("CustomModels is " + (visual.customModels.active() ? "§aenabled" : "§cdisabled"));
-            say("§fswords§7: §b" + displayModel(visual.swordFile.value()) + " §7" + VibeFabric.MODELS.status(true));
-            say("§fplayers§7: §b" + displayModel(visual.avatarFile.value()) + " §7" + VibeFabric.MODELS.status(false));
+            say("§fswords§7: §b" + displayModel(visual.models.swordModel.getValue()) + " §7" + VibeFabric.MODELS.status(true));
+            say("§fplayers§7: §b" + displayModel(visual.models.playerModel.getValue()) + " §7" + VibeFabric.MODELS.status(false));
             say("§b.models <info|list|select|openFolder>");
         } else if ("list".equals(action)) {
             for (boolean swords : new boolean[] { true, false }) {
@@ -567,9 +567,9 @@ public final class FabricCommands {
                 return;
             }
             String wanted = joinParts(parts, 3, parts.length);
-            Option targetOption = kind ? visual.swordFile : visual.avatarFile;
+            Option targetOption = kind ? Option.legacy(visual.models.swordModel) : Option.legacy(visual.models.playerModel);
             if ("vanilla".equalsIgnoreCase(wanted) || "none".equalsIgnoreCase(wanted)) {
-                targetOption.set("");
+                visual.models.enable(kind, false);
                 VibeFabric.saveSettings();
                 say("Reset §b" + (kind ? "swords" : "players") + " §7to vanilla.");
                 return;
@@ -577,8 +577,9 @@ public final class FabricCommands {
             try {
                 String match = FabricModels.files(kind).stream().filter(f -> f.equalsIgnoreCase(wanted)).findFirst().orElse(null);
                 if (match == null) { say("§cUnknown model §f" + wanted); return; }
+                visual.models.refresh(kind, FabricModels.files(kind));
                 targetOption.set(match);
-                (kind ? visual.customSwords : visual.customAvatar).set("On");
+                visual.models.enable(kind, true);
                 VibeFabric.saveSettings();
                 say("Selected §b" + match + (visual.customModels.active() ? "" : " §7(enable Custom Models to see it)"));
             } catch (IOException error) {

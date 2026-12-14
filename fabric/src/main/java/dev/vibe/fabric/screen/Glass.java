@@ -130,6 +130,10 @@ final class Glass {
     }
 
     static void round(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int r, int color) {
+        if (w == h && r * 2 >= w && w > 1) {
+            LegacyMenuPaint.espBox(graphics, x, y, w, h, w * .5f, 0, 0, color);
+            return;
+        }
         if (r <= 1) {
             graphics.fill(x, y, x + w, y + h, color);
             return;

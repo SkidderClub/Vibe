@@ -26,7 +26,6 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.AABB;
@@ -36,16 +35,18 @@ import net.minecraft.world.phys.Vec3;
 
 public final class VisualWorld {
     private static final VisualModules OPTIONS = VibeFabric.MODULES.visuals;
-    private static final int TRAIL_LIMIT = 48;
+    private static final int TRAIL_LIMIT = 80;
     private final NearbyShapes shapes = new NearbyShapes();
     private final BlockPalette palette = new BlockPalette();
     private final LinkedHashMap<BlockPos, Change> changes = new LinkedHashMap<>();
     private final Map<Integer, ArrayDeque<Vec3>> trails = new HashMap<>();
     private final Map<Integer, TntPrediction> detonations = new HashMap<>();
     private ClientLevel world;
-    private List<BlockPos> beds = List.of();
-    private int bedRefresh, pathRefresh;
-    private List<Vec3> route = List.of(), movement = List.of(), projectile = List.of();
+    private final BedOverlay beds = new BedOverlay();
+    private final PathOverlay path = new PathOverlay();
+    private final BlockDebris debris = new BlockDebris();
+    private List<Vec3> movement = List.of();
+    private final TrajectoryOverlay projectile = new TrajectoryOverlay();
 
     public void tick(Minecraft client) {
         if (world != client.level) {
@@ -54,38 +55,23 @@ public final class VisualWorld {
             trails.clear();
             changes.clear();
             detonations.clear();
-            route = movement = projectile = List.of();
-            beds = List.of();
-            bedRefresh = pathRefresh = 0;
+            movement = List.of();
+            beds.clear();
+            path.clear();
+            debris.clear();
         }
         if (world == null || client.player == null) return;
         shapes.tick(world, client.player.blockPosition(), OPTIONS);
         changes.values().removeIf(change -> millis() - change.time > OPTIONS.changeLife.number());
-        if (!OPTIONS.bedEsp.module.active()) {
-            bedRefresh = 0;
-            beds = List.of();
-        } else if (bedRefresh-- <= 0) {
-            beds = beds(world, client.player.blockPosition());
-            bedRefresh = 24;
-        }
-        if (OPTIONS.tntEsp.active() || OPTIONS.trajectories.active() && OPTIONS.trajectoryTrails.on()) trackEntities(client);
+        beds.tick(client);
+        if (OPTIONS.tntEsp.active() || OPTIONS.trajectories.active() && OPTIONS.trajectory.entityTrail.isEnabled()) trackEntities(client);
         else {
             trails.clear();
             detonations.clear();
         }
-        projectile = OPTIONS.trajectories.active() && OPTIONS.trajectoryHeld.on() ? simulateProjectile(client.player) : List.of();
         movement = OPTIONS.movementPredictor.active() ? simulatePlayer(client) : List.of();
-        if (OPTIONS.path.active()) {
-            if (pathRefresh-- <= 0) {
-                Player target = nearestPlayer(client, OPTIONS.pathRange.number());
-                route = target == null ? List.of() : VisualRoute.find(world, client.player, target.blockPosition(),
-                        OPTIONS.pathRange.number(), OPTIONS.pathPartial.on());
-                pathRefresh = 5;
-            }
-        } else {
-            route = List.of();
-            pathRefresh = 0;
-        }
+        path.tick(client);
+        debris.tick(world);
     }
 
     private void trackEntities(Minecraft client) {
@@ -93,10 +79,10 @@ public final class VisualWorld {
         var seenTnt = new java.util.HashSet<Integer>();
         for (Entity entity : world.entitiesForRendering()) {
             if (!entity.isAlive() || entity.distanceToSqr(client.player) > 96 * 96) continue;
-            if (entity instanceof Projectile && OPTIONS.trajectories.active() && OPTIONS.trajectoryTrails.on() && seenTrails.size() < 32) {
+            if (entity instanceof Projectile && OPTIONS.trajectories.active() && OPTIONS.trajectory.entityTrail.isEnabled() && seenTrails.size() < 32) {
                 seenTrails.add(entity.getId());
                 var trail = trails.computeIfAbsent(entity.getId(), id -> new ArrayDeque<>());
-                if (trail.isEmpty() || trail.getLast().distanceToSqr(entity.position()) > .001) trail.addLast(entity.position());
+                if (trail.isEmpty() || trail.getLast().distanceToSqr(entity.getBoundingBox().getCenter()) > .001) trail.addLast(entity.getBoundingBox().getCenter());
                 while (trail.size() > TRAIL_LIMIT) trail.removeFirst();
             }
             if (entity instanceof PrimedTnt tnt && OPTIONS.tntEsp.active() && seenTnt.size() < 32) {
@@ -124,16 +110,13 @@ public final class VisualWorld {
             changes.put(pos.immutable(), new Change(millis(), !after.isAir()));
             while (changes.size() > 144) changes.pollFirstEntry();
         }
-        if (OPTIONS.blockDebris.active() && after.isAir() && !before.isAir() && !before.getCollisionShape(level, pos).isEmpty()) {
-            var particle = new net.minecraft.core.particles.BlockParticleOption(net.minecraft.core.particles.ParticleTypes.BLOCK, before);
-            var random = level.getRandom();
-            for (int i = 0; i < OPTIONS.debrisCount.number(); i++) {
-                double x = pos.getX() + .2 + random.nextDouble() * .6, y = pos.getY() + .24 + random.nextDouble() * .5;
-                double z = pos.getZ() + .2 + random.nextDouble() * .6;
-                level.addParticle(particle, x, y, z, (random.nextDouble() - .5) * .55, .1 + random.nextDouble() * .24,
-                        (random.nextDouble() - .5) * .55);
-            }
-        }
+    }
+
+    public boolean destroy(ClientLevel level, BlockPos pos, BlockState state) {
+        var player = Minecraft.getInstance().player;
+        return world == level && OPTIONS.blockDebris.active() && player != null && !state.isAir()
+                && !(state.getBlock() instanceof net.minecraft.world.level.block.LiquidBlock)
+                && player.distanceToSqr(Vec3.atCenterOf(pos)) <= 1024 && debris.queue(pos, state);
     }
 
     public void submit(LevelSubmitContext context) {
@@ -142,21 +125,30 @@ public final class VisualWorld {
         if (!(OPTIONS.blockOverlay.module.active() || OPTIONS.bedEsp.module.active() || OPTIONS.blocks.active()
                 || OPTIONS.collisions.active() || OPTIONS.blockChange.active() || OPTIONS.tntEsp.active()
                 || OPTIONS.targetEsp.active() || OPTIONS.trajectories.active() || OPTIONS.movementPredictor.active()
-                || OPTIONS.path.active() || OPTIONS.breakProgress.active())) return;
+                || OPTIONS.blockDebris.active() || OPTIONS.path.active() || OPTIONS.breakProgress.active())) return;
         try (var collector = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
             if (OPTIONS.blockOverlay.module.active() && client.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK)
                 BlockOverlay.draw(client, hit.getBlockPos(), OPTIONS.blockOverlay);
-            if (OPTIONS.bedEsp.module.active()) for (BlockPos pos : beds) {
-                if (world.getBlockState(pos).getBlock() instanceof BedBlock) blockShape(pos, OPTIONS.bedEsp);
-            }
+            if (OPTIONS.bedEsp.module.active()) beds.draw(client);
             if (OPTIONS.blocks.active()) {
                 var rules = palette.rules(OPTIONS.blockStyles.value());
+                var paint = OPTIONS.blockEsp;
+                var defaults = BlockPalette.defaults(paint);
+                var camera = client.gameRenderer.mainCamera();
+                Vec3 origin = camera.position().add(new Vec3(new org.joml.Vector3f(0, 0, -0.15f).rotate(camera.rotation())));
                 for (var shape : shapes.blocks()) {
-                    var rule = rules.get(shape.id());
-                    int color = OPTIONS.blockNatural.on() && shape.color() != 0 ? 0xff000000 | shape.color() : OPTIONS.blockEsp.color(0);
-                    var style = rule == null ? style(OPTIONS.blockEsp, color)
-                            : GizmoStyle.strokeAndFill(rule.strokeColor(shape.color()), rule.width(), rule.fillColor(shape.color()));
-                    draw(Gizmos.cuboid(shape.bounds(), style), OPTIONS.blockEsp);
+                    var rule = rules.getOrDefault(shape.id(), defaults);
+                    int base = OPTIONS.blockNatural.on() ? BlockPalette.natural(shape.id(), shape.color()) : paint.color(0);
+                    var edge = rule.outline();
+                    var fill = rule.fill();
+                    if (edge.enabled() || fill.enabled()) {
+                        var style = !edge.enabled() ? GizmoStyle.fill(fill.argb(base))
+                                : !fill.enabled() ? GizmoStyle.stroke(edge.argb(base), rule.width())
+                                : GizmoStyle.strokeAndFill(edge.argb(base), rule.width(), fill.argb(base));
+                        draw(Gizmos.cuboid(shape.bounds(), style), paint);
+                    }
+                    if (rule.tracer().enabled() && shape.center() != null)
+                        draw(Gizmos.line(origin, shape.center(), rule.tracer().argb(base), rule.width()), paint);
                 }
             }
             if (OPTIONS.collisions.active()) {
@@ -178,18 +170,12 @@ public final class VisualWorld {
             }
             if (OPTIONS.tntEsp.active()) for (TntPrediction tnt : detonations.values()) renderTnt(tnt);
             if (OPTIONS.targetEsp.active()) TargetEspRenderer.draw(client, context.levelState().cameraRenderState.cameraEntityPartialTicks);
-            if (OPTIONS.breakProgress.active() && client.gameMode != null && client.gameMode.isDestroying()
-                    && client.hitResult instanceof BlockHitResult hit) {
-                float value = ((DestroyProgressAccess)client.gameMode).vibe$progress();
-                if (value > 0) Gizmos.billboardText(Math.round(value * 100) + "%", Vec3.atCenterOf(hit.getBlockPos()).add(0, .68, 0),
-                        TextGizmo.Style.forColor(VisualModules.tint(OPTIONS.breakColor.value())));
-            }
-            if (OPTIONS.trajectories.active()) {
-                for (var points : trails.values()) polyline(points, OPTIONS.trajectory, false);
-                polyline(projectile, OPTIONS.trajectory, true);
-            }
+            if (OPTIONS.breakProgress.active()) mining(client);
+            if (OPTIONS.trajectories.active()) projectile.draw(client, trails.values(),
+                    context.levelState().cameraRenderState.cameraEntityPartialTicks);
             if (OPTIONS.movementPredictor.active()) polyline(movement, OPTIONS.prediction, true);
-            if (OPTIONS.path.active()) polyline(route, OPTIONS.route, true);
+            if (OPTIONS.path.active()) path.draw();
+            if (OPTIONS.blockDebris.active()) debris.draw(context);
         }
     }
 
@@ -216,11 +202,6 @@ public final class VisualWorld {
 
     private static void edge(double x, double y, double z, double xx, double yy, double zz, Paint p, int color) {
         draw(Gizmos.line(new Vec3(x, y, z), new Vec3(xx, yy, zz), color, p.width.number()), p);
-    }
-
-    private void blockShape(BlockPos pos, Paint paint) {
-        var shape = world.getBlockState(pos).getShape(world, pos);
-        for (AABB box : shape.toAabbs()) draw(Gizmos.cuboid(box.move(pos).inflate(.002), style(paint, paint.color(0))), paint);
     }
 
     private static void renderTnt(TntPrediction tnt) {
@@ -258,34 +239,27 @@ public final class VisualWorld {
         return pos;
     }
 
-    private List<Vec3> simulateProjectile(Player player) {
-        var stack = player.getMainHandItem();
-        double speed, gravity;
-        if (stack.is(Items.BOW)) {
-            if (!player.isUsingItem()) return List.of();
-            float t = Math.min(1f, player.getTicksUsingItem() / 20f);
-            speed = Math.min(1f, (t * t + 2 * t) / 3) * 3;
-            if (speed < .3) return List.of();
-            gravity = .05;
-        } else if (stack.is(Items.SNOWBALL) || stack.is(Items.EGG) || stack.is(Items.ENDER_PEARL)) {
-            speed = 1.5;
-            gravity = .03;
-        } else if (stack.is(Items.TRIDENT) || stack.is(Items.CROSSBOW)) {
-            speed = stack.is(Items.TRIDENT) ? 2.5 : 3.15;
-            gravity = .05;
-        } else return List.of();
-        Vec3 pos = player.getEyePosition().add(0, -.1, 0), velocity = player.getLookAngle().scale(speed);
-        List<Vec3> points = new ArrayList<>();
-        points.add(pos);
-        for (int i = 0; i < OPTIONS.trajectorySteps.number(); i++) {
-            Vec3 next = pos.add(velocity);
-            var hit = world.clip(new ClipContext(pos, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-            points.add(hit.getLocation());
-            if (hit.getType() != HitResult.Type.MISS || !loaded(next)) break;
-            pos = next;
-            velocity = velocity.scale(.99).add(0, -gravity, 0);
-        }
-        return List.copyOf(points);
+    private void mining(Minecraft client) {
+        if (client.gameMode == null || !client.gameMode.isDestroying()) return;
+        var settings = OPTIONS.breaking;
+        var controller = (DestroyProgressAccess)client.gameMode;
+        var pos = controller.vibe$destroyBlockPos();
+        float value = controller.vibe$progress();
+        if (pos == null || value <= 0) return;
+        boolean bed = VibeFabric.MODULES.world.bed.breakProgress(client) >= 0;
+        if (!(bed ? settings.showBedAura : settings.showManual).isEnabled()) return;
+        String label = switch (settings.mode.getValue()) {
+            case "Decimal" -> Double.toString(Math.round(value * 100) / 100d);
+            case "Second" -> {
+                float strength = world.getBlockState(pos).getDestroyProgress(client.player, world, pos);
+                double seconds = strength > 0 ? Math.round((1 - value) / strength / 2) / 10d : 0;
+                yield seconds == 0 ? "0" : seconds + "s";
+            }
+            default -> (int)(100 * value) + "%";
+        };
+        int color = settings.fadeIn.isEnabled() ? (Math.clamp((int)(255 * value), 10, 255) << 24) | 0xffffff : -1;
+        Gizmos.billboardText(label, Vec3.atCenterOf(pos), TextGizmo.Style.forColorAndCentered(color)
+                .withScale(.02266667f)).setAlwaysOnTop();
     }
 
     private List<Vec3> simulatePlayer(Minecraft client) {
@@ -321,33 +295,6 @@ public final class VisualWorld {
     private boolean loaded(Vec3 pos) {
         var block = BlockPos.containing(pos);
         return world.getChunkSource().getChunk(block.getX() >> 4, block.getZ() >> 4, ChunkStatus.FULL, false) != null;
-    }
-
-    private static List<BlockPos> beds(ClientLevel world, BlockPos center) {
-        List<BlockPos> beds = new ArrayList<>();
-        int cx = center.getX() >> 4, cz = center.getZ() >> 4;
-        for (int x = cx - 4; x <= cx + 4; x++) for (int z = cz - 4; z <= cz + 4; z++) {
-            var chunk = world.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false);
-            if (chunk != null) chunk.findBlocks(state -> state.getBlock() instanceof BedBlock, (pos, state) -> {
-                if (pos.distSqr(center) < 70 * 70) beds.add(pos.immutable());
-            });
-        }
-        return List.copyOf(beds);
-    }
-
-    private static Player nearestPlayer(Minecraft client, int max) {
-        Player nearest = null;
-        double distance = max * max;
-        var hypixel = VibeFabric.MODULES.hypixel;
-        boolean murderer = OPTIONS.pathMurderLines.selected("To murderer");
-        boolean bowHolders = OPTIONS.pathMurderLines.selected("To bow holders as murderer");
-        boolean useMurderRoles = hypixel.usesMurderMysteryPathTargets(murderer, bowHolders);
-        for (Player p : client.level.players()) if (p != client.player && p.isAlive() && !p.isSpectator()) {
-            if (useMurderRoles && !hypixel.isMurderMysteryPathTarget(p, murderer, bowHolders)) continue;
-            double candidate = p.distanceToSqr(client.player);
-            if (candidate < distance) { distance = candidate; nearest = p; }
-        }
-        return nearest;
     }
 
     private static void polyline(Iterable<Vec3> points, Paint paint, boolean end) {

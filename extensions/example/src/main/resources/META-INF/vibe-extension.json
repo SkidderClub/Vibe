@@ -1,8 +1,0 @@
-{
-  "apiVersion": 1,
-  "id": "example",
-  "name": "Example",
-  "version": "${version}",
-  "vibeVersion": "${vibeVersion}",
-  "entrypoint": "dev.vibe.extension.example.ExampleExtension"
-}

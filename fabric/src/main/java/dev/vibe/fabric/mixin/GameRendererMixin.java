@@ -36,7 +36,7 @@ abstract class GameRendererMixin {
     @ModifyArg(method = "renderLevel", index = 4, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/LevelRenderer;render(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;ZLnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Z)V"))
     private boolean vibe$preserveSceneDepth(boolean postEffects) {
-        return postEffects || dev.vibe.fabric.render.DepthFog.active();
+        return postEffects || VibeFabric.MODULES.players.module.active() && VibeFabric.MODULES.players.modes.selected("Skeletal") || dev.vibe.fabric.render.DepthFog.active() || VibeFabric.VISUAL_FEEDBACK.hasHitMaterials();
     }
 
     // render3dHud may clear the main depth attachment for the first-person hand.
@@ -44,6 +44,8 @@ abstract class GameRendererMixin {
             target = "Lnet/minecraft/client/renderer/GameRenderer;render3dHud(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/OptionsRenderState;Z)V"))
     private void vibe$worldFog(CallbackInfo ci) {
         var renderer = (GameRenderer)(Object)this;
+        dev.vibe.fabric.render.SkeletalRenderer.render(renderer.mainRenderTarget(), renderer.gameRenderState().levelRenderState.cameraRenderState);
+        VibeFabric.VISUAL_FEEDBACK.hitMaterials(renderer.mainRenderTarget(), renderer.gameRenderState().levelRenderState.cameraRenderState);
         vibe$depthFog.draw(renderer.mainRenderTarget(), renderer.gameRenderState().levelRenderState.cameraRenderState);
     }
 
@@ -54,7 +56,7 @@ abstract class GameRendererMixin {
     }
 
     @Inject(method = "close", at = @At("HEAD"))
-    private void vibe$closeWorldEffects(CallbackInfo ci) { vibe$depthFog.close(); vibe$worldEffects.close(); }
+    private void vibe$closeWorldEffects(CallbackInfo ci) { VibeFabric.VISUAL_FEEDBACK.closeHitMaterials(); vibe$depthFog.close(); dev.vibe.fabric.render.HeldGlow.close(); vibe$worldEffects.close(); }
 
     @ModifyArgs(method = "render3dHud", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/Projection;setupPerspective(FFFFF)V"))

@@ -4,7 +4,9 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.screen.ChatActions;
 import dev.vibe.fabric.screen.HudOverlays;
+import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -19,30 +21,52 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ChatComponent.class)
-abstract class ChatHudMixin {
-    @ModifyVariable(method = "addMessageToDisplayQueue", at = @At("HEAD"), argsOnly = true)
-    private GuiMessage vibe$protectDisplayMessage(GuiMessage message) {
+abstract class ChatHudMixin implements ChatActions.History {
+    @Shadow @Final private List<GuiMessage> allMessages;
+    @Shadow @Final private List<GuiMessage.Line> trimmedMessages;
+    @Shadow public abstract void scrollChat(int distance);
+    @Shadow protected abstract int getWidth();
+    @Shadow protected abstract double getScale();
+
+    @WrapOperation(method = "addMessageToDisplayQueue", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/chat/GuiMessage;splitLines(Lnet/minecraft/client/gui/Font;I)Ljava/util/List;"))
+    private List<net.minecraft.util.FormattedCharSequence> vibe$protectDisplayMessage(GuiMessage message, Font font, int width,
+                                                                                    Operation<List<net.minecraft.util.FormattedCharSequence>> split) {
         var content = VibeFabric.MODULES.nameProtect.protect(Minecraft.getInstance(), message.content(), true);
-        return content == message.content() ? message
+        var display = content == message.content() ? message
                 : new GuiMessage(message.addedTime(), content, message.signature(), message.source(), message.tag());
+        return split.call(display, font, width);
+    }
+
+    @Override public boolean vibe$remove(GuiMessage.Line line, boolean single) {
+        if (trimmedMessages.stream().noneMatch(entry -> entry == line)) return false;
+        if (single) trimmedMessages.removeIf(entry -> entry == line);
+        else {
+            trimmedMessages.removeIf(entry -> entry.parent() == line.parent());
+            allMessages.removeIf(entry -> entry == line.parent());
+        }
+        scrollChat(0);
+        return true;
     }
 
     @WrapMethod(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;ILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V")
     private void vibe$chat(GuiGraphicsExtractor graphics, Font font, int tick, ChatComponent.DisplayMode mode,
                            boolean insertion, Operation<Void> original) {
-        if (!HudOverlays.active(VibeFabric.HUD.chat)) {
-            original.call(graphics, font, tick, mode, insertion);
-            return;
-        }
-        HudOverlays.beginChat(graphics);
+        boolean custom = HudOverlays.active(VibeFabric.HUD.chat);
+        boolean actions = mode.foreground && Minecraft.getInstance().gui.screen() instanceof net.minecraft.client.gui.screens.ChatScreen;
+        if (custom) HudOverlays.beginChat(graphics);
+        if (actions) ChatActions.begin(graphics, (int)Math.ceil(getWidth() / getScale()));
         try {
             original.call(graphics, font, tick, mode, insertion);
         } finally {
-            HudOverlays.endChatRows();
+            if (custom) HudOverlays.endChatRows();
+            if (actions) ChatActions.end();
         }
     }
 
@@ -78,6 +102,18 @@ abstract class ChatHudMixin {
     @Inject(method = "getLineHeight", at = @At("HEAD"), cancellable = true)
     private void vibe$chatLineHeight(CallbackInfoReturnable<Integer> cir) {
         if (VibeFabric.HUD.chat.enabled()) cir.setReturnValue(HudOverlays.chatLineHeight());
+    }
+
+    @ModifyVariable(method = "extractRenderState(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;)V",
+            at = @At("STORE"), index = 18)
+    private int vibe$renderLineHeight(int height) {
+        return HudOverlays.active(VibeFabric.HUD.chat) ? HudOverlays.chatLineHeight() : height;
+    }
+
+    @ModifyVariable(method = "extractRenderState(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;)V",
+            at = @At("STORE"), index = 19)
+    private int vibe$renderLineBaseline(int offset) {
+        return HudOverlays.active(VibeFabric.HUD.chat) ? (HudOverlays.chatLineHeight() + 8) / 2 : offset;
     }
 
     @WrapOperation(method = "extractRenderState(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;)V",

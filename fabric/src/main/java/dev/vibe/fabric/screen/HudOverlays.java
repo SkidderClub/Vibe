@@ -94,7 +94,7 @@ public final class HudOverlays {
         int radius = theme.equals("Skeet") ? 1 : settings.radius.getInt();
         if (theme.equals("Lavalamp") || theme.equals("LiquidGlass"))
             LegacyMenuPaint.hudGlass(graphics, x, y, w, h, radius, settings.accent.getArgb(), opacity,
-                    theme.equals("Lavalamp"), element.name.hashCode() + y);
+                    theme.equals("Lavalamp"), 31 * (31 * element.name.hashCode() + x) + y);
         else Glass.round(graphics, x, y, w, h, radius,
                 ClickThemeDesign.alpha(settings.background.getArgb(), Math.round(settings.background.getAlpha() * opacity)));
         if (settings.border.isEnabled() && !theme.equals("Lavalamp"))

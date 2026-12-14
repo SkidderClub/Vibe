@@ -12,6 +12,14 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(Hud.class)
 abstract class CrosshairMixin {
+    @org.spongepowered.asm.mixin.injection.Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
+    private void vibe$droneHud(GuiGraphicsExtractor graphics, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        var camera = dev.vibe.fabric.VibeFabric.CAMERA;
+        if (!camera.flying()) return;
+        camera.droneHud(graphics);
+        if (dev.vibe.fabric.VibeFabric.MODULES.visuals.flight.hideHud.isEnabled()) ci.cancel();
+    }
+
     @org.spongepowered.asm.mixin.injection.Inject(method = "extractCrosshair", cancellable = true,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Options;attackIndicator()Lnet/minecraft/client/OptionInstance;"))
     private void vibe$replaceIndicator(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {

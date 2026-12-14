@@ -36,6 +36,12 @@ public class HudInspectorTest {
         assertFalse(hud.inspectorOptions(hud.instruments.bar, client).contains(client.glassTint));
     }
 
+    @Test public void lavalampIsDefaultWhenOffered() {
+        var hud = new HudLayout(new Modules().client);
+        for (var element : hud.elements) if (element.style.choices().contains("Lavalamp"))
+            assertEquals(element.key(), "Lavalamp", element.theme());
+    }
+
     @Test public void musicUsesModuleSettingsForBothEditorsAndPreservesLegacyScale() {
         var modules = new Modules();
         var client = modules.client;
@@ -44,6 +50,9 @@ public class HudInspectorTest {
         assertFalse(music.enabled());
         hud.toggle(music);
         assertTrue(client.music.active());
+        assertEquals("Lavalamp", music.theme());
+        assertTrue(hud.inspectorOptions(music, client).contains(client.glassTint));
+        music.style.set("Vibe");
         var controls = hud.inspectorOptions(music, client);
         assertEquals(List.of("HUD Width", "HUD Scale", "Cover Art", "Blurred Cover Background", "Track Progress",
                 "Scroll Long Titles", "Hide When Idle"), controls.stream().map(Modules.Option::label).toList());

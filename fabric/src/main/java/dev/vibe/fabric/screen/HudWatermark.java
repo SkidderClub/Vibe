@@ -124,9 +124,12 @@ final class HudWatermark {
         if (outline.on() && theme != Glass.Theme.SKEET)
             Glass.roundOutline(graphics, 0, 0, element.baseWidth(), element.baseHeight(), theme.radius, 1,
                     ClickThemeDesign.alpha(Glass.activeAccent(theme), 118));
-        int top = (26 - font.lineHeight) / 2;
+        int lines = pieces.isEmpty() ? 1 : pieces.getLast().y / 12 + 1;
+        int top = (element.baseHeight() - (lines - 1) * 12 - (font.lineHeight - 1)) / 2;
+        int[] widths = new int[lines];
+        for (Piece piece : pieces) widths[piece.y / 12] = piece.x + font.width(piece.text);
         for (Piece piece : pieces) {
-            int x = 10 + piece.x, y = top + piece.y;
+            int x = (element.baseWidth() - widths[piece.y / 12]) / 2 + piece.x, y = top + piece.y;
             if (piece.kind == Kind.TITLE) {
                 style.client.draw(font::width, (glyph, gx, gy, color) -> {
                     var pose = graphics.pose();

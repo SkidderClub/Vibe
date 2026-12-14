@@ -11,14 +11,9 @@ try {
     $writer = New-Object System.IO.StreamWriter($logFile, $true, (New-Object System.Text.UTF8Encoding($false)))
     $writer.AutoFlush = $true
     $env:VIBE_NO_PAUSE = '1'
-    if ($env:VIBE_LAUNCH_EDITION -eq 'fabric') {
-        Set-Location -LiteralPath (Join-Path $projectRoot 'fabric')
-        & (Join-Path (Get-Location).Path 'gradlew.bat') runClient --console=plain @GradleArguments 2>&1 |
-            ForEach-Object { $writer.WriteLine($_.ToString()) }
-    } else {
-        & (Join-Path $projectRoot 'build.bat') runClient -PvibeOptifine -PvibePersistentRun --console=plain --info --stacktrace @GradleArguments 2>&1 |
-            ForEach-Object { $writer.WriteLine($_.ToString()) }
-    }
+    Set-Location -LiteralPath (Join-Path $projectRoot 'fabric')
+    & (Join-Path (Get-Location).Path 'gradlew.bat') runClient --console=plain @GradleArguments 2>&1 |
+        ForEach-Object { $writer.WriteLine($_.ToString()) }
     $exitCode = $LASTEXITCODE
     $writer.WriteLine("[Vibe] Client task exited with code $exitCode. Log: $logFile")
 } catch {

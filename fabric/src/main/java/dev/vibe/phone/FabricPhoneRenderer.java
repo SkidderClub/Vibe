@@ -113,6 +113,7 @@ public final class FabricPhoneRenderer {
         if (!phone.hideThumb.isEnabled()) {
             PhoneHand.thumb(graphics, texture, handPose.gripX, handPose.gripY, handPose.angle, handPose.curl);
         }
+        dev.vibe.fabric.render.HeldGlow.phone(graphics, this.texture.textureView(), -4, -2, W / 2, H / 2);
         graphics.pose().popMatrix();
         if (phone.hints.isEnabled() && mc.gui.screen()==null) {
             String hints = "["+phone.shortKey(Action.UP)+"]["+phone.shortKey(Action.DOWN)+"]["+phone.shortKey(Action.LEFT)
@@ -150,6 +151,7 @@ public final class FabricPhoneRenderer {
         } else pixels.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(),texture.texture());
     }
     public void close(Minecraft mc) {
+        dev.vibe.fabric.render.HeldGlow.closePhone();
         if (texture!=null) mc.getTextureManager().release(FRAME);
         if (pixels!=null) pixels.close();
         pixels=null; texture=null; canvas=image=preview=wallpaperTexture=null;

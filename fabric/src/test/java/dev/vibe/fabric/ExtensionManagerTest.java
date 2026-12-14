@@ -108,6 +108,26 @@ public final class ExtensionManagerTest {
         manager2.close();
     }
 
+    @Test public void bundledJarsLoadTogetherBeforeConfiguration() throws Exception {
+        var dir = temp.newFolder("bundled").toPath();
+        var modules = new Modules();
+        String key = "vibe.bundledExtensions";
+        String prior = System.getProperty(key);
+        System.setProperty(key, System.getProperty("vibe.exampleExtensionJar") + java.io.File.pathSeparator
+                + System.getProperty("vibe.cosmeticaExtensionJar"));
+        try (var manager = new ExtensionManager(dir, modules, System.getProperty("vibe.testVersion"))) {
+            manager.load();
+            assertEquals(List.of("vibe_example", "cosmetica"), manager.getLoaded().stream().map(e -> e.id).toList());
+            assertNotNull(manager.getService(dev.vibe.fabric.extension.AvatarLayer.class));
+            assertNotNull(manager.getService(dev.vibe.fabric.extension.FriendProfileProvider.class));
+            assertTrue(modules.all.stream().map(Modules.Module::name).toList().containsAll(
+                    List.of("Cosmetics", "Cosmetics Editor", "Test")));
+        } finally {
+            if (prior == null) System.clearProperty(key); else System.setProperty(key, prior);
+        }
+        assertTrue(modules.all.stream().noneMatch(m -> m.name().equals("Cosmetics")));
+    }
+
     @Test
     public void loadsThePackagedMoveFixExampleFromDisk() throws Exception {
         Path gameDir = temp.newFolder("game-example").toPath();

@@ -16,16 +16,67 @@ public final class WorldTools {
     private WorldTools() { }
 
     public static AbstractWidget tools(Screen parent, int width) {
-        return widget(width - 76, 8, 68, "Vibe Tools",
+        return widget(width < 480 ? 5 : width - 122, 7, width < 480 ? 86 : 114, "Vibe Tools",
                 () -> Minecraft.getInstance().gui.setScreen(new ToolScreen.Index(parent)));
+    }
+
+    public static AbstractWidget randomAccount(int width) {
+        return widget(width < 480 ? width - 121 : width - 122, width < 480 ? 7 : 53, width < 480 ? 116 : 114, "Random username", () -> {
+            var client = Minecraft.getInstance();
+            var server = client.getCurrentServer();
+            if (server == null || server.isRealm() || !ServerAddress.isValidAddress(server.ip)) return;
+            var previous = new VibeMultiplayer(new VibeHome());
+            try {
+                String name = dev.vibe.account.RandomUsername.generate();
+                var account = dev.vibe.account.Account.offline(name);
+                var user = new net.minecraft.client.User(name, account.getUuid(), "0",
+                        java.util.Optional.empty(), java.util.Optional.empty());
+                var session = dev.vibe.account.LiveAccountSession.prepare(client, user);
+                client.disconnect(previous, false);
+                ((dev.vibe.account.LiveAccountSession)client).vibe$useSession(session);
+                ConnectScreen.startConnecting(previous, client, ServerAddress.parseString(server.ip), server, false, null);
+            } catch (java.io.IOException | RuntimeException error) {
+                VibeFabric.LOGGER.warn("Could not switch offline username", error);
+                client.gui.setScreen(previous);
+            }
+        });
+    }
+
+    public static void pause(GuiGraphicsExtractor g, Screen screen) {
+        var font = Minecraft.getInstance().font;
+        int left = screen.width, top = screen.height, right = 0, bottom = 0;
+        for (var child : screen.children()) {
+            if (!(child instanceof AbstractWidget button) || !button.isVisible() || button instanceof Glass.Control
+                    || button.getWidth() <= button.getHeight() + 6) continue;
+            left = Math.min(left, button.getX());
+            right = Math.max(right, button.getRight());
+            top = Math.min(top, button.getY());
+            bottom = Math.max(bottom, button.getBottom());
+        }
+        g.fill(0, 0, screen.width, screen.height, 0x60070D17);
+        if (right > left) {
+            LegacyMenuPaint.hudGlass(g, left - 14, top - 32, right - left + 28, bottom - top + 46,
+                    12, MenuBackdrops.lavaAccent(), 1, true, 181);
+            LegacyMenuFont.TITLE.centered(g, "Game menu", left, top - 28, right - left, 24, Glass.TEXT);
+        }
+        for (var child : screen.children()) {
+            if (!(child instanceof AbstractWidget button) || !button.isVisible()) continue;
+            if (button instanceof net.minecraft.client.gui.components.Button && button.getWidth() > button.getHeight() + 6) {
+                boolean hot = button.isMouseOver(g.mouseX(), g.mouseY()) || button.isFocused();
+                Glass.buttonFace(g, font, Glass.Theme.LAVALAMP, button.getX(), button.getY(),
+                        button.getWidth(), button.getHeight(), button.getMessage().getString(), "", 0,
+                        hot ? 1 : 0, false, button.active);
+            } else button.extractRenderState(g);
+        }
     }
 
     public static AbstractWidget reconnect(int width) {
         var client = Minecraft.getInstance();
         var server = client.getCurrentServer();
         if (server == null || server.isRealm() || !ServerAddress.isValidAddress(server.ip)) return null;
-        return widget(width - 76, 30, 68, "Reconnect", () -> {
+        return widget(width < 480 ? 96 : width - 122, width < 480 ? 7 : 30, width < 480 ? 86 : 114, "Reconnect", () -> {
             var previous = new VibeMultiplayer(new VibeHome());
+            client.disconnect(previous, false);
             ConnectScreen.startConnecting(previous, client, ServerAddress.parseString(server.ip), server, false, null);
         });
     }
@@ -38,7 +89,7 @@ public final class WorldTools {
     }
 
     private static Glass.Control widget(int x, int y, int width, String label, Runnable press) {
-        return new Glass.Control(MenuBackdrops.theme(), x, y, width, 18, label, false, press);
+        return new Glass.Control(Glass.Theme.LAVALAMP, x, y, width, 18, label, false, press);
     }
 
     /** Local camera review displayed until the player returns to the vanilla death screen. */

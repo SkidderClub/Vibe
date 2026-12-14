@@ -52,6 +52,39 @@ public class ClientSettingsTest {
         assertEquals("Corners", restored.chests.chest.boxStyle.value());
     }
 
+    @Test public void migratesFlightAndModelSettingsOnlyOnce() throws Exception {
+        var directory = temporary.getRoot().toPath();
+        Files.writeString(directory.resolve("session.json"), """
+                {"sessionVersion":1,"modules":[
+                  {"id":"CustomModelRenderer","settings":{"Swords":true,"Sword file":"knife.obj","Sword scale":125}},
+                  {"id":"Freecam","settings":{"Camera collision":true,"Camera path":"minecraft:overworld,1,2,3,4,5","Seconds per pose":4}},
+                  {"id":"Path","settings":{"Range":40,"Line width":3}},
+                  {"id":"Animations","settings":{"Blocking style":"Orbit","X offset":30}},
+                  {"id":"Block Debris","settings":{"Count":18}}
+                ]}
+                """);
+        var store = new ClientSettings(directory, new dev.vibe.fabric.screen.HudLayout());
+        var modules = new Modules();
+        var visual = modules.visuals;
+        visual.models.refresh(true, java.util.List.of("knife.obj"));
+        store.load(modules);
+        assertEquals(1.25, visual.models.swordScale.getDouble(), .0001);
+        assertTrue(visual.models.swordModel.is("knife.obj"));
+        assertTrue(visual.flight.collisions.isEnabled());
+        assertTrue(visual.flight.rigData.getValue().contains("\"seconds\":4"));
+        assertEquals(40, visual.navigation.range.getInt());
+        assertTrue(visual.animation.blockingStyle.is("Orbit"));
+        assertEquals(.3, visual.animation.offsetX.getDouble(), .0001);
+        assertEquals(18, visual.debris.particles.count.getInt());
+        visual.animation.offsetX.setValue(.65);
+        visual.models.swordScale.setValue(2d);
+        store.save(modules);
+        var restored = new Modules();
+        store.load(restored);
+        assertEquals(.65, restored.visuals.animation.offsetX.getDouble(), .0001);
+        assertEquals(2, restored.visuals.models.swordScale.getDouble(), .0001);
+    }
+
     @Test public void keepsFabricVisualPreferencesAcrossLegacyPortAndResave() throws Exception {
         var directory = temporary.getRoot().toPath();
         Files.writeString(directory.resolve("session.json"), """

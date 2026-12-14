@@ -11,7 +11,14 @@ import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.resources.Identifier;
 
-final class LegacyMenuPaint {
+public final class LegacyMenuPaint {
+    public static void shulker(GuiGraphicsExtractor g, int x, int y, int width, int height) {
+        hudGlass(g, x, y, width, height, 8, MenuBackdrops.lavaAccent(), 1, true, 263);
+        Glass.roundOutline(g, x, y, width, height, 8, 1, 0x80e0d9ff);
+        for (int i = 0; i < 27; i++)
+            Glass.round(g, x + 5 + i % 9 * 18, y + 5 + i / 9 * 18, 17, 17, 4, 0x540f0d26);
+    }
+
     private static final long START = System.nanoTime();
     // Two 12-bit tiles hold millisecond time. The fractional UVs remain exactly
     // representable even when the upper bits also carry the HUD corner radius.
@@ -32,6 +39,29 @@ final class LegacyMenuPaint {
     private static final GuiPipeline REFRACTION = GuiPipeline.of(() -> pipeline("hud_refraction", null,
             Identifier.fromNamespaceAndPath("vibe", "menu/hud_refraction")));
     private static final GuiPipeline WAX = GuiPipeline.of(() -> pipeline("hud_wax", "HUD_WAX"));
+    private static final GuiPipeline ARC = GuiPipeline.of(() -> pipeline("progress_arc", null,
+            Identifier.fromNamespaceAndPath("vibe", "menu/progress_arc")));
+
+    public static void progressArc(GuiGraphicsExtractor g, int x, int y, float radius, float width,
+                                   float fraction, boolean reverse, int color) {
+        if (fraction <= 0 || color >>> 24 == 0) return;
+        float outer = radius + width / 2 + 1;
+        // The integer UV tiles carry sweep and stroke, leaving the fractional UVs for the quad.
+        float u = Math.round(fraction * 1024) + (reverse ? 2048 : 0) + .25f;
+        float v = Math.round(width * 16) + 256 * Math.round(radius) + .25f;
+        g.pose().pushMatrix().translate(x - outer, y - outer).scale(2 * outer);
+        g.blit(ARC, QUAD, 0, 0, 2 * u, 2 * v, 1, 1, 1, 1, 2, 2, color);
+        g.pose().popMatrix();
+    }
+
+    public static void progressBar(GuiGraphicsExtractor g, int x, int y, int length, float width,
+                                   float fraction, boolean reverse, int track, int color) {
+        float left = x - length * .5f;
+        espBox(g, left, y, length, width, width / 2, 0, 0, track);
+        float fill = length * fraction;
+        if (fill > 0) espBox(g, reverse ? left + length - fill : left, y, fill, width, width / 2, 0, 0, color);
+    }
+
     private static final GuiPipeline BOX = GuiPipeline.of(() -> pipeline("esp_box", null,
             Identifier.fromNamespaceAndPath("vibe", "menu/esp_box")));
     private static final GuiPipeline GRADIENT_BOX = GuiPipeline.of(() -> pipeline("esp_gradient_box", "COLOR_STOPS",

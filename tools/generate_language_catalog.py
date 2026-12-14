@@ -25,7 +25,7 @@ import urllib.request
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "src/main/java"
+SOURCE = ROOT / "fabric/src/main/java"
 LANG_DIR = ROOT / "src/main/resources/assets/vibe/lang"
 BASE = LANG_DIR / "interface.tsv"
 EN_LANG = LANG_DIR / "en.lang"

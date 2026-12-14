@@ -100,7 +100,7 @@ public final class AutoWalkModule {
             return;
         }
         if (repathTicks-- <= 0 || route.isEmpty()) {
-            int range = Math.max(24, VibeFabric.MODULES.visuals.pathRange.number());
+            int range = Math.max(24, VibeFabric.MODULES.visuals.navigation.range.getInt());
             route = VisualRoute.find(level, p, goal, range, true);
             waypoint = route.size() > 1 ? 1 : 0;
             repathTicks = 8;

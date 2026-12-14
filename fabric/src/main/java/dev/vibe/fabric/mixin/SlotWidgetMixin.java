@@ -13,6 +13,8 @@ abstract class SlotWidgetMixin {
     @Inject(method = "extractWidgetRenderState", at = @At("HEAD"))
     private void vibe$paintSlot(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         var widget = (SlotWidget)(Object)this;
-        if (widget.slot().isActive()) ThemedContainers.slot(graphics, widget.getX(), widget.getY());
+        if (!widget.slot().isActive()) return;
+        ThemedContainers.slot(graphics, widget.getX(), widget.getY());
+        dev.vibe.fabric.screen.InventoryOverlay.slot(graphics, widget);
     }
 }

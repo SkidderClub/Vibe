@@ -5,7 +5,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import dev.vibe.friend.FriendManager;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -16,8 +15,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
-import net.minecraft.client.Minecraft;
-import net.minecraft.entity.player.EntityPlayer;
 
 /** Persistent, local selection of real Cosmetica catalog entries. */
 public final class CosmeticPresetManager {
@@ -52,16 +49,6 @@ public final class CosmeticPresetManager {
         for (int i = 0; i < presets.size(); i++) if (presets.get(i).getId().equals(current)) index = i + 1;
         int next = (index + (backwards ? -1 : 1) + presets.size() + 1) % (presets.size() + 1);
         return next == 0 ? "" : presets.get(next - 1).getId();
-    }
-
-    public synchronized CosmeticPreset resolveFriend(String name, FriendManager friends) {
-        FriendManager.Friend friend = friends == null ? null : friends.findPlayer(name);
-        return friend == null ? null : findById(friend.getCosmeticPreset());
-    }
-    public synchronized CosmeticPreset resolve(EntityPlayer player, FriendManager friends) {
-        if (player == null) return null;
-        if (player == Minecraft.getMinecraft().thePlayer || dev.vibe.module.impl.visual.FakePlayerModule.isDummy(player)) return getSelected();
-        return resolveFriend(player.getGameProfile().getName(), friends);
     }
 
     public synchronized void save() {

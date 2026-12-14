@@ -30,6 +30,18 @@ public final class TargetsModule {
     public final Option ignoreTeammates = Option.toggle("Ignore Teammates", false);
     public final Option teammateDetection = Option.choice("Teammate Detection", "Scoreboard",
             "Auto", "Name Color", "Chestplate", "Scoreboard").when(ignoreTeammates::on);
+    public final Option simulateHealth = Option.toggle("Simulate Health", false);
+    public final HealthSimulation simulation = new HealthSimulation(simulateHealth);
+
+    public float health(LivingEntity entity) {
+        return simulation.health(entity);
+    }
+
+    public float absorption(Player player) {
+        return simulation.absorption(player);
+    }
+
+    public final Option shield = Option.toggle("Shield Blocking Support", false);
     public final Option targetArea = Option.toggle("Target Area", false);
     public final Option displayTargetArea = Option.toggle("Display Target Area", false).when(targetArea::on);
     public final Option invertArea = Option.toggle("Invert Target Area", false).when(targetArea::on);
@@ -41,7 +53,7 @@ public final class TargetsModule {
     public final Option pos2Z = Option.number("Pos2 Z", 0, -30000000, 30000000, 1).when(targetArea::on);
 
     public final Module module = new Module("Targets", "Combat", "Choose which entities combat and ESP use", null,
-            List.of(players, mobs, animals, invisibles, ignoreTeammates, teammateDetection,
+            List.of(players, mobs, animals, invisibles, ignoreTeammates, teammateDetection, shield, simulateHealth,
                     targetArea, displayTargetArea, invertArea, pos1X, pos1Y, pos1Z, pos2X, pos2Y, pos2Z));
 
     public void setCorner(int corner, BlockPos pos) {
@@ -71,6 +83,18 @@ public final class TargetsModule {
                 && y >= bounds.minY && y < bounds.maxY
                 && z >= bounds.minZ && z < bounds.maxZ;
         return invertArea.on() ? !inside : inside;
+    }
+
+    static boolean facingShield(net.minecraft.world.entity.Entity entity) {
+        var self = Minecraft.getInstance().player;
+        if (self == null || !(entity instanceof Player other) || !other.isUsingItem()
+                || !other.getUseItem().is(Items.SHIELD)) return false;
+        var look = other.getLookAngle();
+        return look.x * (self.getX() - other.getX()) + look.z * (self.getZ() - other.getZ()) > 0;
+    }
+
+    public boolean waitForShield(net.minecraft.world.entity.Entity entity) {
+        return shield.on() && facingShield(entity);
     }
 
     public boolean canTarget(LivingEntity entity) {

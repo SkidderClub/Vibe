@@ -6,6 +6,8 @@ import dev.vibe.fabric.module.Modules.Option;
 
 /** Native Fabric settings for the world and camera renderers. */
 public final class VisualModules {
+    public final Option lavaAlpha = Option.number("Alpha", 100, 0, 255, 1);
+    public final Module transparentLava = visual("Transparent Lava", "Adjust lava surface opacity.", lavaAlpha);
     public final Option fov = Option.number("FOV", 105, 30, 130, 1);
     public final Module fovChanger = visual("FOV Changer", "Set a custom client field of view", fov);
     public final Option ratio = Option.choice("Ratio", "4:3", "4:3", "16:9", "16:10", "21:9", "Custom");
@@ -16,13 +18,13 @@ public final class VisualModules {
 
     public final Module shulkerPreview = visual("Shulker Preview", "Show all 27 slots when hovering over a shulker box.");
     public final CrosshairSettings hair = new CrosshairSettings();
-    public final Option crosshairCooldown = Option.toggle("Cooldown Indicator", true);
-    public final Module crosshair = hair.module("CustomCrosshair", "Custom first-person crosshair", crosshairCooldown);
+    public final Option crosshairCooldown = Option.legacy(hair.cooldown);
+    public final Module crosshair = hair.module("CustomCrosshair", "Custom first-person crosshair");
     public final BlockOverlaySettings blockOverlay = new BlockOverlaySettings();
-    public final Paint bedEsp = new Paint("BedESP", "Highlight nearby beds in loaded chunks.", "Rose", true);
+    public final BedEspSettings bedEsp = new BedEspSettings();
     public final Paint blockEsp = new Paint("BlockESP", "Highlight blocks selected in the block editor.", "Cyan", true);
-    public final Option blockList = Option.text("Selected blocks", "minecraft:diamond_ore,minecraft:deepslate_diamond_ore").when(() -> false);
-    public final Option blockStyles = Option.text("Block styles", "").when(() -> false);
+    public final Option blockList = Option.text("Selected blocks", "minecraft:diamond_ore,minecraft:deepslate_diamond_ore", 262144).when(() -> false);
+    public final Option blockStyles = Option.text("Block styles", "", 1048576).when(() -> false);
     public final Option blockRange = Option.number("Range", 24, 8, 48, 4);
     public final Option blockNatural = Option.toggle("Use block colors", true);
     public final Module blocks = extra(blockEsp, blockList, blockStyles, blockRange, blockNatural);
@@ -42,29 +44,20 @@ public final class VisualModules {
     public final Module tntEsp = extra(tnt, tntRadius, tntPredict);
     public final TargetEspSettings target = new TargetEspSettings();
     public final Module targetEsp = target.module("TargetESP", "Highlight the active combat target.");
-    public final Paint trajectory = new Paint("Trajectories", "Preview a held projectile and show nearby projectiles' recent paths.", "Mint", false);
-    public final Option trajectoryHeld = Option.toggle("Held projectile", true);
-    public final Option trajectoryTrails = Option.toggle("Projectile trails", true);
-    public final Option trajectorySteps = Option.number("Prediction ticks", 60, 10, 100, 5);
-    public final Module trajectories = extra(trajectory, trajectoryHeld, trajectoryTrails, trajectorySteps);
+    public final TrajectoriesSettings trajectory = new TrajectoriesSettings();
+    public final Module trajectories = trajectory.module("Trajectories", "Predict bow and throwable projectile paths");
     public final Paint prediction = new Paint("Movement Predictor", "Preview your movement using current inputs and terrain collisions.", "Violet", false);
     public final Option predictTicks = Option.number("Ticks", 20, 5, 50, 1);
     public final Module movementPredictor = extra(prediction, predictTicks);
-    public final Paint route = new Paint("Path", "Visualize a walkable path to the nearest player through loaded terrain.", "Mint", false);
-    public final Option pathRange = Option.number("Range", 40, 8, 64, 4);
-    public final Option pathPartial = Option.toggle("Show partial path", true);
-    public final Option pathMurderLines = Option.multi("Murder Mystery lines",
-            List.of("To murderer", "To bow holders as murderer"), List.of("To murderer", "To bow holders as murderer"));
-    public final Module path = extra(route, pathMurderLines, pathRange, pathPartial);
+    public final PathSettings navigation = new PathSettings();
+    public final Module path = navigation.module("Path", "Render walkable routes to nearby targets");
 
-    public final Option arrowMode = Option.choice("Show", "Players and projectiles", "Players and projectiles", "Players", "Projectiles");
-    public final Option arrowColor = color("Cyan");
-    public final Option arrowRange = Option.number("Range", 55, 16, 96, 3);
-    public final Module arrows = visual("OOF Arrows", "Show off-screen directions to players and projectiles.", arrowMode, arrowColor, arrowRange);
-    public final Option breakColor = color("Mint");
-    public final Module breakProgress = visual("BreakProgress", "Show mining progress above the block", breakColor);
-    public final Option debrisCount = Option.number("Count", 14, 4, 32, 2);
-    public final Module blockDebris = visual("Block Debris", "Show material fragments when a nearby solid block breaks.", debrisCount);
+    public final OofArrowsSettings indicators = new OofArrowsSettings();
+    public final Module arrows = indicators.module("OOF Arrows", "Directional target indicators with view and visibility filters");
+    public final BreakProgressSettings breaking = new BreakProgressSettings();
+    public final Module breakProgress = breaking.module("BreakProgress", "Show manual and BedAura mining progress");
+    public final DebrisSettings debris = new DebrisSettings();
+    public final Module blockDebris = debris.module("Block Debris", "Bounce material fragments from broken blocks");
 
     public final HitmarkerSettings hit = new HitmarkerSettings();
     public final Module hitmarker = hit.module("Hitmarker", "Crosshair, world, torus, hologram and particle hit confirmations.");
@@ -92,15 +85,8 @@ public final class VisualModules {
     public final Module smoothF5 = visual("SmoothF5", "Smooth perspective transitions around the player", f5Speed, f5Ease, f5Direction);
     public final Option freeLookHold = Option.toggle("Hold", true);
     public final Module freeLook = visual("FreeLook", "Look around independently of player aim; Hold uses this module's keybind", freeLookHold);
-    public final Option freecamSpeed = Option.number("Speed", 9, 2, 30, 1);
-    public final Option freecamCollision = Option.toggle("Camera collision", false);
-    public final Option droneModel = Option.toggle("Third-person drone", true);
-    public final Option droneTrail = Option.toggle("Drone trail", false);
-    public final Option droneColor = color("Cyan").when(droneTrail::on);
-    public final Option cameraRoute = Option.text("Camera path", "").when(() -> false);
-    public final Option cameraSegment = Option.number("Seconds per pose", 3, 1, 15, 1);
-    public final Module freecam = visual("Freecam", "Fly a detached camera or play a saved camera route.",
-            freecamSpeed, freecamCollision, droneModel, droneTrail, droneColor, cameraRoute, cameraSegment);
+    public final FreecamSettings flight = new FreecamSettings();
+    public final Module freecam = flight.module("Freecam", "Fly an FPV drone or play a camera rig");
 
     public final Option saturationStrength = Option.decimal("Saturation", 1, -1, 5, .05);
     public final Module saturation = visual("Saturation", "Adjust world colour saturation", saturationStrength);
@@ -122,43 +108,23 @@ public final class VisualModules {
     public final Option glintOpacity = Option.number("Opacity", 80, 0, 100, 5);
     public final Option glintSpeed = Option.number("Speed", 100, 0, 300, 10);
     public final Module glint = visual("Enchantment Glint", "Recolor and retime the native enchantment glint.", glintColor, glintOpacity, glintSpeed);
-    public final Option itemGlowColor = Option.choice("Color", "Violet", "Cyan", "Gold", "Red", "Violet", "White", "Rainbow");
-    public final Option itemGlowStrength = Option.number("Strength", 70, 10, 100, 10);
-    public final Option itemGlowRange = Option.number("Range", 40, 8, 80, 4);
-    public final Option itemGlowPulse = Option.toggle("Pulse", true);
-    public final Option itemGlowHeld = Option.toggle("Held items", true);
-    public final Option itemGlowDropped = Option.toggle("Dropped items", false);
-    public final Option itemGlowRadius = Option.number("Radius", 14, 3, 32, 1).when(itemGlowHeld::on);
-    public final Option itemGlowInside = Option.choice("Effect", "Outer", "Outer", "Inner", "Both").when(itemGlowHeld::on);
-    public final Module itemGlow = visual("ItemGlow", "Draw a soft glow around held or dropped items.", itemGlowColor,
-            itemGlowStrength, itemGlowPulse, itemGlowHeld, itemGlowDropped, itemGlowRadius, itemGlowInside, itemGlowRange);
+    public final ItemGlowSettings glow = new ItemGlowSettings();
+    public final Module itemGlow = glow.module;
     public final Option chunkMode = Option.choice("Animation", "Rise", "Rise", "Drop", "Slide");
     public final Option chunkDuration = Option.number("Duration (ms)", 600, 150, 2000, 25);
     public final Option chunkDistance = Option.number("Distance", 16, 2, 48, 1);
     public final Module chunkAnimation = visual("ChunkAnimation", "Smooth animations for newly loaded chunks",
             chunkMode, chunkDuration, chunkDistance);
-    public final Option animationStyle = Option.choice("Blocking style", "1.7", "Vanilla", "1.7", "Reverse", "Reverse Spin",
-            "Spin", "Orbit", "Swank", "Slide", "Sigma", "Exhibition", "Diablo", "ExihiDiablo");
-    public final Option handOffsetX = Option.number("X offset", 0, -50, 50, 2);
-    public final Option handOffsetY = Option.number("Y offset", 0, -50, 50, 2);
-    public final Option handOffsetZ = Option.number("Z offset", 0, -50, 50, 2);
-    public final Module animations = visual("Animations", "Change first-person sword poses when holding the use key.",
-            animationStyle, handOffsetX, handOffsetY, handOffsetZ);
+    public final AnimationSettings animation = new AnimationSettings();
+    public final Module animations = animation.module("Animations", "Customize first-person item use");
 
     public final CosmeticSettings effects = new CosmeticSettings();
     public final Module cosmetics = effects.module("CustomCosmetics", "China hat, player trail and detailed jump circles");
     public final CuteSettings particles = new CuteSettings();
     public final Module cute = particles.module("Cute Visuals", "Bed-break bursts and heart or dot trails");
 
-    public final Option customSwords = Option.toggle("Swords", true);
-    public final Option customAvatar = Option.toggle("Player model", true);
-    public final Option swordFile = Option.text("Sword file", "").when(() -> false);
-    public final Option avatarFile = Option.text("Player file", "").when(() -> false);
-    public final Option swordScale = Option.number("Sword scale", 100, 25, 250, 5).when(customSwords::on);
-    public final Option modelInventory = Option.toggle("Inventory and dropped items", false).when(customSwords::on);
-    public final Option modelOtherPlayers = Option.toggle("Other players", false).when(customAvatar::on);
-    public final Module customModels = visual("CustomModelRenderer", "Load local OBJ, GLB and glTF meshes from Vibe tools.",
-            customSwords, customAvatar, swordFile, avatarFile, swordScale, modelInventory, modelOtherPlayers);
+    public final ModelSettings models = new ModelSettings();
+    public final Module customModels = models.module("CustomModelRenderer", "Replace swords and player models");
 
     public static final class Paint {
         public final Option color, style, throughWalls, width, opacity, colorMode;

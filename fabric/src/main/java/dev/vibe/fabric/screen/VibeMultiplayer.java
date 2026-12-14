@@ -70,8 +70,9 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         search.setValue(query);
         search.setResponder(value -> { query = value; endDrag(false); filter(); });
         addRenderableWidget(search);
+        String protocol = ViaFabricProtocols.selectedName();
         viaButton = addRenderableWidget(new Glass.Control(Glass.Theme.LAVALAMP, 0, 0, 110, 24,
-                "Protocol version", false, () -> minecraft.gui.setScreen(new ViaFabricProtocolScreen(this))));
+                protocol.isBlank() ? "Protocol version" : "Protocol " + protocol, false, () -> minecraft.gui.setScreen(new ViaFabricProtocolScreen(this))));
         accountButton = addRenderableWidget(new Glass.Control(MenuBackdrops.theme(), 0, 0, 200, 27,
                 "Alt Manager", false, () -> minecraft.gui.setScreen(new AccountsScreen(this)))
                 .title(minecraft.getUser().getName()).detail("", 26));
@@ -111,7 +112,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         }
         searchWidth = layout.listW;
         if (viaButton != null) {
-            int buttonWidth = Math.min(110, layout.listW / 2);
+            int buttonWidth = Math.min(Math.max(110, font.width(viaButton.getMessage()) + 24), layout.listW / 2);
             int buttonX = accountX - buttonWidth - 8;
             int buttonY = layout.y + 9;
             if (buttonX < layout.x + 123) {

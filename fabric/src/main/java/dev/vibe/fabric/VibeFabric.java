@@ -152,6 +152,7 @@ public final class VibeFabric implements ClientModInitializer {
             moduleKeys.put(module, KeyMappingHelper.registerKeyMapping(
                     new KeyMapping(module.name(), InputConstants.UNKNOWN.getValue(), moduleCategory)));
         }
+        MODELS.refresh();
         CONFIG.load(MODULES);
         MODULES.interfaceLanguage.set(IDENTITY.getLanguage());
         MODULES.interfaceLanguage.onChange(IDENTITY::setLanguage);
@@ -229,11 +230,13 @@ public final class VibeFabric implements ClientModInitializer {
             EXTENSIONS.tickStart();
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            dev.vibe.fabric.render.LavaOpacity.tick(client);
             MODULES.hypixel.tick(client);
             MODULES.rewoundPit.tick(client);
             MODULES.rewoundPit.interact();
             MODULES.world.tick(client);
             MODULES.movement.tick(client);
+            MODULES.targets.simulation.tick(client);
             MODULES.combat.tick(client);
             MODULES.client.tick(client);
             MODULES.autoFish.tick(client);
@@ -302,7 +305,6 @@ public final class VibeFabric implements ClientModInitializer {
         LevelRenderEvents.BEFORE_GIZMOS.register(MODULES.pets::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(MODULES.girlfriend::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(VISUAL_WORLD::submit);
-        LevelRenderEvents.COLLECT_SUBMITS.register(VISUAL_FEEDBACK::submitHitmarkerModels);
         LevelRenderEvents.BEFORE_GIZMOS.register(VISUAL_FEEDBACK::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(CAMERA::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(DECORATIONS::submit);

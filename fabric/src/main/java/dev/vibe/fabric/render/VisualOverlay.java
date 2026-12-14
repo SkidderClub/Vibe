@@ -1,6 +1,7 @@
 package dev.vibe.fabric.render;
 
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.screen.LegacyMenuPaint;
 import dev.vibe.fabric.mixin.DestroyProgressAccess;
 import dev.vibe.fabric.module.VisualModules;
 import net.minecraft.client.Minecraft;
@@ -55,21 +56,35 @@ public final class VisualOverlay {
             if (settings.style.is("Dot") || settings.style.is("Cross Dot")
                     || !settings.style.is("Circle") && settings.centerDot.isEnabled())
                 arm(graphics, 0, 0, 1, 1, color, border, outline);
-            if (mining > 0) ring(graphics, settings.breakCircleRadius.getInt(), 96, Math.max(1, Math.round(mining * 96)),
-                    settings.breakCircleColor.getArgb(), settings.breakCircleWidth.getFloat());
         } finally { pose.popMatrix(); }
+        if (mining > 0) {
+            int bx = x + settings.breakX.getInt(), by = y + settings.breakY.getInt();
+            float radius = settings.breakCircleRadius.getFloat(), stroke = settings.breakCircleWidth.getFloat();
+            LegacyMenuPaint.progressArc(graphics, bx, by, radius, stroke + 1, 1, false, settings.breakTrack.getArgb());
+            LegacyMenuPaint.progressArc(graphics, bx, by, radius, stroke, mining,
+                    settings.breakReverse.isEnabled(), settings.breakCircleColor.getArgb());
+        }
         if (OPTIONS.crosshairCooldown.on()) {
             float partial = graphics.deltaTracker().getGameTimeDeltaPartialTick(false);
             float attack = client.player.getAttackStrengthScale(partial);
-            float item = client.player.getCooldowns().getCooldownPercent(client.player.getMainHandItem(), partial);
-            float ready = Math.clamp(Math.min(attack, 1 - item), 0f, 1f);
-            if (ready < 1f) {
-                int extent = settings.style.is("Circle") ? settings.circleRadius.getInt() : settings.style.is("Dot") ? 1 : gap + length;
-                if (mining > 0) extent = Math.max(extent, settings.breakCircleRadius.getInt());
-                int top = y + extent + thickness + border + 3;
-                graphics.fill(x - 10, top - 1, x + 10, top + 3, 0xb0000000);
-                graphics.fill(x - 9, top, x + 9, top + 2, 0x55ffffff);
-                graphics.fill(x - 9, top, x - 9 + Math.round(18 * ready), top + 2, color);
+            float item = 1 - client.player.getCooldowns().getCooldownPercent(client.player.getMainHandItem(), partial);
+            float ready = Math.clamp(settings.cooldownSource.is("Attack") ? attack
+                    : settings.cooldownSource.is("Item") ? item : Math.min(attack, item), 0f, 1f);
+            if (ready < 1f || settings.showReady.isEnabled()) {
+                int cx = x + settings.cooldownX.getInt(), cy = y + settings.cooldownY.getInt();
+                int ink = settings.cooldownMatch.isEnabled() ? color : settings.cooldownColor.getArgb();
+                float stroke = settings.cooldownWidth.getFloat();
+                boolean reverse = settings.cooldownReverse.isEnabled();
+                int track = settings.cooldownTrack.getArgb();
+                if (settings.cooldownStyle.is("Ring")) {
+                    float radius = settings.cooldownRadius.getFloat();
+                    LegacyMenuPaint.progressArc(graphics, cx, cy, radius, stroke + 1, 1, false, track);
+                    LegacyMenuPaint.progressArc(graphics, cx, cy, radius, stroke, ready, reverse, ink);
+                } else {
+                    int extent = settings.style.is("Circle") ? settings.circleRadius.getInt() : settings.style.is("Dot") ? 1 : gap + length;
+                    LegacyMenuPaint.progressBar(graphics, cx, cy + extent + thickness + border + 3,
+                            settings.cooldownLength.getInt(), stroke, ready, reverse, track, ink);
+                }
             }
         }
         return true;
@@ -86,38 +101,10 @@ public final class VisualOverlay {
     }
 
     public static void arrows(GuiGraphicsExtractor graphics) {
+        dev.vibe.fabric.VibeFabric.MODULES.world.scaffoldAndBlockIn.hud(graphics);
         var client = Minecraft.getInstance();
         if (!OPTIONS.arrows.active() || client.player == null || client.level == null || client.gui.screen() != null) return;
-        var camera = client.gameRenderer.mainCamera();
-        Matrix4f matrix = camera.getViewRotationProjectionMatrix(new Matrix4f());
-        Vec3 origin = camera.position();
-        double range = OPTIONS.arrowRange.number();
-        String selected = OPTIONS.arrowMode.value();
-        int centerX = graphics.guiWidth() / 2, centerY = graphics.guiHeight() / 2, count = 0;
-        var input = new Vector4f();
-        for (var entity : client.level.entitiesForRendering()) {
-            if (entity == client.player || entity == client.getCameraEntity() || !entity.isAlive() || entity.isSpectator()) continue;
-            boolean projectile = entity instanceof Projectile;
-            if (!(entity instanceof Player) && !projectile || projectile && selected.equals("Players")
-                    || !projectile && selected.equals("Projectiles") || entity.position().distanceToSqr(origin) > range * range) continue;
-            Vec3 delta = entity.position().add(0, .5 * entity.getBbHeight(), 0).subtract(origin);
-            matrix.transform(input.set((float)delta.x, (float)delta.y, (float)delta.z, 1));
-            if (input.w > .001 && Math.abs(input.x / input.w) <= 1.05 && Math.abs(input.y / input.w) <= 1.05) continue;
-            float ax = input.x, ay = -input.y;
-            float length = (float)Math.hypot(ax, ay);
-            if (length < .001f) { ax = 0; ay = 1; length = 1; }
-            int radius = Math.max(12, Math.min(centerX, centerY) - 25);
-            int x = centerX + Math.round(ax / length * radius), y = centerY + Math.round(ay / length * radius);
-            int murderer = entity instanceof Player player ? VibeFabric.MODULES.hypixel.murdererColor(player) : 0;
-            int color = murderer != 0 ? murderer : projectile ? 0xffffce72 : VisualModules.tint(OPTIONS.arrowColor.value());
-            graphics.pose().pushMatrix().translate(x, y).rotate((float)Math.atan2(ax, -ay));
-            line(graphics, -4, 4, 0, -5, 2, color);
-            line(graphics, 0, -5, 4, 4, 2, color);
-            line(graphics, 4, 4, 0, 2, 1, color);
-            line(graphics, 0, 2, -4, 4, 1, color);
-            graphics.pose().popMatrix();
-            if (++count >= 24) break;
-        }
+        OofArrows.draw(graphics, client);
     }
 
     private static void ring(GuiGraphicsExtractor g, int radius, int segments, int count, int color, float width) {

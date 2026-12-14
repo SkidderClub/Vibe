@@ -116,7 +116,7 @@ public final class KillAuraModule {
         blocking = !autoblock.value().equals("None") && dist <= blockingRange.decimal()
                 && (!onlyRightClick.on() || client.options.keyUse.isDown());
 
-        if (dist <= clickDist) {
+        if (dist <= clickDist && !VibeFabric.MODULES.combat.shieldBreaker.busy()) {
             Option cpsRange = switch (clickingMode.value()) {
                 case "Drag Clicking" -> dragCps;
                 case "Butterfly" -> butterflyCps;
@@ -133,7 +133,7 @@ public final class KillAuraModule {
                     for (int i = 0; i < limit; i++) {
                         LivingEntity candidate = targets.get(i);
                         double d = CombatSupport.distanceToBox(p, candidate);
-                        if (d > attackReach) continue;
+                        if (d > attackReach || VibeFabric.MODULES.targets.waitForShield(candidate)) continue;
                         if (i == 0 && !piercing.on()
                                 && !CombatSupport.rayHitsEntity(p, candidate, rotation.getYaw(), rotation.getPitch(), attackReach + 0.35)) {
                             continue;
@@ -141,7 +141,7 @@ public final class KillAuraModule {
                         client.gameMode.attack(p, candidate);
                         swung = true;
                     }
-                    if (swung || dist <= clickingRange.decimal()) {
+                    if (swung || dist <= clickingRange.decimal() && !VibeFabric.MODULES.targets.waitForShield(targets.getFirst())) {
                         p.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
                         ClickStats.recordLeft();
                     }
@@ -190,7 +190,7 @@ public final class KillAuraModule {
             case "Yaw" -> Math.abs(RotationMath.difference(
                     CombatSupport.rotationsTo(p.getEyePosition(), candidate.getEyePosition())[0], p.getYRot()));
             case "Distance" -> p.distanceTo(candidate);
-            default -> candidate.getHealth() * 100.0 + p.distanceTo(candidate);
+            default -> VibeFabric.MODULES.targets.health(candidate) * 100.0 + p.distanceTo(candidate);
         }));
         return list;
     }

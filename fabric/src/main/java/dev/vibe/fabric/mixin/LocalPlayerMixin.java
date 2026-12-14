@@ -31,6 +31,7 @@ abstract class LocalPlayerMixin {
         VibeFabric.MODULES.movement.input(player);
         VibeFabric.MODULES.combat.input(player);
         VibeFabric.MODULES.world.scaffoldAndBlockIn.input(player);
+        VibeFabric.MODULES.world.bed.input(player);
         MoveFix.applyForcedKeys(player);
         if (VibeFabric.MODULES.sprint.active() && player.input.hasForwardImpulse()
                 && !player.isShiftKeyDown() && !player.horizontalCollision && MoveFix.permitsSprint(player)) player.setSprinting(true);

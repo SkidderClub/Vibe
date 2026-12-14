@@ -11,7 +11,7 @@ import re
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "src/main/java/dev/vibe"
+SOURCE = ROOT / "fabric/src/main/java/dev/vibe"
 CALL = re.compile(
     r'(?P<prefix>(?:drawString(?:WithShadow)?|rawText|text|title|fit|label|button|'
     r'window|panel|center(?:ed)?|small|heading|subtitle|setText)\s*\(\s*)'

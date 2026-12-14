@@ -71,162 +71,6 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
 }
 
-// Keep a single source of truth for the three standalone games. Only redirect
-// their 1.8 host imports. Do not expose the Forge client on the mod classpath.
-def arcadeSources = tasks.register('arcadeSources', Sync) {
-    inputs.file(project.buildFile)
-    from('../src/main/java') {
-        include 'dev/vibe/game/gta*/**/*.java', 'dev/vibe/game/battlefront/**/*.java',
-                'dev/vibe/ui/game/Gta*.java', 'dev/vibe/ui/game/Battle*.java', 'dev/vibe/ui/NeverLoseFont.java'
-    }
-    into layout.buildDirectory.dir('generated/sources/arcade')
-    filteringCharset = 'UTF-8'
-    filter { String line ->
-        if (line.startsWith('package ')) return line + '\nimport dev.vibe.fabric.arcade.Arcade.*;'
-        if (line == 'import org.lwjgl.opengl.GLContext;') return 'import org.lwjgl.opengl.GL;'
-        if (line == 'import org.lwjgl.input.Keyboard;') return 'import com.mojang.blaze3d.platform.InputConstants;'
-        if (line ==~ /import (net\.minecraft\..*|org\.lwjgl\.(input\.Mouse|opengl\.(Display|GLContext)|util\.glu\.GLU)|dev\.vibe\.(Vibe|ui\..*|module\..*));/
-                && line != 'import dev.vibe.ui.NeverLoseFont;') return null
-        if (line.contains('dev.vibe.hud.NameProtectRenderer.drawCustom') ||
-                line.contains('private final CustomCrosshairRenderer') || line.contains('private final dev.vibe.ui.effect.FogRenderer') ||
-                line.contains('fog.render(dev.vibe') || line.contains('fog.hasFailed()') || line.contains('fog.close();') ||
-                line.contains('Vibe.getInstance().getHudManager()') || line.contains('dev.vibe.module.impl.visual.EspEditorModule editor=') ||
-                line.contains('if(editor==null)return;') || line.contains('if (module.isEnabled()) module.setEnabled(false);')) return null
-        if (line.contains('Vibe.getInstance().getConfig()')) return '            dev.vibe.fabric.VibeFabric.saveSettings();'
-        return line.replace('Keyboard.KEY_', 'InputConstants.KEY_')
-            .replace('private final Gta7Module module;', '').replace('private final Battlefront3Module module;', '')
-            .replace('public Gta7Gui(Gta7Module module) { this.module=module; }', '')
-            .replace('public Battlefront3Gui(Battlefront3Module module){this.module=module;}', '')
-            .replace('if(module!=null&&module.isEnabled())module.setEnabled(false);','')
-            .replace('if(module.isEnabled())module.setEnabled(false);','')
-            .replace('mc.setIngameFocus();','')
-            .replace('!customCrosshair.renderGta7(width,height,crosshairMovement) && ', '')
-            .replace('Vibe.getInstance().getModuleManager().getModule(EspModule.class)', 'new EspModule()')
-            .replace('new EspEditorGui(editor,this)', 'new dev.vibe.fabric.screen.EspEditorScreen(dev.vibe.fabric.arcade.ArcadeScreen.current())')
-            .replace('Vibe.getInstance().getStatistics()', 'dev.vibe.fabric.arcade.ArcadeScreen.statistics()')
-            .replace('.glFog(', '.glFogfv(')
-            .replace('.glLightModel(', '.glLightModelfv(')
-            .replace('.glLight(', '.glLightfv(')
-            .replace('.glMaterial(', '.glMaterialfv(')
-            .replace('.glUniformMatrix4(', '.glUniformMatrix4fv(')
-            .replace('.glUniform1(', '.glUniform1fv(')
-            .replace('.glUniform4(', '.glUniform4fv(')
-            .replace('GLContext.getCapabilities()', 'GL.getCapabilities()')
-            .replace('AL.isCreated()', '(org.lwjgl.openal.ALC10.alcGetCurrentContext() != 0L)')
-            .replace('net.minecraft.client.audio.PositionedSoundRecord', 'PositionedSoundRecord')
-            .replace('net.minecraft.util.ResourceLocation', 'ResourceLocation')
-            .replace('dev.vibe.ui.WorldRenderUtils', 'WorldRenderUtils')
-            .replace('dev.vibe.ui.render.esp.ChamsRenderer', 'ChamsRenderer')
-            .replace('dev.vibe.ui.effect.FogRenderer', 'FogRenderer')
-            .replace('dev.vibe.module.impl.visual.EspEditorModule', 'EspEditorModule')
-            .replace('EspModule.SkeletalSettings', 'dev.vibe.fabric.module.EspEffects.SkeletalSettings')
-    }
-}
-sourceSets.main.java.srcDir(arcadeSources)
-sourceSets.main.java.include { element ->
-    element.file.toPath().startsWith(layout.buildDirectory.dir('generated/sources/arcade').get().asFile.toPath())
-}
-
-sourceSets.main.java {
-    srcDir '../src/main/java'
-    include 'dev/vibe/fabric/**'
-    include 'dev/vibe/combat/RotationMath.java'
-    include 'dev/vibe/combat/AuraClickScheduler.java'
-    include 'dev/vibe/combat/AuraRotation.java'
-    include 'dev/vibe/combat/SprintResetCycle.java'
-    include 'dev/vibe/aiaura/MouseMath.java'
-    include 'dev/vibe/camera/PerspectiveTransition.java'
-    include 'dev/vibe/ui/menu/MenuPalette.java'
-    include 'dev/vibe/ui/menu/MenuTheme.java', 'dev/vibe/ui/menu/MenuThemeStore.java'
-    include 'dev/vibe/ui/menu/ShaderThemeColors.java', 'dev/vibe/ui/menu/FabricMenuThemes.java'
-    include 'dev/vibe/ui/menu/AprilColorPlates.java'
-    include 'dev/vibe/ui/menu/LanguageFlagArt.java'
-    include 'dev/vibe/ui/render/MotionBlurCurve.java'
-    include 'dev/vibe/ui/render/DroppedItemPose.java'
-    include 'dev/vibe/ui/render/GuiParticleField.java'
-    include 'dev/vibe/identity/ClientIdentity.java'
-    include 'dev/vibe/language/LanguageManager.java'
-    include 'dev/vibe/chat/ChatTranslator.java'
-    include 'dev/vibe/chat/KillsayMessages.java'
-    include 'dev/vibe/setting/Setting.java', 'dev/vibe/setting/NumberSetting.java'
-    include 'dev/vibe/setting/RangeSetting.java', 'dev/vibe/setting/MultiSelectSetting.java'
-    include 'dev/vibe/setting/ModeSetting.java', 'dev/vibe/setting/BooleanSetting.java', 'dev/vibe/setting/ColorSetting.java'
-    include 'dev/vibe/setting/StringSetting.java'
-    include 'dev/vibe/ambience/AmbienceSettings.java'
-    include 'dev/vibe/hitmarker/HitParticleSettings.java'
-    include 'dev/vibe/ambience/FogSettings.java', 'dev/vibe/ui/VisualPalette.java'
-    include 'dev/vibe/ui/ScrollbarDrag.java'
-    include 'dev/vibe/hud/OverlaySettings.java', 'dev/vibe/hud/HealthColorGrading.java', 'dev/vibe/hud/TargetHudSettings.java'
-    include 'dev/vibe/hud/TargetHudIconArt.java'
-    include 'dev/vibe/module/impl/visual/Esp2DSettings.java', 'dev/vibe/ui/render/esp/EspGradient.java', 'dev/vibe/ui/render/esp/EspLayout.java'
-    include 'dev/vibe/hud/DashboardSettings.java', 'dev/vibe/hud/NetworkSamples.java', 'dev/vibe/hud/ProgressBarSettings.java'
-    include 'dev/vibe/hud/ClockSettings.java', 'dev/vibe/hud/ClockFace.java', 'dev/vibe/hud/GhostSettings.java'
-    include 'dev/vibe/hud/WatermarkSettings.java', 'dev/vibe/hud/HudTextStyle.java', 'dev/vibe/hud/ServerTickRate.java'
-    include 'dev/vibe/debuginfo/DebugInfoSnapshot.java', 'dev/vibe/debuginfo/DebugInfoEntry.java'
-    include 'dev/vibe/hud/ArrayListSettings.java', 'dev/vibe/hud/ArrayListStyle.java'
-    include 'dev/vibe/ui/menu/VibeChangelog.java'
-    include 'dev/vibe/launcher/LauncherBridge.java'
-    include 'dev/vibe/core/startup/GhostFrames.java'
-    include 'dev/vibe/features/BobbleheadSpring.java'
-    include 'dev/vibe/features/BigbrainProportions.java'
-    include 'dev/vibe/inventory/InventorySlots.java'
-    include 'dev/vibe/inventory/ItemSwitching.java'
-    include 'dev/vibe/notebot/**'
-    include 'dev/vibe/chatter/ChatterData.java'
-    include 'dev/vibe/chatter/ChatterStore.java'
-    include 'dev/vibe/chatter/ChatterEngine.java'
-    include 'dev/vibe/game/meme/**'
-    include 'dev/vibe/game/slots/**'
-    include 'dev/vibe/nes/RetroArchLauncher.java'
-    include 'dev/vibe/phone/*Game.java', 'dev/vibe/phone/PhoneCall*.java', 'dev/vibe/phone/PhonePhotoLibrary.java'
-    include 'dev/vibe/phone/PhoneConversation.java', 'dev/vibe/phone/PhoneContact.java', 'dev/vibe/phone/PhoneHandPose.java'
-    include 'dev/vibe/phone/FabricPhoneRenderer.java'
-    include 'dev/vibe/phone/PhoneHand.java'
-    include 'dev/vibe/core/DiscordPresence.java'
-    include 'dev/vibe/ui/clickgui/BreezePalette.java'
-    include 'dev/vibe/ui/clickgui/BreezeIconArt.java'
-    include 'dev/vibe/feedback/ModuleNotifications.java', 'dev/vibe/feedback/NotificationSettings.java'
-    include 'dev/vibe/input/ClickStats.java'
-    include 'dev/vibe/input/ClickDeadline.java'
-    include 'dev/vibe/input/IdleActionSchedule.java'
-    include 'dev/vibe/media/MediaTrack.java', 'dev/vibe/media/AudioSpectrum.java', 'dev/vibe/media/WindowsMediaBridge.java'
-    include 'dev/vibe/media/MusicService.java', 'dev/vibe/media/MusicSettings.java', 'dev/vibe/hud/MusicArtwork.java'
-    include 'dev/vibe/media/RadioPlayer.java', 'dev/vibe/media/IcyInputStream.java'
-    include 'dev/vibe/model/BodyPart.java', 'dev/vibe/model/MeshData.java', 'dev/vibe/model/Matrix.java'
-    include 'dev/vibe/model/ModelLoader.java', 'dev/vibe/model/GltfLoader.java', 'dev/vibe/model/ObjLoader.java'
-    include 'dev/vibe/model/ModelLoadOptions.java', 'dev/vibe/model/ModelImages.java', 'dev/vibe/model/ModelFiles.java'
-    include 'dev/vibe/model/Simplifier.java', 'dev/vibe/model/PreparedModel.java', 'dev/vibe/model/PlayerFitter.java', 'dev/vibe/model/SwordFitter.java'
-    include 'dev/vibe/ui/server/ServerBrowserLayout.java'
-    include 'dev/vibe/ui/server/ServerOrder.java'
-    include 'dev/vibe/server/ServerJoinHistory.java', 'dev/vibe/server/ServerJoinTracker.java'
-    include 'dev/vibe/movement/OrbitSteering.java'
-    include 'dev/vibe/account/Account.java'
-    include 'dev/vibe/account/AccountStore.java'
-    include 'dev/vibe/account/AutoLoginPreference.java'
-    include 'dev/vibe/account/MicrosoftRefreshToken.java'
-    include 'dev/vibe/account/MicrosoftApplication.java'
-    include 'dev/vibe/account/MinecraftToken.java'
-    include 'dev/vibe/account/RandomUsername.java'
-    include 'dev/vibe/account/FabricAccounts.java'
-    include 'dev/vibe/account/LiveAccountSession.java'
-    include 'dev/vibe/account/MicrosoftLogin.java'
-    include 'dev/vibe/account/MicrosoftCookies.java'
-    include 'dev/vibe/account/MicrosoftCookieLogin.java'
-    include 'dev/vibe/config/OnlineConfigService.java'
-    include 'dev/vibe/easter/HolidayCalendar.java'
-    include 'dev/vibe/easter/HolidayTimeline.java'
-    include 'dev/vibe/miniblox/MinibloxRuntime.java'
-    include 'dev/vibe/account/InvalidCookiesException.java'
-}
-
-sourceSets.test.java {
-    srcDir '../src/test/java'
-    include 'dev/vibe/fabric/**'
-    include 'dev/vibe/account/FabricAccountsTest.java'
-    include 'dev/vibe/account/MicrosoftLoginTest.java'
-    include 'dev/vibe/account/MinecraftTokenTest.java'
-}
-
 sourceSets.create('exampleExtension') {
     java.srcDir '../extensions/example/fabric/src/main/java'
     resources.srcDir '../extensions/example/fabric/src/main/resources'
@@ -241,7 +85,53 @@ def exampleExtensionJar = tasks.register('exampleExtensionJar', Jar) {
     from '../LICENSE'
 }
 
+sourceSets.create('cosmeticaExtension') {
+    java.srcDir '../extensions/cosmetica/src/main/java'
+    resources.srcDir '../extensions/cosmetica/src/main/resources'
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+}
+
+tasks.named('processCosmeticaExtensionResources') {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/vibe-extension.json') { expand(version: project.version, vibeVersion: project.version) }
+}
+
+def cosmeticaExtensionJar = tasks.register('cosmeticaExtensionJar', Jar) {
+    group = 'build'
+    archiveBaseName = 'Vibe-Cosmetica-Fabric-26.4'
+    from sourceSets.cosmeticaExtension.output
+    from '../LICENSE'
+    from('../extensions/cosmetica/LICENSES') { into 'LICENSES' }
+}
+
+def bundled = files(exampleExtensionJar, cosmeticaExtensionJar)
+tasks.named('assemble') { dependsOn bundled }
+if (project.hasProperty('vibeFreshRun')) {
+    loom.runs.client.runDir "build/fresh-" + UUID.randomUUID()
+}
+tasks.named('runClient') {
+    dependsOn bundled
+    inputs.files(bundled)
+    systemProperty 'vibe.bundledExtensions', bundled.asPath
+}
+
+sourceSets.create('cosmeticaTest') {
+    java.srcDir '../extensions/cosmetica/src/test/java'
+    compileClasspath += sourceSets.cosmeticaExtension.output + sourceSets.test.compileClasspath
+    runtimeClasspath += sourceSets.cosmeticaExtension.output + sourceSets.test.runtimeClasspath
+}
+def testCosmetica = tasks.register('testCosmetica', Test) {
+    testClassesDirs = sourceSets.cosmeticaTest.output.classesDirs
+    classpath = sourceSets.cosmeticaTest.runtimeClasspath
+    maxHeapSize = '1g'
+}
+tasks.named('check') { dependsOn testCosmetica }
+
 tasks.named('test') {
+    systemProperty 'vibe.testVersion', project.version
+    dependsOn cosmeticaExtensionJar
+    inputs.file cosmeticaExtensionJar.flatMap { it.archiveFile }
+    systemProperty 'vibe.cosmeticaExtensionJar', cosmeticaExtensionJar.flatMap { it.archiveFile }.get().asFile
     dependsOn exampleExtensionJar
     inputs.file exampleExtensionJar.flatMap { it.archiveFile }
     systemProperty 'vibe.exampleExtensionJar', exampleExtensionJar.flatMap { it.archiveFile }.get().asFile
@@ -254,7 +144,7 @@ processResources {
         eachFile { it.name = it.name.toLowerCase(java.util.Locale.ROOT) }
     }
     from('../src/main/resources') { include 'assets/vibe/shader/*.frag' }
-    from('../src/main/resources') { include 'assets/vibe/waifu/**' }
+    from('../src/main/resources') { include 'assets/vibe/waifu/**', 'assets/vibe/models/*.json' }
     from('../src/main/resources') {
         include 'assets/vibe/textures/gta7/**', 'assets/vibe/shaders/gta8/**', 'assets/vibe/sounds/battlefront/**', 'assets/vibe/battlefront/**',
                 'assets/vibe/fonts/NotoSansCJKsc-Regular.otf', 'assets/vibe/fonts/StandardGalactic-Regular.ttf', 'assets/vibe/fonts/Aurebesh-Rodian.otf'
@@ -321,4 +211,9 @@ fabricApi {
 tasks.named('processGametestResources') {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand(version: project.version) }
+}
+
+// Run the focused single-player and GUI regression checks on their own.
+if (project.hasProperty('inventorySmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.inventorySmoke=true') }
 }

@@ -8,9 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import org.lwjgl.opengl.GL11;
 
-/** Bakes Cosmetica block models into attachment-local quads for the 1.8.9 renderer. */
+/** Bakes Cosmetica block models into attachment-local quads for the Fabric renderer. */
 public final class CosmeticaModel {
     // Authored face UVs use Minecraft's 0..16 space, regardless of PNG resolution
     // or the Blockbench texture_size recorded in the model.
@@ -44,21 +43,6 @@ public final class CosmeticaModel {
         float[] vertices = new float[quads.size() * 20];
         for (int i = 0; i < quads.size(); i++) System.arraycopy(quads.get(i), 0, vertices, i * 20, 20);
         return new CosmeticaModel(vertices);
-    }
-
-    public void render(int frame, int frames) {
-        int count = Math.max(1, frames);
-        float frameHeight = 1.0F / count;
-        float frameOffset = Math.floorMod(frame, count) * frameHeight;
-        GL11.glBegin(GL11.GL_QUADS);
-        try {
-            for (int i = 0; i < vertices.length; i += 5) {
-                GL11.glTexCoord2f(vertices[i + 3], frameOffset + vertices[i + 4] * frameHeight);
-                GL11.glVertex3f(vertices[i], vertices[i + 1], vertices[i + 2]);
-            }
-        } finally {
-            GL11.glEnd();
-        }
     }
 
     float[] bakedVertices() {

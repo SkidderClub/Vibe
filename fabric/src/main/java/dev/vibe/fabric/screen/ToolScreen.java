@@ -9,6 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -21,10 +22,10 @@ public abstract class ToolScreen extends Screen {
     public static Screen profilesScreen(Screen parent) { return new Profiles(parent); }
     public static Screen statisticsScreen(Screen parent) { return new Activity(parent, false); }
     static final Glass.Theme THEME = Glass.Theme.LAVALAMP;
-    final Screen parent;
-    int x, y, w, h, scroll;
+    protected final Screen parent;
+    protected int x, y, w, h, scroll;
 
-    ToolScreen(Screen parent, String title) {
+    protected ToolScreen(Screen parent, String title) {
         super(Component.literal(title));
         this.parent = parent;
     }
@@ -38,7 +39,11 @@ public abstract class ToolScreen extends Screen {
         build();
     }
 
-    abstract void build();
+    protected abstract void build();
+
+    protected void action(int x, int y, int width, String label, boolean selected, Runnable press) {
+        button(x, y, width, label, selected, press);
+    }
 
     Glass.Control button(int x, int y, int width, String text, boolean selected, Runnable press) {
         var control = addRenderableWidget(new Glass.Control(THEME, x, y, width, 18, text, selected, press));
@@ -47,7 +52,7 @@ public abstract class ToolScreen extends Screen {
         return control;
     }
 
-    EditBox input(int x, int y, int w, String hint, String value, int maxLength) {
+    protected EditBox input(int x, int y, int w, String hint, String value, int maxLength) {
         var box = new EditBox(font, x + 5, y + 3, w - 10, 14, Component.literal(hint));
         box.setBordered(false);
         box.setHint(Glass.label(hint));
@@ -76,13 +81,13 @@ public abstract class ToolScreen extends Screen {
         super.extractRenderState(graphics);
     }
 
-    void decorate(GuiGraphicsExtractor graphics) { }
+    protected void decorate(GuiGraphicsExtractor graphics) { }
     @Override public void onClose() { minecraft.gui.setScreen(parent); }
     @Override public boolean isPauseScreen() { return false; }
 
     static final class Index extends ToolScreen {
         Index(Screen parent) { super(parent, "Vibe tools"); }
-        @Override void build() {
+        @Override protected void build() {
             int col = (w - 30) / 2;
             button(x + 12, y + 41, col, "ESP Editor", false, () -> minecraft.gui.setScreen(new EspEditorScreen(this)));
             button(x + col + 18, y + 41, col, "Block ESP Editor", false, () -> minecraft.gui.setScreen(new Blocks(this)));
@@ -104,11 +109,16 @@ public abstract class ToolScreen extends Screen {
         private final List<Glass.Control> rows = new ArrayList<>();
         private LinkedHashSet<String> selected;
         private Identifier editing;
+        private HudColorPicker picker;
+        private final java.util.Map<Identifier, java.util.Optional<Identifier>> iconTextures = new java.util.HashMap<>();
+        private int channel;
+        private static final String[] LABELS = {"Outline", "Fill", "Tracer"};
         private final BlockPalette palette = new BlockPalette();
         Blocks(Screen parent) { super(parent, "Block ESP Editor"); }
 
-        @Override void build() {
+        @Override protected void build() {
             rows.clear();
+            picker = null;
             selected = new LinkedHashSet<>();
             for (String id : VibeFabric.MODULES.visuals.blockList.value().split(",")) if (!id.isBlank()) selected.add(id);
             search = input(x + 12, y + 33, w - 24, "Search block names or IDs", query, 80);
@@ -132,11 +142,13 @@ public abstract class ToolScreen extends Screen {
             String term = query.strip().toLowerCase(Locale.ROOT);
             matching = BuiltInRegistries.BLOCK.keySet().stream().filter(id -> id.toString().contains(term)
                     || display(id).toLowerCase(Locale.ROOT).contains(term)).sorted().toList();
+            if (editing == null && !matching.isEmpty()) editing = matching.stream()
+                    .filter(id -> selected.contains(id.toString())).findFirst().orElse(matching.getFirst());
             int row = y + 55, listWidth = listWidth();
             for (int i = scroll; i < Math.min(matching.size(), scroll + capacity()); i++) {
                 Identifier id = matching.get(i);
                 boolean checked = selected.contains(id.toString());
-                var entry = button(x + 12, row, listWidth, (checked ? "✓  " : "    ") + display(id), id.equals(editing), () -> select(id));
+                var entry = button(x + 32, row, listWidth - 20, display(id), id.equals(editing), () -> select(id));
                 if (editing != null) rows.add(button(x + 13 + listWidth, row, 17, checked ? "−" : "+", checked, () -> toggle(id)));
                 entry.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(id.toString())));
                 rows.add(entry);
@@ -145,29 +157,83 @@ public abstract class ToolScreen extends Screen {
             if (editing != null) buildRule();
         }
 
-        private int listWidth() { return editing == null ? w - 24 : Math.max(50, w - 165); }
+        private int listWidth() { return editing == null ? w - 24 : Math.max(55, w - 194); }
 
         private void select(Identifier id) {
             editing = id;
             refresh();
         }
 
-        private void buildRule() {
-            int left = x + w - 122;
-            var rule = palette.rules(VibeFabric.MODULES.visuals.blockStyles.value()).getOrDefault(editing, BlockPalette.DEFAULT);
-            rows.add(button(left, y + 71, 110, selected.contains(editing.toString()) ? "Remove block" : "Track block",
-                    selected.contains(editing.toString()), () -> toggle(editing)));
-            rows.add(button(left, y + 92, 110, "Fill · " + rule.fill(), false, () -> save(rule.nextColor(true))));
-            rows.add(button(left, y + 113, 110, "Outline · " + rule.outline(), false, () -> save(rule.nextColor(false))));
-            scalar(left, y + 134, "Fill " + rule.fillOpacity() + "%", () -> save(rule.nextOpacity(true, -10)), () -> save(rule.nextOpacity(true, 10)));
-            scalar(left, y + 155, "Edge " + rule.outlineOpacity() + "%", () -> save(rule.nextOpacity(false, -10)), () -> save(rule.nextOpacity(false, 10)));
-            if (h >= 224) scalar(left, y + 176, "Width " + rule.width(), () -> save(rule.nextWidth(-1)), () -> save(rule.nextWidth(1)));
+        private BlockPalette.Rule rule() {
+            var options = VibeFabric.MODULES.visuals;
+            return palette.rules(options.blockStyles.value()).getOrDefault(editing, BlockPalette.defaults(options.blockEsp));
         }
 
-        private void scalar(int x, int y, String label, Runnable down, Runnable up) {
-            rows.add(button(x, y, 18, "−", false, down));
-            rows.add(button(x + 20, y, 70, label, false, up));
-            rows.add(button(x + 92, y, 18, "+", false, up));
+        private int natural() {
+            var visual = VibeFabric.MODULES.visuals;
+            if (!visual.blockNatural.on()) return visual.blockEsp.color(0);
+            var state = BuiltInRegistries.BLOCK.getValue(editing).defaultBlockState();
+            return BlockPalette.natural(editing, state.getMapColor(net.minecraft.world.level.EmptyBlockGetter.INSTANCE,
+                    net.minecraft.core.BlockPos.ZERO).col);
+        }
+
+        private void buildRule() {
+            int left = x + w - 150;
+            var rule = rule();
+            boolean tracked = selected.contains(editing.toString());
+            rows.add(button(left + 45, y + 73, 93, tracked ? "Remove" : "Track", tracked, () -> toggle(editing)));
+            for (int i = 0; i < 3; i++) {
+                int index = i, top = y + 97 + i * 21;
+                var layer = rule.layer(i);
+                rows.add(button(left, top, 67, LABELS[i], layer.enabled(), () -> save(rule.with(index, layer.toggle()))));
+                rows.add(button(left + 82, top, 56, "Color", false, () -> {
+                    channel = index;
+                    picker = new HudColorPicker(Option.legacy(new dev.vibe.setting.ColorSetting(LABELS[index],
+                            layer.argb(natural()))), left, y + 83, 138);
+                }));
+            }
+            rows.add(button(left, y + 161, 18, "−", false, () -> save(rule.nextWidth(-1))));
+            rows.add(button(left + 20, y + 161, 55, "Width " + rule.width(), false, () -> save(rule.nextWidth(1))));
+            rows.add(button(left + 77, y + 161, 18, "+", false, () -> save(rule.nextWidth(1))));
+            rows.add(button(left + 97, y + 161, 41, "Reset", false, () -> save(null)));
+        }
+
+        @Override public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
+            if (picker == null) return super.mouseClicked(event, twice);
+            if (!picker.click(event.x(), event.y())) finishColor();
+            return true;
+        }
+
+        private void finishColor() {
+            var current = rule();
+            var value = current.layer(channel).colored(picker.option.argb());
+            picker = null;
+            save(current.with(channel, value));
+        }
+
+        @Override public void onClose() {
+            if (picker != null) finishColor();
+            else super.onClose();
+        }
+
+        @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+            if (picker == null) return super.mouseDragged(event, dx, dy);
+            picker.drag(event.x(), event.y());
+            return true;
+        }
+
+        @Override public boolean mouseReleased(MouseButtonEvent event) {
+            if (picker == null) return super.mouseReleased(event);
+            picker.release();
+            return true;
+        }
+
+        @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
+            super.extractRenderState(graphics);
+            if (picker != null) {
+                picker.draw(graphics);
+                Glass.round(graphics, x + w - 35, y + 63, 20, 12, 3, picker.option.argb());
+            }
         }
 
         private void save(BlockPalette.Rule rule) {
@@ -178,7 +244,7 @@ public abstract class ToolScreen extends Screen {
         }
 
         private void toggle(Identifier id) {
-            if (!selected.remove(id.toString()) && selected.size() < 128) selected.add(id.toString());
+            if (!selected.remove(id.toString())) selected.add(id.toString());
             VibeFabric.MODULES.visuals.blockList.set(String.join(",", selected));
             VibeFabric.saveSettings();
             refresh();
@@ -190,13 +256,56 @@ public abstract class ToolScreen extends Screen {
 
         private int capacity() { return Math.max(1, (h - 83) / 20); }
 
-        @Override void decorate(GuiGraphicsExtractor graphics) {
+        @Override protected void decorate(GuiGraphicsExtractor graphics) {
             Glass.field(graphics, THEME, x + 12, y + 33, w - 24, 19, search.isFocused());
             Glass.text(graphics, selected.size() + " selected", x + 14, y + h - 20, Glass.MUTED);
-            if (editing != null) graphics.text(font, Glass.fit(font, display(editing), 108), x + w - 121, y + 58, Glass.TEXT, false);
+            for (int i = scroll; i < Math.min(matching.size(), scroll + capacity()); i++)
+                icon(graphics, matching.get(i), x + 12, y + 56 + 20 * (i - scroll));
+            if (editing == null) return;
+            int left = x + w - 150, top = y + 56;
+            var rule = rule();
+            int base = natural();
+            graphics.text(font, Glass.fit(font, display(editing), 93), left + 45, top + 3, Glass.TEXT, false);
+            Glass.round(graphics, left, top, 36, 36, 6, 0x99101823);
+            graphics.pose().pushMatrix().translate(left + 6, top + 6).scale(1.5f);
+            icon(graphics, editing, 0, 0);
+            graphics.pose().popMatrix();
+            if (rule.fill().enabled()) graphics.fill(left, top, left + 36, top + 36, rule.fill().argb(base));
+            if (rule.outline().enabled()) Glass.roundOutline(graphics, left, top, 36, 36, 4, rule.width(), rule.outline().argb(base));
+            if (rule.tracer().enabled()) HudPrimitives.line(graphics, left - 6, top + 41, left + 18, top + 18,
+                    rule.width(), rule.tracer().argb(base));
+            for (int i = 0; i < 3; i++)
+                Glass.round(graphics, left + 70, y + 100 + 21 * i, 10, 12, 3, rule.layer(i).argb(base));
+        }
+
+        private void icon(GuiGraphicsExtractor g, Identifier id, int x, int y) {
+            var item = BuiltInRegistries.BLOCK.getValue(id).asItem();
+            if (id.getPath().equals("lava")) item = net.minecraft.world.item.Items.LAVA_BUCKET;
+            if (id.getPath().equals("water")) item = net.minecraft.world.item.Items.WATER_BUCKET;
+            // Item components are bound only after connecting to a level in 26.4.
+            if (minecraft.level == null) {
+                var itemId = BuiltInRegistries.ITEM.getKey(item);
+                var texture = iconTextures.computeIfAbsent(id, key -> {
+                    for (String path : List.of("item/" + itemId.getPath(), "block/" + key.getPath(),
+                            "block/" + key.getPath() + "_side", "block/" + key.getPath() + "_top")) {
+                        var resource = Identifier.fromNamespaceAndPath(key.getNamespace(), "textures/" + path + ".png");
+                        if (minecraft.getResourceManager().getResource(resource).isPresent()) return java.util.Optional.of(resource);
+                    }
+                    return java.util.Optional.empty();
+                });
+                if (texture.isPresent()) {
+                    g.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, texture.get(), x, y, 0, 0, 16, 16, 16, 16);
+                    return;
+                }
+            } else if (item != net.minecraft.world.item.Items.AIR) {
+                g.item(item.getDefaultInstance(), x, y);
+                return;
+            }
+            Glass.round(g, x + 2, y + 2, 12, 12, 3, 0xff000000 | BlockPalette.natural(id, 0));
         }
 
         @Override public boolean mouseScrolled(double mx, double my, double dx, double dy) {
+            if (picker != null) return true;
             scroll = Math.clamp(scroll - (int)Math.signum(dy) * 3, 0, Math.max(0, matching.size() - capacity()));
             refresh();
             return true;
@@ -215,7 +324,7 @@ public abstract class ToolScreen extends Screen {
 
         Profiles(Screen parent) { super(parent, "Config Profiles"); }
 
-        @Override void build() {
+        @Override protected void build() {
             button(x + 12, y + 32, 74, "Local", !onlineTab, () -> { onlineTab = false; scroll = 0; rebuildWidgets(); });
             button(x + 90, y + 32, 74, "Online", onlineTab, () -> {
                 onlineTab = true;
@@ -347,7 +456,7 @@ public abstract class ToolScreen extends Screen {
             rebuildWidgets();
         }
 
-        @Override void decorate(GuiGraphicsExtractor graphics) {
+        @Override protected void decorate(GuiGraphicsExtractor graphics) {
             if (!onlineTab && nameBox != null) {
                 Glass.field(graphics, THEME, x + 12, y + 56, w - 125, 18, nameBox.isFocused());
             }
@@ -367,16 +476,36 @@ public abstract class ToolScreen extends Screen {
         private interface FileAction { void run() throws IOException; }
     }
 
-    static final class Rig extends ToolScreen {
+    public static final class Rig extends ToolScreen {
         private List<dev.vibe.fabric.render.CameraRoute.Pose> points = List.of();
         private String status = "";
 
-        Rig(Screen parent) { super(parent, "Camera Rig"); }
+        private int editing = -1;
+        public Rig(Screen parent) { super(parent, "Camera Rig"); }
 
-        @Override void build() {
+        @Override protected void build() {
             points = dev.vibe.fabric.render.CameraRoute.saved();
+            if (editing >= 0 && editing < points.size()) {
+                var point = points.get(editing);
+                var v = point.point();
+                var field = input(x + 12, y + 64, w - 24, "Pose", v.x + ", " + v.y + ", " + v.z + ", " +
+                        point.yaw() + ", " + point.pitch() + ", " + point.roll() + ", " + point.seconds(), 220);
+                status = "X, Y, Z, yaw, pitch, roll, seconds (0.1–120)";
+                button(x + 12, y + 92, 80, "Save", true, () -> {
+                    if (!dev.vibe.fabric.render.CameraRoute.edit(editing, field.getValue())) {
+                        status = "Check coordinates, angles and duration.";
+                        return;
+                    }
+                    editing = -1;
+                    status = "Pose saved";
+                    rebuildWidgets();
+                });
+                button(x + 98, y + 92, 80, "Cancel", false, () -> { editing = -1; status = ""; rebuildWidgets(); });
+                return;
+            }
             button(x + 12, y + 34, 85, "Capture pose", false, () -> {
                 if (minecraft.level == null) status = "Join a world to capture a camera pose.";
+                else if (points.size() >= 32) status = "The rig holds 32 poses.";
                 else {
                     dev.vibe.fabric.render.CameraRoute.add(minecraft);
                     status = "Camera pose saved";
@@ -396,10 +525,13 @@ public abstract class ToolScreen extends Screen {
             for (int i = scroll; i < Math.min(points.size(), scroll + capacity()); i++) {
                 var point = points.get(i);
                 int index = i;
-                button(x + 12, row, w - 52, (i + 1) + "   " + point.description(), false, () -> {
+                button(x + 12, row, w - 140, (i + 1) + "   " + point.description(), false, () -> {
                     if (VibeFabric.CAMERA.play(minecraft, List.of(point))) minecraft.gui.setScreen(null);
                     else { status = "This pose belongs to another area."; rebuildWidgets(); }
                 });
+                button(x + w - 123, row, 36, "Edit", false, () -> { editing = index; rebuildWidgets(); });
+                button(x + w - 85, row, 22, "↑", false, () -> { dev.vibe.fabric.render.CameraRoute.move(index, -1); rebuildWidgets(); });
+                button(x + w - 61, row, 22, "↓", false, () -> { dev.vibe.fabric.render.CameraRoute.move(index, 1); rebuildWidgets(); });
                 button(x + w - 36, row, 24, "×", false, () -> {
                     dev.vibe.fabric.render.CameraRoute.remove(index);
                     rebuildWidgets();
@@ -408,7 +540,7 @@ public abstract class ToolScreen extends Screen {
             }
         }
 
-        @Override void decorate(GuiGraphicsExtractor graphics) {
+        @Override protected void decorate(GuiGraphicsExtractor graphics) {
             String message = status.isEmpty() ? "Capture camera poses and play them in order." : status;
             Glass.text(graphics, message, x + 12, y + h - 17, Glass.MUTED);
         }
@@ -426,7 +558,7 @@ public abstract class ToolScreen extends Screen {
         private String fileStatus = "";
         Models(Screen parent) { super(parent, "Custom Models"); }
 
-        @Override void build() {
+        @Override protected void build() {
             var settings = VibeFabric.MODULES.visuals;
             int tab = (w - 93) / 2;
             button(x + 12, y + 34, tab, "Swords", swords, () -> category(true));
@@ -437,20 +569,21 @@ public abstract class ToolScreen extends Screen {
                 fileStatus = "";
             } catch (IOException error) { fileStatus = "Cannot read the models folder"; }
             scroll = Math.clamp(scroll, 0, Math.max(0, files.size() - capacity()));
-            Option chosen = swords ? settings.swordFile : settings.avatarFile;
+            Option chosen = swords ? Option.legacy(settings.models.swordModel) : Option.legacy(settings.models.playerModel);
             int row = y + 60;
             for (String file : files.stream().skip(scroll).limit(capacity()).toList()) {
                 button(x + 12, row, w - 24, file, file.equals(chosen.value()), () -> {
+                    settings.models.refresh(swords, files);
                     chosen.set(file);
                     settings.customModels.enabled().set("On");
-                    (swords ? settings.customSwords : settings.customAvatar).set("On");
+                    settings.models.enable(swords, true);
                     VibeFabric.saveSettings();
                     rebuildWidgets();
                 });
                 row += 20;
             }
             button(x + 12, y + h - 46, 80, "Use vanilla", false, () -> {
-                chosen.set("");
+                settings.models.enable(swords, false);
                 VibeFabric.saveSettings();
                 rebuildWidgets();
             });
@@ -469,7 +602,7 @@ public abstract class ToolScreen extends Screen {
             rebuildWidgets();
         }
 
-        @Override void decorate(GuiGraphicsExtractor graphics) {
+        @Override protected void decorate(GuiGraphicsExtractor graphics) {
             String status = fileStatus.isEmpty() ? VibeFabric.MODELS.status(swords) : fileStatus;
             if (status.isEmpty() && files.isEmpty()) status = "Add an OBJ, glTF or GLB file to this folder.";
             graphics.text(font, Glass.fit(font, status, w - 24), x + 12, y + h - 18, Glass.MUTED, false);
@@ -486,13 +619,13 @@ public abstract class ToolScreen extends Screen {
         private final boolean journal;
         Activity(Screen parent, boolean journal) { super(parent, journal ? "Session Timeline" : "Statistics"); this.journal = journal; }
 
-        @Override void build() {
+        @Override protected void build() {
             button(x + 12, y + 34, 96, journal ? "Statistics" : "Session Timeline", false,
                     () -> minecraft.gui.setScreen(new Activity(parent, !journal)));
             if (minecraft.level != null) button(x + 115, y + 34, 101, "Add bookmark", false, VibeFabric.HUD::bookmark);
         }
 
-        @Override void decorate(GuiGraphicsExtractor graphics) {
+        @Override protected void decorate(GuiGraphicsExtractor graphics) {
             if (!journal) {
                 HudSession state = VibeFabric.HUD.dashboard;
                 stats(graphics, "Time in world", state.playTime(), 62);

@@ -1,6 +1,8 @@
 package dev.vibe.fabric;
 
 import dev.vibe.fabric.module.CombatSupport;
+import dev.vibe.fabric.module.BedDefenseLayout;
+import dev.vibe.fabric.module.BedDefenseLayout.Material;
 import dev.vibe.fabric.module.Modules;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.rotation.MoveFix;
@@ -17,6 +19,60 @@ import org.junit.rules.TemporaryFolder;
 import static org.junit.Assert.*;
 
 public class PortedModulesTest {
+    @Test public void bedDefensePresetsAndEditorRoundTrip() {
+        var bed = new Modules().world.bed;
+        assertEquals(10, BedDefenseLayout.PRESETS.size());
+        for (String preset : BedDefenseLayout.PRESETS) {
+            var cells = bed.readLayout(preset);
+            assertFalse(preset, cells.isEmpty());
+            assertEquals(preset, cells, BedDefenseLayout.decode(BedDefenseLayout.encode(cells)));
+        }
+        var layout = new java.util.LinkedHashMap<BlockPos, Material>();
+        BedDefenseLayout.edit(layout, new BlockPos(1, 0, 0), Material.GLASS, true, true);
+        assertEquals(4, layout.size());
+        bed.applyLayout("Custom", layout);
+        assertEquals(layout, bed.readLayout(bed.activePreset()));
+        assertTrue(bed.savePreset("Glass", layout));
+        assertEquals(layout, bed.readSavedPreset("Glass"));
+        assertTrue(bed.readLayout("Butterfly").containsValue(Material.ENDSTONE));
+        assertTrue(bed.readLayout("Butterfly").containsValue(Material.GLASS));
+    }
+
+    @Test public void customBedLayoutsSurviveNamedProfile() throws Exception {
+        var store = new ClientSettings(temporary.getRoot().toPath(), new dev.vibe.fabric.screen.HudLayout());
+        var modules = new Modules();
+        var bed = modules.world.bed;
+        var cells = bed.readLayout("Butterfly");
+        bed.applyLayout("Custom", cells);
+        bed.savePreset("Second", bed.readLayout("ThirtyVirus"));
+        store.saveProfile(modules, "Defense");
+        var restored = new Modules();
+        assertTrue(store.loadProfile(restored, "Defense"));
+        var result = restored.world.bed;
+        assertEquals("Custom", result.activePreset());
+        assertEquals(cells, result.readLayout("Custom"));
+        assertEquals(bed.readLayout("ThirtyVirus"), result.readSavedPreset("Second"));
+    }
+
+    @Test public void shieldAndCooldownSettings() {
+        var modules = new Modules();
+        var clicker = modules.combat.leftClicker;
+        clicker.breakBlocks.set("On");
+        clicker.breakBlocksWhitelist.set("On");
+        assertTrue(clicker.blockBreakItems.visible());
+        clicker.mode.set("Cooldown");
+        assertFalse(clicker.breakBlocks.visible());
+        assertFalse(clicker.breakBlocksDelay.visible());
+        assertFalse(clicker.breakBlocksWhitelist.visible());
+        assertFalse(clicker.blockBreakItems.visible());
+        assertTrue(clicker.triggerMode.visible());
+        assertFalse(modules.targets.shield.on());
+        var breaker = modules.combat.shieldBreaker.module;
+        assertFalse(breaker.active());
+        assertEquals(5, breaker.options().stream().filter(Modules.Option::ranged).count());
+        assertEquals("Basic", modules.combat.shieldBreaker.switching.mode.getValue());
+    }
+
     @Test public void legacyMemeSettingsAndItemSignatures() {
         var modules = new Modules();
         assertEquals(47, dev.vibe.fabric.module.MurderWeapons.defaults().size());
@@ -48,13 +104,13 @@ public class PortedModulesTest {
             assertTrue("Unknown category: " + module.category(), Modules.CATEGORIES.contains(module.category()));
             counts.merge(module.category(), 1, Integer::sum);
         }
-        assertEquals(Integer.valueOf(23), counts.get("Combat"));
-        assertEquals(Integer.valueOf(43), counts.get("Visual"));
+        assertEquals(Integer.valueOf(24), counts.get("Combat"));
+        assertEquals(Integer.valueOf(44), counts.get("Visual"));
         assertEquals(Integer.valueOf(23), counts.get("Movement"));
         assertEquals(Integer.valueOf(16), counts.get("World"));
         assertEquals(Integer.valueOf(17), counts.get("Meme"));
         assertEquals(Integer.valueOf(27), counts.get("Client"));
-        assertEquals(149, modules.all.size());
+        assertEquals(151, modules.all.size());
     }
 
     @Test public void ambienceEffectsRetainIndependentLegacyControls() {

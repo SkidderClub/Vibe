@@ -18,6 +18,16 @@ abstract class PauseToolsMixin extends Screen {
         if (!((PauseScreen)(Object)this).showsPauseMenu()) return;
         addRenderableWidget(WorldTools.tools(this, width));
         var reconnect = WorldTools.reconnect(width);
-        if (reconnect != null) addRenderableWidget(reconnect);
+        if (reconnect != null) {
+            addRenderableWidget(reconnect);
+            addRenderableWidget(WorldTools.randomAccount(width));
+        }
+    }
+
+    @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
+    private void vibe$pauseMenu(net.minecraft.client.gui.GuiGraphicsExtractor graphics, CallbackInfo ci) {
+        if (!((PauseScreen)(Object)this).showsPauseMenu()) return;
+        WorldTools.pause(graphics, this);
+        ci.cancel();
     }
 }

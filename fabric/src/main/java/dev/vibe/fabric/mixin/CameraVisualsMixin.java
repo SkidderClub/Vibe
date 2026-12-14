@@ -32,11 +32,13 @@ abstract class CameraVisualsMixin {
         if (transform == null) return;
         setPosition(transform.position());
         setRotation(transform.yaw(), transform.pitch());
+        if (VibeFabric.CAMERA.flying()) ((Camera)(Object)this).rotation().rotateZ((float)Math.toRadians(-VibeFabric.CAMERA.roll()));
         detached = transform.detached();
     }
     @ModifyExpressionValue(method = "calculateFov", at = @At(value = "INVOKE", target = "Ljava/lang/Integer;intValue()I"))
     private int vibe$worldFov(int vanilla) {
         var visual = VibeFabric.MODULES.visuals;
+        if (VibeFabric.CAMERA.flying()) return visual.flight.fov.getInt();
         return Minecraft.getInstance().player != null && visual.fovChanger.active() ? visual.fov.number() : vanilla;
     }
 

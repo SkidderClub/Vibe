@@ -70,14 +70,18 @@ public final class AutoToolAndWater {
     }
 
     public void tick(Minecraft client) {
-        tickAutoTool(client);
         tickAutoWater(client);
     }
 
-    private void tickAutoTool(Minecraft client) {
+    public <T> T withTool(java.util.function.Supplier<T> action) {
+        if (toolLease == null || !toolLease.valid()) return action.get();
+        return toolLease.perform(action);
+    }
+
+    public void tickAutoTool(Minecraft client) {
         LocalPlayer p = client.player;
-        if (toolLease != null && !toolLease.valid()) toolLease = null;
-        if (!autoTool.active() || p == null || client.level == null || client.gui.screen() != null) {
+        if (toolLease != null && !toolLease.valid()) releaseTool();
+        if (!autoTool.active() || VibeFabric.MODULES.combat.shieldBreaker.busy() || p == null || client.level == null || client.gui.screen() != null) {
             releaseTool();
             return;
         }
@@ -87,7 +91,8 @@ public final class AutoToolAndWater {
             wantedSince = 0;
             boolean mining = client.gameMode != null && client.gameMode.isDestroying();
             if (toolLease != null && !mining && !client.options.keyAttack.isDown()
-                    && (toolSwitching.silent() || switchBack.on()) && now - lastAction >= waitBack) {
+                    && now - lastAction >= waitBack) {
+                if (!toolSwitching.silent() && !switchBack.on()) toolLease.keepSelection();
                 releaseTool();
             }
             return;

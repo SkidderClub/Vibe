@@ -7,8 +7,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 public final class ShaderEsp {
@@ -18,7 +16,7 @@ public final class ShaderEsp {
 
     public static boolean active() {
         var registry = VibeFabric.MODULES;
-        return enabled(registry.players) || enabled(registry.chests) || enabled(registry.items) || registry.visuals.itemGlow.active() && registry.visuals.itemGlowDropped.on();
+        return enabled(registry.players) || enabled(registry.chests) || enabled(registry.items);
     }
 
     private static boolean enabled(Esp settings) { return settings.module.active() && (settings.hasShader() || settings.modes.selected("Chams")); }
@@ -31,21 +29,8 @@ public final class ShaderEsp {
         if (entity instanceof Player) settings = VibeFabric.MODULES.players;
         else if (entity instanceof ItemEntity) settings = VibeFabric.MODULES.items;
         else return 0;
-        int configured = entity instanceof ItemEntity item && !settings.item.visible(item.getItem()) ? 0
-                : mask(settings, entity.getBoundingBox().getCenter(), entity instanceof Player p ? settings.profiles.kind(p) : "Players");
-        var visual = VibeFabric.MODULES.visuals;
-        if (configured != 0 || !(entity instanceof ItemEntity) || !visual.itemGlow.active() || !visual.itemGlowDropped.on() || client.player == null)
-            return configured;
-        int range = visual.itemGlowRange.number();
-        if (entity.distanceToSqr(client.player) > range * range) return 0;
-        var eye = client.gameRenderer.mainCamera().position();
-        var hit = client.level.clip(new ClipContext(eye, entity.getBoundingBox().getCenter(), ClipContext.Block.COLLIDER,
-                ClipContext.Fluid.NONE, client.getCameraEntity()));
-        if (hit.getType() != HitResult.Type.MISS) return 0;
-        int strength = visual.itemGlowStrength.number();
-        if (visual.itemGlowPulse.on()) strength = Math.max(10, (int)(strength * (.8 + .2 * Math.sin(System.nanoTime() / 560_000_000.0))));
-        int color = palette(visual.itemGlowColor.value());
-        return encode(2, color == 5 ? 2 : 0, color, strength);
+        if (entity instanceof ItemEntity item && !settings.item.visible(item.getItem())) return 0;
+        return mask(settings, entity.getBoundingBox().getCenter(), entity instanceof Player p ? settings.profiles.kind(p) : "Players");
     }
 
     public static int chestMask(net.minecraft.core.BlockPos pos) {
@@ -89,20 +74,4 @@ public final class ShaderEsp {
         return (color & ~0x00ff00) | 0x00e800;
     }
 
-    private static int palette(String name) {
-        return switch (name) {
-            case "Gold" -> 1;
-            case "Red" -> 2;
-            case "Violet" -> 3;
-            case "White" -> 4;
-            case "Rainbow" -> 5;
-            default -> 0;
-        };
-    }
-
-    static int encode(int effects, int mode, int palette, int strength) {
-        int red = 64 | (mode << 4) | effects;
-        int blue = (palette << 4) | strength / 10;
-        return 0xff000000 | (red << 16) | 0xe700 | blue;
-    }
 }

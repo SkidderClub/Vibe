@@ -26,30 +26,30 @@ final class BlockOverlay {
         var access = (DestroyProgressAccess)client.gameMode;
         float progress = access != null && client.gameMode.isDestroying() && pos.equals(access.vibe$destroyBlockPos())
                 ? Math.clamp(access.vibe$progress(), 0f, 1f) : 0;
-        var box = shape.bounds().move(pos).inflate(.004);
+        var boxes = shape.toAabbs();
         long now = System.currentTimeMillis();
         var layer = Gizmos.addGizmo((out, opacity) -> {
-            if (settings.fill.isEnabled()) fill(out, box, settings, progress, now);
-            if (settings.outline.isEnabled()) outline(out, box, settings, now);
+            if (settings.fill.isEnabled()) for (var box : boxes) fill(out, box.move(pos).inflate(.001), settings, progress, now);
+            if (settings.outline.isEnabled()) outline(out, shape, pos, settings, now);
         });
         if (settings.throughWalls.isEnabled()) layer.setAlwaysOnTop();
     }
 
-    private static void outline(GizmoPrimitives out, AABB box, BlockOverlaySettings s, long now) {
-        Vec3[] corners = corners(box);
+    private static void outline(GizmoPrimitives out, net.minecraft.world.phys.shapes.VoxelShape shape, BlockPos pos, BlockOverlaySettings s, long now) {
         int count = s.outlineMode.is("Static") ? 1 : 16;
         int[] colors = new int[count];
         for (int i = 0; i < count; i++) colors[i] = color(s, true, (i + .5f) / count, now);
-        for (int[] edge : EDGES) {
-            Vec3 from = corners[edge[0]], to = corners[edge[1]];
+        shape.forAllEdges((x, y, z, u, v, w) -> {
+            Vec3 from = new Vec3(x + pos.getX(), y + pos.getY(), z + pos.getZ());
+            Vec3 to = new Vec3(u + pos.getX(), v + pos.getY(), w + pos.getZ());
             Vec3 previous = from;
-            boolean reverse = Integer.bitCount(edge[0]) % 2 == 1;
+            boolean reverse = ((x >= .5 ? 1 : 0) + (y >= .5 ? 1 : 0) + (z >= .5 ? 1 : 0)) % 2 == 1;
             for (int i = 0; i < count; i++) {
                 Vec3 next = from.lerp(to, (i + 1.0) / count);
                 out.addLine(previous, next, colors[reverse ? count - 1 - i : i], s.outlineWidth.getFloat());
                 previous = next;
             }
-        }
+        });
     }
 
     private static void fill(GizmoPrimitives out, AABB box, BlockOverlaySettings s, float progress, long now) {

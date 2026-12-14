@@ -152,7 +152,7 @@ public final class Modules {
             meme.bobblehead, bigbrain, pets.module, hypixel.module, rewoundPit.module, gta7, gta8.module, battlefront, slots, phone.module, girlfriend.module,
             players.module, espEditor, visuals.targetEsp, visuals.arrows,
             visuals.path, items.module, visuals.tntEsp, visuals.hitmarker, visuals.killEffects, visuals.motionBlur,
-            chests.module, visuals.bedEsp.module, visuals.blockChange, visuals.blocks, visuals.blockOverlay.module,
+            chests.module, visuals.bedEsp.module, visuals.blockChange, visuals.blocks, visuals.transparentLava, visuals.blockOverlay.module,
             visuals.cute, visuals.trajectories, fullbright, visuals.saturation, visuals.breakProgress,
             visuals.fovChanger, noHurtCam, noBob, visuals.fakePlayer, visuals.smoothF5, visuals.freeLook,
             visuals.itemGlow, visuals.itemPhysics, visuals.damageEsp, visuals.crosshair, visuals.shulkerPreview, visuals.cosmetics,
@@ -161,7 +161,7 @@ public final class Modules {
             movement.jesus.module, movement.phase.module, combat.aimAssist.module, combat.projectiles.antiFireball,
             combat.projectiles.bowAimbot, combat.projectiles.projectileAura, combat.network.backtrack, combat.network.lagRange,
             combat.network.tickBase, combat.network.timerRange, combat.critAndReset.wtap, combat.critAndReset.sprintReset,
-            combat.reachAndVelocity.reach, combat.reachAndVelocity.velocity, combat.leftClicker.module,
+            combat.reachAndVelocity.reach, combat.reachAndVelocity.velocity, combat.leftClicker.module, combat.shieldBreaker.module,
             sprint, movement.autoWalk.module, movement.teleport.module,
             guiMove.module, movement.antiAfk.module, noSlow.module, moveFix,
             combat.killAura.module, combat.aiAura.aiAura, combat.aiAura.aiAuraV2,
@@ -289,7 +289,11 @@ public final class Modules {
         }
 
         public static Option text(String label, String initial) {
-            return new Option(label, initial, value -> value.length() > 8192 ? initial : value, List.of(), 0);
+            return text(label, initial, 8192);
+        }
+
+        public static Option text(String label, String initial, int limit) {
+            return new Option(label, initial, value -> value.length() > limit ? initial : value, List.of(), 0);
         }
 
         public static Option edit(String label, String initial, int maxLength) {
@@ -324,6 +328,16 @@ public final class Modules {
                     s.setValue(value);
                     return s.getValue();
                 }, List.of(), 0);
+                case dev.vibe.setting.JsonSetting s -> new Option(label, s.getValue().toString(), value -> {
+                    try {
+                        var json = com.google.gson.JsonParser.parseString(value);
+                        if (json.isJsonObject()) s.setValue(json.getAsJsonObject());
+                    } catch (com.google.gson.JsonParseException invalid) {
+                        // Keep the last valid layout.
+                    }
+                    return s.getValue().toString();
+                }, List.of(), 0);
+                case RangeSetting s -> range(label, s);
                 case MultiSelectSetting s -> fromMultiSelect(s);
                 default -> throw new IllegalArgumentException("Unsupported setting " + label);
             };
@@ -365,7 +379,11 @@ public final class Modules {
         }
 
         public static Option range(String label, double start, double end, double min, double max, double step) {
-            var setting = new RangeSetting(label, start, end, min, max, step);
+            return range(label, new RangeSetting(label, start, end, min, max, step));
+        }
+
+        private static Option range(String label, RangeSetting setting) {
+            double start = setting.getMin(), end = setting.getMax(), step = setting.getIncrement();
             String initial = encodeRange(setting);
             var option = new Option(label, initial, value -> {
                 String[] parts = value.split(";", -1);
@@ -424,6 +442,8 @@ public final class Modules {
         private dev.vibe.setting.Setting<?> legacySetting;
         public String value() {
             return switch (legacySetting) {
+                case dev.vibe.setting.JsonSetting s -> s.getValue().toString();
+                case RangeSetting s -> encodeRange(s);
                 case NumberSetting s -> scalar(s.getDouble());
                 case dev.vibe.setting.BooleanSetting s -> s.isEnabled() ? "On" : "Off";
                 case dev.vibe.setting.ModeSetting s -> s.getValue();
@@ -440,6 +460,7 @@ public final class Modules {
         public int number() { return (int)Math.round(decimal()); }
         public double decimal() { return legacySetting instanceof NumberSetting n ? n.getDouble() : Double.parseDouble(value); }
         public boolean numeric() { return step != 0; }
+        public boolean json() { return legacySetting instanceof dev.vibe.setting.JsonSetting; }
         public boolean text() { return step == 0 && choices().isEmpty() && !color && !editableText; }
         public boolean editableText() { return editableText; }
         public int maxLength() { return maxLength; }

@@ -6,18 +6,23 @@ final class HudPrimitives {
     private HudPrimitives() { }
 
     static void roundedGradient(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color, int end) {
-        int radius = Math.min(r, Math.min(h, w) / 2);
-        if (radius <= 0) {
-            ClickThemeDesign.gradient(g, x, y, w, h, color, end);
+        if (w <= 0 || h <= 0) return;
+        float radius = Math.min(r + (h % 2) * .5f, Math.min(w, h) * .5f);
+        if (color == end) {
+            LegacyMenuPaint.espBox(g, x, y, w, h, radius, 0, 0, color);
             return;
         }
-        for (int i = 0; i < radius; i++) {
-            double dy = radius - i - .5;
-            int inset = radius - (int)Math.round(Math.sqrt(radius * radius - dy * dy));
-            ClickThemeDesign.gradient(g, x + inset, y + i, w - 2 * inset, 1, color, end);
-            ClickThemeDesign.gradient(g, x + inset, y + h - 1 - i, w - 2 * inset, 1, color, end);
+        // Rasterize the capsule at physical pixel resolution, including fractional HUD scales.
+        float scale = (float)Math.hypot(g.pose().m00(), g.pose().m01()) *
+                (float)net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale();
+        int columns = Math.max(1, Math.round(w * scale));
+        g.pose().pushMatrix().translate(x, y).scale(w / (float)columns, .0625f);
+        for (int i = 0; i < columns; i++) {
+            float dx = Math.max(0, radius - (Math.min(i, columns - 1 - i) + .5f) * w / columns);
+            int inset = Math.round(16 * (radius - (float)Math.sqrt(Math.max(0, radius * radius - dx * dx))));
+            g.fill(i, inset, i + 1, h * 16 - inset, ClickThemeDesign.mix(color, end, (i + .5f) / columns));
         }
-        ClickThemeDesign.gradient(g, x, y + radius, w, h - 2 * radius, color, end);
+        g.pose().popMatrix();
     }
 
     static void line(GuiGraphicsExtractor graphics, float x, float y, float toX, float toY, int thickness, int color) {
@@ -66,7 +71,7 @@ final class HudPrimitives {
         var theme = Glass.Theme.from(element.theme());
         if (theme == Glass.Theme.LAVALAMP || theme == Glass.Theme.LIQUIDGLASS)
             LegacyMenuPaint.hudGlass(graphics, x, y, w, h, 8, Glass.activeAccent(theme), 1,
-                    theme == Glass.Theme.LAVALAMP, element.name.hashCode());
+                    theme == Glass.Theme.LAVALAMP, 31 * (31 * element.name.hashCode() + x) + y);
         else Glass.field(graphics, theme, x, y, w, h, false);
     }
 }

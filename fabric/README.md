@@ -22,6 +22,10 @@ The startup console exits once a menu is visible. Logs continue in the repositor
 - **ESP Editor** lets you drag 2D labels around the preview, resize them with the handle or mouse wheel, and edit color stops on the gradient strip. For **Image**, leave the filename empty to use the ghost or put a PNG or JPEG in `config/vibe/esp-images` and enter its filename. Images can be up to 1024 × 1024 pixels and 8 MiB.
 - MoveFix provides shared rotation ownership, silent movement correction, direct movement and a smooth rotation return for Fabric modules.
 
+- **Visual → Transparent Lava** controls the opacity of still and flowing lava. Alpha runs from 0 (invisible) to 255 (opaque).
+- **Block ESP Editor** lets you search by block ID or name. Track a block, then switch Outline, Fill and Tracer independently. Click Color to edit hue, saturation, brightness and opacity. Click outside the picker or press Escape to apply. Reset restores the block defaults.
+- **Client → Cosmetics Editor** manages local outfits. Use **Visual → Cosmetics** to show them. The Friend Editor assigns outfits to friends. Both extensions load on startup, with their modules disabled until enabled.
+
 ## Build and verification
 
 Run these commands from `fabric` with Java 25:

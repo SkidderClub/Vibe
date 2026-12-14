@@ -28,7 +28,7 @@ public final class EspMaterials {
     public static void update() {
         var modules = VibeFabric.MODULES;
         if (pixels == null) pixels = new NativeImage(84, 5, true);
-        reach = modules.visuals.itemGlow.active() ? 9 : 1;
+        reach = 1;
         double time = System.nanoTime() / 1e9;
         for (int i = 0; i < 3; i++) row(modules.players, EspProfile.NAMES.get(i), i, time);
         row(modules.chests, "Players", 3, time);

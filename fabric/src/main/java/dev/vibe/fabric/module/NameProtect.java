@@ -17,8 +17,10 @@ import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
+import net.minecraft.util.StringDecomposer;
 
 /** Legacy display aliases. The signed chat message and outbound input keep their original content. */
 public final class NameProtect {
@@ -33,6 +35,7 @@ public final class NameProtect {
     private ClientLevel world;
     private List<String> lastOptions = List.of();
     private long rosterRevision = -1;
+    private Set<String> onlineNames = Set.of();
 
     public NameProtect() {
         var options = new ArrayList<>(List.of(protectedName, overrideColor));
@@ -49,12 +52,19 @@ public final class NameProtect {
     }
 
     public void tick(Minecraft client) {
-        if (world != client.level) reset(client.level);
+        boolean levelChanged = world != client.level;
+        if (levelChanged) reset(client.level);
         if (client.level == null) return;
         var options = new ArrayList<>(List.of(module.enabled().value(), ownAlias(), client.getUser().getName()));
+        if (client.player != null) options.add(client.player.getGameProfile().name());
         for (Option option : module.options()) options.add(option.value());
         long roster = VibeFabric.FRIENDS.revision();
-        if (options.equals(lastOptions) && roster == rosterRevision) return;
+        Set<String> names = new HashSet<>();
+        var connection = client.getConnection();
+        if (hideOthers.on() && connection != null)
+            for (var player : connection.getOnlinePlayers()) names.add(player.getProfile().name().toLowerCase(Locale.ROOT));
+        if (!levelChanged && options.equals(lastOptions) && roster == rosterRevision && names.equals(onlineNames)) return;
+        onlineNames = names;
         lastOptions = options;
         rosterRevision = roster;
         client.gui.hud.getChat().rescaleChat();
@@ -74,8 +84,31 @@ public final class NameProtect {
     public Component protect(Minecraft client, Component content) { return protect(client, content, false); }
 
     public Component protect(Minecraft client, Component content, boolean chat) {
+        return protect(client, content, chat, chat);
+    }
+
+    private Component protect(Minecraft client, Component content, boolean chat, boolean tooltips) {
         if (!module.active() || content == null) return content;
-        String plain = content.getString();
+        StringBuilder plainText = new StringBuilder();
+        var parts = new ArrayList<Part>();
+        boolean[] tooltipChanged = {false};
+        content.visitWithoutResult((sourceStyle, part) -> {
+            Style display = tooltips ? protectTooltip(client, sourceStyle) : sourceStyle;
+            tooltipChanged[0] |= display != sourceStyle;
+            if (part.indexOf('§') < 0) {
+                parts.add(new Part(plainText.length(), plainText.length() + part.length(), display));
+                plainText.append(part);
+            } else {
+                StringDecomposer.iterateFormatted(part, display, (index, ink, glyph) -> {
+                    int start = plainText.length();
+                    plainText.appendCodePoint(glyph);
+                    parts.add(new Part(start, plainText.length(), ink));
+                    return true;
+                });
+            }
+            return Optional.empty();
+        }, Style.EMPTY);
+        String plain = plainText.toString();
         var matcher = USERNAME.matcher(plain);
         var replacements = new ArrayList<Replacement>();
         while (matcher.find()) {
@@ -83,33 +116,30 @@ public final class NameProtect {
             if (username.length() > 16) continue;
             String alias = alias(client, username, false);
             if (alias != null) replacements.add(new Replacement(matcher.start(), matcher.end(), alias,
-                    username.equalsIgnoreCase(client.getUser().getName())));
+                    isSelf(client, username)));
         }
-        if (replacements.isEmpty()) return content;
+        if (replacements.isEmpty() && !tooltipChanged[0]) return content;
 
         MutableComponent result = Component.empty();
         long now = System.currentTimeMillis();
-        int[] cursor = {0, 0};
-        content.visitWithoutResult((sourceStyle, part) -> {
-            int start = cursor[0], end = start + part.length();
-            cursor[0] = end;
-            int index = cursor[1], position = start;
+        int index = 0;
+        for (Part part : parts) {
+            int position = part.start, end = part.end;
+            if (position == end) continue;
             while (index < replacements.size()) {
                 Replacement replacement = replacements.get(index);
                 if (replacement.start >= end) break;
                 if (replacement.start >= position) {
                     if (replacement.start > position)
-                        append(result, plain.substring(position, replacement.start), sourceStyle);
-                    drawReplacement(result, replacement, sourceStyle, now, chat);
+                        append(result, plain.substring(position, replacement.start), part.style);
+                    drawReplacement(result, replacement, part.style, now, chat);
                 }
                 position = Math.max(position, replacement.end);
                 if (replacement.end > end) break;
                 index++;
             }
-            if (position < end) append(result, plain.substring(position, end), sourceStyle);
-            cursor[1] = index;
-            return Optional.empty();
-        }, Style.EMPTY);
+            if (position < end) append(result, plain.substring(position, end), part.style);
+        }
         return result;
     }
 
@@ -124,8 +154,25 @@ public final class NameProtect {
             }
         } else {
             Style tint = overrideColor.on() ? original.withColor(style.color.getArgb() & 0xffffff) : original;
+            if (chat && replacement.self && overrideColor.on()) tint = dev.vibe.fabric.screen.VibeChat.aliasGlyph(tint, 0);
             append(out, replacement.alias, tint);
         }
+    }
+
+    private Style protectTooltip(Minecraft client, Style style) {
+        if (style.getHoverEvent() instanceof HoverEvent.ShowText text) {
+            Component protectedText = protect(client, text.value(), false, false);
+            if (protectedText != text.value()) return style.withHoverEvent(new HoverEvent.ShowText(protectedText));
+        } else if (style.getHoverEvent() instanceof HoverEvent.ShowEntity event) {
+            var entity = event.entity();
+            if (entity.name.isPresent()) {
+                Component name = entity.name.get();
+                Component protectedName = protect(client, name, false, false);
+                if (protectedName != name)
+                    return style.withHoverEvent(new HoverEvent.ShowEntity(new HoverEvent.EntityTooltipInfo(entity.type, entity.uuid, protectedName)));
+            }
+        }
+        return style;
     }
 
     private static void append(MutableComponent out, String text, Style style) {
@@ -133,21 +180,30 @@ public final class NameProtect {
     }
 
     private String alias(Minecraft client, String username, boolean knownPlayer) {
-        var friend = VibeFabric.FRIENDS.find(username);
-        if (friend != null) return friend.alias().equalsIgnoreCase(username) ? null : friend.alias();
-        if (username.equalsIgnoreCase(client.getUser().getName())) {
+        if (isSelf(client, username)) {
             String alias = ownAlias();
             return alias.isEmpty() || alias.equals(username) && !overrideColor.on() ? null : alias;
         }
+        var friend = VibeFabric.FRIENDS.find(username);
+        if (friend != null) return friend.alias().equalsIgnoreCase(username) ? null : friend.alias();
         if (!hideOthers.on()) return null;
-        var connection = client.getConnection();
-        if (!knownPlayer && (connection == null || connection.getPlayerInfo(username) == null)) return null;
-        return hiddenNames.computeIfAbsent(username.toLowerCase(Locale.ROOT), ignored -> {
+        String key = username.toLowerCase(Locale.ROOT);
+        if (!knownPlayer && !onlineNames.contains(key) && !hiddenNames.containsKey(key)) {
+            var connection = client.getConnection();
+            if (connection == null || connection.getPlayerInfo(username) == null) return null;
+        }
+        return hiddenNames.computeIfAbsent(key, ignored -> {
             String name;
             do { name = RandomUsername.generate(); } while (!usedAliases.add(name));
             return name;
         });
     }
 
+    private static boolean isSelf(Minecraft client, String name) {
+        return name.equalsIgnoreCase(client.getUser().getName())
+                || client.player != null && name.equalsIgnoreCase(client.player.getGameProfile().name());
+    }
+
+    private record Part(int start, int end, Style style) { }
     private record Replacement(int start, int end, String alias, boolean self) { }
 }
