@@ -25,7 +25,8 @@ public final class ShaderEsp {
 
     public static int entityMask(Entity entity) {
         Minecraft client = Minecraft.getInstance();
-        if (entity == client.player || entity == client.getCameraEntity() || !entity.isAlive() || entity.isSpectator()) return 0;
+        if (!entity.isAlive() || entity.isSpectator()
+                || entity != client.player && entity == client.getCameraEntity()) return 0;
         Esp settings;
         if (entity instanceof Player) settings = VibeFabric.MODULES.players;
         else if (entity instanceof ItemEntity) settings = VibeFabric.MODULES.items;

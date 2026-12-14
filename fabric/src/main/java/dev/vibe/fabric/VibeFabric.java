@@ -168,6 +168,7 @@ public final class VibeFabric implements ClientModInitializer {
         }
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
             // Fabric loads options.txt after mod initialization. Install the profile keys after that load.
+            CONFIG.startProtocolProfiles();
             controlsReady = true;
             boolean saveOptions = false;
             if (!startupKeys.isEmpty()) {
@@ -301,6 +302,7 @@ public final class VibeFabric implements ClientModInitializer {
         LevelRenderEvents.BEFORE_GIZMOS.register(MODULES.pets::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(MODULES.girlfriend::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(VISUAL_WORLD::submit);
+        LevelRenderEvents.COLLECT_SUBMITS.register(VISUAL_FEEDBACK::submitHitmarkerModels);
         LevelRenderEvents.BEFORE_GIZMOS.register(VISUAL_FEEDBACK::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(CAMERA::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(DECORATIONS::submit);

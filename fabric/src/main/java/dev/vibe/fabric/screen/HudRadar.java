@@ -19,7 +19,7 @@ import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import dev.vibe.fabric.mixin.GuiBlitAccess;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
@@ -34,7 +34,7 @@ final class HudRadar {
     private static final int GRID = 128, INSET = 3;
     private static final Identifier MASK = Identifier.fromNamespaceAndPath("vibe", "menu/radar_map");
     private static final GuiPipeline TERRAIN = GuiPipeline.of(() -> RenderPipeline.builder()
-            .withLocation(MASK).withVertexShader("core/position_tex_color").withFragmentShader(MASK)
+            .withLocation(MASK).withVertexShader(Identifier.fromNamespaceAndPath("vibe", "menu/glass")).withFragmentShader(MASK)
             .withBindGroupLayout(BindGroupLayouts.PROJECTION)
             .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
             .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
@@ -53,6 +53,7 @@ final class HudRadar {
     private int mapX, mapZ, mapStep;
     private boolean ready;
     private int refresh;
+    private TextureResources terrain;
 
     List<Option> options() { return options; }
 
@@ -66,7 +67,10 @@ final class HudRadar {
     void tick(Minecraft client) {
         boolean active = (element.enabled() || client.gui.screen() instanceof HudEditor) && settings.mode.is("Map");
         if (world != client.level || !active) {
-            if (ready) client.getTextureManager().release(MAP);
+            if (terrain != null) {
+                terrain.close();
+                terrain = null;
+            }
             ready = false;
             row = GRID;
             refresh = 0;
@@ -100,10 +104,10 @@ final class HudRadar {
             colors[i] = color.calculateARGBColor(MapColor.Brightness.NORMAL);
             heights[i] = y;
         }
-        if (row == GRID) upload(client);
+        if (row == GRID) upload();
     }
 
-    private void upload(Minecraft client) {
+    private void upload() {
         try (NativeImage image = new NativeImage(GRID, GRID, false)) {
             for (int z = 0; z < GRID; z++) for (int x = 0; x < GRID; x++) {
                 int i = z * GRID + x, y = heights[i], color = colors[i];
@@ -116,9 +120,9 @@ final class HudRadar {
                         | Math.min(255, Math.round((color >>> 8 & 255) * shade)) << 8
                         | Math.min(255, Math.round((color & 255) * shade)));
             }
-            var texture = TextureResources.from2dImage(() -> MAP.toString(), image,
+            if (terrain == null) terrain = TextureResources.from2dImage(MAP::toString, image,
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-            client.getTextureManager().registerProvider(MAP, new ExternalTextureProvider(texture));
+            else image.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), terrain.texture());
         }
         mapX = scanX;
         mapZ = scanZ;
@@ -181,8 +185,8 @@ final class HudRadar {
         int state = ((scale >>> 8) + 1) << 24 | offsetX << 16 | offsetZ << 8 | scale & 255;
         float u = Math.floorMod(Math.round((float)Math.toDegrees(angle) * 4), 1440) + .25f;
         float v = settings.mapCorners.getInt() + .25f;
-        g.blit(TERRAIN, MAP, INSET, INSET, u * 2 * width, v * 2 * height, width, height,
-                width, height, 2 * width, 2 * height, state);
+        ((GuiBlitAccess)g).vibe$blit(TERRAIN, terrain.textureView(), terrain.sampler(),
+                INSET, INSET, INSET + width, INSET + height, u, u + .5f, v, v + .5f, state);
     }
 
     private void grid(GuiGraphicsExtractor g, int w, int h) {

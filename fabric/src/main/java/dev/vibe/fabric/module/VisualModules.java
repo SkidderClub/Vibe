@@ -40,9 +40,8 @@ public final class VisualModules {
     public final Option tntRadius = Option.number("Radius", 4, 1, 12, 1);
     public final Option tntPredict = Option.toggle("Predict detonation", true);
     public final Module tntEsp = extra(tnt, tntRadius, tntPredict);
-    public final Paint targeting = new Paint("TargetESP", "Mark the player you recently attacked.", "Rose", false);
-    public final Option targetStyle = Option.choice("Marker", "Ring", "Ring", "Box", "Diablo");
-    public final Module targetEsp = extra(targeting, targetStyle);
+    public final TargetEspSettings target = new TargetEspSettings();
+    public final Module targetEsp = target.module("TargetESP", "Highlight the active combat target.");
     public final Paint trajectory = new Paint("Trajectories", "Preview a held projectile and show nearby projectiles' recent paths.", "Mint", false);
     public final Option trajectoryHeld = Option.toggle("Held projectile", true);
     public final Option trajectoryTrails = Option.toggle("Projectile trails", true);
@@ -67,20 +66,8 @@ public final class VisualModules {
     public final Option debrisCount = Option.number("Count", 14, 4, 32, 2);
     public final Module blockDebris = visual("Block Debris", "Show material fragments when a nearby solid block breaks.", debrisCount);
 
-    public final Option hitColor = Option.choice("Color", "White", "White", "Cyan", "Mint", "Amber", "Rose", "Violet");
-    public final Option hitDuration = Option.number("Duration ms", 240, 60, 1500, 10);
-    public final Option hitSize = Option.number("Size", 6, 2, 24, 1);
-    public final Option hitCrosshair = Option.toggle("2D crosshair", true);
-    public final Option hitWorld = Option.toggle("3D world", false);
-    public final Option hitTorus = Option.toggle("Torus", false);
-    public final Option hitHologram = Option.toggle("Hologram", false);
-    public final Option hitComic = Option.toggle("Comic", false);
-    public final Option hitParticles = Option.toggle("Particles", false);
-    public final Option hitSound = Option.toggle("Sounds", false);
-    public final Option hitSoundStyle = Option.choice("Sound", "Soft Tap", "Soft Tap", "Chime", "Pulse").when(hitSound::on);
-    public final Option hitVolume = Option.number("Volume", 45, 0, 100, 5).when(hitSound::on);
-    public final Module hitmarker = visual("Hitmarker", "Show feedback when an observed hit lands.", hitColor, hitDuration, hitSize,
-            hitCrosshair, hitWorld, hitTorus, hitHologram, hitComic, hitParticles, hitSound, hitSoundStyle, hitVolume);
+    public final HitmarkerSettings hit = new HitmarkerSettings();
+    public final Module hitmarker = hit.module("Hitmarker", "Crosshair, world, torus, hologram and particle hit confirmations.");
     public final Option damageColor = color("Rose");
     public final Option damageLife = Option.number("Lifetime ms", 950, 250, 2500, 50);
     public final Option damageRise = Option.number("Rise", 10, 2, 30, 1);

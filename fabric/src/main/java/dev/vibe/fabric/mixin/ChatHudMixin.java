@@ -26,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class ChatHudMixin {
     @ModifyVariable(method = "addMessageToDisplayQueue", at = @At("HEAD"), argsOnly = true)
     private GuiMessage vibe$protectDisplayMessage(GuiMessage message) {
-        var content = VibeFabric.MODULES.nameProtect.protect(Minecraft.getInstance(), message.content());
+        var content = VibeFabric.MODULES.nameProtect.protect(Minecraft.getInstance(), message.content(), true);
         return content == message.content() ? message
                 : new GuiMessage(message.addedTime(), content, message.signature(), message.source(), message.tag());
     }

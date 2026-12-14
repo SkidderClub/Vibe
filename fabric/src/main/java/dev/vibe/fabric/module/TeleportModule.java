@@ -115,6 +115,6 @@ public final class TeleportModule {
     }
 
     private static void say(LocalPlayer player, String message) {
-        player.sendSystemMessage(Component.literal("[Vibe] " + message));
+        dev.vibe.fabric.command.FabricCommands.say(message);
     }
 }

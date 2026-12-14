@@ -57,7 +57,6 @@ public final class CombatModules {
         killAura.tick(client);
         aiAura.tick(client);
         aimAssist.tick(client);
-        leftClicker.tick(client);
         network.tick(client);
     }
 

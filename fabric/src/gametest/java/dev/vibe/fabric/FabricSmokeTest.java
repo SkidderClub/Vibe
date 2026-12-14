@@ -134,6 +134,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitFor(client -> client.gui.screen().getTitle().getString().equals("Protocol version"), 120);
         context.waitTicks(5);
         context.takeScreenshot("vibe-protocol-picker");
+        testProtocolPickerResize(context);
         context.runOnClient(client -> {
             var screen = client.gui.screen();
             var box = screen.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
@@ -146,6 +147,26 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             if (box.isFocused() || !box.getHighlighted().isEmpty() || !"1.8".equals(box.getValue()))
                 throw new AssertionError("Clicking away should release the selection and preserve the search");
             box.setValue("");
+        });
+        context.runOnClient(client -> {
+            var registry = new dev.vibe.fabric.module.Modules();
+            var folder = client.gameDirectory.toPath().resolve("protocol-profile-check");
+            var profiles = new ClientSettings(folder, new dev.vibe.fabric.screen.HudLayout());
+            profiles.startProtocolProfiles();
+            try {
+                if (!dev.vibe.fabric.screen.ViaFabricProtocols.restore("1.8.x", false))
+                    throw new AssertionError("Could not select the 1.8 protocol");
+                profiles.saveProfile(registry, "legacy-test");
+                if (!dev.vibe.fabric.screen.ViaFabricProtocols.restore("Auto detect", false)
+                        || !profiles.loadProfile(registry, "legacy-test")
+                        || !dev.vibe.fabric.screen.ViaFabricProtocols.selectedName().equals("1.8.x")) {
+                    throw new AssertionError("Local profiles must restore the selected protocol");
+                }
+            } catch (java.io.IOException error) {
+                throw new AssertionError(error);
+            } finally {
+                dev.vibe.fabric.screen.ViaFabricProtocols.restore("Auto detect", false);
+            }
         });
         click(context, "Auto detect");
         context.waitForScreen(VibeMultiplayer.class);
@@ -582,6 +603,12 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                     if (!keys.forward() || !keys.jump() || Math.abs(vector.x + 1) > .001 || Math.abs(vector.y) > .001)
                         throw new AssertionError("Forced input did not use the requested yaw exactly once");
                 } finally {
+                    player.input.keyPresses = new net.minecraft.world.entity.player.Input(false, false, false,
+                            false, true, false, false);
+                    MoveFix.setForcedMovement("vibe-test", 1, 0, false);
+                    MoveFix.applyForcedKeys(player);
+                    if (!player.input.keyPresses.jump() || !VibeFabric.MODULES.moveFix.active())
+                        throw new AssertionError("MoveFix must stay active and preserve manual jump input");
                     MoveFix.clearForcedMovement("vibe-test");
                     player.input.keyPresses = previousKeys;
                     player.setSprinting(sprint);
@@ -1434,6 +1461,20 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             }
         });
         click(context, label);
+    }
+
+    private static void testProtocolPickerResize(ClientGameTestContext context) {
+        int initialWidth = context.computeOnClient(client -> client.getWindow().getWidth());
+        int initialHeight = context.computeOnClient(client -> client.getWindow().getHeight());
+        setInput(context, "1.8");
+        try {
+            context.runOnClient(client -> client.getWindow().setWindowed(initialWidth + 320, initialHeight + 180));
+            context.waitFor(client -> client.getWindow().getWidth() > initialWidth, 100);
+            context.takeScreenshot("vibe-protocol-picker-resized");
+        } finally {
+            context.runOnClient(client -> client.getWindow().setWindowed(initialWidth, initialHeight));
+        }
+        context.waitFor(client -> client.getWindow().getWidth() == initialWidth, 100);
     }
 
     private static void testChamsDepth(ClientGameTestContext context) {

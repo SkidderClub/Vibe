@@ -12,12 +12,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.RemotePlayer;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.TextGizmo;
 import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemUseAnimation;
@@ -32,17 +30,18 @@ public final class VisualFeedback {
     private final Map<Integer, Observation> samples = new LinkedHashMap<>();
     private final Map<Integer, Long> attacks = new HashMap<>();
     private final Map<UUID, String> drinks = new HashMap<>();
-    private final ArrayDeque<Hit> hits = new ArrayDeque<>();
+    private final HitmarkerEffects hitmarker = new HitmarkerEffects();
     private final ArrayDeque<Damage> numbers = new ArrayDeque<>();
     private final ArrayDeque<Death> deaths = new ArrayDeque<>();
     private ClientLevel world;
     private RemotePlayer dummy;
-    private long crosshair;
     private int drinkTicks;
 
     public void attack(LivingEntity target) {
         if (world == null || target.level() != world || !OPTIONS.hitmarker.active() && !OPTIONS.killEffects.active()) return;
-        attacks.put(target.getId(), now());
+        long time = now();
+        attacks.put(target.getId(), time);
+        if (OPTIONS.hitmarker.active()) hitmarker.attack(target, time);
         samples.putIfAbsent(target.getId(), new Observation(target.getHealth(), target.hurtTime, target.isAlive()));
     }
 
@@ -50,12 +49,11 @@ public final class VisualFeedback {
         if (world != client.level) {
             samples.clear();
             attacks.clear();
-            hits.clear();
+            hitmarker.clear();
             numbers.clear();
             deaths.clear();
             drinks.clear();
             dummy = null;
-            crosshair = 0;
             world = client.level;
         }
         if (world == null || client.player == null) return;
@@ -63,10 +61,10 @@ public final class VisualFeedback {
         if (OPTIONS.beverage.active() && ++drinkTicks % 2 == 0) observeDrinks(client);
         else if (!OPTIONS.beverage.active()) drinks.clear();
         long time = now();
-        if (!OPTIONS.hitmarker.active()) { hits.clear(); crosshair = 0; }
+        if (OPTIONS.hitmarker.active()) hitmarker.tick(client.level, time);
+        else hitmarker.clear();
         if (!OPTIONS.damageEsp.active()) numbers.clear();
         if (!OPTIONS.killEffects.active()) deaths.clear();
-        hits.removeIf(hit -> time - hit.time > Math.max(850, OPTIONS.hitDuration.number()));
         numbers.removeIf(hit -> time - hit.time > OPTIONS.damageLife.number());
         deaths.removeIf(hit -> time - hit.time > OPTIONS.killLife.number());
         attacks.values().removeIf(hit -> time - hit > 8000);
@@ -92,29 +90,14 @@ public final class VisualFeedback {
                 numbers.addLast(new Damage(living.position().add(0, living.getBbHeight() + .18, 0), damage, time));
                 while (numbers.size() > 40) numbers.removeFirst();
             }
-            if (credited && time - strike < 900 && (damage > .05 || living.hurtTime > old.hurt) && OPTIONS.hitmarker.active()) {
-                if (hits.isEmpty() || hits.getLast().id != id || time - hits.getLast().time > 170) hit(living, time);
-            }
+            if (OPTIONS.hitmarker.active() && (damage > .05 || living.hurtTime > old.hurt))
+                hitmarker.confirm(living, time);
             if (old.alive && !alive && OPTIONS.killEffects.active() && (!OPTIONS.killOwn.on() || credited)) {
                 deaths.addLast(new Death(living.position(), living.getBbWidth(), living.getBbHeight(), living.getYRot(), id, time));
                 while (deaths.size() > 6) deaths.removeFirst();
             }
         }
         samples.keySet().retainAll(seen);
-    }
-
-    private void hit(LivingEntity living, long time) {
-        crosshair = time;
-        hits.addLast(new Hit(living.getId(), living.position(), living.getBbWidth(), living.getBbHeight(), living.getYRot(), time));
-        while (hits.size() > 12) hits.removeFirst();
-        if (OPTIONS.hitSound.on()) {
-            var sound = switch (OPTIONS.hitSoundStyle.value()) {
-                case "Chime" -> SoundEvents.NOTE_BLOCK_CHIME;
-                case "Pulse" -> SoundEvents.NOTE_BLOCK_BASS;
-                default -> SoundEvents.NOTE_BLOCK_HAT;
-            };
-            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, 1f, OPTIONS.hitVolume.number() / 100f));
-        }
     }
 
     private void updateDummy(Minecraft client) {
@@ -148,7 +131,7 @@ public final class VisualFeedback {
             if (item.equals(drinks.put(player.getUUID(), item))) continue;
             String name = player.getName().getString();
             String message = name + (apple ? " is eating " : " is drinking ") + item;
-            if (OPTIONS.beverageChat.on()) client.gui.hud.getChat().addClientSystemMessage(Component.literal("Vibe").withColor(0x71dce9)
+            if (OPTIONS.beverageChat.on()) client.gui.hud.getChat().addClientSystemMessage(dev.vibe.fabric.screen.VibeChat.tag()
                     .append(Component.literal("  ›  ").withColor(0x7190a4)).append(Component.literal(message).withColor(0xf0f6ff)));
             if (OPTIONS.beverageNotification.on()) VibeFabric.HUD.notice("beverage:" + player.getUUID(), name, item);
         }
@@ -157,23 +140,18 @@ public final class VisualFeedback {
 
     public void hud(GuiGraphicsExtractor graphics) {
         var client = Minecraft.getInstance();
-        if (client.gui.screen() != null || client.player == null || !OPTIONS.hitmarker.active() || !OPTIONS.hitCrosshair.on() || crosshair == 0) return;
-        float age = (now() - crosshair) / (float)OPTIONS.hitDuration.number();
-        if (age >= 1f) return;
-        int color = VisualWorld.alpha(VisualModules.tint(OPTIONS.hitColor.value()), 1 - age * age);
-        float extent = OPTIONS.hitSize.number(), centerX = graphics.guiWidth() / 2f, centerY = graphics.guiHeight() / 2f;
-        for (int i = 0; i < 4; i++) {
-            graphics.pose().pushMatrix().translate(centerX, centerY).rotate((float)(Math.PI * (.25 + i * .5)));
-            graphics.fill(4, -1, 4 + Math.round(extent), 1, color);
-            graphics.pose().popMatrix();
-        }
+        if (client.gui.screen() == null && client.player != null && OPTIONS.hitmarker.active()) hitmarker.hud(graphics, now());
+    }
+
+    public void submitHitmarkerModels(LevelSubmitContext context) {
+        if (world != null && OPTIONS.hitmarker.active()) hitmarker.submitModels(context, now());
     }
 
     public void submit(LevelSubmitContext context) {
-        if (world == null || hits.isEmpty() && numbers.isEmpty() && deaths.isEmpty()) return;
+        if (world == null || hitmarker.isEmpty() && numbers.isEmpty() && deaths.isEmpty()) return;
         long time = now();
         try (var collector = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
-            for (Hit hit : hits) renderHit(hit, time);
+            if (OPTIONS.hitmarker.active()) hitmarker.draw(time, context.levelState().cameraRenderState.cameraEntityPartialTicks);
             for (Damage damage : numbers) {
                 float t = (time - damage.time) / (float)OPTIONS.damageLife.number();
                 if (t >= 1f) continue;
@@ -186,30 +164,6 @@ public final class VisualFeedback {
             }
             for (Death death : deaths) renderDeath(death, time);
         }
-    }
-
-    private static void renderHit(Hit hit, long time) {
-        double seconds = (time - hit.time) / 1000.0;
-        float progress = Math.clamp((float)(seconds / .85), 0f, 1f);
-        int color = VisualWorld.alpha(VisualModules.tint(OPTIONS.hitColor.value()), 1 - progress);
-        if (OPTIONS.hitWorld.on()) {
-            Vec3 at = hit.origin.add(0, hit.height * .64, 0);
-            double size = .13 + .15 * progress;
-            for (int x : new int[]{-1, 1}) for (int y : new int[]{-1, 1})
-                Gizmos.line(at.add(x * .05, y * .05, 0), at.add(x * size, y * size, 0), color, 2f);
-        }
-        if (OPTIONS.hitTorus.on()) {
-            float radius = hit.width + progress * 1.4f;
-            for (int i = 0; i < 3; i++)
-                Gizmos.circle(hit.origin.add(0, hit.height * .5 + i * .035, 0), radius + i * .04f, GizmoStyle.stroke(color, 2));
-        }
-        if (OPTIONS.hitHologram.on()) silhouette(hit.origin, hit.height, hit.yaw, color);
-        if (OPTIONS.hitComic.on()) {
-            String[] words = {"POW!", "BAM!", "WHAM!", "BONK!"};
-            Gizmos.billboardText(words[Math.floorMod(hit.id, words.length)], hit.origin.add(.22 * progress, hit.height + progress, 0),
-                    TextGizmo.Style.forColorAndCentered(VisualWorld.alpha(0xffffcc55, 1 - progress)));
-        }
-        if (OPTIONS.hitParticles.on()) shards(hit.origin.add(0, hit.height * .55, 0), hit.id, seconds, 14, color, false);
     }
 
     private static void renderDeath(Death death, long time) {
@@ -283,7 +237,6 @@ public final class VisualFeedback {
 
     private static long now() { return System.nanoTime() / 1_000_000L; }
     private record Observation(float health, int hurt, boolean alive) { }
-    private record Hit(int id, Vec3 origin, float width, float height, float yaw, long time) { }
     private record Damage(Vec3 origin, double damage, long time) { }
     private record Death(Vec3 origin, float width, float height, float yaw, int id, long time) { }
 }

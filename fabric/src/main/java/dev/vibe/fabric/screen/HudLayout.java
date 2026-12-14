@@ -103,7 +103,7 @@ public final class HudLayout {
         if (client.player == null || client.gui.screen() instanceof HudEditor) return;
         music.drawSpectrum(graphics);
         if (watermark.element.enabled()) watermark.measure(client, graphics.guiWidth(), false);
-        if (array.element.enabled()) array.measure(client.font, graphics.guiHeight(), false);
+        if (array.element.enabled()) array.measure(client.font, graphics.guiWidth(), graphics.guiHeight(), false);
         if (effects.element.enabled()) effects.measure(client, graphics.guiHeight(), false);
         if (keystrokes.element.enabled()) keystrokes.measure();
         if (blockCounter.element.enabled()) blockCounter.measure(client, false);
@@ -580,7 +580,10 @@ public final class HudLayout {
         public boolean enabled() { return visibility == null ? shown.on() : visibility.getAsBoolean(); }
         public String theme() { return style.value(); }
         public float scale() { return scale.number() / 100f; }
-        boolean rightAnchored() { return horizontal == null ? x == -2 : horizontal == Horizontal.RIGHT; }
+        boolean rightAnchored(int viewport) {
+            if (horizontal != null) return horizontal == Horizontal.RIGHT;
+            return x == -2 || x >= 0 && x > Math.max(0, viewport - width()) / 2;
+        }
         int baseWidth() { return width; }
         int baseHeight() { return height; }
         int width() { return Math.round(width * scale()); }
@@ -631,6 +634,12 @@ public final class HudLayout {
             this.x = Math.clamp(x, 0, Math.max(0, width - width()));
             this.y = Math.clamp(y, 0, Math.max(0, height - height()));
             horizontal = null;
+            // Keep the dragged Array List's outside edge fixed as modules toggle.
+            if (name.equals("Array List")) {
+                int limit = Math.max(0, width - width());
+                horizontal = this.x > limit / 2 ? Horizontal.RIGHT : Horizontal.LEFT;
+                if (horizontal == Horizontal.RIGHT) this.x = limit - this.x;
+            }
             vertical = name.equals("Effects") ? Vertical.EFFECTS : null;
             if (vertical == Vertical.EFFECTS && this.y + height() / 2 > height / 2)
                 this.y = Math.min(height, this.y + height());

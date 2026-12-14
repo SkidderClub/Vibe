@@ -71,7 +71,9 @@ public final class NameProtect {
         return alias == null ? username : alias;
     }
 
-    public Component protect(Minecraft client, Component content) {
+    public Component protect(Minecraft client, Component content) { return protect(client, content, false); }
+
+    public Component protect(Minecraft client, Component content, boolean chat) {
         if (!module.active() || content == null) return content;
         String plain = content.getString();
         var matcher = USERNAME.matcher(plain);
@@ -98,7 +100,7 @@ public final class NameProtect {
                 if (replacement.start >= position) {
                     if (replacement.start > position)
                         append(result, plain.substring(position, replacement.start), sourceStyle);
-                    drawReplacement(result, replacement, sourceStyle, now);
+                    drawReplacement(result, replacement, sourceStyle, now, chat);
                 }
                 position = Math.max(position, replacement.end);
                 if (replacement.end > end) break;
@@ -111,11 +113,15 @@ public final class NameProtect {
         return result;
     }
 
-    private void drawReplacement(MutableComponent out, Replacement replacement, Style original, long now) {
+    private void drawReplacement(MutableComponent out, Replacement replacement, Style original, long now, boolean chat) {
         if (replacement.self && overrideColor.on() && !style.mode.is("Static")) {
             int index = 0;
-            for (int glyph : replacement.alias.codePoints().toArray())
-                append(out, Character.toString(glyph), original.withColor(style.colorAt(now, index++) & 0xffffff));
+            for (int glyph : replacement.alias.codePoints().toArray()) {
+                Style ink = original.withColor(style.colorAt(now, index) & 0xffffff);
+                if (chat) ink = dev.vibe.fabric.screen.VibeChat.aliasGlyph(ink, index);
+                append(out, Character.toString(glyph), ink);
+                index++;
+            }
         } else {
             Style tint = overrideColor.on() ? original.withColor(style.color.getArgb() & 0xffffff) : original;
             append(out, replacement.alias, tint);

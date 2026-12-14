@@ -177,13 +177,7 @@ public final class VisualWorld {
                 draw(Gizmos.cuboid(entry.getKey(), style(OPTIONS.change, color)), OPTIONS.change);
             }
             if (OPTIONS.tntEsp.active()) for (TntPrediction tnt : detonations.values()) renderTnt(tnt);
-            if (OPTIONS.targetEsp.active()) for (Player player : world.players()) {
-                if (player != client.player && player.isAlive() && VibeFabric.HUD.recentTarget(player)) {
-                    var partial = context.levelState().cameraRenderState.cameraEntityPartialTicks;
-                    renderTarget(player, partial);
-                    break;
-                }
-            }
+            if (OPTIONS.targetEsp.active()) TargetEspRenderer.draw(client, context.levelState().cameraRenderState.cameraEntityPartialTicks);
             if (OPTIONS.breakProgress.active() && client.gameMode != null && client.gameMode.isDestroying()
                     && client.hitResult instanceof BlockHitResult hit) {
                 float value = ((DestroyProgressAccess)client.gameMode).vibe$progress();
@@ -227,22 +221,6 @@ public final class VisualWorld {
     private void blockShape(BlockPos pos, Paint paint) {
         var shape = world.getBlockState(pos).getShape(world, pos);
         for (AABB box : shape.toAabbs()) draw(Gizmos.cuboid(box.move(pos).inflate(.002), style(paint, paint.color(0))), paint);
-    }
-
-    private static void renderTarget(Player target, float partial) {
-        var p = OPTIONS.targeting;
-        Vec3 at = target.getPosition(partial);
-        float radius = target.getBbWidth() * .75f;
-        int color = p.color(0);
-        switch (OPTIONS.targetStyle.value()) {
-            case "Box" -> draw(Gizmos.cuboid(target.getBoundingBox().move(at.subtract(target.position())), style(p, color)), p);
-            case "Diablo" -> {
-                double wave = .5 + .5 * Math.sin(millis() / 360.0);
-                draw(Gizmos.circle(at.add(0, wave * target.getBbHeight(), 0), radius + .07f, style(p, color)), p);
-                draw(Gizmos.circle(at.add(0, wave * target.getBbHeight() - .06, 0), radius + .1f, GizmoStyle.stroke(alpha(color, .45f), 1)), p);
-            }
-            default -> draw(Gizmos.circle(at.add(0, .06, 0), radius + .1f, style(p, color)), p);
-        }
     }
 
     private static void renderTnt(TntPrediction tnt) {

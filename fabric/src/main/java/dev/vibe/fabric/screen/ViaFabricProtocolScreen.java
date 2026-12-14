@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
 import net.minecraft.client.input.MouseButtonEvent;
 
 /** The multiplayer protocol picker shares Vibe's Lavalamp menu compositor and controls. */
@@ -30,9 +31,8 @@ final class ViaFabricProtocolScreen extends ToolScreen {
             return;
         }
         capacity = Math.max(1, (h - 92) / 22);
-        search = input(x + 12, y + 34, w - 24, "Search versions", query, 48);
-        search.setInvertHighlightedTextColor(false);
-        search.setTextShadow(false);
+        search = addRenderableWidget(new ProtocolSearch(x + 17, y + 34, w - 34));
+        search.setValue(query);
         search.setCanLoseFocus(true);
         search.moveCursorToEnd(false);
         search.setResponder(value -> {
@@ -109,6 +109,78 @@ final class ViaFabricProtocolScreen extends ToolScreen {
             int color = MenuBackdrops.accent();
             Glass.round(graphics, x + w - 12, y + 60, 3, height, 2, color & 0x00ffffff | 0x20000000);
             Glass.round(graphics, x + w - 12, top, 3, thumb, 2, color);
+        }
+    }
+    private final class ProtocolSearch extends EditBox {
+        private static final String HINT = "Search versions";
+        private static final LegacyMenuFont FACE = LegacyMenuFont.BODY;
+
+        ProtocolSearch(int x, int y, int width) {
+            super(ViaFabricProtocolScreen.this.font, x, y, width, 19, Component.literal(HINT));
+            setBordered(false);
+            setMaxLength(48);
+        }
+
+        private float start(String value) {
+            return getX() + Math.max(0, (getWidth() - FACE.width(value)) / 2);
+        }
+
+        @Override public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+            String value = getValue();
+            if (value.isEmpty() && !isFocused()) {
+                FACE.centered(graphics, HINT, getX(), getY(), getWidth(), getHeight(), Glass.MUTED);
+                return;
+            }
+            float left = start(value), middle = getY() + getHeight() / 2f;
+            int cursor = getCursorPosition();
+            float caret = left + FACE.width(value.substring(0, cursor));
+            // Follow the caret when the input is wider than the visible field.
+            float offset = Math.max(0, caret - (getX() + getWidth() - 2));
+            graphics.enableScissor(getX(), getY(), getX() + getWidth(), getY() + getHeight());
+            try {
+                int anchor = ((dev.vibe.fabric.mixin.EditBoxAccess)(Object)this).vibe$highlight();
+                if (isFocused() && anchor != cursor) {
+                    float edge = left + FACE.width(value.substring(0, anchor)) - offset;
+                    graphics.fill((int)Math.min(edge, caret - offset), (int)middle - 7,
+                            (int)Math.ceil(Math.max(edge, caret - offset)), (int)middle + 7, 0x806291ab);
+                }
+                if (!value.isEmpty()) FACE.aligned(graphics, value, left - offset, middle, Glass.TEXT);
+                if (isFocused() && System.currentTimeMillis() / 500 % 2 == 0) {
+                    int cx = Math.round(caret - offset);
+                    graphics.fill(cx, (int)middle - 6, cx + 1, (int)middle + 6, Glass.TEXT);
+                }
+            } finally { graphics.disableScissor(); }
+        }
+
+        private int indexAt(double x) {
+            String value = getValue();
+            float left = start(value);
+            float caret = left + FACE.width(value.substring(0, getCursorPosition()));
+            left -= Math.max(0, caret - (getX() + getWidth() - 2));
+            for (int i = 0; i < value.length();) {
+                int end = value.offsetByCodePoints(i, 1);
+                float mid = (FACE.width(value.substring(0, i)) + FACE.width(value.substring(0, end))) / 2;
+                if (x < left + mid) return i;
+                i = end;
+            }
+            return value.length();
+        }
+
+        @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            int index = indexAt(event.x());
+            moveCursorTo(index, event.hasShiftDown());
+            if (doubleClick) {
+                String value = getValue();
+                int left = index, right = index;
+                while (left > 0 && !Character.isWhitespace(value.charAt(left - 1))) left--;
+                while (right < value.length() && !Character.isWhitespace(value.charAt(right))) right++;
+                moveCursorTo(left, false);
+                moveCursorTo(right, true);
+            }
+        }
+
+        @Override protected void onDrag(MouseButtonEvent event, double dx, double dy) {
+            moveCursorTo(indexAt(event.x()), true);
         }
     }
 }

@@ -70,13 +70,13 @@ final class HudArrayList {
         }));
     }
 
-    void measure(Font font, int viewportHeight, boolean preview) {
+    void measure(Font font, int viewportWidth, int viewportHeight, boolean preview) {
         // Module state can change on each tick. Keep layout and glyphs until the display
         // text or its metrics change, while still animating colors at full frame rate.
         long now = System.nanoTime();
         int currentScale = (int)net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale();
         boolean resize = dirty || this.font != font || height != viewportHeight || this.preview != preview
-                || scale != element.scale() || anchored != element.rightAnchored() || guiScale != currentScale;
+                || scale != element.scale() || anchored != element.rightAnchored(viewportWidth) || guiScale != currentScale;
         if (!resize && now < nextScan) return;
         nextScan = now + 50_000_000L;
         var modules = VibeFabric.MODULES;
@@ -97,7 +97,7 @@ final class HudArrayList {
         this.preview = preview;
         guiScale = currentScale;
         height = viewportHeight;
-        anchored = element.rightAnchored();
+        anchored = element.rightAnchored(viewportWidth);
         scale = element.scale();
         rows.clear();
         textScale = style.scale.getFloat();
@@ -128,7 +128,7 @@ final class HudArrayList {
             element.setSize(12, 1);
             return;
         }
-        right = style.alignment.is("Right") || style.alignment.is("Auto") && element.rightAnchored();
+        right = style.alignment.is("Right") || style.alignment.is("Auto") && element.rightAnchored(viewportWidth);
         for (int i = 0; i < rows.size(); i++) {
             var row = rows.get(i);
             if (style.background.is("Rectangle")) row.width = maximum;

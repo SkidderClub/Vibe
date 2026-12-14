@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -44,6 +45,26 @@ final class WorldModulesMixin {
                 rightClickDelay = cooldown;
                 ClickStats.recordRight();
             }
+        }
+
+        @Inject(method = "tick", at = @At("HEAD"))
+        private void vibe$clearInactiveClicker(CallbackInfo ci) {
+            var client = (Minecraft)(Object)this;
+            var clicker = VibeFabric.MODULES.combat.leftClicker;
+            if (client.gui.screen() != null || client.player == null || !clicker.module.active())
+                clicker.resetInput();
+        }
+
+        @Inject(method = "tick", at = @At(value = "INVOKE",
+                target = "Lnet/minecraft/client/Minecraft;handleKeybinds()V", shift = At.Shift.AFTER))
+        private void vibe$assistAttackInput(CallbackInfo ci) {
+            VibeFabric.MODULES.combat.leftClicker.tick((Minecraft)(Object)this);
+        }
+
+        @ModifyArg(method = "handleKeybinds", at = @At(value = "INVOKE",
+                target = "Lnet/minecraft/client/Minecraft;continueAttack(Z)V"))
+        private boolean vibe$assistMining(boolean manual) {
+            return VibeFabric.MODULES.combat.leftClicker.continueMining((Minecraft)(Object)this, manual);
         }
 
         @WrapOperation(method = "pauseIfInactive", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;pauseGame(Z)V"))

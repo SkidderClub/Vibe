@@ -40,7 +40,6 @@ dependencies {
         'maven.modrinth:uXXizFIs:d5ddUdiB', // FerriteCore 9.0.0 for Minecraft 26.4
         'maven.modrinth:5ZwdcRci:VMPIPJjH', // ImmediatelyFast 1.18.0 for Minecraft 26.4
         'maven.modrinth:fQEb0iXm:2nI9XGAq', // Krypton 0.3.3 for Minecraft 26.4
-        'maven.modrinth:LQ3K71Q1:OmooUgIq', // Dynamic FPS 3.11.11 for Minecraft 26.4
     ]
     bundledOptimizationMods.each { modCoord ->
         runtimeOnly modCoord
@@ -290,7 +289,7 @@ processResources {
     from('../src/main/resources') {
         include 'assets/vibe/branding/ghost-static.png', 'assets/vibe/branding/ghost-animation.png'
         include 'assets/vibe/lang/*.lang'
-        include 'assets/vibe/sounds/toggle/*.ogg'
+        include 'assets/vibe/sounds/toggle/*.ogg', 'assets/vibe/sounds/hitmarker/*.ogg'
         include 'assets/vibe/sounds/easter/pirat_token.ogg'
         include 'assets/vibe/easter/pirat_token.zip'
         include 'assets/vibe/textures/entity/santaclaus.png'
@@ -316,17 +315,6 @@ fabricApi {
         modId = 'vibe-test'
         enableGameTests = false
         enableClientGameTests = true
-    }
-}
-
-tasks.named('runClientGameTest') {
-    // The test window is hidden. At Dynamic FPS's 1 FPS cap, game ticks can
-    // advance past a screenshot before Sodium has drawn the updated chunk.
-    def fpsConfig = layout.buildDirectory.file('run/clientGameTest/config/dynamic_fps.json')
-    doFirst {
-        def config = fpsConfig.get().asFile
-        config.parentFile.mkdirs()
-        config.text = '{"enabled":false}'
     }
 }
 

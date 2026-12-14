@@ -40,7 +40,8 @@ public final class HudOverlays {
         var chat = VibeFabric.HUD.chatStyle;
         return sink -> text.accept((index, style, value) -> {
             if (!chat.keepColors.isEnabled() || style.getColor() == null) style = style.withColor(chat.text.getArgb() & 0x00ffffff);
-            if (!chat.shadow.isEnabled()) style = style.withShadowColor(net.minecraft.network.chat.Style.NO_SHADOW);
+            if (!chat.shadow.isEnabled() && !VibeChat.animated(style))
+                style = style.withShadowColor(net.minecraft.network.chat.Style.NO_SHADOW);
             return sink.accept(index, style, value);
         });
     }

@@ -662,7 +662,7 @@ public final class FabricCommands {
     private static MutableComponent prefix() {
         return Component.empty()
                 .append(Component.literal("[").withStyle(ChatFormatting.DARK_GRAY))
-                .append(Component.literal("Vibe").withStyle(ChatFormatting.AQUA))
+                .append(dev.vibe.fabric.screen.VibeChat.tag())
                 .append(Component.literal("] ").withStyle(ChatFormatting.DARK_GRAY))
                 .withStyle(ChatFormatting.GRAY);
     }

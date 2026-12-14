@@ -19,11 +19,14 @@ abstract class ChatHudTextMixin {
     @ModifyArgs(method = "handleMessage", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/ActiveTextCollector;accept(Lnet/minecraft/client/gui/TextAlignment;IILnet/minecraft/client/gui/ActiveTextCollector$Parameters;Lnet/minecraft/util/FormattedCharSequence;)V"))
     private void vibe$chatAppearance(Args args) {
-        if (!HudOverlays.active(VibeFabric.HUD.chat)) return;
-        var parameters = (net.minecraft.client.gui.ActiveTextCollector.Parameters)args.get(3);
         FormattedCharSequence text = args.get(4);
+        if (!HudOverlays.active(VibeFabric.HUD.chat)) {
+            args.set(4, dev.vibe.fabric.screen.VibeChat.animate(text));
+            return;
+        }
+        var parameters = (net.minecraft.client.gui.ActiveTextCollector.Parameters)args.get(3);
         args.set(3, parameters.withOpacity(HudOverlays.chatTextOpacity(parameters.opacity())));
-        args.set(4, HudOverlays.chatText(text));
+        args.set(4, dev.vibe.fabric.screen.VibeChat.animate(HudOverlays.chatText(text)));
     }
 }
 

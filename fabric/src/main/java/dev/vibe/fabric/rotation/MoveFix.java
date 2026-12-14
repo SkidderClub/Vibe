@@ -97,7 +97,7 @@ public final class MoveFix {
         if (v == null || source != player || VibeFabric.CAMERA.flying()) return;
         Input old = source.input.keyPresses;
         source.input.keyPresses = new Input(v.y > .2f, v.y < -.2f, v.x > .2f, v.x < -.2f,
-                forcedJump(), old.shift(), old.sprint());
+                old.jump() || forcedJump(), old.shift(), old.sprint());
     }
 
     public static void tick(Minecraft client) {

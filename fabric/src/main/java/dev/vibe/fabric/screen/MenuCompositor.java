@@ -77,10 +77,14 @@ public final class MenuCompositor {
         Minecraft client = Minecraft.getInstance();
         Screen screen = client.gui.screen();
         if (frameScreen != null || !supports(screen)) return null;
-        ensureTargets(client.gameRenderer.mainRenderTarget(), Math.max(1, (int)client.getWindow().getGuiScale()));
+        RenderTarget main = client.gameRenderer.mainRenderTarget();
+        var window = client.gameRenderer.gameRenderState().windowRenderState;
+        if (window.width <= 0 || window.height <= 0) return null;
+        GpuFormat format = main.getColorTexture().getFormat();
+        // Extraction happens before GameRenderer resizes its framebuffer.
+        ensureTargets(window.width, window.height, Math.max(1, window.guiScale), format);
         if (screen instanceof HudEditor && client.level != null && hudScene == null) {
-            RenderTarget main = client.gameRenderer.mainRenderTarget();
-            hudScene = new TextureTarget("Vibe HUD preview", main.width, main.height, main.getColorTexture().getFormat(), null);
+            hudScene = new TextureTarget("Vibe HUD preview", window.width, window.height, format, null);
         }
         long now = System.nanoTime();
         if (screen != previousScreen && previousWindow != null) {
@@ -127,11 +131,14 @@ public final class MenuCompositor {
     // at the start of the GUI draw, before any text, items or panels can enter the sample.
     static void placeHudGlass(GuiGraphicsExtractor graphics, GuiPipeline pipeline, int x, int y, int w, int h,
                               float u, float v, int color) {
-        var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-        if (hudBackdrop == null || hudBackdrop.width != target.width || hudBackdrop.height != target.height
-                || hudBackdrop.getColorTexture().getFormat() != target.getColorTexture().getFormat()) {
+        var renderer = Minecraft.getInstance().gameRenderer;
+        var window = renderer.gameRenderState().windowRenderState;
+        if (window.width <= 0 || window.height <= 0) return;
+        GpuFormat format = renderer.mainRenderTarget().getColorTexture().getFormat();
+        if (hudBackdrop == null || hudBackdrop.width != window.width || hudBackdrop.height != window.height
+                || hudBackdrop.getColorTexture().getFormat() != format) {
             releaseHudBackdrop();
-            hudBackdrop = new TextureTarget("Vibe HUD glass", target.width, target.height, target.getColorTexture().getFormat(), null);
+            hudBackdrop = new TextureTarget("Vibe HUD glass", window.width, window.height, format, null);
         }
         hudRequested = true;
         ((GuiBlitAccess)graphics).vibe$blit(pipeline, hudBackdrop.getColorTextureView(), linear(),
@@ -140,7 +147,7 @@ public final class MenuCompositor {
 
     public static void captureHud(RenderTarget main) {
         if (!hudRequested || hudCaptured || hudBackdrop == null) return;
-        if (hudCanvas == null) hudBackdrop.copyColorFrom(main);
+        if (hudCanvas == null) copyFrame(main, hudBackdrop);
         else {
             // In the editor a full frame is scaled into the preview, so the refracted view
             // must use exactly the same screen-to-canvas transform as the preview quad.
@@ -158,7 +165,7 @@ public final class MenuCompositor {
     }
 
     public static void captureBackdrop(RenderTarget main) {
-        if (frameScreen instanceof HudEditor && hudScene != null) hudScene.copyColorFrom(main);
+        if (frameScreen instanceof HudEditor && hudScene != null) copyFrame(main, hudScene);
         if (capturePrevious) {
             previous.copyColorFrom(controls);
             capturePrevious = false;
@@ -187,6 +194,16 @@ public final class MenuCompositor {
         GpuTextureView outgoingView = outgoing > 0 ? previous.getColorTextureView() : controls.getColorTextureView();
         run(encoder, COMPOSITE, main, controls.getColorTextureView(), outgoingView, incoming, outgoing);
         rendered = true;
+    }
+
+    private static void copyFrame(RenderTarget source, RenderTarget destination) {
+        if (source.width == destination.width && source.height == destination.height
+                && source.getColorTexture().getFormat() == destination.getColorTexture().getFormat()) {
+            destination.copyColorFrom(source);
+        } else {
+            run(RenderSystem.getDevice().createCommandEncoder(), CANVAS, destination,
+                    source.getColorTextureView(), null, 0, 0, 1, 1);
+        }
     }
 
     public static void finishFrame() {
@@ -220,18 +237,18 @@ public final class MenuCompositor {
         capturePrevious = rendered = false;
     }
 
-    private static void ensureTargets(RenderTarget main, int scale) {
-        if (controls != null && controls.width == main.width && controls.height == main.height && scale == guiScale) return;
+    private static void ensureTargets(int framebufferWidth, int framebufferHeight, int scale, GpuFormat format) {
+        if (controls != null && controls.width == framebufferWidth && controls.height == framebufferHeight
+                && scale == guiScale && controls.getColorTexture().getFormat() == format) return;
         close();
         guiScale = scale;
         int divisor = Math.max(4, 2 * scale);
-        int width = Math.max(1, (main.width + divisor - 1) / divisor);
-        int height = Math.max(1, (main.height + divisor - 1) / divisor);
-        GpuFormat format = main.getColorTexture().getFormat();
+        int width = Math.max(1, (framebufferWidth + divisor - 1) / divisor);
+        int height = Math.max(1, (framebufferHeight + divisor - 1) / divisor);
         frostX = new TextureTarget("Vibe menu frost horizontal", width, height, format, null);
         frostY = new TextureTarget("Vibe menu frost vertical", width, height, format, null);
-        controls = new TextureTarget("Vibe menu controls", main.width, main.height, format, null);
-        previous = new TextureTarget("Vibe previous menu controls", main.width, main.height, format, null);
+        controls = new TextureTarget("Vibe menu controls", framebufferWidth, framebufferHeight, format, null);
+        previous = new TextureTarget("Vibe previous menu controls", framebufferWidth, framebufferHeight, format, null);
     }
 
     private static void run(com.mojang.renderpearl.api.commands.CommandEncoder encoder, RenderPipeline pipeline,

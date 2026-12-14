@@ -7,7 +7,7 @@ import java.util.List;
 import net.minecraft.client.multiplayer.ServerData;
 
 /** Accesses the protocol API nested inside the bundled ViaFabricPlus JAR. */
-final class ViaFabricProtocols {
+public final class ViaFabricProtocols {
     private static final String VFP = "com.viaversion.viafabricplus.";
     private static final String PROTOCOL = "com.viaversion.viaversion.api.protocol.version.ProtocolVersion";
 
@@ -46,7 +46,28 @@ final class ViaFabricProtocols {
         }
     }
 
+    public static String selectedName() {
+        var protocols = read();
+        return protocols.current == null ? "" : protocols.current.name();
+    }
+
+    public static boolean restore(String name, boolean notify) {
+        var protocols = read();
+        if (protocols.current != null && protocols.current.name().equals(name)) return true;
+        for (Choice choice : protocols.choices) {
+            if (!choice.name().equals(name) && !choice.aliases().contains(name)) continue;
+            if (!protocols.select(choice)) return false;
+            var client = net.minecraft.client.Minecraft.getInstance();
+            if (notify && client.getConnection() != null && !client.hasSingleplayerServer())
+                dev.vibe.fabric.command.FabricCommands.say("Protocol set to " + choice.name() + ". Rejoin the server to apply it.");
+            return true;
+        }
+        return false;
+    }
+
     static ViaFabricProtocols read() {
+        if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("viafabricplus"))
+            return unavailable("ViaFabricPlus is unavailable.");
         try {
             Class<?> protocol = Class.forName(PROTOCOL);
             Class<?> translationApi = Class.forName(VFP + "api.protocoltranslator.ProtocolTranslation");

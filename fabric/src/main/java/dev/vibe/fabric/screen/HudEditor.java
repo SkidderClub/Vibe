@@ -366,7 +366,7 @@ public final class HudEditor extends Screen {
 
     private void preview(GuiGraphicsExtractor g) {
         hud.watermark.measure(minecraft, width, true);
-        hud.array.measure(font, height, true);
+        hud.array.measure(font, width, height, true);
         hud.effects.measure(minecraft, height, true);
         hud.customHealth.measurePreview();
         hud.customHotbar.measurePreview(minecraft);

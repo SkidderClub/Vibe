@@ -16,7 +16,6 @@ abstract class MemePoseMixin {
         if (state instanceof AvatarRenderState avatar) {
             var model = (HumanoidModel<?>)(Object)this;
             VibeFabric.MODULES.meme.pose(model, avatar);
-            dev.vibe.fabric.render.SkeletalRenderer.capture(model, avatar);
         }
     }
 }

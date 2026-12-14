@@ -66,7 +66,9 @@ public final class EspRenderer {
             if (players.module.active() && (players.modes.selected("3D") || players.modes.selected("Skeletal"))) {
                 float partial = context.levelState().cameraRenderState.cameraEntityPartialTicks;
                 for (var player : client.level.players()) {
-                    if (player == client.player || player == client.getCameraEntity() || !player.isAlive() || player.isSpectator()) continue;
+                    if (!player.isAlive() || player.isSpectator()
+                            || player == client.getCameraEntity() && client.options.getCameraType().isFirstPerson()
+                                && !VibeFabric.CAMERA.flying()) continue;
                     if (players.modes.selected("Skeletal")) SkeletalRenderer.draw(player, partial);
                     if (!players.modes.selected("3D")) continue;
                     Vec3 offset = player.getPosition(partial).subtract(player.position());
@@ -119,7 +121,9 @@ public final class EspRenderer {
         float partial = graphics.deltaTracker().getGameTimeDeltaPartialTick(false);
         if (images || has2D(players)) {
             for (var player : client.level.players()) {
-                if (player == client.player || player == client.getCameraEntity() || !player.isAlive() || player.isSpectator()) continue;
+                if (!player.isAlive() || player.isSpectator()
+                            || player == client.getCameraEntity() && client.options.getCameraType().isFirstPerson()
+                                && !VibeFabric.CAMERA.flying()) continue;
                 var box = player.getBoundingBox().move(player.getPosition(partial).subtract(player.position()));
                 if (images) drawImage(graphics, client, projection, origin, box, player, players);
                 if (has2D(players)) drawProjected(graphics, client, projection, origin, box, players, player, null, null);

@@ -67,6 +67,8 @@ public final class ClientSettings {
     private String activeName = DEFAULT_PROFILE;
     private boolean loading;
     private volatile boolean sessionReady;
+    private boolean protocolReady;
+    private String pendingProtocol = "";
     private JsonObject previousSession = new JsonObject();
     private String lastSessionJson;
     private long nextSessionCheck;
@@ -310,6 +312,14 @@ public final class ClientSettings {
         return false;
     }
 
+    public void startProtocolProfiles() {
+        protocolReady = true;
+        if (!pendingProtocol.isEmpty()) {
+            dev.vibe.fabric.screen.ViaFabricProtocols.restore(pendingProtocol, false);
+            pendingProtocol = "";
+        }
+    }
+
     public JsonObject snapshot(Modules modules, JsonObject previous) {
         JsonObject root = previous == null ? new JsonObject() : previous.deepCopy();
         root.remove("sessionVersion");
@@ -318,6 +328,8 @@ public final class ClientSettings {
         JsonObject menu = root.has("menu") && root.get("menu").isJsonObject() ? root.getAsJsonObject("menu") : new JsonObject();
         for (Option option : modules.menu) menu.add(option.label(), writeOption(option));
         root.add("menu", menu);
+        String protocol = protocolReady ? dev.vibe.fabric.screen.ViaFabricProtocols.selectedName() : pendingProtocol;
+        if (!protocol.isEmpty()) root.addProperty("viaFabricPlusProtocol", protocol);
         if (hud != null) {
             JsonElement layout = root.get("hud");
             root.add("hud", hud.toJson(layout instanceof JsonObject data ? data : null));
@@ -438,6 +450,11 @@ public final class ClientSettings {
                     && layout.get("hud.music") instanceof JsonObject card && card.get("options") instanceof JsonObject options) {
                 importMusicCard(modules, options, card.get("shown"));
             }
+            String protocol = getString(root, "viaFabricPlusProtocol", "");
+            if (local && !protocol.isEmpty()) {
+                if (protocolReady) dev.vibe.fabric.screen.ViaFabricProtocols.restore(protocol, true);
+                else pendingProtocol = protocol;
+            }
             return true;
         } finally {
             loading = false;
@@ -502,6 +519,31 @@ public final class ClientSettings {
     // Session saves retain unknown keys. Check for the new fields first so old values
     // left in a profile cannot overwrite later edits to the Legacy controls.
     private static JsonObject adaptVisuals(VisualModules visuals, Module module, JsonObject old) {
+        if (module == visuals.targetEsp && old.has("Marker") && !old.has("Modes")) {
+            var settings = old.deepCopy();
+            String mode = "Diablo".equals(getString(old, "Marker", "")) ? "Diablo" : "Circle";
+            settings.addProperty("Modes", mode);
+            if (old.has("Color")) settings.addProperty(mode + " Color 1", VisualModules.tint(getString(old, "Color", "Rose")));
+            if (old.has("Line width")) settings.add("Line Width", old.get("Line width"));
+            return settings;
+        }
+        if (module == visuals.hitmarker && old.has("2D crosshair") && !old.has("Modes")) {
+            var settings = old.deepCopy();
+            var modes = new JsonArray();
+            if (enabled(old, "2D crosshair", true)) modes.add("2D (Crosshair)");
+            if (enabled(old, "3D world", false)) modes.add("3D (World)");
+            if (enabled(old, "Torus", false)) modes.add("Torus");
+            if (enabled(old, "Hologram", false)) modes.add("Hologram");
+            if (enabled(old, "Comic", false)) modes.add("Comic");
+            if (enabled(old, "Particles", false)) modes.add("Particle");
+            if (enabled(old, "Sounds", false)) modes.add("Sounds");
+            settings.add("Modes", modes);
+            settings.addProperty("Color", VisualModules.tint(getString(old, "Color", "White")));
+            settings.addProperty("Duration", getInt(old, "Duration ms", 240));
+            settings.addProperty("2D Size", getInt(old, "Size", 6));
+            settings.addProperty("Sound Volume", getInt(old, "Volume", 45));
+            return settings;
+        }
         if (module == visuals.crosshair && old.has("Shape") && !old.has("Style")) {
             var settings = old.deepCopy();
             String shape = getString(old, "Shape", "Cross");
@@ -770,6 +812,9 @@ public final class ClientSettings {
             if (former != null) data.putIfAbsent("breakprogress." + key, former);
         }
         var visuals = modules.visuals;
+        migrateVisualProperties(visuals, visuals.targetEsp, data, "Marker", "Modes", "Color", "Line width");
+        migrateVisualProperties(visuals, visuals.hitmarker, data, "Modes", "2D crosshair", "3D world", "Torus", "Hologram",
+                "Comic", "Particles", "Sounds", "Sound", "Color", "Duration ms", "Size", "Volume");
         migrateVisualProperties(visuals, visuals.crosshair, data, "Shape", "Style", "Color", "Length", "Movement gap", "Break circle");
         migrateVisualProperties(visuals, visuals.blockOverlay.module, data, "Style", "Outline Mode", "Color",
                 "Color mode", "Line width", "Fill opacity", "Through walls");

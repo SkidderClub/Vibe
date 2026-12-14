@@ -60,6 +60,7 @@ public final class Modules {
 
     public boolean arrayVisible(Module module) {
         String names = hiddenArray.value();
+        if (module.alwaysEnabled()) return false;
         if (names.isEmpty()) return true;
         if (!names.equals(hiddenNames)) {
             hiddenKeys = java.util.Set.copyOf(List.of(names.split(",")));
@@ -80,7 +81,7 @@ public final class Modules {
     public final Option smoothReturn = Option.toggle("Smooth Back Rotate", true);
     public final Option returnSpeed = Option.range("Rotate Back Speed", 8, 14, 0, 180, .25).when(smoothReturn::on);
     public final Module moveFix = new Module("MoveFix", "Movement", "Corrects movement for fake server rotations",
-            null, List.of(correction, rotateModel, rotationRaycast, smoothReturn, returnSpeed));
+            null, List.of(correction, rotateModel, rotationRaycast, smoothReturn, returnSpeed), true);
     public final Esp players = new Esp("ESP", "Highlights nearby players.");
     public final Esp chests = new Esp("ChestESP", "Highlights nearby chests and ender chests.");
     public final Esp items = new Esp("ItemESP", "Highlights nearby dropped items.");
@@ -210,9 +211,13 @@ public final class Modules {
         public void write(Properties data) { data.setProperty(key, option.value()); }
     }
 
-    public record Module(String name, String category, String description, Option enabled, List<Option> options) {
+    public record Module(String name, String category, String description, Option enabled, List<Option> options,
+                         boolean alwaysEnabled) {
+        public Module(String name, String category, String description, Option enabled, List<Option> options) {
+            this(name, category, description, enabled, options, false);
+        }
         public String key() { return Modules.key(name); }
-        public boolean active() { return enabled != null && enabled.on(); }
+        public boolean active() { return alwaysEnabled || enabled != null && enabled.on(); }
     }
 
     public static final class Esp {

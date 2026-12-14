@@ -1,4 +1,12 @@
 {
+  "hitmarker.soft_tap": { "sounds": ["vibe:hitmarker/soft_tap"] },
+  "hitmarker.pulse": { "sounds": ["vibe:hitmarker/pulse"] },
+  "hitmarker.chime": { "sounds": ["vibe:hitmarker/chime"] },
+  "hitmarker.bell": { "sounds": ["vibe:hitmarker/bell"] },
+  "hitmarker.metal_tick": { "sounds": ["vibe:hitmarker/metal_tick"] },
+  "hitmarker.digital_beep": { "sounds": ["vibe:hitmarker/digital_beep"] },
+  "hitmarker.bubble": { "sounds": ["vibe:hitmarker/bubble"] },
+  "hitmarker.sharp_click": { "sounds": ["vibe:hitmarker/sharp_click"] },
   "toggle.soft.on": {
     "sounds": [
       "vibe:toggle/soft_on"
