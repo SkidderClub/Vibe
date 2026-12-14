@@ -25,7 +25,7 @@ public final class GuiParticleOverlay {
     public static boolean behindControls(Screen screen) {
         return screen instanceof ClickGui || screen instanceof InventoryEditorScreen || screen instanceof FriendScreen
                 || screen instanceof NesScreen || screen instanceof KeybindScreen || screen instanceof BoardGameScreen || screen instanceof EspEditorScreen
-                || screen instanceof ToolScreen.Profiles;
+                || screen instanceof ToolScreen.Profiles || screen instanceof CosmeticScreen;
     }
 
     public static void extract(Screen screen, GuiGraphicsExtractor graphics, boolean behindControls) {
@@ -52,6 +52,7 @@ public final class GuiParticleOverlay {
             case NesScreen ignored -> targets.selected("NES Emulator");
             case dev.vibe.fabric.arcade.ArcadeScreen arcade -> arcade.gta7() && targets.selected("GTA7");
             case BoardGameScreen ignored -> targets.selected("Meme Games");
+            case CosmeticScreen ignored -> targets.selected("Cosmetics Editor");
             case ToolScreen.Profiles ignored -> targets.selected("Config Editor");
             case EspEditorScreen ignored -> targets.selected("ESP Editor");
             case InventoryScreen ignored -> targets.selected("Inventory");

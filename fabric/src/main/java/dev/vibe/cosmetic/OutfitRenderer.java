@@ -18,7 +18,14 @@ import net.minecraft.core.ClientAsset;
 import net.minecraft.world.entity.player.PlayerSkin;
 
 public final class OutfitRenderer implements AvatarLayer, PlayerSkinProvider {
-    static final int PREVIEW = Integer.MIN_VALUE + 42;
+    public static final class Preview extends AvatarRenderState {
+        private final CosmeticPreset preset;
+
+        public Preview(CosmeticPreset preset) {
+            this.preset = preset;
+            id = Integer.MIN_VALUE + 42;
+        }
+    }
     private final CosmeticPresetManager presets;
     private final CosmeticaCatalogService catalog;
     private final Module module;
@@ -49,7 +56,7 @@ public final class OutfitRenderer implements AvatarLayer, PlayerSkinProvider {
                 && preset.isOnlyThirdPerson() && Minecraft.getInstance().options.getCameraType().isFirstPerson());
     }
 
-    PlayerSkin appearance(CosmeticPreset preset, PlayerSkin original, boolean hideCape) {
+    public PlayerSkin appearance(CosmeticPreset preset, PlayerSkin original, boolean hideCape) {
         var client = Minecraft.getInstance();
         var body = original.body();
         var model = original.model();
@@ -80,7 +87,7 @@ public final class OutfitRenderer implements AvatarLayer, PlayerSkinProvider {
                                  int light, int overlay) {
         var client = Minecraft.getInstance();
         CosmeticPreset preset;
-        if (state.id == PREVIEW) preset = presets.getSelected();
+        if (state instanceof Preview preview) preset = preview.preset;
         else {
             if (!module.active() || client.level == null ||
                     !(client.level.getEntity(state.id) instanceof AbstractClientPlayer player)) return;

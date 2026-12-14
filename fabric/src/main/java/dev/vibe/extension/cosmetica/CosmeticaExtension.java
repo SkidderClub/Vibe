@@ -36,7 +36,7 @@ public final class CosmeticaExtension implements VibeExtension {
         context.onTickEnd(client -> {
             if (!editor.active()) return;
             editor.enabled().set("Off");
-            client.gui.setScreen(new OutfitScreen(client.gui.screen(), presets, catalog, renderer));
+            client.gui.setScreen(new dev.vibe.fabric.screen.CosmeticsEditorScreen(client.gui.screen(), presets, catalog, renderer));
         });
         context.onShutdown(catalog::close);
     }

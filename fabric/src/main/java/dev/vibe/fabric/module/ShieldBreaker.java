@@ -1,14 +1,13 @@
 package dev.vibe.fabric.module;
 
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.mixin.AttackInputAccess;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.inventory.ItemSwitching;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.Minecraft;
 import net.minecraft.tags.ItemTags;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.phys.EntityHitResult;
 
 /** Limit each sequence to the same player and the same raised shield. */
@@ -29,13 +28,16 @@ public final class ShieldBreaker {
                 false, settings.toArray(Option[]::new));
     }
 
-    public boolean handles(net.minecraft.world.entity.Entity entity) { return target == entity && TargetsModule.facingShield(entity); }
+    public boolean handles(net.minecraft.world.entity.Entity entity) {
+        return !usingAttackInput && target == entity && TargetsModule.facingShield(entity);
+    }
 
     private HotbarSwitches.Lease axe;
     private Player target;
     private long due;
     private int remaining;
     private boolean done;
+    private boolean usingAttackInput;
 
     private static Option delay(String name, int min, int max) {
         return Option.range(name, min, max, 0, 1000, 1);
@@ -76,7 +78,8 @@ public final class ShieldBreaker {
             return;
         }
         if (!(client.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof Player other)
-                || !TargetsModule.facingShield(other) || !VibeFabric.MODULES.targets.canTarget(other)) {
+                || !TargetsModule.facingShield(other) || !VibeFabric.MODULES.targets.canTarget(other)
+                || !CombatSupport.hasCurrentAttackTarget(client, other)) {
             reset();
             return;
         }
@@ -99,11 +102,13 @@ public final class ShieldBreaker {
             return;
         }
         if (!axe.valid() || !inventory.getItem(axe.slot()).is(ItemTags.AXES)) { reset(); return; }
-        axe.perform(() -> {
-            client.gameMode.attack(player, other);
-            player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
-            return null;
-        });
+        if (client.missTime > 0) return;
+        usingAttackInput = true;
+        try {
+            axe.perform(((AttackInputAccess)client)::vibe$startAttack);
+        } finally {
+            usingAttackInput = false;
+        }
         due = now + sample(--remaining == 0 ? restore : between);
     }
 }

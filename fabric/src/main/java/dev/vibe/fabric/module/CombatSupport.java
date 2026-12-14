@@ -9,16 +9,27 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /** Shared 26.4 combat helpers for item filtering, aim points, ray checks, and distance math. */
 public final class CombatSupport {
     private CombatSupport() { }
+
+    static boolean hasCurrentAttackTarget(Minecraft client, Entity target) {
+        LocalPlayer player = client.player;
+        if (player == null || client.getCameraEntity() != player || !target.isAlive() || !target.isPickable()) return false;
+        HitResult current = player.raycastHitResult(1, player);
+        if (!(current instanceof EntityHitResult hit) || hit.getEntity() != target) return false;
+        double reach = player.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE);
+        return player.getEyePosition().distanceToSqr(hit.getLocation()) <= reach * reach;
+    }
 
     public static boolean matchesItemFilter(ItemStack stack, Option filter) {
         if (stack == null || stack.isEmpty()) return false;

@@ -85,26 +85,12 @@ def exampleExtensionJar = tasks.register('exampleExtensionJar', Jar) {
     from '../LICENSE'
 }
 
-sourceSets.create('cosmeticaExtension') {
-    java.srcDir '../extensions/cosmetica/src/main/java'
-    resources.srcDir '../extensions/cosmetica/src/main/resources'
-    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+processResources {
+    from('../extensions/cosmetica/src/main/resources') { include 'assets/**' }
+    from('../extensions/cosmetica/LICENSES') { into 'LICENSES/cosmetica' }
 }
 
-tasks.named('processCosmeticaExtensionResources') {
-    inputs.property 'version', project.version
-    filesMatching('META-INF/vibe-extension.json') { expand(version: project.version, vibeVersion: project.version) }
-}
-
-def cosmeticaExtensionJar = tasks.register('cosmeticaExtensionJar', Jar) {
-    group = 'build'
-    archiveBaseName = 'Vibe-Cosmetica-Fabric-26.4'
-    from sourceSets.cosmeticaExtension.output
-    from '../LICENSE'
-    from('../extensions/cosmetica/LICENSES') { into 'LICENSES' }
-}
-
-def bundled = files(exampleExtensionJar, cosmeticaExtensionJar)
+def bundled = files(exampleExtensionJar)
 tasks.named('assemble') { dependsOn bundled }
 if (project.hasProperty('vibeFreshRun')) {
     loom.runs.client.runDir "build/fresh-" + UUID.randomUUID()
@@ -117,8 +103,8 @@ tasks.named('runClient') {
 
 sourceSets.create('cosmeticaTest') {
     java.srcDir '../extensions/cosmetica/src/test/java'
-    compileClasspath += sourceSets.cosmeticaExtension.output + sourceSets.test.compileClasspath
-    runtimeClasspath += sourceSets.cosmeticaExtension.output + sourceSets.test.runtimeClasspath
+    compileClasspath += sourceSets.main.output + sourceSets.test.compileClasspath
+    runtimeClasspath += sourceSets.main.output + sourceSets.test.runtimeClasspath
 }
 def testCosmetica = tasks.register('testCosmetica', Test) {
     testClassesDirs = sourceSets.cosmeticaTest.output.classesDirs
@@ -129,9 +115,6 @@ tasks.named('check') { dependsOn testCosmetica }
 
 tasks.named('test') {
     systemProperty 'vibe.testVersion', project.version
-    dependsOn cosmeticaExtensionJar
-    inputs.file cosmeticaExtensionJar.flatMap { it.archiveFile }
-    systemProperty 'vibe.cosmeticaExtensionJar', cosmeticaExtensionJar.flatMap { it.archiveFile }.get().asFile
     dependsOn exampleExtensionJar
     inputs.file exampleExtensionJar.flatMap { it.archiveFile }
     systemProperty 'vibe.exampleExtensionJar', exampleExtensionJar.flatMap { it.archiveFile }.get().asFile
@@ -216,4 +199,7 @@ tasks.named('processGametestResources') {
 // Run the focused single-player and GUI regression checks on their own.
 if (project.hasProperty('inventorySmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.inventorySmoke=true') }
+}
+if (project.hasProperty('cosmeticsSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.cosmeticsSmoke=true') }
 }

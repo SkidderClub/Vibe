@@ -28,6 +28,10 @@ public final class ExtensionDescriptor {
         this.entrypoint = entrypoint;
     }
 
+    static ExtensionDescriptor builtin(String id, String name, String version, VibeExtension extension) {
+        return new ExtensionDescriptor(id, name, version, extension.getClass().getName());
+    }
+
     public static ExtensionDescriptor read(JarFile jar, String runningVibeVersion) throws IOException {
         JarEntry entry = jar.getJarEntry(PATH);
         if (entry == null) return null;

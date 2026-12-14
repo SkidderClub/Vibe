@@ -108,16 +108,16 @@ public final class ExtensionManagerTest {
         manager2.close();
     }
 
-    @Test public void bundledJarsLoadTogetherBeforeConfiguration() throws Exception {
+    @Test public void builtInCosmeticsAndExampleLoadBeforeConfiguration() throws Exception {
         var dir = temp.newFolder("bundled").toPath();
         var modules = new Modules();
         String key = "vibe.bundledExtensions";
         String prior = System.getProperty(key);
-        System.setProperty(key, System.getProperty("vibe.exampleExtensionJar") + java.io.File.pathSeparator
-                + System.getProperty("vibe.cosmeticaExtensionJar"));
+        System.setProperty(key, System.getProperty("vibe.exampleExtensionJar"));
         try (var manager = new ExtensionManager(dir, modules, System.getProperty("vibe.testVersion"))) {
+            manager.loadBuiltin("cosmetica", "Cosmetica", new dev.vibe.extension.cosmetica.CosmeticaExtension());
             manager.load();
-            assertEquals(List.of("vibe_example", "cosmetica"), manager.getLoaded().stream().map(e -> e.id).toList());
+            assertEquals(List.of("cosmetica", "vibe_example"), manager.getLoaded().stream().map(e -> e.id).toList());
             assertNotNull(manager.getService(dev.vibe.fabric.extension.AvatarLayer.class));
             assertNotNull(manager.getService(dev.vibe.fabric.extension.FriendProfileProvider.class));
             assertTrue(modules.all.stream().map(Modules.Module::name).toList().containsAll(

@@ -12,7 +12,7 @@ import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
-/** Assets live inside the extension JAR, outside the vanilla resource pack list. */
+/** Authored models and textures bundled with the client. */
 public final class CosmeticaCatalogService {
     private final Map<String, float[]> models = new HashMap<>();
     private final LinkedHashMap<String, Identifier> textures = new LinkedHashMap<>(128, .75f, true);
@@ -49,7 +49,7 @@ public final class CosmeticaCatalogService {
         });
     }
 
-    Identifier texture(CosmeticaAccessory item, boolean thumbnail, int frame) {
+    public Identifier texture(CosmeticaAccessory item, boolean thumbnail, int frame) {
         String id = safe(item.getId());
         return load((thumbnail ? "thumbnails/" : "render-textures/") + id, "textures/" + id,
                 frame, Math.max(1, item.getFrames()));

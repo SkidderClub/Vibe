@@ -113,6 +113,7 @@ public final class VibeFabric implements ClientModInitializer {
     @Override public void onInitializeClient() {
         dev.vibe.fabric.miniblox.FabricMiniblox.registerPayload();
         MODULES.waifu.load(FabricLoader.getInstance().getGameDir());
+        EXTENSIONS.loadBuiltin("cosmetica", "Cosmetica", new dev.vibe.extension.cosmetica.CosmeticaExtension());
         EXTENSIONS.load();
         FRIENDS.load();
         TARGETS.load();

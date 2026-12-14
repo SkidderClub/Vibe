@@ -27,6 +27,11 @@ final class WorldModulesMixin {
         @Inject(method = "createTitle", at = @At("HEAD"), cancellable = true)
         private void vibe$title(CallbackInfoReturnable<String> ci) { ci.setReturnValue(VIBE_TITLE); }
 
+        @Inject(method = "renderFrame", at = @At("HEAD"), cancellable = true)
+        private void vibe$screenshotFrame(boolean doTick, CallbackInfo ci) {
+            if (doTick && VibeFabric.MODULES.combat.network.holdingScreenshotFrame((Minecraft)(Object)this)) ci.cancel();
+        }
+
         @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method = "startAttack")
         private boolean vibe$toolAttack(Operation<Boolean> original) {
             return VibeFabric.MODULES.world.autoToolAndWater.withTool(() -> original.call());

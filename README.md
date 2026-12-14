@@ -84,9 +84,9 @@ For Forge development, use the [Legacy branch and its build guide](https://githu
 ## Checks
 
 Run `build.bat` on Windows or `./gradlew build` on Linux and macOS with Java 25.
-The build runs the core and Cosmetica tests and writes three JARs to `fabric/build/libs`.
+The build runs the core and Cosmetica tests and writes the client and Example JARs to `fabric/build/libs`.
 The development client loads both extensions from those files. In an installed client,
-put the core JAR in `mods` and the Example and Cosmetica JARs in `vibe/extensions-jar`.
+put the core JAR in `mods` and the optional Example JAR in `vibe/extensions-jar`. The client JAR includes Cosmetica.
 
 ## Project layout
 

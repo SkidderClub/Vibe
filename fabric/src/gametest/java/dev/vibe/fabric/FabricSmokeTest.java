@@ -46,6 +46,11 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitForScreen(VibeHome.class);
         context.waitTicks(6);
         context.takeScreenshot("vibe-home");
+        if (Boolean.getBoolean("vibe.cosmeticsSmoke")) {
+            cosmeticsEditor(context);
+            screenshotFrameHold(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.inventorySmoke")) {
             inventoryAndIndicators(context);
             return;
@@ -1579,6 +1584,75 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 throw new AssertionError("Chams must show both depth colors. Exposed pixels " + exposed + ", hidden pixels " + hidden);
         } catch (java.io.IOException error) {
             throw new java.io.UncheckedIOException(error);
+        }
+    }
+
+    private static void cosmeticsEditor(ClientGameTestContext context) {
+        var presets = VibeFabric.EXTENSIONS.getService(dev.vibe.cosmetic.CosmeticPresetManager.class);
+        if (presets == null) throw new AssertionError("Built-in cosmetics did not load");
+        context.runOnClient(c -> VibeFabric.MODULES.all.stream().filter(m -> m.name().equals("Cosmetics Editor"))
+                .findFirst().orElseThrow().enabled().set("On"));
+        context.waitForScreen(dev.vibe.fabric.screen.CosmeticsEditorScreen.class);
+        context.waitTicks(4);
+        context.takeScreenshot("vibe-legacy-cosmetics-browser");
+        cosmeticClick(context, 900, 490, 250, 150);
+        if (presets.getPresets().size() != 2) throw new AssertionError("Create preset card did not save a new preset");
+        context.waitTicks(5);
+        context.takeScreenshot("vibe-legacy-cosmetics-editor");
+        cosmeticClick(context, 1010, 575, 550, 120);
+        if (presets.getSelected().getAccessories().isEmpty()) throw new AssertionError("Catalog item did not equip");
+        cosmeticClick(context, 1010, 575, 300, 65);
+        context.waitTicks(5);
+        context.takeScreenshot("vibe-legacy-cosmetics-accessory");
+        boolean enabled = presets.getSelected().getAccessories().getFirst().isEnabled();
+        cosmeticClick(context, 680, 430, 50, 350);
+        if (presets.getSelected().getAccessories().getFirst().isEnabled() == enabled)
+            throw new AssertionError("Accessory settings did not save Enabled");
+        cosmeticClick(context, 680, 430, 410, 395);
+        cosmeticClick(context, 1010, 575, 150, 540);
+        context.waitForScreen(dev.vibe.fabric.screen.CosmeticsEditorScreen.class);
+        context.runOnClient(c -> c.gui.screen().onClose());
+    }
+
+    private static void cosmeticClick(ClientGameTestContext context, int width, int height, int x, int y) {
+        context.runOnClient(c -> {
+            var screen = c.gui.screen();
+            float scale = Math.min(1, Math.min((screen.width - 16f) / width, (screen.height - 20f) / height));
+            double mx = (screen.width - width * scale) / 2 + x * scale;
+            double my = (screen.height - height * scale) / 2 + y * scale;
+            if (!screen.mouseClicked(new MouseButtonEvent(mx, my, new MouseButtonInfo(1, 0)), false))
+                throw new AssertionError("Cosmetics click was not handled at " + x + ", " + y);
+        });
+    }
+
+    private static void screenshotFrameHold(ClientGameTestContext context) {
+        try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
+            context.waitFor(c -> c.player != null && c.level != null && c.gui.screen() == null, 300);
+            int before = context.computeOnClient(c -> {
+                var timing = VibeFabric.MODULES.combat.network;
+                var target = new RemotePlayer(c.level, new GameProfile(UUID.randomUUID(), "FramePreview"));
+                target.setId(264000);
+                target.setPos(c.player.position().add(0, 0, 3.8));
+                c.level.addEntity(target);
+                timing.tbMode.set("Screenshot");
+                timing.tbMaxSkips.set("2");
+                timing.tbRegen.set("2");
+                timing.tbCooldown.set("40");
+                timing.tbOnlyKillaura.set("Off");
+                timing.tickBase.enabled().set("On");
+                timing.tick(c);
+                if (!timing.holdingScreenshotFrame(c)) throw new AssertionError("Screenshot mode did not hold the frame");
+                if (VibeFabric.MODULES.world.effectiveTimerSpeed() != 1)
+                    throw new AssertionError("Screenshot mode changed the client tick rate");
+                return c.player.tickCount;
+            });
+            context.waitTicks(4);
+            context.runOnClient(c -> {
+                var timing = VibeFabric.MODULES.combat.network;
+                if (c.player.tickCount <= before || timing.holdingScreenshotFrame(c))
+                    throw new AssertionError("Screenshot mode did not resume normal presentation");
+                timing.tickBase.enabled().set("Off");
+            });
         }
     }
 

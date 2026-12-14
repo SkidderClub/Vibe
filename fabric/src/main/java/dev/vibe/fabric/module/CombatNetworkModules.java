@@ -73,6 +73,7 @@ public final class CombatNetworkModules {
     private Vec3 btServerPos;
     private double tickBalance;
     private int tbCooldownTicks;
+    private volatile long screenshotUntil;
     private int trBurstTicks;
     private long trLastMs;
 
@@ -102,9 +103,11 @@ public final class CombatNetworkModules {
             }
         }
 
-        // TickBase balance & burst
+        // Screenshot holds presentation briefly. Client ticks continue normally.
         if (!tickBase.active() || p == null || !p.isAlive() || client.gui.screen() != null) {
             tickBalance = 0;
+            tbCooldownTicks = 0;
+            screenshotUntil = 0;
             VibeFabric.MODULES.world.clearTimerOverride("tickbase");
         } else {
             tickBalance = Math.min(tbMaxBalance.number(), tickBalance + tbRegen.decimal());
@@ -116,9 +119,17 @@ public final class CombatNetworkModules {
                 LivingEntity target = CombatSupport.nearestTarget(client, tbRange.upper() + 1.0);
                 double dist = target == null ? Double.MAX_VALUE : CombatSupport.distanceToBox(p, target);
                 if (target != null && dist >= tbRange.lower() && dist <= tbRange.upper() && tickBalance >= tbMaxSkips.number()) {
-                    tickBalance -= tbMaxSkips.number();
-                    tbCooldownTicks = Math.max(2, tbCooldown.number() + tbPause.number());
-                    VibeFabric.MODULES.world.setTimerOverride("tickbase", 1.8);
+                    if (tbMode.selected("Screenshot")) {
+                        int ticks = Math.min(5, tbMaxSkips.number());
+                        tickBalance -= ticks;
+                        screenshotUntil = System.nanoTime() + ticks * 50_000_000L;
+                        tbCooldownTicks = ticks + Math.max(5, tbCooldown.number());
+                        VibeFabric.MODULES.world.clearTimerOverride("tickbase");
+                    } else {
+                        tickBalance -= tbMaxSkips.number();
+                        tbCooldownTicks = Math.max(2, tbCooldown.number() + tbPause.number());
+                        VibeFabric.MODULES.world.setTimerOverride("tickbase", 1.8);
+                    }
                 } else {
                     VibeFabric.MODULES.world.clearTimerOverride("tickbase");
                 }
@@ -148,6 +159,11 @@ public final class CombatNetworkModules {
                 }
             }
         }
+    }
+
+    public boolean holdingScreenshotFrame(Minecraft client) {
+        return screenshotUntil > System.nanoTime() && tickBase.active() && tbMode.selected("Screenshot")
+                && client.level != null && client.gui.screen() == null;
     }
 
     public void render(Minecraft client) {

@@ -182,7 +182,7 @@ public final class LeftClickerModule {
             schedule.reset();
             return;
         }
-        if (pointed != null && !pointed.isAlive()) {
+        if (pointed != null && !CombatSupport.hasCurrentAttackTarget(client, pointed)) {
             resetInput();
             return;
         }

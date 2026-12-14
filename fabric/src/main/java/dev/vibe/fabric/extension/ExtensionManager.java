@@ -54,12 +54,29 @@ public final class ExtensionManager implements AutoCloseable {
         return gameDirectory.resolve("vibe").resolve("extensions-jar");
     }
 
+    /** Registers an extension that ships as part of the client. */
+    public void loadBuiltin(String id, String name, VibeExtension extension) {
+        if (discovered || loaded.stream().anyMatch(descriptor -> descriptor.id.equals(id)))
+            throw new IllegalStateException("Built-in features must be registered before extension discovery");
+        var descriptor = ExtensionDescriptor.builtin(id, name, vibeVersion, extension);
+        var context = new ExtensionContext(this, descriptor, gameDirectory);
+        try {
+            extension.initialize(context);
+            contexts.add(context);
+            loaded.add(descriptor);
+            status.add(name + " built in");
+        } catch (Exception | LinkageError | AssertionError error) {
+            context.close();
+            report(id, "Initialization failed", error);
+        }
+    }
+
     public void load() {
         if (discovered) return;
         discovered = true;
         Path dir = extensionsDirectory();
         List<Path> jars = new ArrayList<>();
-        // Gradle supplies the two built artifacts directly. Leave user-installed files alone.
+        // Gradle supplies the example artifact directly. Leave user-installed files alone.
         for (String file : System.getProperty("vibe.bundledExtensions", "").split(java.io.File.pathSeparator))
             if (!file.isBlank()) jars.add(Path.of(file));
         int bundled = jars.size();
@@ -78,7 +95,7 @@ public final class ExtensionManager implements AutoCloseable {
         for (Path jar : jars) {
             try (JarFile archive = new JarFile(jar.toFile())) {
                 ExtensionDescriptor descriptor = ExtensionDescriptor.read(archive, vibeVersion);
-                if (descriptor == null) continue;
+                if (descriptor == null || loaded.stream().anyMatch(existing -> existing.id.equals(descriptor.id))) continue;
                 if (bundled != 0 && !jars.subList(0, bundled).contains(jar)
                         && jars.subList(0, bundled).stream().map(candidates::get).filter(java.util.Objects::nonNull)
                         .anyMatch(b -> b.id.equals(descriptor.id))) continue;
