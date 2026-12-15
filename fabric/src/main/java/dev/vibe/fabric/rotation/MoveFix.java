@@ -15,6 +15,7 @@ import net.minecraft.world.phys.Vec2;
 public final class MoveFix {
     public record Angles(float yaw, float pitch) { }
     private record Request(String owner, int priority, long expires, Angles angles) { }
+    private record Return(String owner, Angles angles) { }
     private record ForcedMove(String owner, float forward, float strafe, boolean jump, long expires) { }
 
     public static final int FALLBACK_PRIORITY = Integer.MIN_VALUE + 1;
@@ -22,7 +23,7 @@ public final class MoveFix {
     private static LocalPlayer player;
     private static Request request;
     private static ForcedMove forcedMove;
-    private static Angles returning;
+    private static Return returning;
     private static Angles previous;
     private static long tick;
     private static int backTicks;
@@ -52,16 +53,18 @@ public final class MoveFix {
     }
 
     public static void discardOwnedState(String owner) {
-        if (request != null && request.owner().equals(owner)) {
-            request = null;
-            returning = null;
-            backTicks = 0;
-        }
+        boolean ownsRequest = request != null && request.owner().equals(owner);
+        boolean ownsReturn = returning != null && returning.owner().equals(owner);
+        if (!ownsRequest && !ownsReturn) return;
+        request = null;
+        returning = null;
+        previous = null;
+        backTicks = 0;
     }
 
     public static void release(String owner) {
         if (request != null && request.owner().equals(owner)) {
-            returning = VibeFabric.MODULES.smoothReturn.on() ? request.angles() : null;
+            returning = VibeFabric.MODULES.smoothReturn.on() ? new Return(owner, request.angles()) : null;
             request = null;
             backTicks = 0;
         }
@@ -123,10 +126,11 @@ public final class MoveFix {
         float limit = speed * Math.min(1, ++backTicks / 3F);
         float sensitivity = client.options.sensitivity().get().floatValue();
         float step = MouseMath.step(sensitivity);
-        float yaw = MouseMath.angle(returning.yaw(), backCounts(RotationMath.difference(player.getYRot(), returning.yaw()), limit, step), sensitivity);
-        float pitch = MouseMath.pitch(returning.pitch(), backCounts(player.getXRot() - returning.pitch(), limit, step), sensitivity);
+        Angles from = returning.angles();
+        float yaw = MouseMath.angle(from.yaw(), backCounts(RotationMath.difference(player.getYRot(), from.yaw()), limit, step), sensitivity);
+        float pitch = MouseMath.pitch(from.pitch(), backCounts(player.getXRot() - from.pitch(), limit, step), sensitivity);
         if (Math.abs(RotationMath.difference(player.getYRot(), yaw)) + Math.abs(player.getXRot() - pitch) >= 1) {
-            returning = new Angles(yaw, pitch);
+            returning = new Return(returning.owner(), new Angles(yaw, pitch));
         } else {
             float turn = Math.round((yaw - player.getYRot()) / 360F) * 360F;
             if (turn != 0) {
@@ -147,7 +151,10 @@ public final class MoveFix {
         return Math.round(RotationMath.clamp(move, -limit, limit) / step);
     }
 
-    private static Angles active() { return request == null ? returning : request.angles(); }
+    private static Angles active() {
+        if (request != null) return request.angles();
+        return returning == null ? null : returning.angles();
+    }
 
     public static Angles angles(LocalPlayer source) {
         Angles angles = source == player && !source.isPassenger() ? active() : null;

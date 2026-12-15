@@ -203,3 +203,12 @@ if (project.hasProperty('inventorySmoke')) {
 if (project.hasProperty('cosmeticsSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.cosmeticsSmoke=true') }
 }
+if (project.hasProperty('hudProfilesSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.hudProfilesSmoke=true') }
+}
+if (project.hasProperty('menuShaderSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.menuShaderSmoke=true') }
+}
+if (project.hasProperty('defenseAndMiningSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.defenseAndMiningSmoke=true') }
+}

@@ -44,6 +44,11 @@ public final class GuiMove {
         return !(screen instanceof ChatScreen) || module.active() && allowCombatInChat.on();
     }
 
+    public boolean permitsAura(Screen screen) {
+        return screen == null || module.active()
+                && (screen instanceof ChatScreen ? allowCombatInChat.on() : allowKillaura.on() && allows(screen));
+    }
+
     private boolean allows(Screen screen) {
         if (screen == null || screen instanceof ChatScreen || screen instanceof AbstractSignEditScreen
                 || screen instanceof BookEditScreen || screen instanceof AbstractCommandBlockEditScreen) return false;

@@ -31,7 +31,14 @@ import org.lwjgl.system.MemoryStack;
 /** 1.8.9 menu presets rendered through Minecraft's backend-independent GUI pipeline. */
 public final class MenuBackdrops {
     private static final BindGroupLayout PARAMS = BindGroupLayout.builder().withUniform("Backdrop", UniformType.UNIFORM_BUFFER).build();
-    private static final Map<String, Preset> PRESETS = presets();
+    private static final Map<String, Background> PRESETS = Map.of(
+            "Prestige", new Background("prestige.frag", MenuPalette.OCEAN),
+            "Blue Fog", new Background("bluefog.frag", MenuPalette.OCEAN),
+            "Galaxy", new Background("galaxy.frag", MenuPalette.LAVENDER),
+            "Purple Water", new Background("purplewater.frag", MenuPalette.LAVENDER),
+            "Retrowave", new Background("retrowave.frag", MenuPalette.ROSE),
+            "Liquid Lava", new Background("liquid-lava.frag", MenuPalette.MINT),
+            "Bubbles", new Background("bubbles.frag", MenuPalette.AMBER));
     private static final long ORIGIN = System.nanoTime();
     private static final LinkedHashMap<String, Preset> FILE_PRESETS = new LinkedHashMap<>(16, .75f, true);
     private static final HashSet<String> FAILED = new HashSet<>();
@@ -42,31 +49,6 @@ public final class MenuBackdrops {
     private static long lastFrame;
 
     private MenuBackdrops() { }
-
-    private static Map<String, Preset> presets() {
-        Map<String, Preset> result = new LinkedHashMap<>();
-        add(result, "Prestige", "prestige", MenuPalette.OCEAN);
-        add(result, "Blue Fog", "bluefog", MenuPalette.OCEAN);
-        add(result, "Galaxy", "galaxy", MenuPalette.LAVENDER);
-        add(result, "Purple Water", "purplewater", MenuPalette.LAVENDER);
-        add(result, "Retrowave", "retrowave", MenuPalette.ROSE);
-        add(result, "Liquid Lava", "liquid-lava", MenuPalette.MINT);
-        add(result, "Bubbles", "bubbles", MenuPalette.AMBER);
-        return result;
-    }
-
-    private static void add(Map<String, Preset> presets, String label, String id, MenuPalette palette) {
-        RenderPipeline pipeline = RenderPipeline.builder()
-                .withLocation(Identifier.fromNamespaceAndPath("vibe", "menu/" + id))
-                .withVertexShader("core/screentriangle")
-                .withFragmentShader(Identifier.fromNamespaceAndPath("vibe", "menu/" + id))
-                .withColorTargetState(ColorTargetState.DEFAULT)
-                .withBindGroupLayout(PARAMS)
-                .withCull(false)
-                .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-                .build();
-        presets.put(label, new Preset(pipeline, palette, id + ".frag", null));
-    }
 
     static Glass.Theme theme() {
         MenuTheme current = preview == null ? FabricMenuThemes.active() : preview;
@@ -90,7 +72,7 @@ public final class MenuBackdrops {
         if (preview != null || FabricMenuThemes.active() != null) {
             return (preview == null ? FabricMenuThemes.active() : preview).palette().sample(System.currentTimeMillis()).accent;
         }
-        Preset preset = PRESETS.get(VibeFabric.MODULES.menuBackground.value());
+        var preset = PRESETS.get(VibeFabric.MODULES.menuBackground.value());
         int accent = legacyAccent(preset);
         String mode = VibeFabric.MODULES.menuColorMode.value();
         return "Solid".equals(mode) ? accent : MenuPalette.custom("", accent, MenuPalette.LAVENDER.accent, mode, 1)
@@ -103,7 +85,7 @@ public final class MenuBackdrops {
         return accent();
     }
 
-    private static int legacyAccent(Preset preset) {
+    private static int legacyAccent(Background preset) {
         var settings = VibeFabric.MODULES;
         MenuPalette base = switch (settings.menuColor.value()) {
             case "Ozean" -> MenuPalette.OCEAN;
@@ -122,22 +104,39 @@ public final class MenuBackdrops {
     static boolean draw(GuiGraphicsExtractor graphics, MenuTheme draft) {
         preview = draft;
         MenuTheme active = draft == null ? FabricMenuThemes.active() : draft;
-        Preset preset = active == null ? PRESETS.get(VibeFabric.MODULES.menuBackground.value())
-                : active.background ? preset(active.shader) : null;
-        if (preset == null || theme() != Glass.Theme.LAVALAMP) {
-            return fallback(graphics);
-        }
-        var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-        int bufferWidth = Math.max(1, Math.min(target.width / 4, 320));
-        int bufferHeight = Math.max(1, Math.round((float)target.height * bufferWidth / target.width));
+        var background = PRESETS.get(VibeFabric.MODULES.menuBackground.value());
+        String file = active == null ? background == null ? null : background.file() : active.background ? active.shader : null;
+        if (file == null || theme() != Glass.Theme.LAVALAMP) return fallback(graphics);
+        Preset preset = preset(file);
+        if (preset == null) return fallback(graphics);
+        var client = Minecraft.getInstance();
+        var target = client.gameRenderer.mainRenderTarget();
+        var window = client.getWindow();
+        int width = Math.max(1, window.getWidth()), height = Math.max(1, window.getHeight());
+        // Legacy's ambient shaders budget physical framebuffer pixels.
+        int budget = switch (file) {
+            case "prestige.frag" -> 110_000;
+            case "liquid-lava.frag" -> 160_000;
+            default -> 520_000;
+        };
+        double scale = Math.min(1, Math.sqrt(budget / ((double)width * height)));
+        int bufferWidth = Math.max(1, (int)Math.round(width * scale));
+        int bufferHeight = Math.max(1, (int)Math.round(height * scale));
         if (scene == null || scene.width != bufferWidth || scene.height != bufferHeight) {
             if (scene != null) scene.destroyBuffers();
             scene = new TextureTarget("Vibe menu backdrop", bufferWidth, bufferHeight, target.getColorTexture().getFormat(), null);
             lastPreset = null;
         }
         long now = System.nanoTime();
-        if (lastPreset != preset || now - lastFrame >= 33_333_333L) {
-            if (!render(preset, scene, target.width, target.height, (now - ORIGIN) / 1e9f, accent())) return fallback(graphics);
+        long interval = switch (file) {
+            case "prestige.frag" -> 66_000_000L;
+            case "liquid-lava.frag" -> 50_000_000L;
+            default -> 33_333_333L;
+        };
+        if (lastPreset != preset || now - lastFrame >= interval) {
+            float mouseX = (float)(client.mouseHandler.getScaledXPos(window) / graphics.guiWidth() * bufferWidth);
+            float mouseY = (float)(client.mouseHandler.getScaledYPos(window) / graphics.guiHeight() * bufferHeight);
+            if (!render(preset, scene, mouseX, mouseY, (now - ORIGIN) / 1e9f, accent())) return fallback(graphics);
             lastPreset = preset;
             lastFrame = now;
         }
@@ -155,20 +154,17 @@ public final class MenuBackdrops {
     }
 
     private static Preset preset(String name) {
-        for (var preset : PRESETS.values()) {
-            if (preset.file().equals(name)) return preset;
-        }
         if (FAILED.contains(name)) return null;
         var cached = FILE_PRESETS.get(name);
         if (cached != null) return cached;
         try {
             String source = LegacyShaderCatalog.fragment(name);
-            var id = Identifier.fromNamespaceAndPath("vibe", "menu/imported");
+            var id = Identifier.fromNamespaceAndPath("vibe", "menu/legacy/" + Integer.toUnsignedString(name.hashCode(), 16));
             var pipeline = RenderPipeline.builder().withLocation(id).withVertexShader("core/screentriangle")
                     .withFragmentShader(id).withColorTargetState(ColorTargetState.DEFAULT)
                     .withBindGroupLayout(PARAMS).withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
             var cache = new PipelineCache(RenderSystem.getPipelineBuilder(), LegacyShaderCatalog.sources(id, source));
-            cached = new Preset(pipeline, MenuPalette.OCEAN, name, cache);
+            cached = new Preset(pipeline, name, cache);
             FILE_PRESETS.put(name, cached);
             if (FILE_PRESETS.size() > 32) {
                 var eldest = FILE_PRESETS.pollFirstEntry().getValue();
@@ -182,21 +178,20 @@ public final class MenuBackdrops {
         }
     }
 
-    private static boolean render(Preset preset, TextureTarget buffer, int displayWidth, int displayHeight, float time, int accent) {
+    private static boolean render(Preset preset, TextureTarget buffer, float mouseX, float mouseY, float time, int accent) {
         if (FAILED.contains(preset.file())) return false;
         var device = RenderSystem.getDevice();
         var encoder = device.createCommandEncoder();
         try (var stack = MemoryStack.stackPush()) {
             var data = Std140Builder.onStack(stack, 48)
                     .putVec4(buffer.width, buffer.height, time, 0)
-                    .putVec4(displayWidth, displayHeight, 0, 0)
+                    .putVec4(mouseX, mouseY, 0, 0)
                     .putVec4((accent >>> 16 & 255) / 255f, (accent >>> 8 & 255) / 255f, (accent & 255) / 255f, 1).get();
             var uniform = encoder.transientMemory().uploadGpu(data, device.getDeviceInfo().limits().minUniformOffsetAlignment(),
                     GpuBuffer.USAGE_UNIFORM);
             try (var pass = encoder.createRenderPass(() -> "Vibe menu backdrop", RenderPassLayouts.COLOR_ONLY,
                     buffer.getColorTextureView(), new com.mojang.renderpearl.api.textures.GpuTextureView[0])) {
-                var pipeline = preset.cache() == null ? RenderSystem.getCompiledPipeline(preset.pipeline(), pass.activeSubpass())
-                        : preset.cache().get(preset.pipeline(), pass.activeSubpass());
+                var pipeline = preset.cache().get(preset.pipeline(), pass.activeSubpass());
                 if (pipeline == null) throw new IllegalStateException("The shader failed to compile.");
                 pass.setPipeline(pipeline);
                 pass.setUniform("Backdrop", uniform);
@@ -213,7 +208,7 @@ public final class MenuBackdrops {
         var preset = preset(item.shader);
         if (preset == null) return null;
         var buffer = new TextureTarget("Menu shader preview", 128, 72, GpuFormat.RGBA8_UNORM, null);
-        if (render(preset, buffer, 640, 360, 12, item.first)) return buffer;
+        if (render(preset, buffer, 0, 0, 12, item.first)) return buffer;
         buffer.destroyBuffers();
         return null;
     }
@@ -257,5 +252,6 @@ public final class MenuBackdrops {
         return true;
     }
 
-    private record Preset(RenderPipeline pipeline, MenuPalette palette, String file, PipelineCache cache) { }
+    private record Background(String file, MenuPalette palette) { }
+    private record Preset(RenderPipeline pipeline, String file, PipelineCache cache) { }
 }

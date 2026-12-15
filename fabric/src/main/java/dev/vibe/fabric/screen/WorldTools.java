@@ -4,6 +4,8 @@ import dev.vibe.fabric.VibeFabric;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -46,8 +48,7 @@ public final class WorldTools {
         var font = Minecraft.getInstance().font;
         int left = screen.width, top = screen.height, right = 0, bottom = 0;
         for (var child : screen.children()) {
-            if (!(child instanceof AbstractWidget button) || !button.isVisible() || button instanceof Glass.Control
-                    || button.getWidth() <= button.getHeight() + 6) continue;
+            if (!(child instanceof AbstractButton button) || !isPauseButton(button)) continue;
             left = Math.min(left, button.getX());
             right = Math.max(right, button.getRight());
             top = Math.min(top, button.getY());
@@ -61,6 +62,7 @@ public final class WorldTools {
         }
         for (var child : screen.children()) {
             if (!(child instanceof AbstractWidget button) || !button.isVisible()) continue;
+            if (button instanceof StringWidget) continue;
             if (button instanceof net.minecraft.client.gui.components.Button && button.getWidth() > button.getHeight() + 6) {
                 boolean hot = button.isMouseOver(g.mouseX(), g.mouseY()) || button.isFocused();
                 Glass.buttonFace(g, font, Glass.Theme.LAVALAMP, button.getX(), button.getY(),
@@ -68,6 +70,21 @@ public final class WorldTools {
                         hot ? 1 : 0, false, button.active);
             } else button.extractRenderState(g);
         }
+    }
+
+    public static void centerPauseButtons(Screen screen) {
+        var buttons = screen.children().stream().filter(AbstractButton.class::isInstance)
+                .map(AbstractButton.class::cast).filter(WorldTools::isPauseButton).toList();
+        if (buttons.isEmpty()) return;
+        int top = buttons.stream().mapToInt(AbstractButton::getY).min().orElseThrow();
+        int bottom = buttons.stream().mapToInt(AbstractButton::getBottom).max().orElseThrow();
+        int offset = (screen.height - (bottom + top - 18)) / 2;
+        offset = Math.max(34 - top, Math.min(offset, screen.height - bottom - 16));
+        for (AbstractButton button : buttons) button.setY(button.getY() + offset);
+    }
+
+    private static boolean isPauseButton(AbstractButton button) {
+        return button.isVisible() && !(button instanceof Glass.Control);
     }
 
     public static AbstractWidget reconnect(int width) {

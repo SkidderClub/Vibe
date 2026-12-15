@@ -89,12 +89,16 @@ final class WorldModulesMixin {
             }
             if (client.gui.screen() != null || client.player == null || !clicker.module.active())
                 clicker.resetInput();
+            if (client.gui.screen() != null || client.player == null)
+                VibeFabric.MODULES.world.interactAura.tick(client, true);
         }
 
         @Inject(method = "tick", at = @At(value = "INVOKE",
                 target = "Lnet/minecraft/client/Minecraft;handleKeybinds()V", shift = At.Shift.AFTER))
         private void vibe$assistAttackInput(CallbackInfo ci) {
-            VibeFabric.MODULES.combat.leftClicker.tick((Minecraft)(Object)this);
+            var client = (Minecraft)(Object)this;
+            VibeFabric.MODULES.combat.leftClicker.tick(client);
+            VibeFabric.MODULES.world.interactAura.tick(client, rightClickDelay > 0);
         }
 
         @ModifyArg(method = "handleKeybinds", at = @At(value = "INVOKE",

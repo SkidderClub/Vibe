@@ -22,6 +22,55 @@ public class ClientSettingsTest {
 
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
+    @Test public void hudProfileRestoresOnlyHudAndArrayVisibility() throws Exception {
+        var directory = temporary.getRoot().toPath();
+        var modules = new Modules();
+        var hud = new dev.vibe.fabric.screen.HudLayout(modules.client);
+        var store = new ClientSettings(directory, hud);
+        var layout = new java.util.Properties();
+        layout.setProperty("hud.custom_chat.shown", "On");
+        layout.setProperty("hud.custom_chat.x", "36");
+        layout.setProperty("hud.custom_chat.scale", "115");
+        hud.load(layout);
+        modules.toggleArrayVisibility(modules.sprint);
+        modules.client.glassOpacity.set("0.8");
+        store.saveProfile(modules, "Survival");
+        store.saveHudProfile(modules, "Mining");
+
+        layout.setProperty("hud.custom_chat.shown", "Off");
+        layout.setProperty("hud.custom_chat.x", "12");
+        layout.setProperty("hud.custom_chat.scale", "80");
+        hud.load(layout);
+        modules.toggleArrayVisibility(modules.sprint);
+        modules.sprint.enabled().set("On");
+        modules.client.glassOpacity.set("0.4");
+        modules.theme.set("PacketV3");
+        store.loadHudProfile(modules, "mining");
+
+        assertTrue(hud.chat.enabled());
+        assertEquals(36, hud.toJson().getAsJsonObject("hud.custom_chat").get("x").getAsInt());
+        assertEquals(1.15, hud.chat.scale(), .001);
+        assertFalse(modules.arrayVisible(modules.sprint));
+        assertEquals(.8, modules.client.glassOpacity.decimal(), .001);
+        assertEquals("PacketV3", modules.theme.value());
+        assertTrue(modules.sprint.active());
+        assertEquals("Survival", store.activeName());
+        assertEquals(java.util.List.of("Survival"), store.profiles());
+        assertTrue(store.renameHudProfile("Mining", "Builder"));
+        assertEquals(java.util.List.of("Builder"), store.hudProfiles());
+        store.deleteHudProfile("Builder");
+        assertTrue(store.hudProfiles().isEmpty());
+    }
+
+    @Test public void leftClickerReachSupportsHundredthBlockSteps() {
+        var clicker = new Modules().combat.leftClicker;
+        var result = dev.vibe.fabric.command.FabricSettingCommands.apply(clicker.module, "HitReach Median 2.98");
+        assertTrue(result.changed());
+        assertEquals(2.98, clicker.reachMedian.decimal(), .0001);
+        clicker.reachMedian.adjust(-1);
+        assertEquals(2.97, clicker.reachMedian.decimal(), .0001);
+    }
+
     @Test public void restoresOnlyRegisteredSettingsWithValidatedValues() throws Exception {
         var directory = temporary.getRoot().toPath();
         var store = new ClientSettings(directory, new dev.vibe.fabric.screen.HudLayout());

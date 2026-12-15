@@ -79,7 +79,7 @@ public final class CosmeticPresetManager {
     private CosmeticPreset fromJson(JsonObject object) {
         String id = string(object, "id", null); if (id == null || id.trim().isEmpty()) return null;
         CosmeticPreset preset = new CosmeticPreset(id, string(object, "name", "Preset"));
-        preset.setSkinName(string(object, "skin", "xHeist_")); preset.setOnlyThirdPerson(bool(object, "onlyThirdPerson"));
+        preset.setSkinName(string(object, "skin", "")); preset.setOnlyThirdPerson(bool(object, "onlyThirdPerson"));
         if (object.has("accessories") && object.get("accessories").isJsonArray()) {
             for (JsonElement item : object.getAsJsonArray("accessories")) if (item.isJsonObject()) {
                 CosmeticaAccessory accessory = CosmeticaAccessory.fromJson(item.getAsJsonObject()); if (accessory != null) preset.equip(accessory);

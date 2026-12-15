@@ -39,6 +39,7 @@ public final class WorldModules {
     public final BedModules bed = new BedModules();
     public final InventoryAutomationModules inventory = new InventoryAutomationModules();
     public final NoteBotModule noteBot = new NoteBotModule();
+    public final InteractAura interactAura = new InteractAura();
 
     private LocalPlayer respawnPlayer;
     private ClientLevel respawnWorld;

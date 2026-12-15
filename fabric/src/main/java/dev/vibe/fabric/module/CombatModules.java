@@ -43,6 +43,11 @@ public final class CombatModules {
         return killAura.module.active() || aiAura.active();
     }
 
+    boolean auraHasTarget() {
+        return killAura.module.active() && killAura.target() != null
+                || aiAura.active() && aiAura.target() != null;
+    }
+
     public LivingEntity currentTarget() {
         if (killAura.module.active() && killAura.target() != null) return killAura.target();
         if (aiAura.active() && aiAura.target() != null) return aiAura.target();

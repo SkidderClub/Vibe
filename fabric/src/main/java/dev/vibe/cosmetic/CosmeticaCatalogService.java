@@ -69,17 +69,17 @@ public final class CosmeticaCatalogService {
                 int h = Math.max(1, image.getHeight() / frames);
                 try (var part = new NativeImage(image.getWidth(), h, false)) {
                     image.copyRect(part, 0, h * frame, 0, 0, image.getWidth(), h, false, false);
-                    upload(id, part);
+                    upload(id, part, path.startsWith("thumbnails/"));
                 }
-            } else upload(id, image);
+            } else upload(id, image, path.startsWith("thumbnails/"));
             textures.put(key, id);
             if (textures.size() > 192) Minecraft.getInstance().getTextureManager().release(textures.pollFirstEntry().getValue());
             return id;
         } catch (IOException ex) { return null; }
     }
 
-    private static void upload(Identifier id, NativeImage image) {
-        var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+    private static void upload(Identifier id, NativeImage image, boolean thumbnail) {
+        var sampler = RenderSystem.getSamplerCache().getClampToEdge(thumbnail ? FilterMode.LINEAR : FilterMode.NEAREST);
         var texture = TextureResources.from2dImage(id::toString, image, sampler);
         Minecraft.getInstance().getTextureManager().registerProvider(id, new ExternalTextureProvider(texture));
     }

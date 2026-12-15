@@ -108,15 +108,15 @@ public final class SkeletalRenderer {
         if (figures.isEmpty() || !main.hasDepth()) return;
         for (var figure : figures) try (var stack = MemoryStack.stackPush()) {
             int c = figure.color;
-            var data = Std140Builder.onStack(stack, 64 + 32 + 9 * 32)
-                    .putMat4f(new org.joml.Matrix4f(camera.projectionMatrix).mul(camera.viewRotationMatrix))
+            var data = Std140Builder.onStack(stack, 64 + 32 + BONES.length * 32)
+                    .putMat4f(WorldProjection.view(camera))
                     .putVec4(main.width, main.height, figure.width, figure.border ? 1 : 0)
                     .putVec4((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, (c >>> 24) / 255f);
             for (var pair : BONES) for (int i : pair) {
                 var point = figure.joints[i].subtract(camera.pos);
                 data.putVec4((float)point.x, (float)point.y, (float)point.z, figure.walls ? 1 : 0);
             }
-            ImpactRenderer.skeleton(main, data, BONES.length * 6);
+            ImpactRenderer.skeleton(main, data, BONES.length * 6 * (figure.border ? 2 : 1));
         }
         figures.clear();
     }

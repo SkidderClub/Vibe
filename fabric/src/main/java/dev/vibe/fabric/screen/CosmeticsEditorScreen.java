@@ -144,7 +144,7 @@ public final class CosmeticsEditorScreen extends CosmeticScreen {
             panel(g, 14, 30, 250, 531, "Preset preview");
             label(g, "Preset name", 22, 54, SkeetToolPaint.MUTED);
             input(g, 20, 67, 232, 22);
-            label(g, "Skin (fallback: xHeist_)", 22, 101, SkeetToolPaint.MUTED);
+            label(g, "Skin (blank uses player skin)", 22, 101, SkeetToolPaint.MUTED);
             input(g, 20, 114, 232, 22);
             panel(g, 26, 154, 226, 218, "Skin preview");
             preview(g, preset, 26, 171, 226, 190, 66);
@@ -439,7 +439,10 @@ abstract class CosmeticScreen extends Screen {
     void preview(GuiGraphicsExtractor g, CosmeticPreset preset, int x, int y, int w, int h, int zoom) {
         var state = new OutfitRenderer.Preview(preset);
         state.entityType = EntityTypes.PLAYER;
-        state.skin = renderer.appearance(preset, DefaultPlayerSkin.getDefaultSkin(), false);
+        var local = minecraft.player;
+        var connection = minecraft.getConnection();
+        var info = local == null || connection == null ? null : connection.getPlayerInfo(local.getUUID());
+        state.skin = renderer.appearance(preset, info == null ? DefaultPlayerSkin.getDefaultSkin() : info.getSkin(), false);
         state.boundingBoxHeight = 1.8f;
         state.boundingBoxWidth = .6f;
         state.eyeHeight = 1.62f;

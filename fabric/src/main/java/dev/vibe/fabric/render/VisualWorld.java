@@ -1,7 +1,6 @@
 package dev.vibe.fabric.render;
 
 import dev.vibe.fabric.VibeFabric;
-import dev.vibe.fabric.mixin.DestroyProgressAccess;
 import dev.vibe.fabric.module.VisualModules;
 import dev.vibe.fabric.module.BlockPalette;
 import dev.vibe.fabric.module.VisualModules.Paint;
@@ -122,7 +121,8 @@ public final class VisualWorld {
     public void submit(LevelSubmitContext context) {
         var client = Minecraft.getInstance();
         if (client.player == null || client.level == null || world != client.level) return;
-        if (!(OPTIONS.blockOverlay.module.active() || OPTIONS.bedEsp.module.active() || OPTIONS.blocks.active()
+        var defender = VibeFabric.MODULES.world.bed;
+        if (!(OPTIONS.blockOverlay.module.active() || OPTIONS.bedEsp.module.active() || defender.bedDefender.active() || OPTIONS.blocks.active()
                 || OPTIONS.collisions.active() || OPTIONS.blockChange.active() || OPTIONS.tntEsp.active()
                 || OPTIONS.targetEsp.active() || OPTIONS.trajectories.active() || OPTIONS.movementPredictor.active()
                 || OPTIONS.blockDebris.active() || OPTIONS.path.active() || OPTIONS.breakProgress.active())) return;
@@ -130,6 +130,7 @@ public final class VisualWorld {
             if (OPTIONS.blockOverlay.module.active() && client.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK)
                 BlockOverlay.draw(client, hit.getBlockPos(), OPTIONS.blockOverlay);
             if (OPTIONS.bedEsp.module.active()) beds.draw(client);
+            if (defender.bedDefender.active()) BedDefensePreview.world(context, defender.defensePreview(client.level));
             if (OPTIONS.blocks.active()) {
                 var rules = palette.rules(OPTIONS.blockStyles.value());
                 var paint = OPTIONS.blockEsp;
@@ -240,12 +241,11 @@ public final class VisualWorld {
     }
 
     private void mining(Minecraft client) {
-        if (client.gameMode == null || !client.gameMode.isDestroying()) return;
+        var attempt = MiningVisuals.active(client);
+        if (attempt == null || attempt.progress() <= 0) return;
         var settings = OPTIONS.breaking;
-        var controller = (DestroyProgressAccess)client.gameMode;
-        var pos = controller.vibe$destroyBlockPos();
-        float value = controller.vibe$progress();
-        if (pos == null || value <= 0) return;
+        var pos = attempt.pos();
+        float value = attempt.progress();
         boolean bed = VibeFabric.MODULES.world.bed.breakProgress(client) >= 0;
         if (!(bed ? settings.showBedAura : settings.showManual).isEnabled()) return;
         String label = switch (settings.mode.getValue()) {
@@ -258,8 +258,10 @@ public final class VisualWorld {
             default -> (int)(100 * value) + "%";
         };
         int color = settings.fadeIn.isEnabled() ? (Math.clamp((int)(255 * value), 10, 255) << 24) | 0xffffff : -1;
+        // The gizmo renderer divides its scale by 16 before drawing the font.
+        float scale = 16 * .02266667f * settings.textScale.getFloat() / 100;
         Gizmos.billboardText(label, Vec3.atCenterOf(pos), TextGizmo.Style.forColorAndCentered(color)
-                .withScale(.02266667f)).setAlwaysOnTop();
+                .withScale(scale)).setAlwaysOnTop();
     }
 
     private List<Vec3> simulatePlayer(Minecraft client) {

@@ -6,9 +6,14 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.render.WorldProjection;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.util.Mth;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
@@ -18,6 +23,9 @@ import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
 @Mixin(GameRenderer.class)
 abstract class GameRendererMixin {
+    @Shadow private void bobHurt(CameraRenderState camera, PoseStack pose) { throw new AssertionError(); }
+    @Shadow private void bobView(CameraRenderState camera, PoseStack pose) { throw new AssertionError(); }
+
     @org.spongepowered.asm.mixin.Unique
     private final dev.vibe.fabric.render.WorldPostEffects vibe$worldEffects = new dev.vibe.fabric.render.WorldPostEffects();
     @org.spongepowered.asm.mixin.Unique
@@ -30,6 +38,29 @@ abstract class GameRendererMixin {
 
     @Inject(method = "renderLevel", at = @At("HEAD"))
     private void vibe$beginChunkFrame(CallbackInfo ci) { dev.vibe.fabric.render.ChunkMotion.frame(); }
+
+    @Inject(method = "extract", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/Gui;extractRenderState(Lnet/minecraft/client/DeltaTracker;ZZ)V"))
+    private void vibe$extractSceneProjection(CallbackInfo ci) {
+        var state = ((GameRenderer)(Object)this).gameRenderState();
+        if (!state.shouldRenderLevel) return;
+        var camera = state.levelRenderState.cameraRenderState;
+        var pose = new PoseStack();
+        bobHurt(camera, pose);
+        if (state.optionsRenderState.bobView) bobView(camera, pose);
+        var projection = new Matrix4f(camera.projectionMatrix).mul(pose.last().pose());
+        // GUI extraction happens before renderLevel applies its portal and nausea transform.
+        var player = state.levelRenderState.playerRenderState;
+        float scale = state.optionsRenderState.screenEffectScale;
+        float intensity = Math.max(player.portalEffectIntensity, player.nauseaEffectIntensity) * scale * scale;
+        if (intensity > 0) {
+            float stretch = 5 / (intensity * intensity + 5) - intensity * .04f;
+            var axis = new Vector3f(0, Mth.SQRT_OF_TWO / 2, Mth.SQRT_OF_TWO / 2);
+            float angle = player.spinningEffectAngle * Mth.DEG_TO_RAD;
+            projection.rotate(angle, axis).scale(1 / (stretch * stretch), 1, 1).rotate(-angle, axis);
+        }
+        WorldProjection.capture(camera, projection);
+    }
 
     // Tell LevelRenderer that a post effect needs the scene depth. Otherwise even a
     // single always-on-top gizmo clears it to zero before renderLevel returns.

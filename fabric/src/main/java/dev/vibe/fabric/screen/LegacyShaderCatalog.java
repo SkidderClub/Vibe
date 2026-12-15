@@ -28,6 +28,9 @@ final class LegacyShaderCatalog {
     private static final Pattern UNIFORM = Pattern.compile("\\buniform\\s+(float|vec[234]|sampler2D)\\s+(\\w+)\\s*;");
     private static final Pattern OUTPUT = Pattern.compile("(?m)^\\s*(?:layout\\s*\\(.*?\\)\\s*)?out\\s+vec4\\s+(\\w+)\\s*;");
     private static final Pattern MAIN = Pattern.compile("\\bvoid\\s+main\\s*\\(");
+    private static final Pattern SURFACE = Pattern.compile("\\bvarying\\s+vec2\\s+surfacePosition\\s*;");
+    private static final Pattern COMMENTS = Pattern.compile("/\\*[\\s\\S]*?\\*/|//[^\\r\\n]*");
+    private static final Pattern TANH = Pattern.compile("\\bfloat\\s+tanh\\s*\\(");
     private static final List<String> BUNDLED = bundled();
     private static final Identifier TRIANGLE = Identifier.withDefaultNamespace("core/screentriangle");
     private static ResourceManager includeResources;
@@ -105,9 +108,11 @@ final class LegacyShaderCatalog {
     }
 
     static String adapt(String source) {
+        source = COMMENTS.matcher(source).replaceAll(comment -> " " + comment.group().replaceAll("[^\\r\\n]", ""));
         source = source.replaceAll("(?m)^[ \\t]*#(?:version|extension)[^\\r\\n]*", "");
+        if (TANH.matcher(source).find()) source = source.replaceAll("\\btanh\\b", "vibeLegacyTanh");
         var declarations = new StringBuilder();
-        var assignments = new StringBuilder();
+        var assignments = new StringBuilder("void vibeInitUniforms() {\n");
         Matcher variables = UNIFORM.matcher(source);
         while (variables.find()) {
             String type = variables.group(1), name = variables.group(2);
@@ -119,9 +124,10 @@ final class LegacyShaderCatalog {
             declarations.append(type).append(' ').append(name).append(";\n");
             String expression = switch (name) {
                 case "time", "iTime" -> "TargetSizeTime.z";
-                case "resolution" -> "max(DisplaySize.xy, vec2(1.0))";
-                case "iResolution" -> type.equals("vec3") ? "vec3(DisplaySize.xy, 1.0)" : "DisplaySize.xy";
-                case "mouse" -> "vec2(0.5)";
+                case "resolution" -> "TargetSizeTime.xy";
+                case "iResolution" -> type.equals("vec3") ? "vec3(TargetSizeTime.xy, 1.0)" : "TargetSizeTime.xy";
+                case "mouse" -> "Pointer.xy";
+                case "iMouse" -> type.equals("vec4") ? "Pointer" : "Pointer.xy";
                 case "themeAccent" -> "Accent.rgb";
                 case "themeBackground" -> "vec3(0.022, 0.033, 0.057)";
                 default -> type + "(0)";
@@ -129,6 +135,11 @@ final class LegacyShaderCatalog {
             assignments.append(name).append(" = ").append(expression).append(";\n");
         }
         source = UNIFORM.matcher(source).replaceAll("");
+        var surface = SURFACE.matcher(source);
+        if (surface.find()) {
+            source = surface.replaceAll("");
+            declarations.append("#define surfacePosition (vibeCoords().xy / TargetSizeTime.xy * 2.0 - 1.0)\n");
+        }
         Matcher output = OUTPUT.matcher(source);
         if (output.find()) {
             String name = output.group(1);
@@ -139,17 +150,17 @@ final class LegacyShaderCatalog {
         if (hasMain) source = MAIN.matcher(source).replaceFirst("void vibeLegacyMain(");
         else {
             provideAlias(source, declarations, "iTime", "TargetSizeTime.z");
-            provideAlias(source, declarations, "iResolution", "vec3(DisplaySize.xy, 1.0)");
-            provideAlias(source, declarations, "iMouse", "vec4(0.0)");
+            provideAlias(source, declarations, "iResolution", "vec3(TargetSizeTime.xy, 1.0)");
+            provideAlias(source, declarations, "iMouse", "Pointer");
         }
         return """
                 #version 330
                 #extension GL_ARB_separate_shader_objects : require
-                layout(std140) uniform Backdrop { vec4 TargetSizeTime; vec4 DisplaySize; vec4 Accent; };
+                layout(std140) uniform Backdrop { vec4 TargetSizeTime; vec4 Pointer; vec4 Accent; };
                 layout(location = 0) out vec4 vibeColor;
-                vec4 vibeCoords() { return vec4(gl_FragCoord.xy * DisplaySize.xy / TargetSizeTime.xy, gl_FragCoord.zw); }
+                vec4 vibeCoords() { return gl_FragCoord; }
                 vec4 vibeEmptyTexture(vec2 uv) { return vec4(0.0, 0.0, 0.0, 1.0); }
-                """ + declarations + source + "\nvoid main() {\n" + assignments
+                """ + declarations + assignments + "}\n" + source + "\nvoid main() {\nvibeInitUniforms();\n"
                 + (hasMain ? "vibeLegacyMain();" : "mainImage(vibeColor, vibeCoords().xy);") + "\n}\n";
     }
 

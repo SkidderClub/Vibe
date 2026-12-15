@@ -49,6 +49,7 @@ public final class HudEditor extends Screen {
     private long changedAt;
     private int startX, startY, startScale, startWidth, startHeight, resizeAxis;
     private int guideX = -1, guideY = -1;
+    private Option arrayModules;
 
     public HudEditor(Screen parent) {
         super(Component.literal("HUD Editor"));
@@ -61,6 +62,8 @@ public final class HudEditor extends Screen {
         colorPicker = null;
         layout();
         button(window.right() - 62, window.y + (compact ? 10 : 15), 48, 24, "Close", "Close", false, this::onClose);
+        button(window.right() - 147, window.y + (compact ? 10 : 15), 79, 24, "HUD Profiles", "HUD Profiles", false,
+                () -> minecraft.gui.setScreen(ToolScreen.hudProfilesScreen(this)));
         listLimit = Math.max(0, hud.elements.size() * rowSize - 4 - elements.h);
         listScroll = Math.clamp(listScroll, 0, listLimit);
         for (int i = 0; i < hud.elements.size(); i++) {
@@ -160,6 +163,10 @@ public final class HudEditor extends Screen {
     private void addOptions() {
         int top = settingsViewport.y;
         var options = hud.inspectorOptions(selected, VibeFabric.MODULES.client);
+        if (selected == hud.array.element) {
+            options = new java.util.ArrayList<>(options);
+            options.add(1, arrayModuleOption());
+        }
         int cards = controlsInStage ? 0 : (CONTROL + 4) * (hasThemes() ? 2 : 1);
         int height = cards + options.stream().mapToInt(option -> optionHeight(option) + GAP
                 + (option == expandedColor ? PICKER : 0)
@@ -207,6 +214,25 @@ public final class HudEditor extends Screen {
             }
             y += GAP;
         }
+    }
+
+    private Option arrayModuleOption() {
+        var modules = VibeFabric.MODULES;
+        var selectable = modules.all.stream().filter(module -> !module.alwaysEnabled())
+                .sorted(java.util.Comparator.comparing(dev.vibe.fabric.module.Modules.Module::name, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+        var names = selectable.stream().map(dev.vibe.fabric.module.Modules.Module::name).toList();
+        var visible = selectable.stream().filter(modules::arrayVisible).map(dev.vibe.fabric.module.Modules.Module::name).toList();
+        if (arrayModules == null || !arrayModules.choices().equals(names)) {
+            expandedMulti.remove(arrayModules);
+            arrayModules = Option.multi("ArrayList Modules", names, visible);
+            arrayModules.onChange(ignored -> {
+                for (var module : selectable) {
+                    if (modules.arrayVisible(module) != arrayModules.selected(module.name())) modules.toggleArrayVisibility(module);
+                }
+            });
+        } else arrayModules.set(String.join(",", visible));
+        return arrayModules;
     }
 
     private boolean expanded(Option option) {
@@ -385,8 +411,10 @@ public final class HudEditor extends Screen {
                 if (element == hud.containers.element ? selected == element : element.enabled())
                     element.draw(g, elementLeft(element), elementTop(element), true, previewScale);
             }
-            if (guideX >= 0) fill(g, canvas.x + Math.round(guideX * previewScale), canvas.y, 1, canvas.h, accent);
-            if (guideY >= 0) fill(g, canvas.x, canvas.y + Math.round(guideY * previewScale), canvas.w, 1, accent);
+            fill(g, canvas.x + canvas.w / 2, canvas.y, 1, canvas.h, 0x286b9ca7);
+            fill(g, canvas.x, canvas.y + canvas.h / 2, canvas.w, 1, 0x286b9ca7);
+            if (guideX >= 0) fill(g, Math.min(canvas.right() - 1, canvas.x + Math.round(guideX * previewScale)), canvas.y, 1, canvas.h, accent);
+            if (guideY >= 0) fill(g, canvas.x, Math.min(canvas.bottom() - 1, canvas.y + Math.round(guideY * previewScale)), canvas.w, 1, accent);
             if (selected == hud.containers.element || !selected.enabled()) return;
             Area bounds = bounds(selected);
             fill(g, bounds.x, bounds.y, bounds.w, 1, accent);
@@ -546,27 +574,35 @@ public final class HudEditor extends Screen {
     }
 
     private void moveElement(int x, int y) {
-        guideX = nearestGuide(x, dragging.width(), width);
-        guideY = nearestGuide(y, dragging.height(), height);
-        dragging.moveTo(snapped(x, dragging.width(), guideX), snapped(y, dragging.height(), guideY), width, height);
+        Snap horizontal = nearestGuide(x, dragging.width(), true);
+        Snap vertical = nearestGuide(y, dragging.height(), false);
+        guideX = horizontal.guide;
+        guideY = vertical.guide;
+        dragging.moveTo(x + horizontal.delta, y + vertical.delta, width, height);
     }
 
-    private static int nearestGuide(int position, int size, int viewport) {
-        int target = -1, error = 6;
-        for (int guide : new int[]{0, viewport / 2, viewport}) for (int edge : new int[]{position, position + size / 2, position + size}) {
-            if (Math.abs(guide - edge) >= error) continue;
-            error = Math.abs(guide - edge);
-            target = guide;
+    private Snap nearestGuide(int position, int size, boolean horizontal) {
+        int viewport = horizontal ? width : height;
+        Snap best = new Snap(-1, 0);
+        best = align(best, position, size, 0, viewport);
+        for (Element other : hud.elements) {
+            if (other == dragging || !other.enabled() || other == hud.containers.element) continue;
+            best = align(best, position, size, horizontal ? other.x(width) : other.y(height),
+                    horizontal ? other.width() : other.height());
         }
-        return target;
+        return best;
     }
 
-    private static int snapped(int position, int size, int guide) {
-        if (guide < 0) return position;
-        int offset = Math.clamp(Math.round((guide - position) / (float)Math.max(1, size) * 2), 0, 2);
-        return guide - size * offset / 2;
+    private static Snap align(Snap best, int position, int size, int target, int targetSize) {
+        for (int guide : new int[]{target, target + targetSize / 2, target + targetSize})
+            for (int point : new int[]{position, position + size / 2, position + size}) {
+                int delta = guide - point;
+                if (Math.abs(delta) < (best.guide < 0 ? 6 : Math.abs(best.delta))) best = new Snap(guide, delta);
+            }
+        return best;
     }
 
+    private record Snap(int guide, int delta) { }
     @Override public boolean mouseReleased(MouseButtonEvent event) {
         if (scrollDrag != null) {
             scrollDrag = null;

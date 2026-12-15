@@ -148,7 +148,7 @@ public final class Modules {
             combat.projectiles.projectileDodge, combat.critAndReset.criticals, world.autoToolAndWater.autoWater, movement.targetStrafe.module,
             visuals.aspectRatio, combat.projectiles.pearlCatcher, visuals.beverage, visuals.movementPredictor, visuals.collisions, visuals.glint,
             visuals.blockDebris, movement.step.module, world.noEscMenu, world.timer, movement.antiVoid.module,
-            movement.reverseStep, movement.parkour, fastLadder, autoFish.module,
+            movement.reverseStep, movement.parkour, fastLadder, autoFish.module, world.interactAura.module,
             meme.bobblehead, bigbrain, pets.module, hypixel.module, rewoundPit.module, gta7, gta8.module, battlefront, slots, phone.module, girlfriend.module,
             players.module, espEditor, visuals.targetEsp, visuals.arrows,
             visuals.path, items.module, visuals.tntEsp, visuals.hitmarker, visuals.killEffects, visuals.motionBlur,

@@ -159,6 +159,8 @@ public final class HudLayout {
         return toJson(null);
     }
 
+    public List<Option> musicOverlayOptions() { return music.overlayOptions(); }
+
     public JsonObject toJson(JsonObject previous) {
         var root = previous == null ? new JsonObject() : previous.deepCopy();
         for (Element element : elements) {

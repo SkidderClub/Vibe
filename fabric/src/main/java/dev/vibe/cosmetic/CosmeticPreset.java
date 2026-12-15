@@ -14,7 +14,7 @@ import java.util.List;
 public final class CosmeticPreset {
     private final String id;
     private String name;
-    private String skinName = "xHeist_";
+    private String skinName = "";
     private boolean onlyThirdPerson;
     private final List<CosmeticaAccessory> accessories = new ArrayList<CosmeticaAccessory>();
 
@@ -69,6 +69,6 @@ public final class CosmeticPreset {
 
     private static String sanitizeSkin(String value) {
         String clean = value == null ? "" : value.trim();
-        return clean.matches("[A-Za-z0-9_]{1,16}") ? clean : "xHeist_";
+        return clean.matches("[A-Za-z0-9_]{1,16}") ? clean : "";
     }
 }

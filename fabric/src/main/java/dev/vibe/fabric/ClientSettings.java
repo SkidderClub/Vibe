@@ -17,6 +17,7 @@ import dev.vibe.fabric.module.VisualModules;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.screen.HudLayout;
+import dev.vibe.fabric.screen.HudPresets;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -58,6 +59,7 @@ public final class ClientSettings {
     private final Path legacyPath;
     private final Path legacyProfiles;
     private final Path configsDir;
+    private final Path hudProfilesDir;
     private final Path sessionFile;
     private final Path activeProfileFile;
     private final HudLayout hud;
@@ -85,6 +87,7 @@ public final class ClientSettings {
         legacyPath = directory.resolve("client.properties");
         legacyProfiles = directory.resolve("profiles");
         configsDir = directory.resolve("configs");
+        hudProfilesDir = directory.resolve("hud-profiles");
         sessionFile = directory.resolve("session.json");
         activeProfileFile = directory.resolve("active-profile.txt");
         this.hud = hud;
@@ -94,6 +97,7 @@ public final class ClientSettings {
     }
 
     public Path directory() { return configsDir; }
+    public Path hudProfilesDirectory() { return hudProfilesDir; }
     public String activeName() { return activeName; }
     public boolean loading() { return loading; }
 
@@ -182,27 +186,95 @@ public final class ClientSettings {
 
     public List<String> profiles() throws IOException {
         Set<String> names = new LinkedHashSet<>();
-        if (Files.isDirectory(configsDir)) {
-            try (var files = Files.list(configsDir)) {
-                files.filter(Files::isRegularFile)
-                        .map(p -> p.getFileName().toString())
-                        .filter(n -> n.toLowerCase(Locale.ROOT).endsWith(".json"))
-                        .map(n -> n.substring(0, n.length() - 5))
-                        .filter(ClientSettings::validName)
-                        .forEach(names::add);
-            }
-        }
-        if (Files.isDirectory(legacyProfiles)) {
-            try (var files = Files.list(legacyProfiles)) {
-                files.filter(Files::isRegularFile)
-                        .map(p -> p.getFileName().toString())
-                        .filter(n -> n.toLowerCase(Locale.ROOT).endsWith(".properties"))
-                        .map(n -> n.substring(0, n.length() - 11))
-                        .filter(ClientSettings::validName)
-                        .forEach(names::add);
-            }
-        }
+        collectProfileNames(configsDir, ".json", names);
+        collectProfileNames(legacyProfiles, ".properties", names);
         return names.stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+    }
+
+    private static void collectProfileNames(Path directory, String suffix, Set<String> names) throws IOException {
+        if (!Files.isDirectory(directory)) return;
+        try (var files = Files.list(directory)) {
+            files.filter(Files::isRegularFile)
+                    .map(p -> p.getFileName().toString())
+                    .filter(n -> n.toLowerCase(Locale.ROOT).endsWith(suffix))
+                    .map(n -> n.substring(0, n.length() - suffix.length()))
+                    .filter(ClientSettings::validName)
+                    .forEach(names::add);
+        }
+    }
+
+    public List<String> hudProfiles() throws IOException {
+        Set<String> names = new LinkedHashSet<>();
+        collectProfileNames(hudProfilesDir, ".json", names);
+        return names.stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+    }
+
+    public void saveHudProfile(Modules modules, String name) throws IOException {
+        if (hud == null) throw new IOException("HUD is unavailable");
+        Path file = hudProfilePath(name);
+        var root = new JsonObject();
+        root.addProperty("hudProfileVersion", 1);
+        root.add("hud", hud.toJson());
+        root.addProperty("hudEnabled", modules.client.hud.active());
+        var appearance = new JsonObject();
+        for (Option option : modules.client.hud.options()) appearance.add(option.label(), writeOption(option));
+        root.add("hudOptions", appearance);
+        root.add("hiddenArrayModules", writeOption(modules.hiddenArray));
+        var music = new JsonObject();
+        for (Option option : hud.musicOverlayOptions()) music.add(option.label(), writeOption(option));
+        root.add("musicOverlay", music);
+        writeAtomic(file, PRETTY.toJson(root));
+    }
+
+    public void loadHudProfile(Modules modules, String name) throws IOException {
+        applyHudProfile(modules, readObject(hudProfilePath(name)));
+    }
+
+    public void loadHudPreset(Modules modules, HudPresets preset) throws IOException {
+        applyHudProfile(modules, preset.profile());
+    }
+
+    private void applyHudProfile(Modules modules, JsonObject root) throws IOException {
+        if (hud == null || !(root.get("hud") instanceof JsonObject layout) || layout.isEmpty())
+            throw new IOException("HUD profile is missing or invalid");
+        boolean wasLoading = loading;
+        loading = true;
+        try {
+            hud.fromJson(layout);
+            if (root.get("hudOptions") instanceof JsonObject appearance)
+                for (Option option : modules.client.hud.options()) readOption(option, appearance.get(option.label()));
+            if (root.get("musicOverlay") instanceof JsonObject music)
+                for (Option option : hud.musicOverlayOptions()) readOption(option, music.get(option.label()));
+            readOption(modules.hiddenArray, root.get("hiddenArrayModules"));
+            readOption(modules.client.hud.enabled(), root.get("hudEnabled"));
+        } finally {
+            loading = wasLoading;
+        }
+        saveSession(modules);
+    }
+
+    public void deleteHudProfile(String name) throws IOException {
+        Files.delete(hudProfilePath(name));
+    }
+
+    public boolean renameHudProfile(String from, String to) throws IOException {
+        Path source = hudProfilePath(from), destination = hudProfilePath(to);
+        if (source.equals(destination) || !Files.isRegularFile(source) || Files.exists(destination)) return false;
+        Files.move(source, destination);
+        return true;
+    }
+
+    private Path hudProfilePath(String name) throws IOException {
+        String safe = requireValidName(name);
+        if (DEVICE.matcher(safe.split("\\.", 2)[0]).matches()) throw new IllegalArgumentException("Use a different profile name.");
+        if (Files.isDirectory(hudProfilesDir)) {
+            try (var files = Files.list(hudProfilesDir)) {
+                var match = files.filter(Files::isRegularFile)
+                        .filter(p -> p.getFileName().toString().equalsIgnoreCase(safe + ".json")).findFirst();
+                if (match.isPresent()) return match.get();
+            }
+        }
+        return hudProfilesDir.resolve(safe + ".json");
     }
 
     public void saveProfile(Modules modules, String name) throws IOException {

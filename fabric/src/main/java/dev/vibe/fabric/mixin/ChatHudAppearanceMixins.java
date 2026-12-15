@@ -3,8 +3,12 @@ package dev.vibe.fabric.mixin;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.screen.ChatActions;
 import dev.vibe.fabric.screen.HudOverlays;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
+import net.minecraft.client.multiplayer.chat.GuiMessageTag;
 import net.minecraft.util.FormattedCharSequence;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -43,6 +47,13 @@ interface ChatHudFadeMixin {
 
 @Mixin(targets = "net.minecraft.client.gui.components.ChatComponent$1")
 abstract class ChatHudRowMixin {
+    @WrapOperation(method = "accept", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;handleTag(IIIIFLnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V"))
+    private void vibe$chatMarker(ChatComponent.ChatGraphicsAccess graphics, int left, int top, int right, int bottom,
+                                 float opacity, GuiMessageTag tag, Operation<Void> draw) {
+        if (!HudOverlays.active(VibeFabric.HUD.chat)) draw.call(graphics, left, top, right, bottom, opacity, tag);
+    }
+
     @Inject(method = "accept", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;handleMessage(IFLnet/minecraft/util/FormattedCharSequence;)Z"))
     private void vibe$captureRow(GuiMessage.Line line, int index, float alpha, CallbackInfo ci,

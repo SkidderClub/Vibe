@@ -227,6 +227,7 @@ public final class VibeFabric implements ClientModInitializer {
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "debug_info"), dev.vibe.fabric.screen.DebugInfoHud::render);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "extensions"), EXTENSIONS::renderHud);
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
+            MODULES.combat.killAura.pauseInGui(client);
             MoveFix.tick(client);
             EXTENSIONS.tickStart();
         });
@@ -332,6 +333,19 @@ public final class VibeFabric implements ClientModInitializer {
         client.execute(() -> client.getSoundManager().play(cue));
     }
     public static java.util.List<String> profiles() throws java.io.IOException { return CONFIG.profiles(); }
+    public static java.util.List<String> hudProfiles() throws java.io.IOException { return CONFIG.hudProfiles(); }
+    public static void saveHudProfile(String name) throws java.io.IOException { CONFIG.saveHudProfile(MODULES, name); }
+    public static void loadHudProfile(String name) throws java.io.IOException {
+        CONFIG.loadHudProfile(MODULES, name);
+        Minecraft.getInstance().gui.hud.getChat().rescaleChat();
+    }
+    public static void loadHudPreset(dev.vibe.fabric.screen.HudPresets preset) throws java.io.IOException {
+        CONFIG.loadHudPreset(MODULES, preset);
+        Minecraft.getInstance().gui.hud.getChat().rescaleChat();
+    }
+    public static void deleteHudProfile(String name) throws java.io.IOException { CONFIG.deleteHudProfile(name); }
+    public static boolean renameHudProfile(String from, String to) throws java.io.IOException { return CONFIG.renameHudProfile(from, to); }
+    public static boolean openHudProfilesDirectory() { return openFolder(CONFIG.hudProfilesDirectory()); }
     public static String activeProfile() { return CONFIG.activeName(); }
     public static Path configDirectory() { return CONFIG.directory(); }
     public static dev.vibe.config.OnlineConfigService onlineConfigs() { return ONLINE_CONFIGS; }

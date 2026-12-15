@@ -16,6 +16,7 @@ abstract class PauseToolsMixin extends Screen {
     @Inject(method = "init", at = @At("RETURN"))
     private void vibe$pauseTools(CallbackInfo ci) {
         if (!((PauseScreen)(Object)this).showsPauseMenu()) return;
+        WorldTools.centerPauseButtons(this);
         addRenderableWidget(WorldTools.tools(this, width));
         var reconnect = WorldTools.reconnect(width);
         if (reconnect != null) {

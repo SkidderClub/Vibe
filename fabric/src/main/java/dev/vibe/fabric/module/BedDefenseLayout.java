@@ -31,8 +31,8 @@ public final class BedDefenseLayout {
     private BedDefenseLayout() { }
 
     public enum Material {
-        WOOL("Wool", "wool_colored_white", 0xECEBF7),
-        WOOD("Wood", "planks_oak", 0xECCC9C),
+        WOOL("Wool", "white_wool", 0xECEBF7),
+        WOOD("Wood", "oak_planks", 0xECCC9C),
         GLASS("Glass", "glass", 0xA7E9F9),
         ENDSTONE("Endstone", "end_stone", 0xF5E9A9),
         OBSIDIAN("Obsidian", "obsidian", 0xC0A2EF),
@@ -43,7 +43,7 @@ public final class BedDefenseLayout {
 
         Material(String label, String texture, int tint) {
             this.label = label;
-            this.texture = "minecraft:blocks/" + texture;
+            this.texture = texture;
             this.tint = tint;
         }
 

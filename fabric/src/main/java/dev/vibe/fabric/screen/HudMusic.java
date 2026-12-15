@@ -52,6 +52,12 @@ final class HudMusic {
 
     List<Option> options() { return controls; }
 
+    List<Option> overlayOptions() {
+        var options = new java.util.ArrayList<>(controls);
+        options.add(mediaHud);
+        return options;
+    }
+
     void toggle() {
         boolean show = !element.enabled();
         mediaHud.set(show ? "On" : "Off");

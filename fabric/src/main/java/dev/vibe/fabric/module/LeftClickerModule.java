@@ -24,7 +24,7 @@ public final class LeftClickerModule {
     public final Option critical = Option.choice("Wait For Critical", "None", "None", "Always", "Smart").when(() -> !cpsMode());
     public final Option criticalChance = Option.number("Wait For Critical Chance", 100, 0, 100, 1)
             .when(() -> advanced() && !critical.value().equals("None"));
-    public final Option reachMedian = Option.decimal("HitReach Median", 3, 0, 6, .05).when(this::advanced);
+    public final Option reachMedian = Option.decimal("HitReach Median", 3, 0, 6, .01).when(this::advanced);
     public final Option reachVariance = Option.decimal("HitReach Variance", .01, 0, 2, .001).when(this::advanced);
     public final Option cooldownMedian = Option.decimal("Cooldown Median", 1, .6, 1.2, .01).when(this::advanced);
     public final Option cooldownVariance = Option.decimal("Cooldown Variance", .001, 0, .1, .001).when(this::advanced);
@@ -54,7 +54,7 @@ public final class LeftClickerModule {
     public final Option jitterAmount = Option.decimal("Jitter Amount", 0.45, 0.05, 2.0, 0.05).when(() -> cpsMode() && jitter.on());
     public final Option forceFirstHit = Option.toggle("Force First Hit", false).when(this::cpsMode);
 
-    public final Module module = Modules.toggle("LeftClicker", "Combat", "Assist held left-click attacks", false,
+    public final Module module = Modules.toggle("LeftClicker", "Combat", "Assist attacks. Player attacks on multiplayer use physical clicks.", false,
             mode, cps, cooldownMode, cooldown, reachMedian, reachVariance, cooldownMedian, cooldownVariance,
             delayMedian, delayVariance, smartFail, critical, criticalChance, cooldownFirstHit, notBlocking, requireHold, triggerMode, limitItems, itemWhitelist, breakBlocks, breakBlocksDelay,
             breakBlocksWhitelist, blockBreakItems, randomize, randomization, jitter, jitterAmount, forceFirstHit);
@@ -71,6 +71,7 @@ public final class LeftClickerModule {
     private long mineAfter;
 
     private double clickRange;
+    private long reachRetryAt;
     private long readyAt;
     private Entity sampleTarget;
     private boolean waitForCrit, sampledAdvanced, missed;
@@ -80,12 +81,24 @@ public final class LeftClickerModule {
         return Math.clamp(median + random.nextGaussian() * Math.sqrt(variance), min, max);
     }
 
-    private void sampleClick() {
+    private void sampleClick(long now) {
         sampledAdvanced = advanced();
-        clickRange = sampledAdvanced ? normal(reachMedian.decimal(), reachVariance.decimal(), 0, 6) : Double.MAX_VALUE;
+        if (sampledAdvanced) sampleReach(now);
         threshold = sampledAdvanced ? normal(cooldownMedian.decimal(), cooldownVariance.decimal(), .6, 1.2)
                 : cooldown.lower() + random.nextDouble() * (cooldown.upper() - cooldown.lower());
         waitForCrit = !sampledAdvanced || random.nextInt(100) < criticalChance.number();
+    }
+
+    private void sampleReach(long now) {
+        clickRange = normal(reachMedian.decimal(), reachVariance.decimal(), 0, 6);
+        reachRetryAt = now + 250;
+    }
+
+    private boolean withinSampledReach(double distance, long now) {
+        if (distance <= clickRange) return true;
+        // A short random roll must not hold the next attempt indefinitely.
+        if (reachVariance.decimal() > 0 && now >= reachRetryAt) sampleReach(now);
+        return distance <= clickRange;
     }
 
     private boolean waiting(net.minecraft.client.player.LocalPlayer p) {
@@ -123,7 +136,7 @@ public final class LeftClickerModule {
         return module.active() && client.player != null && client.level != null && client.gameMode != null
                 && client.gui.screen() == null && client.mouseHandler.isMouseGrabbed()
                 && !(notBlocking.on() && client.player.isUsingItem() && client.player.getUseItem().is(net.minecraft.world.item.Items.SHIELD))
-                && !client.player.isSpectator() && !VibeFabric.MODULES.combat.killauraActive()
+                && !client.player.isSpectator() && !VibeFabric.MODULES.combat.auraHasTarget()
                 && (!limitItems.on() || CombatSupport.matchesItemFilter(client.player.getMainHandItem(), itemWhitelist));
     }
 
@@ -159,6 +172,12 @@ public final class LeftClickerModule {
             return;
         }
         Entity pointed = client.hitResult instanceof EntityHitResult ehr ? ehr.getEntity() : null;
+        // Remote player attacks stay on the physical input path. Local hit tests
+        // cannot establish where another player is on the server at attack time.
+        if (!canAutomateTarget(client, pointed)) {
+            resetInput();
+            return;
+        }
         if (pointed != null && !VibeFabric.MODULES.targets.inTargetArea(pointed.getX(), pointed.getY(), pointed.getZ())) {
             schedule.reset();
             return;
@@ -168,10 +187,11 @@ public final class LeftClickerModule {
             threshold = Double.NaN;
         }
         var targets = VibeFabric.MODULES.targets;
+        long now = System.nanoTime() / 1_000_000L;
         if (advanced() && smartFail.on() && client.hitResult != null
                 && client.hitResult.getType() == HitResult.Type.MISS && !missed
                 && !VibeFabric.MODULES.combat.shieldBreaker.busy()) {
-            if (Double.isNaN(threshold)) sampleClick();
+            if (Double.isNaN(threshold)) sampleClick(now);
             tryEarlySwing(client);
         }
         if (pointed != null) missed = false;
@@ -192,7 +212,6 @@ public final class LeftClickerModule {
             if (!cpsMode()) threshold = Double.NaN;
             return;
         }
-        long now = System.nanoTime() / 1_000_000L;
         boolean click;
         if (cpsMode()) {
             threshold = Double.NaN;
@@ -201,9 +220,9 @@ public final class LeftClickerModule {
         } else {
             schedule.reset();
             if (pointed == null) return;
-            if (Double.isNaN(threshold) || sampledAdvanced != advanced()) sampleClick();
+            if (Double.isNaN(threshold) || sampledAdvanced != advanced()) sampleClick(now);
             if (advanced() && (client.player == lastPlayer && now < readyAt
-                    || CombatSupport.distanceToBox(client.player, pointed) > clickRange)) return;
+                    || !withinSampledReach(CombatSupport.distanceToBox(client.player, pointed), now))) return;
             if (waiting(client.player)) return;
             lastForceTarget = pointed;
             int ticks = ((AttackStrengthAccess)client.player).vibe$attackTicks();
@@ -223,6 +242,10 @@ public final class LeftClickerModule {
         }
     }
 
+    private static boolean canAutomateTarget(Minecraft client, Entity target) {
+        return !(target instanceof net.minecraft.world.entity.player.Player) || client.hasSingleplayerServer();
+    }
+
     private void tryEarlySwing(Minecraft client) {
         var p = client.player;
         if (p.getAttackStrengthScale(0) < 1 || waiting(p) || System.nanoTime() / 1_000_000L < readyAt) return;
@@ -231,7 +254,7 @@ public final class LeftClickerModule {
         var end = eyes.add(p.getLookAngle().scale(6));
         for (var e : client.level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
                 new net.minecraft.world.phys.AABB(eyes, end).inflate(1))) {
-            if (!VibeFabric.MODULES.targets.canTarget(e) || VibeFabric.MODULES.targets.waitForShield(e)
+            if (!canAutomateTarget(client, e) || !VibeFabric.MODULES.targets.canTarget(e) || VibeFabric.MODULES.targets.waitForShield(e)
                     || e.getBoundingBox().clip(eyes, end).isEmpty() || !p.hasLineOfSight(e)) continue;
             var axis = e.position().subtract(p.position()).normalize();
             var velocity = e.position().subtract(e.xo, e.yo, e.zo);

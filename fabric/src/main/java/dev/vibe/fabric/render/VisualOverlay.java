@@ -2,7 +2,6 @@ package dev.vibe.fabric.render;
 
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.screen.LegacyMenuPaint;
-import dev.vibe.fabric.mixin.DestroyProgressAccess;
 import dev.vibe.fabric.module.VisualModules;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -36,8 +35,7 @@ public final class VisualOverlay {
         }
         int border = settings.outline.isEnabled() ? settings.outlineSize.getInt() : 0;
         int outline = fade(settings.outlineColor.getArgb(), settings.opacity.getFloat() / 255);
-        float mining = settings.breakCircle.isEnabled() && client.gameMode != null && client.gameMode.isDestroying()
-                ? Math.clamp(((DestroyProgressAccess)client.gameMode).vibe$progress(), 0f, 1f) : 0;
+        float mining = settings.breakCircle.isEnabled() ? MiningVisuals.crosshair(client) : -1;
         var pose = graphics.pose();
         pose.pushMatrix().translate(x, y);
         try {
@@ -57,11 +55,11 @@ public final class VisualOverlay {
                     || !settings.style.is("Circle") && settings.centerDot.isEnabled())
                 arm(graphics, 0, 0, 1, 1, color, border, outline);
         } finally { pose.popMatrix(); }
-        if (mining > 0) {
+        if (mining >= 0) {
             int bx = x + settings.breakX.getInt(), by = y + settings.breakY.getInt();
             float radius = settings.breakCircleRadius.getFloat(), stroke = settings.breakCircleWidth.getFloat();
             LegacyMenuPaint.progressArc(graphics, bx, by, radius, stroke + 1, 1, false, settings.breakTrack.getArgb());
-            LegacyMenuPaint.progressArc(graphics, bx, by, radius, stroke, mining,
+            if (mining > 0) LegacyMenuPaint.progressArc(graphics, bx, by, radius, stroke, mining,
                     settings.breakReverse.isEnabled(), settings.breakCircleColor.getArgb());
         }
         if (OPTIONS.crosshairCooldown.on()) {

@@ -344,6 +344,10 @@ public final class EspEditorScreen extends Screen {
                         dev.vibe.fabric.render.SkeletalRenderer.segments((a, b) ->
                                 HudPrimitives.line(g, 193 - (float)joints[a].x * 83, 333 + (.9f - (float)joints[a].y) * 83,
                                         193 - (float)joints[b].x * 83, 333 + (.9f - (float)joints[b].y) * 83, line, ink));
+                        for (var joint : joints) {
+                            float x = 193 - (float)joint.x * 83, y = 333 + (.9f - (float)joint.y) * 83;
+                            LegacyMenuPaint.espBox(g, x - line / 2, y - line / 2, line, line, line / 2, 0, 0, ink);
+                        }
                     }
                 }
             }

@@ -1297,6 +1297,15 @@ public final class ClickGui extends Screen {
             modePopup.scroll(vertical);
             return true;
         }
+        if (picker == null && vertical != 0 && minecraft.hasShiftDown()) {
+            for (Gauge gauge : gauges) {
+                if (gauge.option.ranged() || x < gauge.left - 4 || x > gauge.right + gauge.valueWidth
+                        || y < gauge.rowY || y >= gauge.rowY + gauge.rowHeight) continue;
+                gauge.option.adjust(vertical > 0 ? 1 : -1);
+                saved();
+                return true;
+            }
+        }
         if (breezeTabs != null && breezeTabs.contains(x, y) && breezeTabLimit > 0) {
             scrollBreezeTabs((int)Math.signum(horizontal != 0 ? horizontal : -vertical) * 55);
             return true;

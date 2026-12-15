@@ -30,6 +30,10 @@ public final class ThemedContainers {
         return VibeFabric.HUD.containers.eligible(screen);
     }
 
+    public static float requestedScale(Screen screen) {
+        return active(screen) ? VibeFabric.HUD.containers.settings.inventoryScale.getFloat() / 100 : 1;
+    }
+
     private boolean eligible(Screen screen) {
         if (!element.enabled() || !(screen instanceof AbstractContainerScreen<?>) || screen instanceof CreativeModeInventoryScreen) return false;
         String kind = switch (screen.getClass().getSimpleName()) {

@@ -46,6 +46,20 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitForScreen(VibeHome.class);
         context.waitTicks(6);
         context.takeScreenshot("vibe-home");
+        if (Boolean.getBoolean("vibe.defenseAndMiningSmoke")) {
+            bedDefenseEditor(context);
+            cosmeticsEditor(context);
+            miningAndTriggerChecks(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.menuShaderSmoke")) {
+            dev.vibe.fabric.screen.MenuShaderSmoke.verify(context);
+            if (!Boolean.getBoolean("vibe.hudProfilesSmoke")) return;
+        }
+        if (Boolean.getBoolean("vibe.hudProfilesSmoke")) {
+            hudProfilesAndInteract(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.cosmeticsSmoke")) {
             cosmeticsEditor(context);
             screenshotFrameHold(context);
@@ -1078,21 +1092,13 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitTicks(6);
 
         // 7. Killaura + Targets live combat verification
+        session.getServer().runCommand("tp @p 30.5 -60 30.5 0 25");
         session.getServer().runCommand("summon minecraft:pig 30.5 -60 32.8 {NoAI:1b,CustomName:'\"VibeTarget\"'}");
-        context.waitFor(client -> {
-            for (var e : client.level.entitiesForRendering()) {
-                if (e instanceof net.minecraft.world.entity.animal.pig.Pig) return true;
-            }
-            return false;
-        }, 80);
+        context.waitFor(client -> client.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit
+                && hit.getEntity() instanceof net.minecraft.world.entity.animal.pig.Pig, 80);
         context.runOnClient(client -> {
             VibeFabric.MODULES.targets.animals.set("On");
             var ka = VibeFabric.MODULES.combat.killAura;
-            ka.reach.set("3.5;3.5");
-            ka.clickingRange.set("3.5");
-            ka.aimThroughWalls.set("On");
-            ka.piercing.set("On");
-            ka.rotationSpeed.set("180;180");
             ka.normalCps.set("15;15");
             ka.module.enabled().set("On");
         });
@@ -1597,6 +1603,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.takeScreenshot("vibe-legacy-cosmetics-browser");
         cosmeticClick(context, 900, 490, 250, 150);
         if (presets.getPresets().size() != 2) throw new AssertionError("Create preset card did not save a new preset");
+        if (!presets.getSelected().getSkinName().isBlank()) throw new AssertionError("New outfit replaced the player skin");
         context.waitTicks(5);
         context.takeScreenshot("vibe-legacy-cosmetics-editor");
         cosmeticClick(context, 1010, 575, 550, 120);
@@ -1612,6 +1619,133 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         cosmeticClick(context, 1010, 575, 150, 540);
         context.waitForScreen(dev.vibe.fabric.screen.CosmeticsEditorScreen.class);
         context.runOnClient(c -> c.gui.screen().onClose());
+    }
+
+    private static void bedDefenseEditor(ClientGameTestContext context) {
+        var defender = VibeFabric.MODULES.world.bed;
+        context.runOnClient(c -> c.gui.setScreen(new dev.vibe.fabric.screen.DefenseScreen(c.gui.screen(), defender)));
+        context.waitTicks(5);
+        context.takeScreenshot("vibe-legacy-bed-defense");
+        click(context, "Load preset");
+        context.waitTicks(3);
+        context.takeScreenshot("vibe-legacy-defense-presets");
+        context.runOnClient(c -> {
+            var screen = c.gui.screen();
+            int panelWidth = Math.min(640, screen.width - 18), panelHeight = Math.min(480, screen.height - 18);
+            double x = (screen.width - panelWidth) / 2.0 + 25;
+            double y = (screen.height - panelHeight) / 2.0 + 93 + 3 + 17 + 6;
+            screen.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(1, 0)), false);
+        });
+        click(context, "Apply");
+        if (!"Double Wool".equals(defender.activePreset())) throw new AssertionError("Legacy preset popup did not select Double Wool");
+
+        context.runOnClient(c -> {
+            defender.applyLayout(dev.vibe.fabric.module.BedDefenseLayout.CUSTOM, java.util.Map.of());
+            c.gui.setScreen(new dev.vibe.fabric.screen.DefenseScreen(c.gui.screen(), defender));
+        });
+        click(context, "Mirror sides");
+        context.runOnClient(c -> {
+            var screen = c.gui.screen();
+            int w = Math.min(640, screen.width - 18), h = Math.min(480, screen.height - 18);
+            int innerWidth = w - 20, previewHeight = h - 126;
+            int previewY = (screen.height - h) / 2 + 93;
+            var view = new dev.vibe.fabric.render.BedDefensePreview.View(screen.width * .5,
+                    previewY + (previewHeight - 14) * .56, Math.min(innerWidth / 11.5, (previewHeight - 16) / 8.5), -.57, .68);
+            var tile = view.project(new net.minecraft.world.phys.Vec3(-1.5, 0, 2.5));
+            screen.mouseClicked(new MouseButtonEvent(tile.x, tile.y, new MouseButtonInfo(3, 0)), false);
+        });
+        click(context, "Save preset");
+        setInput(context, "Mirrored layout");
+        click(context, "Save");
+        var left = new net.minecraft.core.BlockPos(-2, 0, 2);
+        var right = new net.minecraft.core.BlockPos(2, 0, 2);
+        var saved = defender.readSavedPreset("Mirrored layout");
+        if (!saved.containsKey(left) || !saved.containsKey(right) || saved.size() != 2)
+            throw new AssertionError("Orbit-view placement did not save mirrored blocks " + saved);
+        click(context, "Cancel");
+        if (!defender.readLayout(defender.activePreset()).isEmpty() || defender.mirrorX.on())
+            throw new AssertionError("Cancel applied the edited layout or mirror state");
+    }
+
+    private static void miningAndTriggerChecks(ClientGameTestContext context) {
+        try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
+            context.waitFor(c -> c.player != null && c.level != null && c.gui.screen() == null, 300);
+            context.runOnClient(c -> {
+                var cosmetics = VibeFabric.MODULES.all.stream().filter(m -> m.name().equals("Cosmetics")).findFirst().orElseThrow();
+                var original = c.player.getSkin();
+                cosmetics.enabled().set("On");
+                if (!original.equals(c.player.getSkin())) throw new AssertionError("A blank outfit skin replaced the player's skin");
+                cosmetics.enabled().set("Off");
+            });
+            session.getServer().runCommand("tp @p 30.5 -60 30.5 0 16");
+            session.getServer().runCommand("setblock 30 -60 33 minecraft:red_bed[facing=south,part=foot]");
+            session.getServer().runCommand("setblock 30 -60 34 minecraft:red_bed[facing=south,part=head]");
+            context.runOnClient(c -> {
+                var defender = VibeFabric.MODULES.world.bed;
+                defender.applyLayout("Wool", java.util.Map.of());
+                defender.bdOnlyOwnBed.set("Off");
+                defender.bedDefender.enabled().set("On");
+            });
+            context.waitFor(c -> !VibeFabric.MODULES.world.bed.defensePreview(c.level).isEmpty(), 120);
+            context.takeScreenshot("vibe-bed-defense-world");
+            var defensePositions = context.computeOnClient(c -> java.util.Set.copyOf(VibeFabric.MODULES.world.bed.defensePreview(c.level).keySet()));
+            session.getServer().runCommand("give @p minecraft:white_wool 16");
+            context.waitFor(c -> defensePositions.stream().anyMatch(pos -> c.level.getBlockState(pos).is(net.minecraft.tags.BlockTags.WOOL)), 120);
+            context.runOnClient(c -> VibeFabric.MODULES.world.bed.bedDefender.enabled().set("Off"));
+            session.getServer().runCommand("tp @p 30.5 -60 30.5 0 0");
+            var pos = new net.minecraft.core.BlockPos(30, -59, 32);
+            context.runOnClient(c -> {
+                var options = VibeFabric.MODULES.visuals;
+                options.crosshair.enabled().set("On");
+                options.breakProgress.enabled().set("On");
+            });
+            for (int attempt = 0; attempt < 2; attempt++) {
+                session.getServer().runCommand("setblock 30 -59 32 minecraft:stone");
+                context.waitFor(c -> c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit
+                        && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && hit.getBlockPos().equals(pos), 100);
+                context.runOnClient(c -> c.options.keyAttack.setDown(true));
+                context.waitFor(c -> {
+                    float progress = dev.vibe.fabric.render.MiningVisuals.crosshair(c);
+                    return progress > .20f && progress < .8f;
+                }, 100);
+                context.takeScreenshot("vibe-break-attempt-" + (attempt + 1));
+                context.waitFor(c -> c.level.getBlockState(pos).isAir(), 250);
+                context.runOnClient(c -> c.options.keyAttack.setDown(false));
+                context.waitTicks(7);
+            }
+
+            session.getServer().runCommand("tp @p 40.5 -60 30.5 0 8");
+            session.getServer().runCommand("summon minecraft:husk 40.7 -60 32.5 {NoAI:1b,Silent:1b}");
+            context.waitFor(c -> c.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit
+                    && hit.getEntity().getType() == net.minecraft.world.entity.EntityTypes.HUSK, 100);
+            context.runOnClient(c -> {
+                var settings = VibeFabric.MODULES.combat;
+                settings.killAura.maxAngle.set("0");
+                settings.killAura.module.enabled().set("On");
+                VibeFabric.MODULES.targets.mobs.set("On");
+                var clicker = settings.leftClicker;
+                clicker.mode.set("Cooldown");
+                clicker.cooldownMode.set("Advanced");
+                clicker.reachMedian.set("3");
+                clicker.reachVariance.set("0.01");
+                clicker.cooldownMedian.set("0.89");
+                clicker.cooldownVariance.set("0.016");
+                clicker.delayMedian.set("6");
+                clicker.delayVariance.set("100");
+                clicker.critical.set("Smart");
+                clicker.criticalChance.set("56");
+                clicker.cooldownFirstHit.set("Off");
+                clicker.notBlocking.set("On");
+                clicker.triggerMode.set("On");
+                clicker.requireHold.set("Off");
+                clicker.limitItems.set("Off");
+                clicker.smartFail.set("On");
+                clicker.module.enabled().set("On");
+            });
+            context.waitFor(c -> c.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit
+                    && hit.getEntity() instanceof net.minecraft.world.entity.LivingEntity mob && mob.hurtTime > 0
+                    && VibeFabric.MODULES.combat.killAura.target() == null, 120);
+        }
     }
 
     private static void cosmeticClick(ClientGameTestContext context, int width, int height, int x, int y) {
@@ -1757,6 +1891,12 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             session.getServer().runCommand("setblock 30 -60 32 minecraft:chest");
             for (int i : new int[]{0, 7, 11, 22, 24})
                 session.getServer().runCommand("item replace block 30 -60 32 container." + i + " with minecraft:diamond");
+            session.getServer().runCommand("item replace entity @p inventory.0 with minecraft:iron_pickaxe");
+            session.getServer().runCommand("item replace entity @p armor.head with minecraft:iron_helmet");
+            session.getServer().runCommand("item replace block 30 -60 32 container.1 with minecraft:iron_pickaxe");
+            session.getServer().runCommand("item replace block 30 -60 32 container.2 with minecraft:iron_helmet");
+            session.getServer().runCommand("item replace block 30 -60 32 container.3 with minecraft:diamond_pickaxe");
+            session.getServer().runCommand("item replace block 30 -60 32 container.4 with minecraft:diamond_pickaxe");
             context.waitFor(c -> c.level.getBlockEntity(new net.minecraft.core.BlockPos(30, -60, 32)) instanceof ChestBlockEntity, 120);
             chatAndGlow(context);
             context.runOnClient(c -> {
@@ -1779,11 +1919,31 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             context.waitTicks(10);
             context.takeScreenshot("vibe-cooldown-ring");
             context.runOnClient(c -> {
+                var dummy = (RemotePlayer)c.level.getEntity(264000);
+                dummy.setPos(c.player.position().add(.65, 0, 2.5));
+                dummy.xo = dummy.getX();
+                dummy.zo = dummy.getZ();
+                dummy.setYRot(180);
+                dummy.yRotO = 180;
+                dummy.setYHeadRot(180);
+                dummy.yHeadRotO = 180;
+                dummy.yBodyRot = dummy.yBodyRotO = 180;
+                var esp = VibeFabric.MODULES.players;
+                esp.modes.set("Skeletal");
+                esp.effects.skeletal("Players").getDepthBackplate().setEnabled(true);
+                esp.module.enabled().set("On");
+            });
+            context.waitTicks(4);
+            context.takeScreenshot("vibe-connected-skeleton");
+            context.runOnClient(c -> {
+                VibeFabric.MODULES.players.module.enabled().set("Off");
                 var inv = VibeFabric.MODULES.world.inventory;
                 inv.csMode.set("Advanced");
                 inv.csRandomPath.set("30");
+                inv.csMisses.set("100");
                 inv.csStartDelay.set("800;800");
-                inv.csSmart.set("Off");
+                inv.csSmart.set("On");
+                inv.csAutoClose.set("Off");
                 inv.chestStealer.enabled().set("On");
                 var hit = new net.minecraft.world.phys.BlockHitResult(new net.minecraft.world.phys.Vec3(30.5, -59.5, 32.0),
                         net.minecraft.core.Direction.NORTH, new net.minecraft.core.BlockPos(30, -60, 32), false);
@@ -1791,13 +1951,282 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             });
             context.waitForScreen(net.minecraft.client.gui.screens.inventory.ContainerScreen.class);
             context.waitTicks(4);
-            context.takeScreenshot("vibe-chest-route");
-            context.waitFor(c -> c.player.getInventory().countItem(Items.DIAMOND) == 5, 240);
             context.runOnClient(c -> {
+                var path = VibeFabric.MODULES.world.inventory.path(c.player.containerMenu, System.nanoTime() / 1_000_000L);
+                if (path == null || path.slots().getFirst().hasItem())
+                    throw new AssertionError("Advanced ChestStealer did not route to an empty slot before looting");
+            });
+            context.takeScreenshot("vibe-chest-route");
+            context.waitFor(c -> c.player.getInventory().countItem(Items.DIAMOND) == 5
+                    && c.player.getInventory().countItem(Items.DIAMOND_PICKAXE) == 1, 240);
+            context.waitTicks(8);
+            context.runOnClient(c -> {
+                var menu = c.player.containerMenu;
+                if (!menu.getSlot(1).getItem().is(Items.IRON_PICKAXE) || !menu.getSlot(2).getItem().is(Items.IRON_HELMET)
+                        || !menu.getSlot(4).getItem().is(Items.DIAMOND_PICKAXE))
+                    throw new AssertionError("Smart looting removed duplicate gear");
                 VibeFabric.MODULES.world.inventory.chestStealer.enabled().set("Off");
                 if (c.gui.screen() != null) c.gui.screen().onClose();
             });
+            inventoryTools(context);
         }
+    }
+
+    private static void hudProfilesAndInteract(ClientGameTestContext context) {
+        context.runOnClient(c -> {
+            var layout = new java.util.Properties();
+            layout.setProperty("hud.custom_chat.shown", "On");
+            layout.setProperty("hud.custom_chat.scale", "115");
+            VibeFabric.HUD.load(layout);
+            c.gui.setScreen(new HudEditor(c.gui.screen()));
+        });
+        click(context, "HUD Profiles");
+        setInput(context, "Mining");
+        click(context, "Save HUD");
+        context.runOnClient(c -> {
+            var changes = new java.util.Properties();
+            changes.setProperty("hud.custom_chat.shown", "Off");
+            changes.setProperty("hud.custom_chat.scale", "80");
+            VibeFabric.HUD.load(changes);
+        });
+        click(context, "Load HUD");
+        context.runOnClient(c -> {
+            if (!VibeFabric.HUD.chat.enabled() || Math.abs(VibeFabric.HUD.chat.scale() - 1.15f) > .001f)
+                throw new AssertionError("HUD profile did not restore the saved layout");
+        });
+        long settleAfter = System.nanoTime() + 400_000_000L;
+        context.waitFor(c -> System.nanoTime() >= settleAfter, 120);
+        context.takeScreenshot("vibe-hud-profiles");
+        click(context, "Defaults");
+        click(context, "Explorer");
+        click(context, "Load HUD");
+        context.runOnClient(c -> {
+            var layout = VibeFabric.HUD.toJson();
+            var radar = layout.getAsJsonObject("hud.radar");
+            if (!radar.get("shown").getAsBoolean()
+                    || !"Map".equals(radar.getAsJsonObject("options").get("Radar View").getAsString())
+                    || VibeFabric.HUD.chat.enabled()) throw new AssertionError("Explorer HUD did not apply");
+            for (var preset : dev.vibe.fabric.screen.HudPresets.values()) preset.profile();
+        });
+        context.waitTicks(4);
+        context.takeScreenshot("vibe-hud-presets");
+        click(context, "My HUDs");
+        click(context, "Mining");
+        click(context, "Load HUD");
+        context.runOnClient(c -> {
+            c.gui.screen().onClose();
+            c.gui.screen().onClose();
+        });
+        try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
+            context.waitFor(c -> c.player != null && c.level != null && c.gui.screen() == null, 300);
+            espRenderState(context);
+            context.runOnClient(c -> {
+                var profile = dev.vibe.fabric.screen.HudPresets.EXPLORER.profile();
+                VibeFabric.HUD.fromJson(profile.getAsJsonObject("hud"));
+            });
+            context.waitTicks(10);
+            context.takeScreenshot("vibe-hud-explorer");
+            context.runOnClient(c -> {
+                var layout = new java.util.Properties();
+                layout.setProperty("hud.custom_chat.shown", "On");
+                VibeFabric.HUD.load(layout);
+                c.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal("Custom Chat system message"));
+            });
+            context.waitTicks(4);
+            context.takeScreenshot("vibe-custom-chat-no-marker");
+            session.getServer().runCommand("tp @p 30.5 -60 30.5 0 8");
+            session.getServer().runCommand("summon minecraft:husk 30.5 -60 32.5 {NoAI:1b,Silent:1b}");
+            context.waitFor(c -> c.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit
+                    && hit.getEntity().getType() == net.minecraft.world.entity.EntityTypes.HUSK, 100);
+            context.runOnClient(c -> {
+                var clicker = VibeFabric.MODULES.combat.leftClicker;
+                clicker.mode.set("Cooldown");
+                clicker.cooldownMode.set("Advanced");
+                clicker.reachMedian.set("2.98");
+                clicker.reachVariance.set("0.01");
+                clicker.cooldownMedian.set("0.89");
+                clicker.cooldownVariance.set("0.016");
+                clicker.delayMedian.set("6");
+                clicker.critical.set("Smart");
+                clicker.criticalChance.set("56");
+                clicker.triggerMode.set("On");
+                clicker.requireHold.set("Off");
+                clicker.smartFail.set("On");
+                VibeFabric.MODULES.targets.mobs.set("On");
+                clicker.module.enabled().set("On");
+            });
+            context.waitFor(c -> c.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit
+                    && hit.getEntity() instanceof net.minecraft.world.entity.LivingEntity mob && mob.hurtTime > 0, 100);
+            context.runOnClient(c -> VibeFabric.MODULES.combat.leftClicker.module.enabled().set("Off"));
+
+            session.getServer().runCommand("tp @p 40.5 -60 30.5 0 8");
+            session.getServer().runCommand("summon minecraft:husk 40.5 -60 32.5 {NoAI:1b,Silent:1b}");
+            context.waitFor(c -> c.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit
+                    && hit.getEntity().getType() == net.minecraft.world.entity.EntityTypes.HUSK, 100);
+            context.runOnClient(c -> {
+                var aura = VibeFabric.MODULES.combat.killAura;
+                aura.clickingMode.set("Cooldown");
+                aura.module.enabled().set("On");
+                c.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(c.player));
+            });
+            context.waitTicks(6);
+            context.runOnClient(c -> {
+                if (VibeFabric.MODULES.combat.killAura.target() != null
+                        || MoveFix.angles(c.player).yaw() != c.player.getYRot())
+                    throw new AssertionError("Killaura remained active in the inventory");
+                c.gui.screen().onClose();
+            });
+            context.waitFor(c -> c.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit
+                    && hit.getEntity() instanceof net.minecraft.world.entity.LivingEntity mob && mob.hurtTime > 0, 100);
+            context.runOnClient(c -> VibeFabric.MODULES.combat.killAura.module.enabled().set("Off"));
+
+            session.getServer().runCommand("tp @p 35.5 -60 30.5 0 31");
+            session.getServer().runCommand("summon minecraft:oak_boat 35.5 -60 32.5");
+            context.waitFor(c -> c.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit
+                    && hit.getEntity() instanceof net.minecraft.world.entity.vehicle.boat.AbstractBoat, 100);
+            context.runOnClient(c -> {
+                var aura = VibeFabric.MODULES.world.interactAura;
+                aura.targets.set("Vehicles");
+                aura.module.enabled().set("On");
+            });
+            context.waitFor(c -> c.player.getVehicle() instanceof net.minecraft.world.entity.vehicle.boat.AbstractBoat, 100);
+            context.runOnClient(c -> VibeFabric.MODULES.world.interactAura.module.enabled().set("Off"));
+        }
+    }
+
+    private static void espRenderState(ClientGameTestContext context) {
+        context.runOnClient(client -> {
+            var esp = VibeFabric.MODULES.players;
+            esp.module.enabled().set("On");
+            esp.modes.set("2D");
+            var name = esp.profiles.layout("Players").name.enabled;
+            var player = new RemotePlayer(client.level, new GameProfile(UUID.randomUUID(), "EspTest"));
+            player.setPos(client.player.position().add(0, 0, 3));
+            player.setId(-732);
+            client.level.addEntity(player);
+            var namedMob = net.minecraft.world.entity.EntityTypes.HUSK.create(client.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            namedMob.setId(-733);
+            namedMob.setPos(player.position());
+            namedMob.setCustomName(net.minecraft.network.chat.Component.literal("Keep this label"));
+            namedMob.setCustomNameVisible(true);
+            var dispatcher = client.getEntityRenderDispatcher();
+            dispatcher.prepare(client.gameRenderer.mainCamera(), null);
+            name.setEnabled(false);
+            if (dispatcher.extractEntity(player, 1).nameTag == null) throw new AssertionError("Vanilla player tag was hidden");
+            name.setEnabled(true);
+            if (dispatcher.extractEntity(player, 1).nameTag != null) throw new AssertionError("Vanilla player tag duplicated ESP");
+            if (dispatcher.extractEntity(namedMob, 1).nameTag == null) throw new AssertionError("ESP hid a named mob");
+            client.level.removeEntity(player.getId(), net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+            client.player.hurtDuration = 30;
+            client.player.hurtTime = 20;
+        });
+        context.waitFor(c -> {
+            var camera = c.gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
+            return camera.entityRenderState.hurtTime > 0
+                    && !dev.vibe.fabric.render.WorldProjection.projection(camera).equals(camera.projectionMatrix, 1e-5f);
+        }, 40);
+        context.runOnClient(c -> VibeFabric.MODULES.players.module.enabled().set("Off"));
+    }
+
+    private static void inventoryTools(ClientGameTestContext context) {
+        context.waitTicks(90);
+        context.runOnClient(c -> {
+            var store = new java.util.Properties();
+            store.setProperty("hud.custom_guis.shown", "On");
+            store.setProperty("hud.custom_guis.Custom GUIs Inventory Scale", "125");
+            store.setProperty("hud.custom_hotbar.shown", "On");
+            store.setProperty("hud.custom_hotbar.theme", "Lavalamp");
+            VibeFabric.HUD.load(store);
+            var pearl = new ItemStack(Items.ENDER_PEARL, 4);
+            c.player.getInventory().setItem(2, pearl);
+            c.player.getCooldowns().addCooldown(pearl, 160);
+        });
+        context.waitTicks(4);
+        context.takeScreenshot("vibe-hotbar-item-delay");
+        context.runOnClient(c -> c.gui.setScreen(new net.minecraft.client.gui.screens.PauseScreen(true)));
+        context.waitTicks(3);
+        context.takeScreenshot("vibe-pause-centered");
+        context.runOnClient(c -> {
+            var buttons = c.gui.screen().children().stream()
+                    .filter(net.minecraft.client.gui.components.Button.class::isInstance)
+                    .map(net.minecraft.client.gui.components.Button.class::cast).toList();
+            int top = buttons.stream().mapToInt(net.minecraft.client.gui.components.Button::getY).min().orElseThrow();
+            int bottom = buttons.stream().mapToInt(net.minecraft.client.gui.components.Button::getBottom).max().orElseThrow();
+            if (Math.abs((top + bottom - 18) / 2 - c.gui.screen().height / 2) > 4)
+                throw new AssertionError("Pause menu buttons are off center");
+            c.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(c.player));
+        });
+        context.waitTicks(4);
+        context.runOnClient(c -> {
+            var screen = c.gui.screen();
+            var calc = screen.children().stream().filter(dev.vibe.fabric.screen.CalcPanel.class::isInstance)
+                    .map(dev.vibe.fabric.screen.CalcPanel.class::cast).findFirst().orElseThrow();
+            if (calc.getHeight() < 166) clickScaledInventory(c, calc.getX() + 8, calc.getY() + 7);
+        });
+        context.waitTicks(2);
+        context.runOnClient(c -> {
+            var screen = c.gui.screen();
+            var calc = screen.children().stream().filter(dev.vibe.fabric.screen.CalcPanel.class::isInstance)
+                    .map(dev.vibe.fabric.screen.CalcPanel.class::cast).findFirst().orElseThrow();
+            if (!calc.isVisible() || calc.getHeight() != 166 || !"Calc (Short for Calculator)".equals(calc.getMessage().getString()))
+                throw new AssertionError("Calc did not match the themed inventory");
+            if (dev.vibe.fabric.screen.ContainerScale.current(screen) != 1.25f)
+                throw new AssertionError("Inventory scale was " + dev.vibe.fabric.screen.ContainerScale.current(screen));
+            clickScaledInventory(c, calc.getX() + 16, calc.getY() + 44);
+            for (int glyph : "6*7".codePoints().toArray())
+                if (!screen.charTyped(new net.minecraft.client.input.CharacterEvent(glyph)))
+                    throw new AssertionError("Inventory did not send typed input to Calc");
+            if (!screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false)))
+                throw new AssertionError("Calc did not consume Enter");
+        });
+        context.waitTicks(6);
+        context.takeScreenshot("vibe-inventory-calc");
+        context.runOnClient(c -> {
+            var screen = c.gui.screen();
+            var calc = screen.children().stream().filter(dev.vibe.fabric.screen.CalcPanel.class::isInstance)
+                    .map(dev.vibe.fabric.screen.CalcPanel.class::cast).findFirst().orElseThrow();
+            var slot = c.player.inventoryMenu.slots.stream().filter(s -> s.getItem().is(Items.DIAMOND)).findFirst().orElseThrow();
+            double x = calc.getRight() + 7 + slot.x + 8;
+            double y = calc.getY() + slot.y + 8;
+            moveScaledInventory(c, x, y);
+        });
+        context.waitTicks(2);
+        context.takeScreenshot("vibe-scaled-slot-tooltip");
+        context.runOnClient(c -> {
+            pressInventoryMouse(c);
+            if (!c.player.inventoryMenu.getCarried().is(Items.DIAMOND))
+                throw new AssertionError("Scaled slot position did not pick up its item");
+            c.gui.screen().onClose();
+            var visual = VibeFabric.MODULES.visuals;
+            visual.ambience.enabled().set("On");
+            visual.atmosphere.effects.set("Time,Fireflies");
+            visual.atmosphere.timeMode.set("Midnight");
+            var fireflies = visual.atmosphere.fireflies;
+            fireflies.radius.setValue(8d);
+            fireflies.size.setValue(.09);
+            fireflies.glow.setValue(1.2);
+        });
+        context.waitTicks(36);
+        context.takeScreenshot("vibe-legacy-fireflies");
+    }
+
+    private static void clickScaledInventory(net.minecraft.client.Minecraft client, double x, double y) {
+        moveScaledInventory(client, x, y);
+        pressInventoryMouse(client);
+    }
+
+    private static void moveScaledInventory(net.minecraft.client.Minecraft client, double x, double y) {
+        var window = client.getWindow();
+        float zoom = dev.vibe.fabric.screen.ContainerScale.current(client.gui.screen());
+        client.mouseHandler.onMove(window.handle(), x * zoom * window.getScreenWidth() / window.getGuiScaledWidth(),
+                y * zoom * window.getScreenHeight() / window.getGuiScaledHeight(), 0, 0);
+    }
+
+    private static void pressInventoryMouse(net.minecraft.client.Minecraft client) {
+        var window = client.getWindow();
+        var button = new MouseButtonInfo(1, 0);
+        client.mouseHandler.onButton(window.handle(), button, InputConstants.PRESS);
+        client.mouseHandler.onButton(window.handle(), button, InputConstants.RELEASE);
     }
 
     private static void click(ClientGameTestContext context, String label) {

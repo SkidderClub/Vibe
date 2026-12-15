@@ -6,8 +6,6 @@ import dev.vibe.fabric.module.CosmeticSettings;
 import dev.vibe.fabric.module.VisualModules;
 import java.awt.Color;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -29,7 +27,7 @@ public final class WorldDecorations {
     private final CuteVisuals cute = new CuteVisuals();
     private final ArrayDeque<Mark> trail = new ArrayDeque<>(), jumps = new ArrayDeque<>(), steps = new ArrayDeque<>();
     private final ArrayDeque<LandingDust> dust = new ArrayDeque<>();
-    private final List<Firefly> flies = new ArrayList<>();
+    private final LegacyFireflies flies = new LegacyFireflies();
     private ClientLevel world;
     private Vec3 lastFootprint, lastPosition;
     private boolean grounded, leftFoot;
@@ -120,33 +118,8 @@ public final class WorldDecorations {
             return;
         }
         var anchor = client.player.position();
-        if (ATMOSPHERE.has(Ambience.FIREFLIES)) {
-            var random = world.getRandom();
-            var settings = ATMOSPHERE.fireflies;
-            double radius = settings.radius.getDouble();
-            flies.removeIf(fly -> fly.anchor.distanceToSqr(anchor) > radius * radius);
-            int count = settings.count.getInt();
-            while (flies.size() > count) flies.removeLast();
-            int attempt = 0;
-            while (attempt++ < 10 && flies.size() < count) {
-                Vec3 at = anchor.add((random.nextDouble() - .5) * radius * 2, random.nextDouble() * 5 - .5,
-                        (random.nextDouble() - .5) * radius * 2);
-                if (at.distanceToSqr(anchor) < radius * radius && world.getBlockState(BlockPos.containing(at)).isAir())
-                    flies.add(new Firefly(at, at, random.nextDouble() * 20));
-            }
-            for (Firefly fly : flies) {
-                double t = now * settings.speed.getDouble() / 1250.0 + fly.seed;
-                Vec3 dest = fly.anchor.add(Math.sin(t * .81) * .96, Math.sin(t * .52) * .52, Math.cos(t * .74) * .96);
-                Vec3 offset = dest.subtract(fly.position);
-                if (offset.lengthSqr() > .36) dest = fly.position.add(offset.normalize().scale(.6));
-                var hit = world.clip(new ClipContext(fly.position, dest, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, client.player));
-                if (hit.getType() == HitResult.Type.MISS) {
-                    fly.position = dest;
-                    fly.tail.addLast(dest);
-                    while (fly.tail.size() > Math.round(settings.trail.getFloat() * 6)) fly.tail.removeFirst();
-                }
-            }
-        } else flies.clear();
+        if (ATMOSPHERE.has(Ambience.FIREFLIES)) flies.tick(client, ATMOSPHERE.fireflies);
+        else flies.clear();
         if (ATMOSPHERE.has(Ambience.STARS) && now >= nextMeteor) {
             var random = world.getRandom();
             nextMeteor = now + (long)(ATMOSPHERE.stars.interval.getDouble() * (750 + random.nextDouble() * 500));
@@ -337,21 +310,7 @@ public final class WorldDecorations {
     private void sky(LevelSubmitContext context, Minecraft client, long now) {
         if (!OPTIONS.ambience.active()) return;
         boolean night = context.levelState().skyRenderState.starBrightness > .12;
-        var fire = ATMOSPHERE.fireflies;
-        if (ATMOSPHERE.has(Ambience.FIREFLIES) && (night || !fire.nightOnly.isEnabled())) for (Firefly fly : flies) {
-            float glow = (float)(.45 + .55 * Math.pow(.5 + .5 * Math.sin(now / 320.0 + fly.seed), 1.6));
-            float size = fire.size.getFloat() * 65f;
-            Vec3 p = null;
-            int index = 0;
-            for (Vec3 tail : fly.tail) {
-                if (p != null) Gizmos.line(p, tail, ambienceAlpha(fire.trailColor.getArgb(), glow * .30f * index / fly.tail.size()), Math.max(1, size * .4f));
-                p = tail;
-                index++;
-            }
-            int color = fire.color.getArgb();
-            Gizmos.point(fly.position, ambienceAlpha(color, glow), size * (.75f + glow * .25f));
-            if (fire.glow.getFloat() > 0) Gizmos.point(fly.position, ambienceAlpha(color, glow * .28f * fire.glow.getFloat()), size * 2.8f);
-        }
+        if (ATMOSPHERE.has(Ambience.FIREFLIES)) flies.submit(context, ATMOSPHERE.fireflies);
         var stars = ATMOSPHERE.stars;
         if (ATMOSPHERE.has(Ambience.STARS) && meteor != null && (night || !stars.nightOnly.isEnabled())) {
             float t = (now - meteor.time) * stars.speed.getFloat() / 1550f;
@@ -442,11 +401,4 @@ public final class WorldDecorations {
 
     private record Mark(Vec3 pos, long time, float yaw) { }
     private record Meteor(Vec3 origin, Vec3 direction, long time) { }
-    private static final class Firefly {
-        final Vec3 anchor;
-        final double seed;
-        Vec3 position;
-        final ArrayDeque<Vec3> tail = new ArrayDeque<>();
-        Firefly(Vec3 anchor, Vec3 position, double seed) { this.anchor = anchor; this.position = position; this.seed = seed; }
-    }
 }

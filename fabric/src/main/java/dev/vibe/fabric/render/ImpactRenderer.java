@@ -94,7 +94,7 @@ final class ImpactRenderer {
             int count = Math.min(128, batch.size() - start);
             try (var stack = MemoryStack.stackPush()) {
                 var data = Std140Builder.onStack(stack, 128 + 128 * 48)
-                        .putMat4f(camera.projectionMatrix).putMat4f(camera.viewRotationMatrix);
+                        .putMat4f(WorldProjection.projection(camera)).putMat4f(camera.viewRotationMatrix);
                 for (int i = 0; i < count; i++) {
                     var item = batch.get(start + i);
                     Vec3 d = item.position.subtract(camera.pos);
@@ -154,7 +154,7 @@ final class ImpactRenderer {
         var view = view(camera, point).rotateY((float)Math.atan2(look.x, look.z))
                 .rotateX((float)-Math.atan2(look.y, Math.hypot(look.x, look.z)));
         try (var stack = MemoryStack.stackPush()) {
-            var params = Std140Builder.onStack(stack, 144).putMat4f(camera.projectionMatrix).putMat4f(view)
+            var params = Std140Builder.onStack(stack, 144).putMat4f(WorldProjection.projection(camera)).putMat4f(view)
                     .putVec4(age, S.torusScale.getFloat(), S.torusNoise.getFloat() / 100, S.torusDepth.isEnabled() ? 1 : 0);
             draw(main, TORUS, scene.getColorTextureView(), main.getDepthTextureView(), params, 10 * 30 * 6);
         }
@@ -167,7 +167,7 @@ final class ImpactRenderer {
             for (int start = 0; start < frozen.vertices.length; start += 288 * 8) {
                 try (var stack = MemoryStack.stackPush()) {
                     int floats = Math.min(288 * 8, frozen.vertices.length - start);
-                    var data = Std140Builder.onStack(stack, 176 + 288 * 32).putMat4f(camera.projectionMatrix).putMat4f(view)
+                    var data = Std140Builder.onStack(stack, 176 + 288 * 32).putMat4f(WorldProjection.projection(camera)).putMat4f(view)
                             .putVec4((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, opacity)
                             .putVec4(S.hologramSkin.isEnabled() ? S.hologramSkinOpacity.getFloat() / 100 : 0,
                                     S.hologramGlowStrength.getFloat(), S.hologramBrightness.isEnabled() ? 1 : 0, pass)

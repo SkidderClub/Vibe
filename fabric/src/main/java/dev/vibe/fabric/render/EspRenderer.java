@@ -62,14 +62,13 @@ public final class EspRenderer {
         if (client.level == null || client.player == null) return;
         Esp players = VibeFabric.MODULES.players, containers = VibeFabric.MODULES.chests, items = VibeFabric.MODULES.items;
         if (!players.module.active() && !containers.module.active() && !items.module.active()) return;
-        Vec3 origin = client.gameRenderer.mainCamera().position();
+        var camera = context.levelState().cameraRenderState;
+        Vec3 origin = camera.pos;
         try (var collector = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
             if (players.module.active() && (players.modes.selected("3D") || players.modes.selected("Skeletal"))) {
-                float partial = context.levelState().cameraRenderState.cameraEntityPartialTicks;
+                float partial = context.levelState().worldPartialTicks;
                 for (var player : client.level.players()) {
-                    if (!player.isAlive() || player.isSpectator()
-                            || player == client.getCameraEntity() && client.options.getCameraType().isFirstPerson()
-                                && !VibeFabric.CAMERA.flying()) continue;
+                    if (!showsPlayer(client, player)) continue;
                     if (players.modes.selected("Skeletal")) SkeletalRenderer.draw(player, partial);
                     if (!players.modes.selected("3D")) continue;
                     Vec3 offset = player.getPosition(partial).subtract(player.position());
@@ -78,7 +77,7 @@ public final class EspRenderer {
                 }
             }
             if (items.module.active() && items.modes.selected("3D")) {
-                float partial = context.levelState().cameraRenderState.cameraEntityPartialTicks;
+                float partial = context.levelState().worldPartialTicks;
                 for (var entity : client.level.entitiesForRendering()) {
                     if (!(entity instanceof ItemEntity item) || !entity.isAlive() || !items.item.visible(item.getItem())) continue;
                     var appearance = items.item.resolve(item.getItem());
@@ -88,7 +87,7 @@ public final class EspRenderer {
             }
             if (containers.module.active() && containers.modes.selected("3D") && level == client.level) {
                 var gradient = containers.chest.global.on() ? new EspGradient(containers.chest.gradient, System.nanoTime() / 1e9) : null;
-                var projection = gradient == null ? null : client.gameRenderer.mainCamera().getViewRotationProjectionMatrix(new Matrix4f());
+                var projection = gradient == null ? null : WorldProjection.view(camera);
                 for (BlockPos pos : chests) {
                     Vec3 offset = Vec3.atCenterOf(pos).subtract(origin);
                     float distance = (float)offset.length();
@@ -112,19 +111,19 @@ public final class EspRenderer {
     public void hud(GuiGraphicsExtractor graphics) {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null || client.player == null || client.gui.screen() instanceof EspEditorScreen) return;
-        var renderer = client.gameRenderer;
-        Vec3 origin = renderer.mainCamera().position();
+        var state = client.gameRenderer.gameRenderState();
+        if (!state.shouldRenderLevel) return;
+        var camera = state.levelRenderState.cameraRenderState;
+        Vec3 origin = camera.pos;
         var players = VibeFabric.MODULES.players;
         var containers = VibeFabric.MODULES.chests;
         boolean images = players.module.active() && players.modes.selected("Image");
         if (!(images || has2D(players) || has2D(containers))) return;
-        var projection = renderer.mainCamera().getViewRotationProjectionMatrix(new Matrix4f());
-        float partial = graphics.deltaTracker().getGameTimeDeltaPartialTick(false);
+        var projection = WorldProjection.view(camera);
+        float partial = state.levelRenderState.worldPartialTicks;
         if (images || has2D(players)) {
             for (var player : client.level.players()) {
-                if (!player.isAlive() || player.isSpectator()
-                            || player == client.getCameraEntity() && client.options.getCameraType().isFirstPerson()
-                                && !VibeFabric.CAMERA.flying()) continue;
+                if (!showsPlayer(client, player)) continue;
                 var box = player.getBoundingBox().move(player.getPosition(partial).subtract(player.position()));
                 if (images) drawImage(graphics, client, projection, origin, box, player, players);
                 if (has2D(players)) drawProjected(graphics, client, projection, origin, box, players, player, null, null);
@@ -137,6 +136,20 @@ public final class EspRenderer {
     }
 
     private static boolean has2D(Esp settings) { return settings.module.active() && settings.modes.selected("2D"); }
+
+    private static boolean showsPlayer(Minecraft client, Player player) {
+        return player.isAlive() && !player.isSpectator()
+                && (player != client.getCameraEntity() || !client.options.getCameraType().isFirstPerson()
+                    || VibeFabric.CAMERA.flying());
+    }
+
+    public static boolean replacesNameTag(Minecraft client, Player player) {
+        var esp = VibeFabric.MODULES.players;
+        return client.level != null && client.level.getEntity(player.getId()) == player
+                && !client.gui.hud.isHidden() && !(client.gui.screen() instanceof EspEditorScreen)
+                && has2D(esp) && showsPlayer(client, player)
+                && esp.profiles.layout(esp.profiles.kind(player)).name.enabled.isEnabled();
+    }
 
     private static void drawImage(GuiGraphicsExtractor g, Minecraft client, Matrix4f matrix, Vec3 eye, AABB bounds,
                                   Player player, Esp settings) {

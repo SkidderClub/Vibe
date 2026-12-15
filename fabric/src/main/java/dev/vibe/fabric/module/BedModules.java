@@ -6,6 +6,7 @@ import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.rotation.MoveFix;
 import dev.vibe.inventory.ItemSwitching;
+import dev.vibe.movement.OrbitSteering;
 import java.util.ArrayList;
 import java.util.Map;
 import com.google.gson.JsonElement;
@@ -21,9 +22,12 @@ import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -58,6 +62,8 @@ public final class BedModules {
     private long nextFind;
     private Map<BlockPos, Material> layout;
     private String layoutKey;
+    private Vec3 defenseApproach;
+    private long nextApproachScan;
     public final Option bdOnlyOwnBed = Option.toggle("Only Own Bed", true);
     public final Option bdMoveToIt = Option.toggle("Move to It", false);
     public final Option bdRotSpeed = Option.range("Rotation Speed", 45, 70, 5, 180, 1);
@@ -173,6 +179,17 @@ public final class BedModules {
 
     public String activePreset() { return bdPreset.value(); }
 
+    public Map<BlockPos, Material> defensePreview(ClientLevel level) {
+        if (!bedDefender.active() || level == null || level != defenseWorld || layout == null || !validDefenseBed(level, defenseBed)) return Map.of();
+        var facing = level.getBlockState(defenseBed).getValue(BedBlock.FACING);
+        var remaining = new java.util.LinkedHashMap<BlockPos, Material>();
+        layout.forEach((cell, material) -> {
+            var position = BedDefenseLayout.toWorld(defenseBed, facing, cell);
+            if (fillable(level, position, material)) remaining.put(position, material);
+        });
+        return remaining;
+    }
+
     public void applyLayout(String name, Map<BlockPos, Material> blocks) {
         if (BedDefenseLayout.CUSTOM.equals(name)) customLayout.setValue(BedDefenseLayout.encode(blocks));
         bdPreset.set(name);
@@ -239,33 +256,129 @@ public final class BedModules {
         });
     }
 
-    private BlockHitResult support(ClientLevel level, LocalPlayer player, BlockPos target) {
-        var eyes = player.getEyePosition();
-        for (Direction side : Direction.values()) {
-            var anchor = target.relative(side);
+    private record DefenseCell(BlockPos cell, BlockPos position, Material material, int slot) { }
+    private record DefensePlacement(DefenseCell cell, BlockHitResult hit) { }
+
+    private static boolean fillable(ClientLevel level, BlockPos pos, Material material) {
+        if (level.isOutsideBuildHeight(pos) || !level.hasChunkAt(pos)) return false;
+        var state = level.getBlockState(pos);
+        return state.canBeReplaced() && (material != Material.WATER || !state.getFluidState().isSource()
+                && !level.environmentAttributes().getValue(EnvironmentAttributes.WATER_EVAPORATES, pos));
+    }
+
+    private BlockHitResult support(ClientLevel level, LocalPlayer player, Vec3 eyes, DefenseCell cell) {
+        double reach = cell.material() == Material.WATER ? Math.min(player.blockInteractionRange(), 5) : player.blockInteractionRange();
+        double nearest = reach * reach;
+        BlockHitResult best = null;
+        for (Direction face : Direction.values()) {
+            var anchor = cell.position().relative(face.getOpposite());
+            if (!level.hasChunkAt(anchor)) continue;
             var state = level.getBlockState(anchor);
-            if (state.canBeReplaced()) continue;
-            var shape = state.getShape(level, anchor);
+            if (state.canBeReplaced() || state.getMenuProvider(level, anchor) != null) continue;
+            if (state.getBlock() instanceof BedBlock && (face != Direction.UP || !BedDefenseLayout.roof(cell.cell()))) continue;
+            var shape = state.getCollisionShape(level, anchor);
             if (shape.isEmpty()) continue;
-            var face = side.getOpposite();
             var bounds = shape.bounds().move(anchor);
             var center = bounds.getCenter();
-            var point = center.add(face.getStepX() * bounds.getXsize() * .5, face.getStepY() * bounds.getYsize() * .5,
-                    face.getStepZ() * bounds.getZsize() * .5);
-            if (point.distanceTo(eyes) > player.blockInteractionRange()) continue;
-            if (!bdRaycast.on()) return new BlockHitResult(point, face, anchor, false);
-            var trace = level.clip(new ClipContext(eyes, point.lerp(center, .01), ClipContext.Block.OUTLINE,
-                    ClipContext.Fluid.NONE, player));
-            if (trace.getType() == HitResult.Type.BLOCK && trace.getBlockPos().equals(anchor) && trace.getDirection() == face)
-                return trace;
+            var point = center.add(face.getStepX() * bounds.getXsize() * .49, face.getStepY() * bounds.getYsize() * .49,
+                    face.getStepZ() * bounds.getZsize() * .49);
+            double distance = point.distanceToSqr(eyes);
+            if (distance > nearest) continue;
+            var trace = bdRaycast.on() || cell.material() == Material.WATER
+                    ? level.clip(new ClipContext(eyes, point, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player))
+                    : shape.clip(eyes, point, anchor);
+            if (trace != null && trace.getType() == HitResult.Type.BLOCK && trace.getBlockPos().equals(anchor) && trace.getDirection() == face) {
+                nearest = distance;
+                best = trace;
+            }
         }
-        return null;
+        return best;
+    }
+
+    private List<DefenseCell> missingDefense(ClientLevel level, LocalPlayer player, Direction facing) {
+        var inventory = player.getInventory();
+        int selected = inventory.getSelectedSlot();
+        var slots = new java.util.EnumMap<Material, Integer>(Material.class);
+        for (var material : Material.values()) {
+            if (material.matches(inventory.getItem(selected))) slots.put(material, selected);
+            else for (int slot = 0; slot < 9; slot++) {
+                if (!material.matches(inventory.getItem(slot))) continue;
+                slots.put(material, slot);
+                break;
+            }
+        }
+        var missing = new ArrayList<DefenseCell>();
+        layout.forEach((cell, material) -> {
+            Integer slot = slots.get(material);
+            if (slot == null) return;
+            BlockPos pos = BedDefenseLayout.toWorld(defenseBed, facing, cell);
+            if (fillable(level, pos, material)) missing.add(new DefenseCell(cell, pos, material, slot));
+        });
+        return missing;
+    }
+
+    private DefensePlacement planDefense(ClientLevel level, LocalPlayer player, Vec3 eyes, AABB body,
+                                         List<DefenseCell> missing, boolean first) {
+        DefensePlacement best = null;
+        double bestCost = Double.POSITIVE_INFINITY;
+        for (var cell : missing) {
+            boolean water = cell.material() == Material.WATER;
+            if (!water && body.intersects(new AABB(cell.position()))) continue;
+            var hit = support(level, player, eyes, cell);
+            if (hit == null) continue;
+            double cost = eyes.distanceToSqr(hit.getLocation()) + 32 * cell.cell().getY() + (water ? 64 : 0);
+            if (first) return new DefensePlacement(cell, hit);
+            if (cost < bestCost) {
+                bestCost = cost;
+                best = new DefensePlacement(cell, hit);
+            }
+        }
+        return best;
+    }
+
+    private static boolean safeDefenseStep(ClientLevel level, LocalPlayer player, AABB body) {
+        return MovementSupport.loaded(level, body.inflate(0, .1, 0)) && level.noBlockCollision(player, body)
+                && !level.noBlockCollision(player, body.move(0, -.10, 0)) && !level.containsAnyLiquid(body);
+    }
+
+    private Vec3 findDefenseApproach(ClientLevel level, LocalPlayer player, List<DefenseCell> missing) {
+        var towardBed = Vec3.atCenterOf(defenseBed).subtract(player.position());
+        double angle = Math.atan2(towardBed.z, towardBed.x);
+        double closest = 8.5;
+        Vec3 best = null;
+        for (int direction = 0; direction < 12; direction++) {
+            double heading = angle + direction * Math.PI / 6;
+            for (double distance = .25; distance < closest; distance += .25) {
+                var step = new Vec3(Math.cos(heading) * distance, 0, Math.sin(heading) * distance);
+                var body = player.getBoundingBox().move(step);
+                if (!safeDefenseStep(level, player, body)) break;
+                if (distance % .5 != 0 || planDefense(level, player, player.getEyePosition().add(step), body, missing, true) == null) continue;
+                closest = distance;
+                best = player.position().add(step);
+                break;
+            }
+        }
+        return best;
+    }
+
+    private static boolean validDefenseBed(ClientLevel level, BlockPos foot) {
+        if (foot == null || !level.hasChunkAt(foot)) return false;
+        var state = level.getBlockState(foot);
+        if (!(state.getBlock() instanceof BedBlock) || state.getValue(BedBlock.PART) != BedPart.FOOT) return false;
+        Direction facing = state.getValue(BedBlock.FACING);
+        var head = foot.relative(facing);
+        if (!level.hasChunkAt(head)) return false;
+        var headState = level.getBlockState(head);
+        return headState.getBlock() == state.getBlock() && headState.getValue(BedBlock.PART) == BedPart.HEAD
+                && headState.getValue(BedBlock.FACING) == facing;
     }
 
     private BlockPos findDefenseBed(Minecraft client) {
         var p = client.player;
         var level = client.level;
-        int range = bdMoveToIt.on() ? 12 : 7;
+        double reach = p.blockInteractionRange();
+        double range = reach + BedDefenseLayout.RADIUS + 1;
+        int radius = (int)Math.ceil(range), vertical = (int)Math.ceil(reach) + 2;
         int team = 0;
         if (bdOnlyOwnBed.on() && client.hasSingleplayerServer()) {
             refreshSpawn(client);
@@ -275,14 +388,12 @@ public final class BedModules {
             team = BedColors.closest(VibeFabric.MODULES.targets.teamColor(p));
             if (team == 0) return null;
         }
-        var origin = p.blockPosition();
+        var origin = BlockPos.containing(p.getEyePosition());
         double nearest = range * range;
         BlockPos result = null;
-        for (var pos : BlockPos.betweenClosed(origin.offset(-range, -5, -range), origin.offset(range, 5, range))) {
-            if (!level.hasChunkAt(pos)) continue;
+        for (var pos : BlockPos.betweenClosed(origin.offset(-radius, -vertical, -radius), origin.offset(radius, vertical, radius))) {
+            if (!validDefenseBed(level, pos)) continue;
             var state = level.getBlockState(pos);
-            if (!(state.getBlock() instanceof BedBlock)
-                    || state.getValue(BedBlock.PART) != net.minecraft.world.level.block.state.properties.BedPart.FOOT) continue;
             if (bdOnlyOwnBed.on() && spawnWorld == level && spawnBed != null && !spawnBed.equals(pos)
                     && !spawnBed.equals(pos.relative(state.getValue(BedBlock.FACING)))) continue;
             double d = p.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos));
@@ -305,18 +416,23 @@ public final class BedModules {
         if (!bedDefender.active() || !MovementSupport.controlling(client) || client.gameMode == null || client.gui.screen() != null) {
             MoveFix.release(OWNER_DEFENDER);
             defenseBed = null;
+            defenseApproach = null;
             if (level != spawnWorld) { spawnBed = null; spawnWorld = null; }
-            nextFind = 0;
+            nextFind = nextDefendMs = nextApproachScan = 0;
             return;
         }
         long now = System.nanoTime() / 1_000_000L;
-        if (now < nextDefendMs) return;
         if (defenseWorld != level || now >= nextFind) {
+            var oldBed = defenseBed;
             defenseWorld = level;
             defenseBed = findDefenseBed(client);
-            nextFind = now + 300;
+            nextFind = now + 350;
+            if (!java.util.Objects.equals(oldBed, defenseBed)) {
+                defenseApproach = null;
+                nextApproachScan = 0;
+            }
         }
-        if (defenseBed == null || !(level.getBlockState(defenseBed).getBlock() instanceof BedBlock)) {
+        if (!validDefenseBed(level, defenseBed)) {
             MoveFix.release(OWNER_DEFENDER);
             return;
         }
@@ -325,54 +441,80 @@ public final class BedModules {
         if (!key.equals(layoutKey)) {
             layout = readLayout(activePreset());
             layoutKey = key;
+            defenseApproach = null;
+            nextApproachScan = 0;
         }
-        Vec3 approach = null;
-        for (var entry : layout.entrySet()) {
-            BlockPos target = BedDefenseLayout.toWorld(defenseBed, facing, entry.getKey());
-            Material material = entry.getValue();
-            if (!level.getBlockState(target).canBeReplaced() || material.matches(level.getBlockState(target).getBlock())) continue;
-            int slot = p.getInventory().getSelectedSlot();
-            if (!material.matches(p.getInventory().getItem(slot))) {
-                slot = 0;
-                while (slot < 9 && !material.matches(p.getInventory().getItem(slot))) slot++;
-                if (slot == 9) continue;
-            }
-            if (p.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(target))) continue;
-            Vec3 center = Vec3.atCenterOf(target);
-            if (center.distanceTo(p.getEyePosition()) > p.blockInteractionRange()) {
-                if (approach == null || center.distanceToSqr(p.position()) < approach.distanceToSqr(p.position())) approach = center;
-                continue;
-            }
-            BlockHitResult hit = support(level, p, target);
-            if (hit == null) continue;
-            sneakForBed = level.getBlockState(hit.getBlockPos()).getBlock() instanceof BedBlock;
-            if (sneakForBed && !p.isShiftKeyDown()) return;
-            float[] wanted = CombatSupport.rotationsTo(p.getEyePosition(), hit.getLocation());
-            var cur = MoveFix.angles(p);
-            float maxTurn = (float)(bdRotSpeed.lower() + Math.random() * (bdRotSpeed.upper() - bdRotSpeed.lower()));
-            float yaw = cur.yaw() + RotationMath.clamp(RotationMath.difference(wanted[0], cur.yaw()), -maxTurn, maxTurn);
-            float pitch = cur.pitch() + RotationMath.clamp(wanted[1] - cur.pitch(), -maxTurn, maxTurn);
-            if (!MoveFix.request(p, OWNER_DEFENDER, 31, yaw, pitch)
-                    || Math.abs(RotationMath.difference(wanted[0], cur.yaw())) > 2 || Math.abs(wanted[1] - cur.pitch()) > 2) return;
-            try (var lease = HotbarSwitches.acquire(client, bdSwitching, slot)) {
-                if (lease == null || !lease.valid()) return;
-                var result = lease.perform(() -> material == Material.WATER
-                        ? client.gameMode.useItem(p, InteractionHand.MAIN_HAND)
-                        : client.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, hit));
-                if (result.consumesAction()) p.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
-                nextDefendMs = now + bdPlaceDelay.number();
-                return;
-            }
+        if (now < nextDefendMs || p.isUsingItem() || client.gameMode.isDestroying() || client.options.keyAttack.isDown()
+                || client.options.keyUse.isDown() || p.isSpectator() || p.isSleeping() || MoveFix.hasForcedMovement()
+                || MoveFix.hasOtherRotationOwner(OWNER_DEFENDER) || VibeFabric.MODULES.world.scaffoldAndBlockIn.scaffold.active()) {
+            defenseApproach = null;
+            MoveFix.release(OWNER_DEFENDER);
+            return;
         }
-        MoveFix.release(OWNER_DEFENDER);
-        if (bdMoveToIt.on() && approach != null) {
-            Vec3 delta = approach.subtract(p.position()).multiply(1, 0, 1).normalize();
-            var step = p.getBoundingBox().move(delta.scale(.45));
-            if (!level.noBlockCollision(p, step.move(0, -.55, 0)) && level.noBlockCollision(p, step)) {
-                double radians = Math.toRadians(CombatSupport.rotationsTo(p.position(), approach)[0] - p.getYRot());
-                MoveFix.setForcedMovement(OWNER_DEFENDER, (float)Math.cos(radians), (float)-Math.sin(radians), false);
-            }
+        var missing = missingDefense(level, p, facing);
+        var plan = planDefense(level, p, p.getEyePosition(), p.getBoundingBox(), missing, false);
+        if (plan == null) {
+            MoveFix.release(OWNER_DEFENDER);
+            var options = client.options;
+            if (bdMoveToIt.on() && !missing.isEmpty() && p.onGround() && !options.keyUp.isDown() && !options.keyDown.isDown()
+                    && !options.keyLeft.isDown() && !options.keyRight.isDown() && !options.keyJump.isDown() && !options.keyShift.isDown())
+                steerDefense(level, p, missing, now);
+            else defenseApproach = null;
+            return;
         }
+        defenseApproach = null;
+        var hit = plan.hit();
+        float[] wanted = CombatSupport.rotationsTo(p.getEyePosition(), hit.getLocation());
+        var cur = MoveFix.angles(p);
+        float maxTurn = (float)(bdRotSpeed.lower() + Math.random() * (bdRotSpeed.upper() - bdRotSpeed.lower()));
+        float dy = RotationMath.difference(wanted[0], cur.yaw()), dp = wanted[1] - cur.pitch();
+        float yaw = cur.yaw() + RotationMath.clamp(dy, -maxTurn, maxTurn);
+        float pitch = cur.pitch() + RotationMath.clamp(dp, -maxTurn, maxTurn);
+        if (!MoveFix.request(p, OWNER_DEFENDER, 31, yaw, pitch)) return;
+        sneakForBed = BedDefenseLayout.roof(plan.cell().cell()) && level.getBlockState(hit.getBlockPos()).getBlock() instanceof BedBlock;
+        if (Math.abs(dy) > 2 || Math.abs(dp) > 2 || sneakForBed && !p.isShiftKeyDown()) return;
+        try (var lease = HotbarSwitches.acquire(client, bdSwitching, plan.cell().slot())) {
+            if (lease == null || !lease.valid()) return;
+            var result = lease.perform(() -> plan.cell().material() == Material.WATER
+                    ? useDefenseWater(client, p, yaw, pitch)
+                    : client.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, hit));
+            if (result.consumesAction()) p.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
+            nextDefendMs = now + bdPlaceDelay.number();
+        }
+    }
+
+    private static net.minecraft.world.InteractionResult useDefenseWater(Minecraft client, LocalPlayer player,
+                                                                         float yaw, float pitch) {
+        float currentYaw = player.getYRot(), currentPitch = player.getXRot();
+        try {
+            player.setYRot(yaw);
+            player.setXRot(pitch);
+            return client.gameMode.useItem(player, InteractionHand.MAIN_HAND);
+        } finally {
+            player.setYRot(currentYaw);
+            player.setXRot(currentPitch);
+        }
+    }
+
+    private void steerDefense(ClientLevel level, LocalPlayer player, List<DefenseCell> missing, long now) {
+        if (now >= nextApproachScan) {
+            defenseApproach = findDefenseApproach(level, player, missing);
+            nextApproachScan = now + 250;
+        }
+        if (defenseApproach == null) return;
+        var offset = defenseApproach.subtract(player.position());
+        double distance = Math.hypot(offset.x, offset.z);
+        if (distance < .09 || Math.abs(offset.y) > .10) {
+            defenseApproach = null;
+            return;
+        }
+        var step = offset.multiply(1, 0, 1).scale(Math.min(1, .42 / distance));
+        if (!safeDefenseStep(level, player, player.getBoundingBox().move(step))) {
+            defenseApproach = null;
+            return;
+        }
+        var keys = OrbitSteering.analogKeys(step.x * 1.8, step.z * 1.8, player.getYRot());
+        MoveFix.setForcedMovement(OWNER_DEFENDER, keys[0], keys[1], false);
     }
 
     private BlockPos selectBreakTarget(ClientLevel level, LocalPlayer p, BlockPos bed) {

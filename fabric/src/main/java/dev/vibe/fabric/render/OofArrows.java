@@ -44,10 +44,10 @@ final class OofArrows {
     }
 
     static void draw(GuiGraphicsExtractor g, Minecraft client) {
-        var camera = client.gameRenderer.mainCamera();
-        var view = camera.getViewRotationProjectionMatrix(new Matrix4f());
-        var rotation = new Matrix4f().rotation(new org.joml.Quaternionf(camera.rotation()).conjugate()).get(new float[16]);
-        var origin = camera.position();
+        var camera = client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
+        var view = WorldProjection.view(camera);
+        var rotation = camera.viewRotationMatrix.get(new float[16]);
+        var origin = camera.pos;
         var list = new ArrayList<Arrow>();
         for (var e : client.level.entitiesForRendering()) {
             if (e == client.player || e == client.getCameraEntity() || !e.isAlive() || e.isSpectator()) continue;

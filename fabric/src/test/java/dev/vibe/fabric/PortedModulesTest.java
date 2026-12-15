@@ -107,10 +107,10 @@ public class PortedModulesTest {
         assertEquals(Integer.valueOf(24), counts.get("Combat"));
         assertEquals(Integer.valueOf(44), counts.get("Visual"));
         assertEquals(Integer.valueOf(23), counts.get("Movement"));
-        assertEquals(Integer.valueOf(16), counts.get("World"));
+        assertEquals(Integer.valueOf(17), counts.get("World"));
         assertEquals(Integer.valueOf(17), counts.get("Meme"));
         assertEquals(Integer.valueOf(27), counts.get("Client"));
-        assertEquals(151, modules.all.size());
+        assertEquals(152, modules.all.size());
     }
 
     @Test public void ambienceEffectsRetainIndependentLegacyControls() {

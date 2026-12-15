@@ -84,6 +84,7 @@ public final class HudHotbar {
             if (stack.isEmpty()) continue;
             int sx = pad + i * stride, ix = sx + (layout.size - 16) / 2, iy = y + pad + (layout.size - 16) / 2;
             g.item(stack, ix, iy);
+            drawCooldown(g, client, player, stack, ix, iy);
             if (settings.counts.isEnabled() && stack.getCount() != 1) {
                 String count = Integer.toString(stack.getCount());
                 g.text(client.font, count, ix + 17 - client.font.width(count), iy + 9, 0xffffffff, true);
@@ -169,6 +170,15 @@ public final class HudHotbar {
         g.item(player.getOffhandItem(), ix, iy);
         if (settings.counts.isEnabled() || settings.durability.isEnabled())
             g.itemDecorations(Minecraft.getInstance().font, player.getOffhandItem(), ix, iy);
+        else drawCooldown(g, Minecraft.getInstance(), player, player.getOffhandItem(), ix, iy);
+    }
+
+    private static void drawCooldown(GuiGraphicsExtractor g, Minecraft client, Player player, ItemStack stack, int x, int y) {
+        if (player == null) return;
+        float progress = player.getCooldowns().getCooldownPercent(stack, client.getDeltaTracker().getGameTimeDeltaPartialTick(true));
+        if (progress <= 0) return;
+        int top = y + (int)Math.floor(16 * (1 - progress));
+        g.fill(x, top, x + 16, y + 16, 0x7fffffff);
     }
 
     private void experience(GuiGraphicsExtractor g, Minecraft client, Player player, Layout layout, boolean preview) {

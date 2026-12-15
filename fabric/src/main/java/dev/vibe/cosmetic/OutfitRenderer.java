@@ -15,7 +15,9 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.ClientAsset;
+import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
+import org.joml.Vector3f;
 
 public final class OutfitRenderer implements AvatarLayer, PlayerSkinProvider {
     public static final class Preview extends AvatarRenderState {
@@ -63,7 +65,10 @@ public final class OutfitRenderer implements AvatarLayer, PlayerSkinProvider {
         String name = preset.getSkinName();
         if ("xheist_".equalsIgnoreCase(name)) {
             var id = catalog.defaultSkin();
-            if (id != null) body = new ClientAsset.ResourceTexture(id, id);
+            if (id != null) {
+                body = new ClientAsset.ResourceTexture(id, id);
+                model = PlayerModelType.SLIM;
+            }
         } else if (!name.isBlank()) {
             var skin = skins.computeIfAbsent(name, n -> CompletableFuture.supplyAsync(() -> client.localProfileResolver().fetchByName(n))
                     .thenCompose(profile -> profile.map(client.getSkinManager()::get)
@@ -80,7 +85,8 @@ public final class OutfitRenderer implements AvatarLayer, PlayerSkinProvider {
             var id = catalog.texture(item, false, frame(item));
             if (id != null) cape = new ClientAsset.ResourceTexture(id, id);
         }
-        return new PlayerSkin(body, cape, original.elytra(), model, false);
+        if (body.equals(original.body()) && Objects.equals(cape, original.cape()) && model == original.model()) return original;
+        return new PlayerSkin(body, cape, original.elytra(), model, body.equals(original.body()) && original.secure());
     }
 
     @Override public void submit(PlayerModel body, AvatarRenderState state, PoseStack pose, SubmitNodeCollector submits,
@@ -101,7 +107,7 @@ public final class OutfitRenderer implements AvatarLayer, PlayerSkinProvider {
             if (!a.isEnabled() || a.isCape() || hidden(a, state)) continue;
             var vertices = catalog.model(a);
             if (vertices.length == 0) continue;
-            var id = catalog.texture(a, false, -1);
+            var id = catalog.texture(a, false, frame(a));
             if (id == null) continue;
             boolean mirror = a.isMirrored();
             var part = switch (a.getAttachment()) {
@@ -110,8 +116,10 @@ public final class OutfitRenderer implements AvatarLayer, PlayerSkinProvider {
                 case "right_arm" -> mirror ? body.leftArm : body.rightArm;
                 case "left_leg" -> mirror ? body.rightLeg : body.leftLeg;
                 case "right_leg" -> mirror ? body.leftLeg : body.rightLeg;
-                default -> body.body;
+                case "body" -> body.body;
+                default -> null;
             };
+            if (part == null || !part.visible) continue;
             pose.pushPose();
             try {
                 part.translateAndRotate(pose);
@@ -121,12 +129,23 @@ public final class OutfitRenderer implements AvatarLayer, PlayerSkinProvider {
                 float x = a.getAttachment().equals("right_arm") ? inset : a.getAttachment().equals("left_arm") ? -inset : 0;
                 float y = part == body.head ? 4 : x == 0 ? -8 : -6;
                 pose.translate((a.getOffsetX() + x) / 16, (a.getOffsetY() + y) / 16, a.getOffsetZ() / 16);
-                int frame = frame(a), frames = Math.max(1, a.getFrames());
+                int tint = state.isInvisible ? 0x26ffffff : -1;
                 submits.submitCustomGeometry(pose, RenderTypes.entityTranslucent(id, false), (matrix, out) -> {
-                    for (int i = 0; i < vertices.length; i += 5)
-                        out.addVertex(matrix, vertices[i], vertices[i+1], vertices[i+2]).setColor(-1)
-                                .setUv(vertices[i+3], (frame + vertices[i+4]) / frames).setOverlay(overlay)
-                                .setLight(light).setNormal(matrix, 0, 1, 0);
+                    var normal = new Vector3f();
+                    var along = new Vector3f();
+                    for (int face = 0; face < vertices.length; face += 20) {
+                        normal.set(vertices[face + 5] - vertices[face], vertices[face + 6] - vertices[face + 1],
+                                vertices[face + 7] - vertices[face + 2]);
+                        along.set(vertices[face + 10] - vertices[face], vertices[face + 11] - vertices[face + 1],
+                                vertices[face + 12] - vertices[face + 2]);
+                        normal.cross(along);
+                        if (normal.lengthSquared() < 1e-10f) continue;
+                        normal.normalize();
+                        for (int i = face; i < face + 20; i += 5)
+                            out.addVertex(matrix, vertices[i], vertices[i + 1], vertices[i + 2]).setColor(tint)
+                                    .setUv(vertices[i + 3], vertices[i + 4]).setOverlay(overlay)
+                                    .setLight(light).setNormal(matrix, normal.x, normal.y, normal.z);
+                    }
                 });
             } finally { pose.popPose(); }
         }
