@@ -43,7 +43,7 @@ public final class EspEditorScreen extends Screen {
     private static final int FIELD = 643, FIELD_WIDTH = 232, STRIP = 400, STRIP_WIDTH = 475;
     private static final int TEXT = SkeetToolPaint.TEXT, MUTED = SkeetToolPaint.MUTED;
     private static final List<String> TABS = List.of("Player ESP", "ChestESP", "ItemESP");
-    private static final List<String> CHEST_TYPES = List.of("Normal", "Trapped", "Ender");
+    private static final List<String> CHEST_TYPES = List.of("Normal", "Trapped", "Ender", "Shulker");
     private static final List<String> SAMPLE_ITEMS = List.of("Sword", "Block", "Pearl");
     private final Screen parent;
     private final List<Esp> groups = List.of(VibeFabric.MODULES.players, VibeFabric.MODULES.chests, VibeFabric.MODULES.items);
@@ -146,9 +146,10 @@ public final class EspEditorScreen extends Screen {
             button("Armor", 250, 504, 105, 23, armor, () -> { armor = !armor; rebuildWidgets(); });
         } else {
             List<String> samples = tab == 1 ? CHEST_TYPES : SAMPLE_ITEMS;
+            int sampleWidth = (333 - (samples.size() - 1) * 6) / samples.size();
             for (int i = 0; i < samples.size(); i++) {
                 int index = i;
-                button(samples.get(i), 28 + i * 111, 117, 105, 23, i == (tab == 1 ? chest : item), () -> {
+                button(samples.get(i), 28 + i * (sampleWidth + 6), 117, sampleWidth, 23, i == (tab == 1 ? chest : item), () -> {
                     if (tab == 1) chest = index;
                     else item = index;
                     rebuildWidgets();
@@ -394,6 +395,11 @@ public final class EspEditorScreen extends Screen {
     private void drawMenuSample(GuiGraphicsExtractor g, int x, int y) {
         int size = Math.round(100 * scale);
         if (tab == 1) {
+            if (chest == dev.vibe.fabric.module.ChestAppearance.SHULKER) {
+                var id = Identifier.withDefaultNamespace("textures/entity/shulker/shulker_purple.png");
+                g.blit(GuiPipeline.TEXTURED, id, x - size / 2, y - size / 2, 16, 0, size, size, 16, 16, 64, 64);
+                return;
+            }
             String texture = List.of("normal", "trapped", "ender").get(chest);
             var id = Identifier.withDefaultNamespace("textures/entity/chest/" + texture + ".png");
             int lid = size * 5 / 14, lower = size * 10 / 14;
@@ -409,7 +415,7 @@ public final class EspEditorScreen extends Screen {
     private ItemEntityRenderState sample() {
         int index = tab == 1 ? chest : item;
         if (cachedSample != null && cachedSample.tab == tab && cachedSample.index == index) return cachedSample.state;
-        var type = tab == 1 ? List.of(Items.CHEST, Items.TRAPPED_CHEST, Items.ENDER_CHEST).get(index)
+        var type = tab == 1 ? List.of(Items.CHEST, Items.TRAPPED_CHEST, Items.ENDER_CHEST, Items.DYED_SHULKER_BOX.purple()).get(index)
                 : List.of(Items.DIAMOND_SWORD, Items.STONE, Items.ENDER_PEARL).get(index);
         var state = new ItemEntityRenderState();
         state.entityType = EntityTypes.ITEM;

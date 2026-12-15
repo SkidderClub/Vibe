@@ -83,7 +83,7 @@ public final class Modules {
     public final Module moveFix = new Module("MoveFix", "Movement", "Corrects movement for fake server rotations",
             null, List.of(correction, rotateModel, rotationRaycast, smoothReturn, returnSpeed), true);
     public final Esp players = new Esp("ESP", "Highlights nearby players.");
-    public final Esp chests = new Esp("ChestESP", "Highlights nearby chests and ender chests.");
+    public final Esp chests = new Esp("ChestESP", "Highlights nearby chests, ender chests and placed shulker boxes.");
     public final Esp items = new Esp("ItemESP", "Highlights nearby dropped items.");
     public final Module noBob = toggle("NoBob", "Visual", "Suppress walking camera bobbing", false);
     public final Module noHurtCam = toggle("NoHurtCam", "Visual", "Remove the camera tilt when taking damage", false);

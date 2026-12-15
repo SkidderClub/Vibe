@@ -2,7 +2,6 @@ package dev.vibe.fabric.module;
 
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.mixin.AttackInputAccess;
-import dev.vibe.fabric.mixin.AttackStrengthAccess;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.input.ClickDeadline;
@@ -54,7 +53,7 @@ public final class LeftClickerModule {
     public final Option jitterAmount = Option.decimal("Jitter Amount", 0.45, 0.05, 2.0, 0.05).when(() -> cpsMode() && jitter.on());
     public final Option forceFirstHit = Option.toggle("Force First Hit", false).when(this::cpsMode);
 
-    public final Module module = Modules.toggle("LeftClicker", "Combat", "Assist attacks. Player attacks on multiplayer use physical clicks.", false,
+    public final Module module = Modules.toggle("LeftClicker", "Combat", "Assist attacks using CPS or attack cooldown timing.", false,
             mode, cps, cooldownMode, cooldown, reachMedian, reachVariance, cooldownMedian, cooldownVariance,
             delayMedian, delayVariance, smartFail, critical, criticalChance, cooldownFirstHit, notBlocking, requireHold, triggerMode, limitItems, itemWhitelist, breakBlocks, breakBlocksDelay,
             breakBlocksWhitelist, blockBreakItems, randomize, randomization, jitter, jitterAmount, forceFirstHit);
@@ -165,6 +164,7 @@ public final class LeftClickerModule {
             resetInput();
             return;
         }
+        if (!cpsMode() && client.getCameraEntity() == client.player) ((AttackInputAccess)client).vibe$pick(1);
         if (client.hitResult != null && client.hitResult.getType() == HitResult.Type.BLOCK) {
             schedule.reset();
             lastForceTarget = null;
@@ -172,12 +172,6 @@ public final class LeftClickerModule {
             return;
         }
         Entity pointed = client.hitResult instanceof EntityHitResult ehr ? ehr.getEntity() : null;
-        // Remote player attacks stay on the physical input path. Local hit tests
-        // cannot establish where another player is on the server at attack time.
-        if (!canAutomateTarget(client, pointed)) {
-            resetInput();
-            return;
-        }
         if (pointed != null && !VibeFabric.MODULES.targets.inTargetArea(pointed.getX(), pointed.getY(), pointed.getZ())) {
             schedule.reset();
             return;
@@ -219,15 +213,14 @@ public final class LeftClickerModule {
             click = schedule.poll(now, () -> delay(now)) > 0;
         } else {
             schedule.reset();
-            if (pointed == null) return;
+            if (pointed == null && (client.hitResult == null || client.getCameraEntity() != client.player)) return;
             if (Double.isNaN(threshold) || sampledAdvanced != advanced()) sampleClick(now);
             if (advanced() && (client.player == lastPlayer && now < readyAt
-                    || !withinSampledReach(CombatSupport.distanceToBox(client.player, pointed), now))) return;
-            if (waiting(client.player)) return;
+                    || pointed != null && !withinSampledReach(CombatSupport.distanceToBox(client.player, pointed), now))) return;
+            if (waiting(client.player) || client.player.isHandsBusy()
+                    || client.player.cannotAttackWithItem(client.player.getMainHandItem(), 0)) return;
             lastForceTarget = pointed;
-            int ticks = ((AttackStrengthAccess)client.player).vibe$attackTicks();
-            double progress = ticks / (double)client.player.getCurrentItemAttackStrengthDelay();
-            click = progress >= threshold || entered && cooldownFirstHit.on();
+            click = CombatSupport.attackChargeReady(client.player, threshold) || entered && cooldownFirstHit.on();
         }
         if (!click) return;
         client.missTime = 0;
@@ -242,10 +235,6 @@ public final class LeftClickerModule {
         }
     }
 
-    private static boolean canAutomateTarget(Minecraft client, Entity target) {
-        return !(target instanceof net.minecraft.world.entity.player.Player) || client.hasSingleplayerServer();
-    }
-
     private void tryEarlySwing(Minecraft client) {
         var p = client.player;
         if (p.getAttackStrengthScale(0) < 1 || waiting(p) || System.nanoTime() / 1_000_000L < readyAt) return;
@@ -254,7 +243,7 @@ public final class LeftClickerModule {
         var end = eyes.add(p.getLookAngle().scale(6));
         for (var e : client.level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
                 new net.minecraft.world.phys.AABB(eyes, end).inflate(1))) {
-            if (!canAutomateTarget(client, e) || !VibeFabric.MODULES.targets.canTarget(e) || VibeFabric.MODULES.targets.waitForShield(e)
+            if (!VibeFabric.MODULES.targets.canTarget(e) || VibeFabric.MODULES.targets.waitForShield(e)
                     || e.getBoundingBox().clip(eyes, end).isEmpty() || !p.hasLineOfSight(e)) continue;
             var axis = e.position().subtract(p.position()).normalize();
             var velocity = e.position().subtract(e.xo, e.yo, e.zo);

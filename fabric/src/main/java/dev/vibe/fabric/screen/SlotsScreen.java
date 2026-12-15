@@ -1,9 +1,8 @@
 package dev.vibe.fabric.screen;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -27,7 +26,7 @@ public final class SlotsScreen extends Screen {
     private final Screen parent;
     private GuiGraphicsExtractor g;
     private float scale;
-    private String ageField;
+    private EditBox ageField;
 
     public SlotsScreen(Screen parent) {
         super(Component.literal("Slots"));
@@ -100,9 +99,9 @@ public final class SlotsScreen extends Screen {
 
 
     @Override public void init() {
-        if (economy != null) { layout(); return; }
-        economy = SlotEconomy.load(java.nio.file.Path.of("vibe","slots-economy.dat"));
         layout();
+        if (economy != null) { addAgeField(); return; }
+        economy = SlotEconomy.load(java.nio.file.Path.of("vibe","slots-economy.dat"));
         SlotEconomy.PendingRound pending = economy.getPendingRound();
         if (pending != null) {
             if ("Book of Vibe".equals(pending.getGame())) {
@@ -121,9 +120,21 @@ public final class SlotsScreen extends Screen {
                 notice = "Previous " + pending.getGame() + " round safely closed with no payout";
             }
         }
-        if (!economy.isAdultVerified()) {
-            ageField = "";
-        }
+        addAgeField();
+    }
+
+    private void addAgeField() {
+        if (economy.isAdultVerified()) return;
+        String value = ageField == null ? "" : ageField.getValue();
+        int gateLeft = left + (panelWidth - 360) / 2, gateTop = top + (panelHeight - 220) / 2;
+        ageField = addRenderableWidget(new EditBox(font, gateLeft + 130, gateTop + 111 + (23 - font.lineHeight) / 2,
+                74, font.lineHeight, Component.literal("Age")) {
+            @Override public void insertText(String text) { super.insertText(text.replaceAll("[^0-9]", "")); }
+        });
+        ageField.setBordered(false);
+        ageField.setMaxLength(3);
+        ageField.setValue(value);
+        setInitialFocus(ageField);
     }
 
     private void layout() {
@@ -148,7 +159,10 @@ public final class SlotsScreen extends Screen {
         int mouseX = (int)(g.mouseX()/scale), mouseY = (int)(g.mouseY()/scale);
         g.pose().pushMatrix().scale(scale);
         try {
-            if (!economy.isAdultVerified()) drawAgeGate(mouseX, mouseY);
+            if (!economy.isAdultVerified()) {
+                drawAgeGate(mouseX, mouseY);
+                super.extractRenderState(graphics);
+            }
             else drawArcade(mouseX, mouseY);
         } finally {
             g.pose().popMatrix();
@@ -164,7 +178,6 @@ public final class SlotsScreen extends Screen {
         label(dev.vibe.language.LanguageManager.translate("Vibe Tokens cannot be bought, sold or withdrawn."), gateLeft + 27, gateTop + 78, SkeetToolPaint.MUTED);
         label(dev.vibe.language.LanguageManager.translate("Age"), gateLeft + 54, gateTop + 119, SkeetToolPaint.TEXT);
         input(gateLeft + 122, gateTop + 111, gateLeft + 212, gateTop + 134);
-        label(ageField + (System.currentTimeMillis()%1000<500 ? "_" : ""),gateLeft+130,gateTop+119,-1);
         button(gateLeft + 28, gateTop + 145, gateLeft + 204, gateTop + 168, "Continue", true);
         button(gateLeft + 214, gateTop + 145, gateLeft + 332, gateTop + 168, "Close", false);
     }
@@ -419,8 +432,20 @@ public final class SlotsScreen extends Screen {
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
         if (!event.buttonInfo().isLeftMouse()) return false;
-        click((int)(event.x()/scale),(int)(event.y()/scale));
+        layout();
+        var local = new MouseButtonEvent(event.x() / scale, event.y() / scale, event.buttonInfo());
+        if (!economy.isAdultVerified() && super.mouseClicked(local, twice)) return true;
+        click((int)local.x(), (int)local.y());
         return true;
+    }
+
+    @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        return super.mouseDragged(new MouseButtonEvent(event.x() / scale, event.y() / scale, event.buttonInfo()),
+                dx / scale, dy / scale);
+    }
+
+    @Override public boolean mouseReleased(MouseButtonEvent event) {
+        return super.mouseReleased(new MouseButtonEvent(event.x() / scale, event.y() / scale, event.buttonInfo()));
     }
     private void click(int mouseX, int mouseY) {
         layout();
@@ -455,10 +480,18 @@ public final class SlotsScreen extends Screen {
         int gateLeft = left + (panelWidth - 360) / 2, gateTop = top + (panelHeight - 220) / 2;
         if (hit(gateLeft + 214, gateTop + 145, gateLeft + 332, gateTop + 168, mouseX, mouseY)) { onClose(); return; }
         if (!hit(gateLeft + 28, gateTop + 145, gateLeft + 204, gateTop + 168, mouseX, mouseY)) return;
+        confirmAge();
+    }
+
+    private void confirmAge() {
         try {
-            int age = Integer.parseInt(ageField.trim());
+            int age = Integer.parseInt(ageField.getValue().trim());
             if (age < 18) { onClose(); return; }
-            if (economy.confirmAdultAge(age)) { ageField = null; notice = "Adult access verified"; }
+            if (economy.confirmAdultAge(age)) {
+                ageField = null;
+                notice = "Adult access verified";
+                rebuildWidgets();
+            }
         } catch (NumberFormatException ignored) { }
     }
 
@@ -646,14 +679,9 @@ public final class SlotsScreen extends Screen {
     }
 
 
-    @Override public boolean charTyped(CharacterEvent event) {
-        if (ageField == null || ageField.length() >= 3 || !Character.isDigit(event.codepoint())) return false;
-        ageField += Character.toString(event.codepoint());
-        return true;
-    }
     @Override public boolean keyPressed(KeyEvent event) {
-        if (event.key() == InputConstants.KEY_BACKSPACE && ageField != null && !ageField.isEmpty()) {
-            ageField = ageField.substring(0,ageField.length()-1);
+        if (ageField != null && event.isConfirmation()) {
+            confirmAge();
             return true;
         }
         return super.keyPressed(event);

@@ -27,7 +27,8 @@ public final class VisualModules {
     public final Option blockStyles = Option.text("Block styles", "", 1048576).when(() -> false);
     public final Option blockRange = Option.number("Range", 24, 8, 48, 4);
     public final Option blockNatural = Option.toggle("Use block colors", true);
-    public final Module blocks = extra(blockEsp, blockList, blockStyles, blockRange, blockNatural);
+    public final Option blockExposed = Option.toggle("Exposed Only", false);
+    public final Module blocks = extra(blockEsp, blockList, blockStyles, blockRange, blockNatural, blockExposed);
 
     public final Paint collision = new Paint("Collision Preview", "Outline nearby block collision shapes.", "Cyan", false);
     public final Option collisionRange = Option.number("Range", 10, 4, 20, 2);

@@ -128,9 +128,15 @@ public abstract class ToolScreen extends Screen {
                 scroll = 0;
                 refresh();
             });
-            boolean enabled = VibeFabric.MODULES.visuals.blocks.active();
+            var visuals = VibeFabric.MODULES.visuals;
+            boolean enabled = visuals.blocks.active();
+            button(x + w - 208, y + h - 25, 99, "Exposed Only", visuals.blockExposed.on(), () -> {
+                visuals.blockExposed.adjust(1);
+                VibeFabric.saveSettings();
+                rebuildWidgets();
+            });
             button(x + w - 103, y + h - 25, 91, enabled ? "ESP on" : "ESP off", enabled, () -> {
-                VibeFabric.MODULES.visuals.blocks.enabled().adjust(1);
+                visuals.blocks.enabled().adjust(1);
                 VibeFabric.saveSettings();
                 rebuildWidgets();
             });

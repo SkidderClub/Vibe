@@ -8,6 +8,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.vibe.fabric.screen.ContainerScale;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -51,9 +52,33 @@ abstract class ContainerScaleScreenMixin implements ContainerScale.Viewport {
         vanilla.call((int)Math.ceil(width / vibe$zoom), (int)Math.ceil(height / vibe$zoom));
     }
 
-    @WrapMethod(method = "extractRenderStateWithTooltipAndSubtitles")
-    private void vibe$extractScaled(GuiGraphicsExtractor graphics, Operation<Void> vanilla) {
+    @WrapOperation(method = "extractRenderStateWithTooltipAndSubtitles", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/screens/Screen;extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"))
+    private void vibe$scaledPanelBackground(Screen screen, GuiGraphicsExtractor graphics, Operation<Void> vanilla) {
+        ContainerScale.extract(graphics, vibe$zoom, () -> vanilla.call(screen, graphics));
+    }
+
+    @WrapOperation(method = "extractRenderStateWithTooltipAndSubtitles", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;extractDeferredElements()V"))
+    private void vibe$scaledTooltips(GuiGraphicsExtractor graphics, Operation<Void> vanilla) {
         ContainerScale.extract(graphics, vibe$zoom, () -> vanilla.call(graphics));
+    }
+
+    @WrapOperation(method = "extractBackground", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/Hud;extractDeferredSubtitles()V"))
+    private void vibe$unscaledDeferredHud(Hud hud, Operation<Void> vanilla, GuiGraphicsExtractor graphics) {
+        // Fabric draws its last HUD layers at the subtitle boundary, even during container extraction.
+        ContainerScale.unscaled(graphics, () -> vanilla.call(hud));
+    }
+
+    @WrapOperation(method = "extractTransparentBackground", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fillGradient(IIIIII)V"))
+    private void vibe$fullViewportDimmer(GuiGraphicsExtractor graphics, int x, int y, int width, int height,
+                                         int topColor, int bottomColor, Operation<Void> vanilla) {
+        if (((ContainerScale.Graphics)graphics).vibe$zoom() == 1) {
+            vanilla.call(graphics, x, y, width, height, topColor, bottomColor);
+        } else ContainerScale.unscaled(graphics,
+                () -> vanilla.call(graphics, x, y, graphics.guiWidth(), graphics.guiHeight(), topColor, bottomColor));
     }
 }
 
@@ -62,6 +87,7 @@ abstract class ContainerScaleGraphicsMixin implements ContainerScale.Graphics {
     @Unique private float vibe$zoom = 1;
 
     @Override public void vibe$zoom(float scale) { vibe$zoom = scale; }
+    @Override public float vibe$zoom() { return vibe$zoom; }
 
     @ModifyReturnValue(method = {"mouseX", "mouseY"}, at = @At("RETURN"))
     private int vibe$logicalMouse(int value) { return (int)Math.floor(value / vibe$zoom); }

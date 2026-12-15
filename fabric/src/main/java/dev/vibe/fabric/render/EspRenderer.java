@@ -21,6 +21,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.AABB;
@@ -49,7 +50,8 @@ public final class EspRenderer {
                 LevelChunk chunk = level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false);
                 if (chunk == null) continue;
                 chunk.getBlockEntities().forEach((pos, entity) -> {
-                    if (entity instanceof ChestBlockEntity || entity instanceof EnderChestBlockEntity) visible.add(pos.immutable());
+                    if (entity instanceof ChestBlockEntity || entity instanceof EnderChestBlockEntity
+                            || entity instanceof ShulkerBoxBlockEntity) visible.add(pos.immutable());
                 });
             }
         }
@@ -102,7 +104,7 @@ public final class EspRenderer {
                                 : gradient.sample((1 + center.x / center.w) * w / 2, (1 - center.y / center.w) * h / 2, w, h);
                     }
                     var appearance = containers.chest.resolve(type, distance, tint);
-                    draw(chestBounds(pos), appearance);
+                    draw(chestBounds(pos, type), appearance);
                 }
             }
         }
@@ -126,12 +128,17 @@ public final class EspRenderer {
                 if (!showsPlayer(client, player)) continue;
                 var box = player.getBoundingBox().move(player.getPosition(partial).subtract(player.position()));
                 if (images) drawImage(graphics, client, projection, origin, box, player, players);
-                if (has2D(players)) drawProjected(graphics, client, projection, origin, box, players, player, null, null);
+                if (has2D(players)) drawProjected(graphics, projection, origin, box, players, player, -1, null);
             }
         }
         if (has2D(containers) && level == client.level) {
             var gradient = containers.chest.global.on() ? new EspGradient(containers.chest.gradient, System.nanoTime() / 1e9) : null;
-            for (var chest : chests) drawProjected(graphics, client, projection, origin, chestBounds(chest), containers, null, chest, gradient);
+            for (var chest : chests) {
+                if (!level.hasChunkAt(chest)) continue;
+                int type = ChestAppearance.type(level.getBlockState(chest));
+                if (containers.chest.enabled(type))
+                    drawProjected(graphics, projection, origin, chestBounds(chest, type), containers, null, type, gradient);
+            }
         }
     }
 
@@ -171,13 +178,17 @@ public final class EspRenderer {
         EspImage.draw(g, image, x, y, scale);
     }
 
-    private static AABB chestBounds(BlockPos pos) {
+    private AABB chestBounds(BlockPos pos, int type) {
+        if (type == ChestAppearance.SHULKER) {
+            var shape = level.getBlockState(pos).getShape(level, pos);
+            return shape.isEmpty() ? new AABB(pos) : shape.bounds().move(pos);
+        }
         return new AABB(pos.getX() + .0625, pos.getY(), pos.getZ() + .0625,
                 pos.getX() + .9375, pos.getY() + .875, pos.getZ() + .9375);
     }
 
-    private static void drawProjected(GuiGraphicsExtractor g, Minecraft client, Matrix4f projection, Vec3 origin, AABB bounds,
-                                      Esp settings, Player player, BlockPos block, EspGradient gradient) {
+    private static void drawProjected(GuiGraphicsExtractor g, Matrix4f projection, Vec3 origin, AABB bounds,
+                                      Esp settings, Player player, int chestType, EspGradient gradient) {
         Vec3 center = bounds.getCenter();
         if (settings.chest != null && origin.distanceToSqr(center) > square(settings.chest.distance.number())) return;
         double x0 = Double.POSITIVE_INFINITY, y0 = Double.POSITIVE_INFINITY;
@@ -198,9 +209,8 @@ public final class EspRenderer {
         var rect = new EspLayout.Rect((float)x0, (float)y0, (float)(x1 - x0), (float)(y1 - y0));
         if (player != null) {
             EspLabels.draw(g, settings.profiles, player, rect, (float)origin.distanceTo(player.position()), player.hurtTime > 0);
-        } else if (block != null && client.level.hasChunkAt(block)) {
-            int type = ChestAppearance.type(client.level.getBlockState(block));
-            EspLabels.chest(g, settings.chest, type, (float)origin.distanceTo(center), rect.x, rect.y, rect.w, rect.h, gradient);
+        } else {
+            EspLabels.chest(g, settings.chest, chestType, (float)origin.distanceTo(center), rect.x, rect.y, rect.w, rect.h, gradient);
         }
     }
 

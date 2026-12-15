@@ -1,0 +1,117 @@
+package dev.vibe.fabric.module;
+
+import com.mojang.authlib.GameProfile;
+import dev.vibe.fabric.VibeFabric;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.util.List;
+import java.util.UUID;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.server.MinecraftServer.MultiplayerScope;
+import net.minecraft.server.level.ClientInformation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.EntityHitResult;
+
+/** Exercises cooldown attacks against a server-side player in a LAN-published world. */
+public final class MultiplayerCooldownSmoke {
+    private MultiplayerCooldownSmoke() { }
+
+    public static void verify(ClientGameTestContext context) {
+        int port;
+        try (var socket = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
+            port = socket.getLocalPort();
+        } catch (java.io.IOException error) {
+            throw new java.io.UncheckedIOException(error);
+        }
+        try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
+            var server = session.getServer();
+            session.getConnection().waitForChunksRender();
+            server.runOnServer(s -> {
+                if (!((IntegratedServer)s).publishServer(MultiplayerScope.LAN, false, port))
+                    throw new AssertionError("Could not publish the cooldown test world to LAN");
+            });
+            context.runOnClient(c -> {
+                if (!c.getSingleplayerServer().isPublished())
+                    throw new AssertionError("Cooldown regression requires a LAN-published world");
+                VibeFabric.MODULES.targets.players.set("On");
+                VibeFabric.MODULES.targets.mobs.set("Off");
+            });
+            server.runCommand("gamemode survival @a");
+            server.runCommand("tp @a 30.5 -60 30.5 0 8");
+            context.waitFor(c -> c.player != null && c.player.getX() > 30 && c.gui.screen() == null, 120);
+            var dummy = server.computeOnServer(s -> {
+                var profile = new GameProfile(UUID.randomUUID(), "CooldownTarget");
+                var player = new ServerPlayer(s, s.overworld(), profile, ClientInformation.createDefault());
+                new ServerGamePacketListenerImpl(s, new Connection(PacketFlow.SERVERBOUND), player,
+                        CommonListenerCookie.createInitial(profile, false));
+                player.gameMode.changeGameModeForPlayer(GameType.SURVIVAL);
+                player.setPos(30.5, -60, 32.5);
+                player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+                player.setHealth(1000);
+                s.getPlayerList().broadcastAll(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(player)));
+                s.overworld().addNewPlayer(player);
+                return player;
+            });
+            context.waitFor(c -> c.hitResult instanceof EntityHitResult hit && hit.getEntity().getUUID().equals(dummy.getUUID()), 120);
+            for (String mode : List.of("Basic", "Advanced")) {
+                float before = server.computeOnServer(s -> dummy.getHealth());
+                context.runOnClient(c -> {
+                    var left = VibeFabric.MODULES.combat.leftClicker;
+                    left.mode.set("Cooldown");
+                    left.cooldownMode.set(mode);
+                    left.cooldown.set("1.2;1.2");
+                    left.reachMedian.set("3");
+                    left.reachVariance.set("0.01");
+                    left.cooldownMedian.set("0.89");
+                    left.cooldownVariance.set("0.016");
+                    left.delayMedian.set("6");
+                    left.critical.set("Smart");
+                    left.criticalChance.set("56");
+                    left.requireHold.set("Off");
+                    left.triggerMode.set("On");
+                    left.module.enabled().set("On");
+                });
+                server.waitFor(s -> dummy.getHealth() < before, 160);
+                context.runOnClient(c -> VibeFabric.MODULES.combat.leftClicker.module.enabled().set("Off"));
+                VibeFabric.LOGGER.info("Multiplayer LeftClicker {} cooldown reduced the target's server-side health", mode);
+                context.waitTicks(12);
+            }
+            for (String mode : List.of("Cooldown", "Normal", "Drag Clicking", "Butterfly")) {
+                for (boolean lock : new boolean[]{false, true}) {
+                    server.runCommand("tp @a 29.2 -60 30.5 0 0");
+                    context.waitFor(c -> c.player.getX() < 30 && Math.abs(c.player.getYRot()) < .01, 120);
+                    context.waitTicks(12);
+                    float before = server.computeOnServer(s -> dummy.getHealth());
+                    context.runOnClient(c -> {
+                        var aura = VibeFabric.MODULES.combat.killAura;
+                        aura.clickingMode.set(mode);
+                        aura.lockView.set(lock ? "On" : "Off");
+                        aura.cooldown.set("1;1");
+                        aura.module.enabled().set("On");
+                    });
+                    server.waitFor(s -> dummy.getHealth() < before, 160);
+                    context.runOnClient(c -> {
+                        var aura = VibeFabric.MODULES.combat.killAura;
+                        if (aura.target() == null || !aura.target().getUUID().equals(dummy.getUUID()))
+                            throw new AssertionError("Killaura did not target the server player");
+                        boolean cameraTurned = Math.abs(c.player.getYRot()) > 10;
+                        if (cameraTurned != lock) throw new AssertionError("Lockview did not control the camera in " + mode);
+                        aura.module.enabled().set("Off");
+                        aura.clear();
+                    });
+                    VibeFabric.LOGGER.info("Multiplayer Killaura {} hit the player with Lockview {}", mode, lock);
+                }
+            }
+            context.takeScreenshot("vibe-multiplayer-cooldown");
+            server.runOnServer(s -> dummy.discard());
+        }
+    }
+}

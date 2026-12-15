@@ -9,10 +9,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Legacy calls trapped chests "Redstone" in profiles and "Trapped" in the editor. */
 public final class ChestAppearance {
+    public static final int SHULKER = 3;
     EspEffects effects;
     public final Option boxStyle, cornerLength, rounding, edge, edgeWidth, edgeColor, width, distance;
     public final Option global, fade, near, far, fadeAlpha;
@@ -20,7 +22,7 @@ public final class ChestAppearance {
     private final java.util.IdentityHashMap<dev.vibe.setting.Setting<?>, Option> controls = new java.util.IdentityHashMap<>();
     public final List<Option> options;
     public final List<Style> styles = List.of(new Style("Normal", 0xffd166),
-            new Style("Redstone", 0xff5b6e), new Style("Ender", 0xb388ff));
+            new Style("Redstone", 0xff5b6e), new Style("Ender", 0xb388ff), new Style("Shulker Boxes", "Shulker", 0xe7a6df));
 
     ChestAppearance(Option modes) {
         BooleanSupplier boxes = () -> modes.selected("2D");
@@ -55,6 +57,7 @@ public final class ChestAppearance {
     public static int type(BlockState state) {
         if (state.is(Blocks.TRAPPED_CHEST)) return 1;
         if (state.is(Blocks.ENDER_CHEST)) return 2;
+        if (state.getBlock() instanceof ShulkerBoxBlock) return SHULKER;
         return state.is(Blocks.CHEST) ? 0 : -1;
     }
 
@@ -82,7 +85,11 @@ public final class ChestAppearance {
     public static final class Style {
         public final Option enabled, outline, fill;
         private Style(String name, int rgb) {
-            enabled = Option.toggle(name + " Chests", true);
+            this(name + " Chests", name, rgb);
+        }
+
+        private Style(String label, String name, int rgb) {
+            enabled = Option.toggle(label, true);
             outline = Option.legacy(new ColorSetting(name + " Outline", 0xff000000 | rgb, enabled::on));
             fill = Option.legacy(new ColorSetting(name + " Fill", 0x35000000 | rgb, enabled::on));
         }

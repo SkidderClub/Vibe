@@ -2,6 +2,7 @@ package dev.vibe.fabric.module;
 
 import dev.vibe.combat.RotationMath;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.mixin.AttackStrengthAccess;
 import dev.vibe.fabric.module.Modules.Option;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -21,6 +22,11 @@ import net.minecraft.world.phys.Vec3;
 /** Shared 26.4 combat helpers for item filtering, aim points, ray checks, and distance math. */
 public final class CombatSupport {
     private CombatSupport() { }
+
+    static boolean attackChargeReady(LocalPlayer player, double threshold) {
+        int ticks = ((AttackStrengthAccess)player).vibe$attackTicks();
+        return ticks >= threshold * player.getCurrentItemAttackStrengthDelay();
+    }
 
     static boolean hasCurrentAttackTarget(Minecraft client, Entity target) {
         LocalPlayer player = client.player;

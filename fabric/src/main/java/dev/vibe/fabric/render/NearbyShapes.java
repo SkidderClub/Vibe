@@ -17,6 +17,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 
 /** Builds a replacement near the player while the last complete scan stays visible. */
 final class NearbyShapes {
+    private static final Direction[] DIRECTIONS = Direction.values();
     private final Scan tracked = new Scan(false), collision = new Scan(true);
     private String selection = "";
     private Set<Block> blocks = Set.of();
@@ -41,11 +42,19 @@ final class NearbyShapes {
             blocks = Set.copyOf(parsed);
             tracked.reset();
         }
-        tracked.update(level, center, options.blockRange.number(), blocks, options.blocks.active() && !blocks.isEmpty());
-        collision.update(level, center, options.collisionRange.number(), Set.of(), options.collisions.active());
+        tracked.update(level, center, options.blockRange.number(), blocks, options.blockExposed.on(), options.blocks.active() && !blocks.isEmpty());
+        collision.update(level, center, options.collisionRange.number(), Set.of(), false, options.collisions.active());
     }
 
-    record Shape(AABB bounds, int color, int mask, Identifier id, net.minecraft.world.phys.Vec3 center) {
+    static boolean exposedToAir(ClientLevel level, BlockPos pos) {
+        for (var side : DIRECTIONS) {
+            var adjacent = pos.relative(side);
+            if (level.hasChunkAt(adjacent) && level.getBlockState(adjacent).isAir()) return true;
+        }
+        return false;
+    }
+
+    record Shape(AABB bounds, int color, int mask, Identifier id, BlockPos pos, net.minecraft.world.phys.Vec3 center) {
         boolean exposed(Direction face) { return (mask & 1 << face.ordinal()) != 0; }
     }
 
@@ -53,7 +62,7 @@ final class NearbyShapes {
         private final boolean collision;
         private BlockPos origin;
         private int range, searchHeight, cursor, refresh;
-        private boolean scanning;
+        private boolean scanning, exposedOnly;
         private List<Shape> visible = List.of();
         private final List<Shape> pending = new ArrayList<>();
         Scan(boolean collision) { this.collision = collision; }
@@ -67,8 +76,10 @@ final class NearbyShapes {
             }
         }
 
-        void update(ClientLevel level, BlockPos center, int radius, Set<Block> blocks, boolean enabled) {
+        void update(ClientLevel level, BlockPos center, int radius, Set<Block> blocks, boolean onlyAirExposed, boolean enabled) {
             if (!enabled) { reset(); return; }
+            if (exposedOnly != onlyAirExposed) reset();
+            exposedOnly = onlyAirExposed;
             if (origin == null || radius != range || origin.distSqr(center) > 36
                     || !scanning && refresh-- <= 0) {
                 range = radius;
@@ -91,6 +102,7 @@ final class NearbyShapes {
                 if (chunk == null) continue;
                 var state = chunk.getBlockState(pos);
                 if (state.isAir() || !collision && !blocks.contains(state.getBlock())) continue;
+                if (exposedOnly && !exposedToAir(level, pos)) continue;
                 var shape = collision ? state.getCollisionShape(level, pos) : state.getShape(level, pos);
                 if (shape.isEmpty()) {
                     if (collision) continue;
@@ -98,7 +110,7 @@ final class NearbyShapes {
                 }
                 int exposed = 63;
                 if (collision) {
-                    for (Direction side : Direction.values()) {
+                    for (Direction side : DIRECTIONS) {
                         var neighbor = pos.relative(side);
                         var other = level.getBlockState(neighbor).getCollisionShape(level, neighbor);
                         if (!other.isEmpty() && Shapes.blockOccludes(shape, other, side)) exposed &= ~(1 << side.ordinal());
@@ -106,9 +118,11 @@ final class NearbyShapes {
                     if (exposed == 0) continue;
                 }
                 int color = collision ? 0 : state.getMapColor(level, pos).col;
+                var block = collision ? null : pos.immutable();
+                var id = collision ? null : BuiltInRegistries.BLOCK.getKey(state.getBlock());
                 var centerPoint = collision ? null : net.minecraft.world.phys.Vec3.atCenterOf(pos);
                 for (AABB cell : shape.toAabbs()) {
-                    pending.add(new Shape(cell.move(pos), color, exposed, collision ? null : BuiltInRegistries.BLOCK.getKey(state.getBlock()), centerPoint));
+                    pending.add(new Shape(cell.move(pos), color, exposed, id, block, centerPoint));
                     centerPoint = null;
                     if (pending.size() >= (collision ? 540 : 320)) break;
                 }

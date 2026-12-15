@@ -16,10 +16,16 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.EnumMap;
 import net.minecraft.client.Minecraft;
+import org.lwjgl.sdl.SDLScancode;
 
 
 /** VibeOS controller. App state is independent of rendering and game movement. */
 public final class PhoneModule {
+    private static final int[] NUMPAD_KEYS = {
+            InputConstants.KEY_NUMPAD0, InputConstants.KEY_NUMPAD1, InputConstants.KEY_NUMPAD2,
+            InputConstants.KEY_NUMPAD3, InputConstants.KEY_NUMPAD4, InputConstants.KEY_NUMPAD5,
+            InputConstants.KEY_NUMPAD6, InputConstants.KEY_NUMPAD7, InputConstants.KEY_NUMPAD8, InputConstants.KEY_NUMPAD9
+    };
     private final java.util.Map<Setting<?>, Modules.Option> options = new java.util.LinkedHashMap<>();
     private <T extends Setting<?>> T addSetting(T setting) {
         options.put(setting, Modules.Option.legacy(setting));
@@ -40,13 +46,13 @@ public final class PhoneModule {
         if (library != null) library.close();
     }
     private static String keyName(int key) {
-        if (key >= 320 && key <= 329) return "NUMPAD" + (key - 320);
-        if (key == 330) return "DECIMAL";
+        for (int digit = 0; digit < NUMPAD_KEYS.length; digit++) if (key == NUMPAD_KEYS[digit]) return "NUMPAD" + digit;
+        if (key == SDLScancode.SDL_SCANCODE_KP_PERIOD) return "DECIMAL";
         return InputConstants.Type.KEYBOARD.getOrCreate(key).getName().replace("key.keyboard.","").toUpperCase(java.util.Locale.ROOT);
     }
     private static int lookup(String text) {
-        if (text.matches("NUMPAD[0-9]")) return 320 + text.charAt(6) - '0';
-        if (text.equals("DECIMAL")) return 330;
+        if (text.matches("NUMPAD[0-9]")) return NUMPAD_KEYS[text.charAt(6) - '0'];
+        if (text.equals("DECIMAL")) return SDLScancode.SDL_SCANCODE_KP_PERIOD;
         try { return InputConstants.getKey("key.keyboard."+text.toLowerCase(java.util.Locale.ROOT)).getValue(); }
         catch (RuntimeException invalid) { return -1; }
     }
@@ -340,7 +346,7 @@ public final class PhoneModule {
     private void rebind(int key) {
         if (key == InputConstants.KEY_ESCAPE) { binding = -1; toast("Key binding cancelled"); return; }
         String name = keyName(key);
-        if (name == null || key <= 0 || key > 255) { toast("Choose a keyboard key"); return; }
+        if (key <= 0 || key >= SDLScancode.SDL_SCANCODE_COUNT) { toast("Choose a keyboard key"); return; }
         for (int i = 0; i < keys.length; i++) if (i != binding && keyCode(Action.values()[i]) == key) {
             toast("Already used for " + Action.values()[i].name().toLowerCase(java.util.Locale.ROOT)); return;
         }

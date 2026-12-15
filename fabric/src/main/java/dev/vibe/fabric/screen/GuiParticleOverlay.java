@@ -37,7 +37,7 @@ public final class GuiParticleOverlay {
         }
         int buttons = SDLMouse.SDL_GetMouseState(null, null);
         var modes = settings.modes.choices().stream().filter(settings.modes::selected).toList();
-        field.draw(screen.width, screen.height, settings.count.number(), (float)settings.speed.decimal(),
+        field.draw(graphics.guiWidth(), graphics.guiHeight(), settings.count.number(), (float)settings.speed.decimal(),
                 (float)settings.force.decimal(), settings.primary.argb(), settings.secondary.argb(), modes,
                 graphics.mouseX(), graphics.mouseY(), (buttons & SDLMouse.SDL_BUTTON_LMASK) != 0,
                 (buttons & SDLMouse.SDL_BUTTON_RMASK) != 0, System.currentTimeMillis(), graphics::fill);

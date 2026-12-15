@@ -5,7 +5,6 @@ import dev.vibe.combat.AuraRotation;
 import dev.vibe.combat.RotationMath;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.mixin.AttackInputAccess;
-import dev.vibe.fabric.mixin.AttackStrengthAccess;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.rotation.MoveFix;
@@ -21,7 +20,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.SwingAnimation;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -40,6 +38,7 @@ public final class KillAuraModule {
     public final Option yawAimpoint = Option.choice("Yaw Aimpoint", "Center", "Center", "Closest");
     public final Option pitchAimpoint = Option.choice("Pitch Aimpoint", "Center", "Center", "Closest");
     public final Option rotationMode = Option.choice("Rotation Mode", "Normal", "Normal", "Acceleration");
+    public final Option lockView = Option.toggle("Lockview", false);
     public final Option rotationSpeed = Option.range("Rotation Speed", 25.0, 40.0, 1.0, 180.0, 0.5)
             .when(() -> rotationMode.value().equals("Normal"));
     public final Option rotationAcceleration = Option.range("Rotation Acceleration", 2.0, 5.0, 0.25, 40.0, 0.25)
@@ -65,9 +64,9 @@ public final class KillAuraModule {
     public final Option maxAngle = Option.number("Max Angle", 180, 0, 180, 1);
 
     public final Module module = Modules.toggle("Killaura", "Combat",
-            "Automatically aims and clicks. Cooldown timing is available in private single-player worlds.", false,
+            "Automatically aims and clicks using CPS or attack cooldown timing.", false,
             reach, targetAmount, autoblock, onlyRightClick, blockingRange, yawAimpoint, pitchAimpoint,
-            rotationMode, rotationSpeed, rotationAcceleration, clickingRange, clickingMode,
+            rotationMode, lockView, rotationSpeed, rotationAcceleration, clickingRange, clickingMode,
             normalCps, dragCps, dragDuration, dragPause, butterflyCps, cooldown, cooldownFirstHit, notBlockBreaking,
             aimThroughWalls, piercing, targetMode, maxAngle);
 
@@ -95,16 +94,20 @@ public final class KillAuraModule {
     public void tick(Minecraft client) {
         LocalPlayer p = client.player;
         if (pauseInGui(client)) return;
-        var server = client.getSingleplayerServer();
-        boolean offline = server != null && !server.isPublished();
-        if (!module.active() || !canOperate(client, p) || cooldownMode() && !offline) {
+        if (!module.active() || !canOperate(client, p)) {
+            clear();
+            return;
+        }
+        boolean playing = client.gui.screen() == null;
+        if (playing && cooldownMode() && (!client.isWindowActive() || !client.mouseHandler.isMouseGrabbed()
+                || client.getCameraEntity() != p)) {
             clear();
             return;
         }
         // Use the synchronized attribute directly. The mouse-over Reach module
         // modifies entityInteractionRange() and must not add its offset twice.
         double base = p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ENTITY_INTERACTION_RANGE);
-        List<LivingEntity> targets = collectTargets(client, p, base, offline);
+        List<LivingEntity> targets = collectTargets(client, p, base);
         if (targets.isEmpty()) {
             clear();
             return;
@@ -123,14 +126,23 @@ public final class KillAuraModule {
         float speed = (float) (speedRange.lower() + random.nextDouble() * Math.max(0.0, speedRange.upper() - speedRange.lower()));
         float sensitivity = client.options.sensitivity().get().floatValue();
         rotation.advance(wanted[0], wanted[1], speed, accel, sensitivity);
-        MoveFix.request(p, OWNER, 20, rotation.getYaw(), rotation.getPitch());
+        if (playing && lockView.on()) {
+            MoveFix.discardOwnedState(OWNER);
+            // Turn the actual camera before the native attack picks its target.
+            p.setYRot(rotation.getYaw());
+            p.setXRot(rotation.getPitch());
+            ((AttackInputAccess)client).vibe$pick(1);
+        } else if (!MoveFix.request(p, OWNER, 20, rotation.getYaw(), rotation.getPitch())) {
+            resetCooldown();
+            blocking = false;
+            return;
+        }
 
         double attackReach = base + reach.lower() + random.nextDouble() * Math.max(0.0, reach.upper() - reach.lower());
         double clickDist = Math.max(attackReach, clickingRange.decimal());
         double dist = CombatSupport.distanceToBox(p, target);
         long now = System.nanoTime() / 1_000_000L;
 
-        boolean playing = client.gui.screen() == null;
         blocking = playing && !autoblock.value().equals("None") && dist <= blockingRange.decimal()
                 && (!onlyRightClick.on() || client.options.keyUse.isDown());
 
@@ -141,8 +153,8 @@ public final class KillAuraModule {
                 case "Butterfly" -> butterflyCps;
                 default -> normalCps;
             };
-            if (offline) {
-                clickOffline(client, p, now, cpsRange);
+            if (cooldownMode() || client.hasSingleplayerServer()) {
+                clickNative(client, p, now, cpsRange);
             } else {
                 int clicks = scheduler.poll(now, clickingMode.value(), cpsRange.lower(), cpsRange.upper(),
                         dragDuration.lower(), dragDuration.upper(), dragPause.lower(), dragPause.upper());
@@ -181,40 +193,57 @@ public final class KillAuraModule {
         cooldownTarget = null;
     }
 
-    private void clickOffline(Minecraft client, LocalPlayer player, long now, Option cpsRange) {
-        if (!client.isWindowActive() || client.missTime > 0 || player.isUsingItem()
-                || !(client.hitResult instanceof EntityHitResult hit) || hit.getEntity() != target
-                || !CombatSupport.hasCurrentAttackTarget(client, target)) {
-            cooldownTarget = null;
-            return;
+    private void clickNative(Minecraft client, LocalPlayer player, long now, Option cpsRange) {
+        boolean restoreView = !lockView.on();
+        float yaw = player.getYRot(), pitch = player.getXRot();
+        var previousHit = client.hitResult;
+        var previousPick = client.crosshairPickEntity;
+        try {
+            if (restoreView) {
+                player.setYRot(rotation.getYaw());
+                player.setXRot(rotation.getPitch());
+                ((AttackInputAccess)client).vibe$pick(1);
+            }
+            if (!client.isWindowActive() || client.missTime > 0 || player.isUsingItem() || player.isHandsBusy()
+                    || VibeFabric.MODULES.targets.waitForShield(target)
+                    || player.cannotAttackWithItem(player.getMainHandItem(), 0)
+                    || !(client.hitResult instanceof EntityHitResult hit) || hit.getEntity() != target
+                    || !CombatSupport.hasCurrentAttackTarget(client, target)) {
+                cooldownTarget = null;
+                return;
+            }
+            if (cooldownMode()) {
+                if (Double.isNaN(cooldownThreshold))
+                    cooldownThreshold = cooldown.lower() + random.nextDouble() * (cooldown.upper() - cooldown.lower());
+                boolean entered = target != cooldownTarget;
+                cooldownTarget = target;
+                if (!CombatSupport.attackChargeReady(player, cooldownThreshold) && !(entered && cooldownFirstHit.on())) return;
+                cooldownThreshold = Double.NaN;
+            } else if (scheduler.poll(now, clickingMode.value(), cpsRange.lower(), cpsRange.upper(),
+                    dragDuration.lower(), dragDuration.upper(), dragPause.lower(), dragPause.upper()) == 0) return;
+            ((AttackInputAccess)client).vibe$startAttack();
+            ClickStats.recordLeft();
+        } finally {
+            if (restoreView) {
+                player.setYRot(yaw);
+                player.setXRot(pitch);
+                client.hitResult = previousHit;
+                client.crosshairPickEntity = previousPick;
+            }
         }
-        if (cooldownMode()) {
-            if (Double.isNaN(cooldownThreshold))
-                cooldownThreshold = cooldown.lower() + random.nextDouble() * (cooldown.upper() - cooldown.lower());
-            boolean entered = target != cooldownTarget;
-            cooldownTarget = target;
-            int ticks = ((AttackStrengthAccess)player).vibe$attackTicks();
-            double progress = ticks / (double)player.getCurrentItemAttackStrengthDelay();
-            if (progress < cooldownThreshold && !(entered && cooldownFirstHit.on())) return;
-            cooldownThreshold = Double.NaN;
-        } else if (scheduler.poll(now, clickingMode.value(), cpsRange.lower(), cpsRange.upper(),
-                dragDuration.lower(), dragDuration.upper(), dragPause.lower(), dragPause.upper()) == 0) return;
-        ((AttackInputAccess)client).vibe$startAttack();
-        ClickStats.recordLeft();
     }
 
     private boolean canOperate(Minecraft client, LocalPlayer p) {
-        if (p == null || client.level == null || client.gameMode == null || !p.isAlive()
+        if (p == null || client.level == null || client.gameMode == null || !p.isAlive() || p.isSpectator()
                 || VibeFabric.CAMERA.flying()) return false;
         return !notBlockBreaking.on() || !client.gameMode.isDestroying();
     }
 
-    private List<LivingEntity> collectTargets(Minecraft client, LocalPlayer p, double base, boolean offline) {
+    private List<LivingEntity> collectTargets(Minecraft client, LocalPlayer p, double base) {
         double maxDist = Math.max(base + reach.upper(), clickingRange.decimal()) + 0.5;
         List<LivingEntity> list = new ArrayList<>();
         for (Entity e : client.level.entitiesForRendering()) {
             if (!(e instanceof LivingEntity living) || !VibeFabric.MODULES.targets.canTarget(living)) continue;
-            if (offline && living instanceof Player) continue;
             if (CombatSupport.distanceToBox(p, living) > maxDist) continue;
             Vec3 aim = CombatSupport.aimPoint(p, living,
                     yawAimpoint.value().equals("Closest"), pitchAimpoint.value().equals("Closest"));

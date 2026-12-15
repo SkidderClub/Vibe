@@ -11,6 +11,7 @@ import dev.vibe.ui.ScrollbarDrag;
 import dev.vibe.language.LanguageManager;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.AbstractButton;
@@ -37,7 +38,10 @@ public final class HudEditor extends Screen {
     private boolean pickingColor;
     private Option expandedOption, expandedColor;
     private final java.util.Set<Option> expandedMulti = new java.util.HashSet<>();
-    private Area window, elements, stage, canvas, inspector, settingsViewport, scaleCard, themeCard, themeViewport, footer;
+    private Area window, searchArea, elements, stage, canvas, inspector, settingsViewport, scaleCard, themeCard, themeViewport, footer;
+    private EditBox search;
+    private String query = "";
+    private List<Element> matchingElements = List.of();
     private double startMouseX, startMouseY;
     private float previewScale;
     private boolean controlsInStage, compact;
@@ -61,13 +65,17 @@ public final class HudEditor extends Screen {
         sliders.clear();
         colorPicker = null;
         layout();
+        addSearch();
         button(window.right() - 62, window.y + (compact ? 10 : 15), 48, 24, "Close", "Close", false, this::onClose);
         button(window.right() - 147, window.y + (compact ? 10 : 15), 79, 24, "HUD Profiles", "HUD Profiles", false,
                 () -> minecraft.gui.setScreen(ToolScreen.hudProfilesScreen(this)));
-        listLimit = Math.max(0, hud.elements.size() * rowSize - 4 - elements.h);
+        String filter = query.strip().toLowerCase(Locale.ROOT);
+        matchingElements = hud.elements.stream().filter(element -> element.name.toLowerCase(Locale.ROOT).contains(filter)
+                || displayName(element).toLowerCase(Locale.ROOT).contains(filter)).toList();
+        listLimit = Math.max(0, matchingElements.size() * rowSize - 4 - elements.h);
         listScroll = Math.clamp(listScroll, 0, listLimit);
-        for (int i = 0; i < hud.elements.size(); i++) {
-            Element element = hud.elements.get(i);
+        for (int i = 0; i < matchingElements.size(); i++) {
+            Element element = matchingElements.get(i);
             int y = elements.y + i * rowSize - listScroll;
             if (y + rowSize - 4 <= elements.y || y >= elements.bottom()) continue;
             addRenderableWidget(new ElementRow(element, y, elements.w - (listLimit > 0 ? 6 : 0)));
@@ -78,6 +86,28 @@ public final class HudEditor extends Screen {
         addOptions();
         addScale();
         addThemes();
+    }
+
+    private void addSearch() {
+        int textHeight = font.lineHeight;
+        int x = searchArea.x + 8, y = searchArea.y + (searchArea.h - textHeight) / 2;
+        int textWidth = searchArea.w - 16;
+        if (search == null) {
+            search = new EditBox(font, x, y, textWidth, textHeight, Component.literal("Search HUD elements"));
+            search.setBordered(false);
+            search.setTextShadow(false);
+            search.setMaxLength(80);
+            search.setHint(Component.literal("Search…"));
+            search.setResponder(value -> {
+                query = value;
+                listScroll = 0;
+                rebuildWidgets();
+                setFocused(search);
+                search.setFocused(true);
+            });
+        }
+        search.setRectangle(textWidth, textHeight, x, y);
+        addRenderableWidget(search);
     }
 
     private int visibilityWidth() {
@@ -112,7 +142,9 @@ public final class HudEditor extends Screen {
             listWidth = Math.max(80, listWidth - missing / 3);
             inspectorWidth = Math.max(120, inspectorWidth - (missing - missing / 3));
         }
-        elements = new Area(innerLeft, areaTop, listWidth, contentBottom - areaTop);
+        searchArea = new Area(innerLeft, areaTop, listWidth, compact ? 22 : 26);
+        int listTop = searchArea.bottom() + 8;
+        elements = new Area(innerLeft, listTop, listWidth, Math.max(0, contentBottom - listTop));
         inspector = new Area(innerLeft + innerWidth - inspectorWidth, areaTop, inspectorWidth, contentBottom - areaTop);
         int stageX = elements.right() + gap, stageWidth = Math.max(14, inspector.x - gap - stageX);
         controlsInStage = stageWidth >= 300;
@@ -296,10 +328,12 @@ public final class HudEditor extends Screen {
             settingsScroll = 0;
         }
         selected = element;
-        int index = hud.elements.indexOf(element);
-        int row = index * rowSize;
-        if (row < listScroll) listScroll = row;
-        if (row + rowSize > listScroll + elements.h) listScroll = row + rowSize - elements.h;
+        int index = matchingElements.indexOf(element);
+        if (index >= 0) {
+            int row = index * rowSize;
+            if (row < listScroll) listScroll = row;
+            if (row + rowSize > listScroll + elements.h) listScroll = row + rowSize - elements.h;
+        }
         rebuildWidgets();
     }
 
@@ -311,14 +345,18 @@ public final class HudEditor extends Screen {
         Glass.panel(graphics, THEME, window.x, window.y, window.w, window.h);
         TITLE.draw(graphics, "HUD editor", elements.x, window.y + (compact ? 10 : 14), Glass.TEXT);
         SMALL.draw(graphics, "Arrange your in-game overlay", elements.x, window.y + (compact ? 27 : 33), Glass.MUTED);
-        columnTitle(graphics, elements, "HUD elements");
+        columnTitle(graphics, searchArea, "HUD elements");
+        Glass.field(graphics, THEME, searchArea.x, searchArea.y, searchArea.w, searchArea.h, search.isFocused());
+        if (matchingElements.isEmpty())
+            left(graphics, COMPACT, "No matching elements", elements.x + 8, elements.y,
+                    elements.w - 16, rowSize, Glass.MUTED);
         columnTitle(graphics, stage, "Live preview");
         columnTitle(graphics, inspector, "Inspector");
         int count = (int)hud.elements.stream().filter(Element::enabled).count();
         String countLabel = count + "/" + hud.elements.size();
         int countWidth = (int)Math.ceil(COMPACT.width(countLabel)) + 2;
         if (elements.w - countWidth > SMALL.width("HUD elements") + 6)
-            left(graphics, COMPACT, countLabel, elements.right() - countWidth, elements.y - LABEL, countWidth, LABEL - 1, Glass.MUTED);
+            left(graphics, COMPACT, countLabel, searchArea.right() - countWidth, searchArea.y - LABEL, countWidth, LABEL - 1, Glass.MUTED);
         if (stage.w >= 116) left(graphics, COMPACT, width + " × " + height, stage.right() - 51, stage.y - LABEL,
                 49, LABEL - 1, Glass.MUTED);
         preview(graphics);

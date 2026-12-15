@@ -8,4 +8,7 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 public interface AttackInputAccess {
     @Invoker("startAttack")
     boolean vibe$startAttack();
+
+    @Invoker("pick")
+    void vibe$pick(float partialTick);
 }

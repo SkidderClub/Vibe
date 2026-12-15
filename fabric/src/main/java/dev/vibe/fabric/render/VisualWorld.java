@@ -137,7 +137,9 @@ public final class VisualWorld {
                 var defaults = BlockPalette.defaults(paint);
                 var camera = client.gameRenderer.mainCamera();
                 Vec3 origin = camera.position().add(new Vec3(new org.joml.Vector3f(0, 0, -0.15f).rotate(camera.rotation())));
+                boolean exposedOnly = OPTIONS.blockExposed.on();
                 for (var shape : shapes.blocks()) {
+                    if (exposedOnly && !NearbyShapes.exposedToAir(world, shape.pos())) continue;
                     var rule = rules.getOrDefault(shape.id(), defaults);
                     int base = OPTIONS.blockNatural.on() ? BlockPalette.natural(shape.id(), shape.color()) : paint.color(0);
                     var edge = rule.outline();

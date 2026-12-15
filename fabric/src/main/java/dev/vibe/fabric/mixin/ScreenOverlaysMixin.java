@@ -3,6 +3,7 @@ package dev.vibe.fabric.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.screen.ContainerScale;
 import dev.vibe.fabric.screen.GuiParticleOverlay;
 import dev.vibe.fabric.screen.WaifuOverlay;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -17,7 +18,7 @@ abstract class ScreenOverlaysMixin {
     private void vibe$screenOverlays(Screen screen, GuiGraphicsExtractor graphics, Operation<Void> draw) {
         boolean behind = GuiParticleOverlay.behindControls(screen);
         if (behind) GuiParticleOverlay.extract(screen, graphics, true);
-        draw.call(screen, graphics);
+        ContainerScale.extract(graphics, ContainerScale.current(screen), () -> draw.call(screen, graphics));
         if (!behind && VibeFabric.MODULES.guiParticles.module.active()) GuiParticleOverlay.extract(screen, graphics, false);
         WaifuOverlay.extract(screen, graphics);
     }

@@ -51,10 +51,10 @@ public final class WaifuOverlay {
         if (!ready) return;
         int width = Math.max(1, (int)Math.round(imageWidth * settings.scale.decimal()));
         int height = Math.max(1, (int)Math.round(imageHeight * settings.scale.decimal()));
-        int baseX = screen.width - width - 8, baseY = screen.height - height - 8;
+        int baseX = graphics.guiWidth() - width - 8, baseY = graphics.guiHeight() - height - 8;
         if (settings.gravity.on()) {
             float delta = lastFrame == 0 ? 1 : Math.clamp((now - lastFrame) / 16.67f, 0, 3);
-            step(screen, graphics.mouseX(), graphics.mouseY(), baseX, baseY, width, height, now, delta);
+            step(graphics.mouseX(), graphics.mouseY(), baseX, baseY, width, height, now, delta);
         } else {
             offsetX = offsetY = vx = vy = 0;
             dragging = held = false;
@@ -113,7 +113,7 @@ public final class WaifuOverlay {
         }
     }
 
-    private static void step(Screen screen, int mx, int my, int left, int top, int width, int height, long now, float delta) {
+    private static void step(int mx, int my, int left, int top, int width, int height, long now, float delta) {
         boolean down = (SDLMouse.SDL_GetMouseState(null, null) & SDLMouse.SDL_BUTTON_LMASK) != 0;
         if (down && !held && mx >= left + offsetX && mx < left + offsetX + width
                 && my >= top + offsetY && my < top + offsetY + height) {
@@ -134,7 +134,7 @@ public final class WaifuOverlay {
         offsetX += vx * delta;
         offsetY += vy * delta;
         if (!dragging) vx *= .998f;
-        float minX = Math.min(8, width + 8f - screen.width), minY = Math.min(8, height + 8f - screen.height);
+        float minX = Math.min(8, -left), minY = Math.min(8, -top);
         if (offsetX < minX || offsetX > 8) { offsetX = Math.clamp(offsetX, minX, 8); vx *= -.68f; }
         if (offsetY < minY || offsetY > 8) { offsetY = Math.clamp(offsetY, minY, 8); vy *= -.52f; }
     }

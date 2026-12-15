@@ -18,6 +18,7 @@ public final class ContainerScale {
     }
 
     public interface Graphics {
+        float vibe$zoom();
         void vibe$zoom(float scale);
     }
 
@@ -36,18 +37,21 @@ public final class ContainerScale {
     }
 
     public static void extract(GuiGraphicsExtractor graphics, float scale, Runnable render) {
-        if (scale == 1) {
+        var viewport = (Graphics)graphics;
+        float previous = viewport.vibe$zoom();
+        if (scale == previous) {
             render.run();
             return;
         }
-        var viewport = (Graphics)graphics;
         viewport.vibe$zoom(scale);
-        graphics.pose().pushMatrix().scale(scale);
+        graphics.pose().pushMatrix().scale(scale / previous);
         try {
             render.run();
         } finally {
             graphics.pose().popMatrix();
-            viewport.vibe$zoom(1);
+            viewport.vibe$zoom(previous);
         }
     }
+
+    public static void unscaled(GuiGraphicsExtractor graphics, Runnable render) { extract(graphics, 1, render); }
 }
