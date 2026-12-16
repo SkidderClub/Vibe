@@ -221,3 +221,17 @@ if (project.hasProperty('multiplayerCooldownSmoke')) {
 if (project.hasProperty('controlsSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.controlsSmoke=true') }
 }
+if (project.hasProperty('movefixSmoke')) {
+    tasks.named('runClientGameTest') {
+        dependsOn bundled
+        systemProperty 'vibe.movefixSmoke', 'true'
+        systemProperty 'vibe.bundledExtensions', bundled.asPath
+    }
+}
+if (project.hasProperty('grimServerDirectory')) {
+    tasks.named('runClientGameTest') {
+        dependsOn bundled
+        systemProperty 'vibe.grimServerDirectory', project.property('grimServerDirectory')
+        systemProperty 'vibe.bundledExtensions', bundled.asPath
+    }
+}

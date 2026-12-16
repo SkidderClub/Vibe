@@ -80,25 +80,8 @@ public final class MovementSupport {
     }
 
     public static float directionYaw(LocalPlayer player) {
-        Vec2 move = player.input.getMoveVector();
-        float forward = move.y;
-        float side = move.x;
-        float yaw = MoveFix.angles(player).yaw();
-        if ("Off".equals(VibeFabric.MODULES.correction.value())
-                || "Prevent Backwards Sprinting".equals(VibeFabric.MODULES.correction.value())) {
-            yaw = player.getYRot();
-        }
-        if (forward < 0.0f) {
-            yaw += 180.0f;
-            forward = -0.5f;
-        } else if (forward > 0.0f) {
-            forward = 0.5f;
-        } else {
-            forward = 1.0f;
-        }
-        if (side > 0.0f) yaw -= 90.0f * forward;
-        else if (side < 0.0f) yaw += 90.0f * forward;
-        return yaw;
+        Vec2 move = MoveFix.movement(player, player.input.getMoveVector());
+        return player.getYRot() - (float)Math.toDegrees(Math.atan2(move.x, move.y));
     }
 
     public static void strafe(LocalPlayer player, double speed) {

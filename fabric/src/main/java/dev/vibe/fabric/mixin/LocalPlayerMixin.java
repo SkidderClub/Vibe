@@ -28,12 +28,13 @@ abstract class LocalPlayerMixin {
             shift = At.Shift.AFTER))
     private void vibe$movementModules(CallbackInfo ci) {
         var player = (LocalPlayer)(Object)this;
+        Input sampledKeys = player.input.keyPresses;
         VibeFabric.MODULES.movement.input(player);
         VibeFabric.MODULES.combat.input(player);
         VibeFabric.MODULES.world.scaffoldAndBlockIn.input(player);
         VibeFabric.MODULES.world.bed.input(player);
-        MoveFix.applyForcedKeys(player);
-        if (VibeFabric.MODULES.sprint.active() && player.input.hasForwardImpulse()
+        MoveFix.applyMovement(player, sampledKeys);
+        if (VibeFabric.MODULES.sprint.active() && MoveFix.forwardImpulse(player, player.input.hasForwardImpulse())
                 && !player.isShiftKeyDown() && !player.horizontalCollision && MoveFix.permitsSprint(player)) player.setSprinting(true);
         if (VibeFabric.MODULES.fastLadder.active()) vibe$fastLadder(player);
     }
@@ -47,7 +48,7 @@ abstract class LocalPlayerMixin {
         int interval = modules.ladderMode.value().equals("Pulse") ? modules.ladderInterval.number() : 1;
         if (player.tickCount % interval != 0) return;
         Input keys = player.input.keyPresses;
-        float forward = player.input.getMoveVector().y;
+        float forward = MoveFix.resolvedVector(player, player.input.getMoveVector()).y;
         boolean descending = keys.shift() || forward < 0;
         boolean ascending = !descending && (forward > 0 || keys.jump());
         if (!descending && !ascending) return;
@@ -109,7 +110,7 @@ abstract class LocalPlayerMixin {
     @ModifyExpressionValue(method = "applyInput", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/player/ClientInput;getMoveVector()Lnet/minecraft/world/phys/Vec2;"))
     private Vec2 vibe$moveInRequestedDirection(Vec2 original) {
-        return MoveFix.movement((LocalPlayer) (Object) this, original);
+        return MoveFix.resolvedVector((LocalPlayer) (Object) this, original);
     }
 
     @ModifyExpressionValue(method = "modifyInput", at = @At(value = "INVOKE",
@@ -117,16 +118,11 @@ abstract class LocalPlayerMixin {
     private float vibe$itemUseMovement(float original) {
         return VibeFabric.MODULES.noSlow.multiplier((LocalPlayer)(Object)this, original);
     }
-    @ModifyExpressionValue(method = "sendChanges", at = @At(value = "FIELD",
-            target = "Lnet/minecraft/client/player/ClientInput;keyPresses:Lnet/minecraft/world/entity/player/Input;"))
-    private Input vibe$correctSentMovement(Input original) {
-        return MoveFix.input((LocalPlayer) (Object) this, original);
-    }
-
     @ModifyExpressionValue(method = {"canStartSprinting", "shouldStopRunSprinting", "shouldStopSwimSprinting"},
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;hasForwardImpulse()Z"))
     private boolean vibe$sprintDirection(boolean forward) {
-        return forward && MoveFix.permitsSprint((LocalPlayer)(Object)this);
+        var player = (LocalPlayer)(Object)this;
+        return MoveFix.forwardImpulse(player, forward) && MoveFix.permitsSprint(player);
     }
 
     @WrapOperation(method = "pick", at = @At(value = "INVOKE",

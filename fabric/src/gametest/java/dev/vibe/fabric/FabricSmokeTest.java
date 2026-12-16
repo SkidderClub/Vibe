@@ -82,6 +82,14 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             inventoryAndIndicators(context);
             return;
         }
+        if (System.getProperty("vibe.grimServerDirectory") != null) {
+            dev.vibe.fabric.rotation.GrimMoveFixSmoke.verify(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.movefixSmoke")) {
+            testMoveFix(context);
+            return;
+        }
         testChamsDepth(context);
         context.waitForScreen(VibeHome.class);
         context.runOnClient(client -> VibeFabric.LOGGER.info("Title-screen sample: {} FPS", client.getFps()));
@@ -615,42 +623,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 dummy.setId(264000);
                 dummy.setPos(client.player.position().add(-1.3, 0, 3.8));
                 client.level.addEntity(dummy);
-                client.player.setYRot(0);
-                client.player.setXRot(10);
-                if (!MoveFix.request(client.player, "vibe-test", 1, 90, 12)) throw new AssertionError("Rotation request was refused");
-                if (MoveFix.angles(client.player).yaw() != 90 || client.player.getYRot() != 0)
-                    throw new AssertionError("Rotation request changed the local camera");
-                var player = client.player;
-                var previousKeys = player.input.keyPresses;
-                var velocity = player.getDeltaMovement();
-                boolean sprint = player.isSprinting();
-                String correction = VibeFabric.MODULES.correction.value();
-                try {
-                    VibeFabric.MODULES.correction.set("Silent");
-                    player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
-                    player.setSprinting(true);
-                    player.jumpFromGround();
-                    if (player.getDeltaMovement().x > -.19 || Math.abs(player.getDeltaMovement().z) > .001)
-                        throw new AssertionError("Sprint jump did not follow the requested yaw");
-                    MoveFix.setForcedMovement("vibe-test", 1, 0, true);
-                    MoveFix.applyForcedKeys(player);
-                    var vector = MoveFix.movement(player, net.minecraft.world.phys.Vec2.ZERO);
-                    var keys = MoveFix.input(player, player.input.keyPresses);
-                    if (!keys.forward() || !keys.jump() || Math.abs(vector.x + 1) > .001 || Math.abs(vector.y) > .001)
-                        throw new AssertionError("Forced input did not use the requested yaw exactly once");
-                } finally {
-                    player.input.keyPresses = new net.minecraft.world.entity.player.Input(false, false, false,
-                            false, true, false, false);
-                    MoveFix.setForcedMovement("vibe-test", 1, 0, false);
-                    MoveFix.applyForcedKeys(player);
-                    if (!player.input.keyPresses.jump() || !VibeFabric.MODULES.moveFix.active())
-                        throw new AssertionError("MoveFix must stay active and preserve manual jump input");
-                    MoveFix.clearForcedMovement("vibe-test");
-                    player.input.keyPresses = previousKeys;
-                    player.setSprinting(sprint);
-                    player.setDeltaMovement(velocity);
-                    VibeFabric.MODULES.correction.set(correction);
-                }
+                verifyMoveFix(client);
             });
             context.waitTicks(20);
             context.takeScreenshot("vibe-world-esp");
@@ -1507,6 +1480,78 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             context.runOnClient(client -> client.getWindow().setWindowed(initialWidth, initialHeight));
         }
         context.waitFor(client -> client.getWindow().getWidth() == initialWidth, 100);
+    }
+
+    private static void testMoveFix(ClientGameTestContext context) {
+        try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
+            context.waitTicks(10);
+            context.runOnClient(FabricSmokeTest::verifyMoveFix);
+            dev.vibe.fabric.rotation.MoveFixInputSmoke.verify(context, session);
+        }
+    }
+
+    private static void verifyMoveFix(net.minecraft.client.Minecraft client) {
+        float priorYaw = client.player.getYRot(), priorPitch = client.player.getXRot();
+        client.player.setYRot(0);
+        client.player.setXRot(10);
+        if (!MoveFix.request(client.player, "vibe-test", 1, 90, 12)) throw new AssertionError("Rotation request was refused");
+        if (MoveFix.angles(client.player).yaw() != 90 || client.player.getYRot() != 0)
+            throw new AssertionError("Rotation request changed the local camera");
+        var player = client.player;
+        var previousKeys = player.input.keyPresses;
+        var velocity = player.getDeltaMovement();
+        boolean sprint = player.isSprinting();
+        String correction = VibeFabric.MODULES.correction.value();
+        try {
+            var forwardJump = new net.minecraft.world.entity.player.Input(true, false, false,
+                    false, true, false, true);
+            for (String mode : java.util.List.of("Silent", "Strict")) {
+                boolean silent = "Silent".equals(mode);
+                VibeFabric.MODULES.correction.set(mode);
+                player.input.keyPresses = forwardJump;
+                MoveFix.applyMovement(player, net.minecraft.world.entity.player.Input.EMPTY);
+                var keys = player.input.keyPresses;
+                if (!keys.jump() || keys.left() != silent || keys.forward() == silent)
+                    throw new AssertionError(mode + " did not resolve forward and jump in the rotated frame");
+                if (MoveFix.forwardImpulse(player, true) == silent)
+                    throw new AssertionError(mode + " used the uncorrected input for sprinting");
+                player.applyInput();
+                player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                player.moveRelative(1, new net.minecraft.world.phys.Vec3(player.xxa, 0, player.zza));
+                var motion = player.getDeltaMovement();
+                if (silent ? motion.z < .9 || Math.abs(motion.x) > .001
+                        : motion.x > -.9 || Math.abs(motion.z) > .001)
+                    throw new AssertionError(mode + " moved in the wrong direction: " + motion);
+                player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                player.setSprinting(true);
+                player.jumpFromGround();
+                if (player.getDeltaMovement().x > -.19 || Math.abs(player.getDeltaMovement().z) > .001
+                        || player.getDeltaMovement().y <= 0)
+                    throw new AssertionError(mode + " sprint jump used the camera yaw");
+            }
+            VibeFabric.MODULES.correction.set("Silent");
+            MoveFix.setForcedMovement("vibe-test", 1, 0, true);
+            MoveFix.applyMovement(player, player.input.keyPresses);
+            var vector = MoveFix.movement(player, net.minecraft.world.phys.Vec2.ZERO);
+            var keys = player.input.keyPresses;
+            if (!keys.forward() || !keys.jump() || Math.abs(vector.x + 1) > .001 || Math.abs(vector.y) > .001)
+                throw new AssertionError("Forced input did not use the requested yaw exactly once");
+            player.input.keyPresses = new net.minecraft.world.entity.player.Input(false, false, false,
+                    false, true, false, false);
+            MoveFix.setForcedMovement("vibe-test", 1, 0, false);
+            MoveFix.applyMovement(player, player.input.keyPresses);
+            if (!player.input.keyPresses.jump() || !VibeFabric.MODULES.moveFix.active())
+                throw new AssertionError("MoveFix must stay active and preserve manual jump input");
+        } finally {
+            MoveFix.clearForcedMovement("vibe-test");
+            MoveFix.discardOwnedState("vibe-test");
+            player.setYRot(priorYaw);
+            player.setXRot(priorPitch);
+            player.input.keyPresses = previousKeys;
+            player.setSprinting(sprint);
+            player.setDeltaMovement(velocity);
+            VibeFabric.MODULES.correction.set(correction);
+        }
     }
 
     private static void testChamsDepth(ClientGameTestContext context) {

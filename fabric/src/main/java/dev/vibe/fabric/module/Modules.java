@@ -75,7 +75,10 @@ public final class Modules {
         if (!hidden.remove(module.key())) hidden.add(module.key());
         hiddenArray.set(String.join(",", hidden));
     }
-    public final Option correction = Option.choice("Correct Movement", "Off", "Off", "Prevent Backwards Sprinting", "Direct", "Silent");
+    private static final List<String> MOVEMENT_CORRECTIONS = List.of("Off", "Prevent Backwards Sprinting", "Strict", "Silent");
+    public final Option correction = new Option("Correct Movement", "Off",
+            value -> "Direct".equalsIgnoreCase(value) ? "Strict" : MOVEMENT_CORRECTIONS.contains(value) ? value : "Off",
+            MOVEMENT_CORRECTIONS, 0);
     public final Option rotateModel = Option.toggle("Adjust Third Person Model", true);
     public final Option rotationRaycast = Option.toggle("Raycast", false);
     public final Option smoothReturn = Option.toggle("Smooth Back Rotate", true);

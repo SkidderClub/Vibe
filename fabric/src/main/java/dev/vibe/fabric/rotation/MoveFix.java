@@ -17,12 +17,14 @@ public final class MoveFix {
     private record Request(String owner, int priority, long expires, Angles angles) { }
     private record Return(String owner, Angles angles) { }
     private record ForcedMove(String owner, float forward, float strafe, boolean jump, long expires) { }
+    private record MovementFrame(Vec2 vector, float yaw) { }
 
     public static final int FALLBACK_PRIORITY = Integer.MIN_VALUE + 1;
 
     private static LocalPlayer player;
     private static Request request;
     private static ForcedMove forcedMove;
+    private static MovementFrame movementFrame;
     private static Return returning;
     private static Angles previous;
     private static long tick;
@@ -95,16 +97,33 @@ public final class MoveFix {
         return hasForcedMovement() && forcedMove.jump();
     }
 
-    public static void applyForcedKeys(LocalPlayer source) {
-        Vec2 v = forcedVector();
-        if (v == null || source != player || VibeFabric.CAMERA.flying()) return;
-        Input old = source.input.keyPresses;
-        source.input.keyPresses = new Input(v.y > .2f, v.y < -.2f, v.x > .2f, v.x < -.2f,
-                old.jump() || forcedJump(), old.shift(), old.sprint());
+    /** Resolve the input after GUI and movement modules have supplied their keys. */
+    public static void applyMovement(LocalPlayer source, Input sampledKeys) {
+        movementFrame = null;
+        if (!canCorrect(source)) return;
+        float camera = source.getYRot();
+        float yaw = requestedMovementYaw(source, camera);
+        Input keys = source.input.keyPresses;
+        Vec2 vector;
+        Vec2 forced = forcedVector();
+        if (forced != null) {
+            vector = forced;
+            keys = new Input(forced.y > .2f, forced.y < -.2f, forced.x > .2f, forced.x < -.2f,
+                    keys.jump() || forcedJump(), keys.shift(), keys.sprint());
+        } else {
+            Vec2 direction = keyVector(keys);
+            if (silent() && camera != yaw) keys = correctedInput(keys, camera, yaw);
+            Vec2 corrected = keyVector(keys);
+            vector = direction.equals(corrected) && direction.equals(keyVector(sampledKeys))
+                    ? source.input.getMoveVector() : corrected.normalized();
+        }
+        source.input.keyPresses = keys;
+        movementFrame = new MovementFrame(vector, yaw);
     }
 
     public static void tick(Minecraft client) {
         tick++;
+        movementFrame = null;
         if (player != client.player || client.level == null || client.player == null || client.player.isPassenger()
                 || !VibeFabric.MODULES.guiMove.permitsRotation(client.gui.screen())) {
             player = client.player;
@@ -183,50 +202,65 @@ public final class MoveFix {
         return Math.abs(RotationMath.difference(angles.yaw(), movement)) <= 45;
     }
 
-    public static Vec2 movement(LocalPlayer source, Vec2 input) {
-        float camera = source.getYRot(), requested = angles(source).yaw();
-        // Forced vectors are already in the requested yaw frame.
-        if (source == player && hasForcedMovement() && !VibeFabric.CAMERA.flying())
-            return rebase(forcedVector(), requested, camera);
-        if (camera == requested || input.equals(Vec2.ZERO)) return input;
-        return switch (VibeFabric.MODULES.correction.value()) {
-            case "Direct" -> rebase(input, requested, camera);
-            case "Silent" -> {
-                Vec2 corrected = closestKeys(input, camera, requested);
-                float scale = (float)(Math.hypot(input.x, input.y) / Math.hypot(corrected.x, corrected.y));
-                yield rebase(new Vec2(corrected.x * scale, corrected.y * scale), requested, camera);
-            }
-            default -> input;
-        };
+    private static boolean canCorrect(LocalPlayer source) {
+        return source == player && !source.isPassenger() && !VibeFabric.CAMERA.flying();
     }
 
-    public static Input input(LocalPlayer source, Input original) {
-        if (source == player && hasForcedMovement()) return original;
-        float camera = source.getYRot(), requested = angles(source).yaw();
-        if (camera == requested || !"Silent".equals(VibeFabric.MODULES.correction.value())) return original;
-        return correctedInput(original, camera, requested);
+    private static boolean silent() {
+        return "Silent".equals(VibeFabric.MODULES.correction.value());
+    }
+
+    private static float requestedMovementYaw(LocalPlayer source, float camera) {
+        if (hasForcedMovement() || silent() || "Strict".equals(VibeFabric.MODULES.correction.value()))
+            return angles(source).yaw();
+        return camera;
+    }
+
+    public static float movementYaw(LocalPlayer source, float camera) {
+        if (!canCorrect(source)) return camera;
+        return movementFrame == null ? requestedMovementYaw(source, camera) : movementFrame.yaw();
+    }
+
+    public static Vec2 resolvedVector(LocalPlayer source, Vec2 original) {
+        return canCorrect(source) && movementFrame != null ? movementFrame.vector() : original;
+    }
+
+    public static boolean forwardImpulse(LocalPlayer source, boolean original) {
+        return canCorrect(source) && movementFrame != null ? movementFrame.vector().y > 1e-5f : original;
+    }
+
+    /** Camera-space movement for callers such as ledge prediction. */
+    public static Vec2 movement(LocalPlayer source, Vec2 original) {
+        if (!canCorrect(source)) return original;
+        float camera = source.getYRot(), yaw = movementYaw(source, camera);
+        Vec2 vector = resolvedVector(source, original);
+        if (movementFrame == null) {
+            if (hasForcedMovement()) vector = forcedVector();
+            else if (silent() && camera != yaw) vector = closestKeys(original, camera, yaw).normalized();
+        }
+        return rebase(vector, yaw, camera);
     }
 
     static Input correctedInput(Input input, float camera, float requested) {
-        Vec2 intent = new Vec2((input.left() ? 1 : 0) - (input.right() ? 1 : 0),
-                (input.forward() ? 1 : 0) - (input.backward() ? 1 : 0));
-        if (intent.equals(Vec2.ZERO)) return input;
+        Vec2 intent = keyVector(input);
+        if (camera == requested || intent.equals(Vec2.ZERO)) return input;
         Vec2 keys = closestKeys(intent, camera, requested);
         return new Input(keys.y > 0, keys.y < 0, keys.x > 0, keys.x < 0,
                 input.jump(), input.shift(), input.sprint());
     }
 
-    static Vec2 closestKeys(Vec2 input, float fromYaw, float toYaw) {
-        // Legacy compares nine equally spaced key pairs at the input scale.
-        // In the requested yaw frame that is nearest-grid rounding per axis.
-        float scale = Math.max(Math.abs(input.x), Math.abs(input.y));
-        if (scale == 0) return Vec2.ZERO;
-        Vec2 local = rebase(input, fromYaw, toYaw);
-        return new Vec2(key(local.x, scale), key(local.y, scale));
+    private static Vec2 keyVector(Input input) {
+        return new Vec2((input.left() ? 1 : 0) - (input.right() ? 1 : 0),
+                (input.forward() ? 1 : 0) - (input.backward() ? 1 : 0));
     }
 
-    private static int key(float component, float scale) {
-        return component < -scale * .5f ? -1 : component > scale * .5f ? 1 : 0;
+    static Vec2 closestKeys(Vec2 input, float fromYaw, float toYaw) {
+        if (input.equals(Vec2.ZERO)) return input;
+        Vec2 world = rebase(input, fromYaw, 0);
+        // Modern Minecraft normalizes diagonal input. Compare headings of
+        // normalized candidates so diagonals and cardinal keys are weighted equally.
+        float[] keys = OrbitSteering.keys(world.x, world.y, toYaw);
+        return new Vec2(keys[1], keys[0]);
     }
 
     /** Convert a movement vector between two yaw frames without changing its magnitude. */

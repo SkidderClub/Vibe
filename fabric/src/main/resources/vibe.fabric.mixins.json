@@ -114,6 +114,7 @@
     "CombatMixin$Velocity",
     "LocalPlayerMixin",
     "MoveFixJumpMixin",
+    "MoveFixTravelMixin",
     "MainMixin",
     "LiveAccountMixin",
     "RealmsAccountAccess",
