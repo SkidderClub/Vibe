@@ -19,7 +19,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -169,11 +168,13 @@ public final class KillAuraModule {
                                 && !CombatSupport.rayHitsEntity(p, candidate, rotation.getYaw(), rotation.getPitch(), attackReach + 0.35)) {
                             continue;
                         }
+                        if (p.isUsingItem() || p.isHandsBusy() || p.cannotAttackWithItem(p.getMainHandItem(), 0)) continue;
                         client.gameMode.attack(p, candidate);
+                        finishClick(p);
                         swung = true;
                     }
                     if (swung || dist <= clickingRange.decimal() && !VibeFabric.MODULES.targets.waitForShield(targets.getFirst())) {
-                        p.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
+                        if (!swung) finishClick(p);
                         ClickStats.recordLeft();
                     }
                 }
@@ -187,6 +188,12 @@ public final class KillAuraModule {
     }
 
     private boolean cooldownMode() { return clickingMode.value().equals("Cooldown"); }
+
+    /** Complete the click as Minecraft.startAttack does, including 26.4's punch notification. */
+    private static void finishClick(LocalPlayer player) {
+        player.swing(InteractionHand.MAIN_HAND, player.getMainHandItem().getAttackAnimation(), true);
+        player.connection.send(net.minecraft.network.protocol.game.ServerboundPunchPacket.INSTANCE);
+    }
 
     private void resetCooldown() {
         cooldownThreshold = Double.NaN;

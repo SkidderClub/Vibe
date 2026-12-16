@@ -80,6 +80,12 @@ public final class BedModules {
         var destroy = (dev.vibe.fabric.mixin.DestroyProgressAccess) client.gameMode;
         return miningTarget.equals(destroy.vibe$destroyBlockPos()) ? destroy.vibe$progress() : -1;
     }
+
+    public boolean ownsMining(Minecraft client) {
+        return bedAura.active() && miningTarget != null && client.player != null && client.level != null
+                && client.gui.screen() == null && !client.player.isUsingItem()
+                && !client.options.keyAttack.isDown();
+    }
     private long nextBedScanMs;
     private HotbarSwitches.Lease bedToolLease;
     private long nextDefendMs;
@@ -147,7 +153,10 @@ public final class BedModules {
             resetBedAura();
             return;
         }
-        MoveFix.request(p, OWNER_BEDAURA, 32, rot[0], rot[1]);
+        if (!MoveFix.request(p, OWNER_BEDAURA, 32, rot[0], rot[1])) {
+            resetBedAura();
+            return;
+        }
         int tool = VibeFabric.MODULES.world.autoToolAndWater.bestToolForBlock(p, level.getBlockState(breakPos));
         if (bedToolLease == null || bedToolLease.slot() != tool || !bedToolLease.valid()) {
             if (bedToolLease != null) bedToolLease.close();
@@ -165,6 +174,9 @@ public final class BedModules {
     }
 
     private void resetBedAura() {
+        var client = Minecraft.getInstance();
+        if (miningTarget != null && client.gameMode != null && !client.options.keyAttack.isDown())
+            client.gameMode.stopDestroyBlock();
         miningTarget = null;
         MoveFix.release(OWNER_BEDAURA);
         if (bedToolLease != null) {

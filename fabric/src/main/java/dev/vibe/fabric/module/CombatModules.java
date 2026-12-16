@@ -60,7 +60,6 @@ public final class CombatModules {
         critAndReset.tick(client);
         projectiles.tick(client);
         buffAndPicken.tick(client);
-        killAura.tick(client);
         aiAura.tick(client);
         aimAssist.tick(client);
         network.tick(client);

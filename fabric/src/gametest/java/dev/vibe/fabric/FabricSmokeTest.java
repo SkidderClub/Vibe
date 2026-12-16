@@ -83,7 +83,8 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             return;
         }
         if (System.getProperty("vibe.grimServerDirectory") != null) {
-            dev.vibe.fabric.rotation.GrimMoveFixSmoke.verify(context);
+            if (Boolean.getBoolean("vibe.grimModuleSmoke")) dev.vibe.fabric.rotation.GrimModuleSmoke.verify(context);
+            else dev.vibe.fabric.rotation.GrimMoveFixSmoke.verify(context);
             return;
         }
         if (Boolean.getBoolean("vibe.movefixSmoke")) {

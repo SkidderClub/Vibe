@@ -39,6 +39,7 @@ final class WorldModulesMixin {
 
         @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method = "continueAttack")
         private void vibe$toolMining(boolean held, Operation<Void> original) {
+            if (!held && VibeFabric.MODULES.world.bed.ownsMining((Minecraft)(Object)this)) return;
             VibeFabric.MODULES.world.autoToolAndWater.withTool(() -> original.call(held));
         }
 
@@ -91,6 +92,10 @@ final class WorldModulesMixin {
                 clicker.resetInput();
             if (client.gui.screen() != null || client.player == null)
                 VibeFabric.MODULES.world.interactAura.tick(client, true);
+            if (client.gui.screen() != null || client.player == null) {
+                VibeFabric.MODULES.world.inputActions(client);
+                VibeFabric.MODULES.combat.killAura.tick(client);
+            }
         }
 
         @Inject(method = "tick", at = @At(value = "INVOKE",
@@ -98,6 +103,8 @@ final class WorldModulesMixin {
         private void vibe$assistAttackInput(CallbackInfo ci) {
             var client = (Minecraft)(Object)this;
             VibeFabric.MODULES.combat.leftClicker.tick(client);
+            VibeFabric.MODULES.world.inputActions(client);
+            VibeFabric.MODULES.combat.killAura.tick(client);
             VibeFabric.MODULES.world.interactAura.tick(client, rightClickDelay > 0);
         }
 

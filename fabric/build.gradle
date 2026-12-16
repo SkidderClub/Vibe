@@ -232,6 +232,8 @@ if (project.hasProperty('grimServerDirectory')) {
     tasks.named('runClientGameTest') {
         dependsOn bundled
         systemProperty 'vibe.grimServerDirectory', project.property('grimServerDirectory')
+        systemProperty 'vibe.grimModuleSmoke', project.hasProperty('grimModuleSmoke').toString()
+        if (project.hasProperty('grimModules')) systemProperty 'vibe.grimModules', project.property('grimModules')
         systemProperty 'vibe.bundledExtensions', bundled.asPath
     }
 }

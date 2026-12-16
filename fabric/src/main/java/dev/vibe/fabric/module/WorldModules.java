@@ -70,8 +70,6 @@ public final class WorldModules {
 
     public void tick(Minecraft client) {
         autoToolAndWater.tick(client);
-        scaffoldAndBlockIn.tick(client);
-        bed.tick(client);
         inventory.tick(client);
         noteBot.tick(client);
         if (!fastPlace.active() || client.gui.screen() != null || !client.options.keyUse.isDown()) {
@@ -97,6 +95,12 @@ public final class WorldModules {
         respawnRequested = true;
         player.respawn();
         client.gui.setScreen(null);
+    }
+
+    /** Run player interactions with native key actions, before movement synchronization. */
+    public void inputActions(Minecraft client) {
+        scaffoldAndBlockIn.tick(client);
+        bed.tick(client);
     }
 
     public int placeCooldown(Minecraft client, int vanilla) {
