@@ -40,6 +40,7 @@ public final class WorldModules {
     public final InventoryAutomationModules inventory = new InventoryAutomationModules();
     public final NoteBotModule noteBot = new NoteBotModule();
     public final InteractAura interactAura = new InteractAura();
+    public final AutoTrap autoTrap = new AutoTrap();
 
     private LocalPlayer respawnPlayer;
     private ClientLevel respawnWorld;
@@ -99,6 +100,7 @@ public final class WorldModules {
 
     /** Run player interactions with native key actions, before movement synchronization. */
     public void inputActions(Minecraft client) {
+        autoTrap.tick(client);
         scaffoldAndBlockIn.tick(client);
         bed.tick(client);
     }

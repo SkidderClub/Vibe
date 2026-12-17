@@ -33,6 +33,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
     private EditBox search;
     private Glass.Control accountButton;
     private Glass.Control viaButton;
+    private ProtocolDropdown protocolDropdown;
     private final List<Button> footerButtons = new ArrayList<>();
     private List<ServerSelectionList.Entry> allEntries = List.of();
     private List<ServerSelectionList.Entry> filteredEntries = List.of();
@@ -45,6 +46,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
     private double pressX, pressY, dragOffset, dragY;
     private Identifier dragIcon;
     private long lastClick, lastFrame;
+    private int protocolRefresh;
 
     public VibeMultiplayer(Screen parent) { super(parent); }
 
@@ -70,9 +72,12 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         search.setValue(query);
         search.setResponder(value -> { query = value; endDrag(false); filter(); });
         addRenderableWidget(search);
-        String protocol = ViaFabricProtocols.selectedName();
+        protocolDropdown = new ProtocolDropdown(minecraft, this::updateProtocol);
         viaButton = addRenderableWidget(new Glass.Control(Glass.Theme.LAVALAMP, 0, 0, 110, 24,
-                protocol.isBlank() ? "Protocol version" : "Protocol " + protocol, false, () -> minecraft.gui.setScreen(new ViaFabricProtocolScreen(this))));
+                protocolLabel(), false, () -> {
+                    setFocused(null);
+                    protocolDropdown.toggle(viaButton.getX(), viaButton.getY() + viaButton.getHeight(), width, height);
+                }));
         accountButton = addRenderableWidget(new Glass.Control(MenuBackdrops.theme(), 0, 0, 200, 27,
                 "Alt Manager", false, () -> minecraft.gui.setScreen(new AccountsScreen(this)))
                 .title(minecraft.getUser().getName()).detail("", 26));
@@ -127,6 +132,17 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         }
     }
 
+    private String protocolLabel() {
+        String selection = ViaFabricProtocols.selectedName();
+        return "Protocol " + (selection.isBlank() ? net.minecraft.SharedConstants.getCurrentVersion().id() : selection);
+    }
+
+    private void updateProtocol() {
+        viaButton.setMessage(Component.literal(protocolLabel()));
+        applyLayout();
+        VibeFabric.saveSettings();
+    }
+
     private void filter() {
         if (serverSelectionList == null) return;
         String term = query.strip().toLowerCase(Locale.ROOT);
@@ -142,6 +158,13 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
 
     @Override public void tick() {
         super.tick();
+        if (++protocolRefresh % 20 == 0 && viaButton != null) {
+            String label = protocolLabel();
+            if (!label.equals(viaButton.getMessage().getString())) {
+                viaButton.setMessage(Component.literal(label));
+                applyLayout();
+            }
+        }
         var current = serverSelectionList.children();
         if (dragged != null) {
             if (!current.equals(preview)) {
@@ -179,6 +202,10 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (protocolDropdown != null && protocolDropdown.open()) {
+            if (viaButton.isMouseOver(event.x(), event.y())) { protocolDropdown.close(); return true; }
+            if (protocolDropdown.click(event, doubleClick)) return true;
+        }
         if (event.buttonInfo().isLeftMouse() && layout.inList((int)event.x(), (int)event.y())) {
             for (var entry : filteredEntries) {
                 if (!(entry instanceof ServerSelectionList.OnlineServerEntry online)) continue;
@@ -208,6 +235,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (protocolDropdown != null && protocolDropdown.drag(event, dx, dy)) return true;
         if (event.buttonInfo().isLeftMouse() && candidate != null) {
             if (dragged == null && Math.abs(event.x() - pressX) + Math.abs(event.y() - pressY) >= 5) {
                 dragged = candidate;
@@ -232,11 +260,24 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
+        if (protocolDropdown != null && protocolDropdown.key(event)) return true;
         if (dragged != null && event.key() == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
             endDrag(false);
             return true;
         }
         return super.keyPressed(event);
+    }
+
+    @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
+        return protocolDropdown != null && protocolDropdown.scroll(dy) || super.mouseScrolled(x, y, dx, dy);
+    }
+
+    @Override public boolean charTyped(net.minecraft.client.input.CharacterEvent event) {
+        return protocolDropdown != null && protocolDropdown.open() ? protocolDropdown.type(event) : super.charTyped(event);
+    }
+
+    @Override public boolean preeditUpdated(net.minecraft.client.input.PreeditEvent event) {
+        return protocolDropdown != null && protocolDropdown.open() ? protocolDropdown.preedit(event) : super.preeditUpdated(event);
     }
 
     private void updateDrag() {
@@ -354,6 +395,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         }
         PlayerFaceExtractor.extractRenderState(graphics, ResolvableProfile.createResolved(minecraft.getGameProfile()),
                 accountX + 7, layout.y + 12, 19);
+        if (protocolDropdown != null) protocolDropdown.draw(graphics);
     }
 
     public int rowStep() { return layout.step; }

@@ -60,7 +60,8 @@ public final class ChatTranslation {
             g.setTooltipForNextFrame(client.font, Component.literal("Outgoing messages are sent to Google Translate when enabled"),
                     g.mouseX(), g.mouseY());
         if (open) {
-            g.fill(menuLeft, menuTop, right, y - 3, 0xf0171c29);
+            LegacyMenuPaint.hudGlass(g, menuLeft, menuTop, right - menuLeft, y - 3 - menuTop,
+                    7, MenuBackdrops.lavaAccent(), .94f, true, 862);
             search.extractRenderState(g);
             for (int i = first; i < Math.min(first + page, results.size()); i++) {
                 int row = menuTop + 21 + (i - first) * ROW_HEIGHT;
@@ -77,9 +78,10 @@ public final class ChatTranslation {
 
     private void button(GuiGraphicsExtractor g, int x, int top, int end, int bottom, String label, boolean selected) {
         boolean hover = hit(g.mouseX(), g.mouseY(), x, top, end, bottom);
-        g.fill(x, top, end, bottom, selected ? 0xee24495b : hover ? 0xee344259 : 0xe61a2232);
-        g.text(client.font, client.font.plainSubstrByWidth(LanguageManager.translate(label), Math.max(0, end - x - 8)),
-                x + 4, top + (bottom - top - 8) / 2, 0xffe6edf9, true);
+        LegacyMenuPaint.glass(g, x, top, end - x, bottom - top, MenuBackdrops.lavaAccent(), selected, hover ? 1 : 0);
+        String text = client.font.plainSubstrByWidth(LanguageManager.translate(label), Math.max(0, end - x - 8));
+        g.text(client.font, text, x + (end - x - client.font.width(text)) / 2,
+                top + (bottom - top - client.font.lineHeight) / 2, Glass.TEXT, true);
     }
 
     public boolean click(MouseButtonEvent event, boolean doubleClick) {

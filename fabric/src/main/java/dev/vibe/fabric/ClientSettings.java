@@ -787,7 +787,7 @@ public final class ClientSettings {
         else if ("autocrafter".equals(id)) id = "crafter";
         else if ("basicteleport".equals(id)) id = "teleport";
         for (Module module : modules.all) {
-            if (compact(module.name()).equals(id) || module.name().equalsIgnoreCase(savedId)) return module;
+            if (module.matchesIdentity(id)) return module;
         }
         return null;
     }

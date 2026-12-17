@@ -125,6 +125,10 @@ public final class FabricCommands {
             for (Module module : VibeFabric.MODULES.all) {
                 String suggestion = "." + compact(module.name());
                 if (suggestion.startsWith(needle) && !results.contains(suggestion)) results.add(suggestion);
+                for (String alias : module.aliases()) {
+                    String alternative = "." + compact(alias);
+                    if (alternative.startsWith(needle) && !results.contains(alternative)) results.add(alternative);
+                }
             }
             return results;
         }
@@ -148,6 +152,10 @@ public final class FabricCommands {
                 if (module.enabled() == null) continue;
                 String id = compact(module.name());
                 if (payload.isEmpty() || id.startsWith(payload)) results.add(root + " " + id);
+                for (String alias : module.aliases()) {
+                    String alternative = compact(alias);
+                    if (!payload.isEmpty() && alternative.startsWith(payload)) results.add(root + " " + alternative);
+                }
             }
         } else if (".bind".equals(root) || ".b".equals(root)) {
             String payload = input.substring(root.length()).trim();
@@ -636,9 +644,8 @@ public final class FabricCommands {
     public static Module findModule(String text) {
         if (text == null) return null;
         String trimmed = text.trim();
-        String id = compact(trimmed);
         for (Module module : VibeFabric.MODULES.all) {
-            if (module.name().equalsIgnoreCase(trimmed) || compact(module.name()).equals(id)) return module;
+            if (module.matchesIdentity(trimmed)) return module;
         }
         return null;
     }

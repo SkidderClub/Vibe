@@ -175,7 +175,7 @@ public final class Modules {
             movement.antiAim.module, noRotateSet, client.rawMouseInput, noJumpDelay, movement.eagle.module, world.fastPlace,
             world.scaffoldAndBlockIn.scaffold, world.scaffoldAndBlockIn.blockIn, world.bed.bedDefender,
             world.inventory.inventoryManager, combat.buffAndPicken.autoBuff, world.autoRespawn,
-            world.inventory.crafter, world.inventory.chestStealer, world.autoToolAndWater.autoTool,
+            world.inventory.crafter, world.inventory.chestStealer, world.autoToolAndWater.autoTool, world.autoTrap.module,
             combat.buffAndPicken.pickenSwitch, world.bed.bedAura, fastBreak.module, world.noteBot.module,
             friends.module, client.hud, toggleSound,
             hudEditor, nameProtect.module, inventoryEditor.module, friendEditor, client.configEditor, client.chatter,
@@ -220,6 +220,15 @@ public final class Modules {
             this(name, category, description, enabled, options, false);
         }
         public String key() { return Modules.key(name); }
+        /** The stored identifier deliberately keeps its original spelling. */
+        public String legacyName() { return name; }
+        @Override public String name() { return ModuleNames.display(name); }
+        public List<String> aliases() { return ModuleNames.aliases(name); }
+        public boolean matchesIdentity(String text) {
+            String id = ModuleNames.compact(text);
+            return ModuleNames.compact(name).equals(id) || ModuleNames.compact(name()).equals(id)
+                    || aliases().stream().anyMatch(alias -> ModuleNames.compact(alias).equals(id));
+        }
         public boolean active() { return alwaysEnabled || enabled != null && enabled.on(); }
     }
 

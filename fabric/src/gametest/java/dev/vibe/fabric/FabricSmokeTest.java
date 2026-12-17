@@ -46,6 +46,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitForScreen(VibeHome.class);
         context.waitTicks(6);
         context.takeScreenshot("vibe-home");
+        if (Boolean.getBoolean("vibe.interactionUiSmoke")) {
+            dev.vibe.fabric.screen.InteractionUiSmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.controlsSmoke")) {
             dev.vibe.fabric.screen.ControlsSmoke.verify(context);
             dev.vibe.fabric.module.MultiplayerCooldownSmoke.verify(context);
@@ -175,24 +179,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.takeScreenshot("vibe-menu-transition");
         context.waitTicks(5);
         context.takeScreenshot("vibe-multiplayer");
-        click(context, "Protocol version");
-        context.waitFor(client -> client.gui.screen().getTitle().getString().equals("Protocol version"), 120);
-        context.waitTicks(5);
-        context.takeScreenshot("vibe-protocol-picker");
-        testProtocolPickerResize(context);
-        context.runOnClient(client -> {
-            var screen = client.gui.screen();
-            var box = screen.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
-                    .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
-            screen.setFocused(box);
-            box.setValue("1.8");
-            box.moveCursorToEnd(false);
-            box.setHighlightPos(0);
-            screen.mouseClicked(new MouseButtonEvent(1, 1, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
-            if (box.isFocused() || !box.getHighlighted().isEmpty() || !"1.8".equals(box.getValue()))
-                throw new AssertionError("Clicking away should release the selection and preserve the search");
-            box.setValue("");
-        });
+        dev.vibe.fabric.screen.InteractionUiSmoke.verifyProtocol(context);
         context.runOnClient(client -> {
             var registry = new dev.vibe.fabric.module.Modules();
             var folder = client.gameDirectory.toPath().resolve("protocol-profile-check");
@@ -213,7 +200,6 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 dev.vibe.fabric.screen.ViaFabricProtocols.restore("Auto detect", false);
             }
         });
-        click(context, "Auto detect");
         context.waitForScreen(VibeMultiplayer.class);
         context.runOnClient(client -> {
             var screen = (VibeMultiplayer)client.gui.screen();
@@ -1467,20 +1453,6 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             }
         });
         click(context, label);
-    }
-
-    private static void testProtocolPickerResize(ClientGameTestContext context) {
-        int initialWidth = context.computeOnClient(client -> client.getWindow().getWidth());
-        int initialHeight = context.computeOnClient(client -> client.getWindow().getHeight());
-        setInput(context, "1.8");
-        try {
-            context.runOnClient(client -> client.getWindow().setWindowed(initialWidth + 320, initialHeight + 180));
-            context.waitFor(client -> client.getWindow().getWidth() > initialWidth, 100);
-            context.takeScreenshot("vibe-protocol-picker-resized");
-        } finally {
-            context.runOnClient(client -> client.getWindow().setWindowed(initialWidth, initialHeight));
-        }
-        context.waitFor(client -> client.getWindow().getWidth() == initialWidth, 100);
     }
 
     private static void testMoveFix(ClientGameTestContext context) {

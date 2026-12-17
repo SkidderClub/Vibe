@@ -54,8 +54,12 @@ public final class CalcPanel extends AbstractWidget {
     private int base, word, category, from, to = 1, revision;
     private boolean open = true, expanded, menu, history, memories, evaluated, secondFunctions;
     private String result = "", graph = "sin(x)", lastGraphKey = "";
-    private double range = 10;
-    private double[][] samples = {};
+    private final CalcGraph viewport = new CalcGraph();
+    private List<List<CalcGraph.Segment>> curves = List.of();
+    private String[] functions = {"sin(x)"};
+    private int graphX, graphY, graphW, graphH;
+    private boolean graphWide, graphDragging;
+    private String graphError = "";
 
     public CalcPanel(Minecraft client) {
         super(0, 0, 130, 166, Component.literal(TITLE));
@@ -88,6 +92,14 @@ public final class CalcPanel extends AbstractWidget {
             setY(Math.max(4, inventoryTop - 20));
             setWidth(Math.min(font.width(TITLE) + 14, screenWidth - 8));
             height = 16;
+            return;
+        }
+        if (mode == Mode.Graphing && graphWide) {
+            int screenHeight = client.gui.screen() == null ? client.getWindow().getGuiScaledHeight() : client.gui.screen().height;
+            setWidth(Math.min(620, screenWidth - 16));
+            height = Math.min(410, screenHeight - 16);
+            setX((screenWidth - getWidth()) / 2);
+            setY((screenHeight - height) / 2);
             return;
         }
         int w = compact ? Math.min(154, screenWidth - 8) : Math.min(171, inventoryLeft - 11);
@@ -242,6 +254,7 @@ public final class CalcPanel extends AbstractWidget {
 
     private void mode(Mode next) {
         mode = next;
+        if (next == Mode.Graphing) { angle = CalcArithmetic.Angle.RAD; graphWide = true; }
         menu = history = memories = evaluated = false;
         result = "";
         details = List.of();
@@ -275,7 +288,12 @@ public final class CalcPanel extends AbstractWidget {
                     BigDecimal converted = CalcConversions.convert(number(), units, from, to);
                     result = CalcArithmetic.format(converted) + " " + units.units().get(to).name();
                 }
-                case Graphing -> { graph = input.getValue(); lastGraphKey = ""; }
+                case Graphing -> {
+                    String expression = input.getValue().strip();
+                    if (expression.split(";", -1).length > CURVES.length) throw new IllegalArgumentException("Up to four functions");
+                    graph = expression;
+                    lastGraphKey = "";
+                }
                 default -> {
                     if (input.getValue().isBlank()) return;
                     answer = number();
@@ -367,37 +385,101 @@ public final class CalcPanel extends AbstractWidget {
     }
 
     private void graph(GuiGraphicsExtractor g, int x, int y, int w, int bottom) {
-        int h = Math.max(20, bottom - y - 27);
+        int h = Math.max(20, bottom - y - 49);
+        graphX = x; graphY = y; graphW = w; graphH = h;
         Glass.field(g, THEME, x, y, w, h, false);
-        String key = graph + "/" + range + "/" + w + "/" + angle;
+        Glass.round(g, x + 1, y + 1, w - 2, h - 2, 7, 0xee091920);
+        String key = graph + "/" + viewport.centerX + "/" + viewport.centerY + "/" + viewport.units + "/" + w + "/" + h + "/" + angle + "/" + answer;
         if (!key.equals(lastGraphKey)) {
             lastGraphKey = key;
-            var functions = graph.split(";", 5);
-            samples = new double[Math.min(CURVES.length, functions.length)][w + 1];
-            for (int f = 0; f < samples.length; f++) for (int i = 0; i <= w; i++) {
-                try {
-                    samples[f][i] = CalcArithmetic.evaluate(functions[f], angle, answer,
-                            BigDecimal.valueOf((i / (double)w * 2 - 1) * range), 10, 0).doubleValue();
-                } catch (IllegalArgumentException | ArithmeticException bad) { samples[f][i] = Double.NaN; }
+            functions = graph.split(";", CURVES.length);
+            for (int i = 0; i < functions.length; i++) functions[i] = CalcGraph.expression(functions[i]);
+            var sampled = new ArrayList<List<CalcGraph.Segment>>();
+            graphError = "";
+            for (String fn : functions) {
+                try { CalcArithmetic.evaluate(fn, angle, answer, BigDecimal.ONE, 10, 0); }
+                catch (IllegalArgumentException invalid) { graphError = "Check expression: " + fn; }
+                catch (ArithmeticException domain) { /* Valid expression outside its domain at x = 1. */ }
+                sampled.add(viewport.sample(value -> graphValue(fn, value), w, h));
             }
+            curves = List.copyOf(sampled);
         }
         g.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
-        for (int i = 1; i < 10; i++) {
-            int color = i == 5 ? 0x997fbab9 : 0x224badaf;
-            g.fill(x + i * w / 10, y, x + i * w / 10 + 1, y + h, color);
-            g.fill(x, y + i * h / 10, x + w, y + i * h / 10 + 1, color);
+        double step = viewport.gridStep();
+        int axisX = (int)Math.round(viewport.pixelX(0, w)), axisY = (int)Math.round(viewport.pixelY(0, h));
+        for (double value = Math.ceil(viewport.worldX(0, w) / step) * step; value <= viewport.worldX(w, w); value += step) {
+            int px = x + (int)Math.round(viewport.pixelX(value, w));
+            g.fill(px, y, px + 1, y + h, 0x284badaf);
+            if (w >= 220) g.text(font, coord(value), px + 3, y + Math.clamp(axisY + 3, 3, h - 11), Glass.MUTED, false);
         }
-        for (int f = 0; f < samples.length; f++) for (int i = 1; i <= w; i++) {
-            double a = samples[f][i - 1] / range, b = samples[f][i] / range;
-            if (!Double.isFinite(a) || !Double.isFinite(b) || Math.abs(a - b) > 2 || (Math.abs(a) > 2 && Math.abs(b) > 2)) continue;
-            int first = Math.clamp(y + (int)Math.round(h * (.5 - .5 * a)), y, y + h);
-            int end = Math.clamp(y + (int)Math.round(h * (.5 - .5 * b)), y, y + h);
-            g.fill(x + i - 1, Math.min(first, end), x + i, Math.max(first, end) + 1, CURVES[f]);
+        for (double value = Math.floor(viewport.worldY(0, h) / step) * step; value >= viewport.worldY(h, h); value -= step) {
+            int py = y + (int)Math.round(viewport.pixelY(value, h));
+            g.fill(x, py, x + w, py + 1, 0x284badaf);
+            if (w >= 220 && Math.abs(value) > step * .01) g.text(font, coord(value), x + Math.clamp(axisX + 4, 3, w - 42), py + 2, Glass.MUTED, false);
+        }
+        if (axisX >= 0 && axisX < w) g.fill(x + axisX, y, x + axisX + 1, y + h, 0x998ccfce);
+        if (axisY >= 0 && axisY < h) g.fill(x, y + axisY, x + w, y + axisY + 1, 0x998ccfce);
+        for (int f = 0; f < curves.size(); f++) for (var line : curves.get(f))
+            HudPrimitives.line(g, (float)(x + line.x1()), (float)(y + line.y1()),
+                    (float)(x + line.x2()), (float)(y + line.y2()), 1.25f, CURVES[f]);
+        if (graphHit(g.mouseX(), g.mouseY())) {
+            int px = g.mouseX();
+            g.fill(px, y, px + 1, y + h, 0x507abbbb);
+            double world = viewport.worldX(px - x, w);
+            String trace = "x = " + coord(world);
+            double closest = Double.POSITIVE_INFINITY;
+            for (int f = 0; f < functions.length; f++) {
+                double value = graphValue(functions[f], world), py = y + viewport.pixelY(value, h);
+                if (!Double.isFinite(py) || py < y || py > y + h) continue;
+                Glass.round(g, px - 3, (int)py - 3, 6, 6, 3, CURVES[f]);
+                if (Math.abs(py - g.mouseY()) < closest) {
+                    closest = Math.abs(py - g.mouseY());
+                    trace = "x = " + coord(world) + "   y = " + coord(value);
+                }
+            }
+            g.text(font, trace, x + 6, y + 6, Glass.TEXT, true);
         }
         g.disableScissor();
-        key(g, x, bottom - 19, w / 4, 17, "+", false, () -> range = Math.max(.001, range / 2));
-        key(g, x + w / 4, bottom - 19, w / 4, 17, "−", false, () -> range = Math.min(1e6, range * 2));
-        key(g, x + w / 2, bottom - 19, w - w / 2, 17, "Plot", true, this::evaluate);
+        String hint = !graphError.isEmpty() ? graphError : w >= 220 ? "Drag to pan · Scroll to zoom · Separate functions with ;" : "Drag to pan · Scroll to zoom";
+        g.text(font, font.plainSubstrByWidth(hint, w - 4), x + 2, bottom - 44, graphError.isEmpty() ? Glass.MUTED : 0xffff969f, false);
+        if (w >= 220) for (int i = 0; i < functions.length; i++) {
+            String fn = "y = " + functions[i];
+            g.text(font, font.plainSubstrByWidth(fn, w / 4 - 6), x + i * w / 4 + 2, bottom - 32, CURVES[i], false);
+        }
+        String[] labels = {"+", "−", "Reset", angle.label, graphWide ? "Small" : "Expand", "Plot"};
+        Runnable[] actions = {() -> viewport.zoom(.7, w / 2., h / 2., w, h), () -> viewport.zoom(1 / .7, w / 2., h / 2., w, h),
+                viewport::reset, () -> angle = angle == CalcArithmetic.Angle.RAD ? CalcArithmetic.Angle.DEG : CalcArithmetic.Angle.RAD,
+                () -> graphWide = !graphWide, this::evaluate};
+        for (int i = 0; i < labels.length; i++) key(g, x + w * i / labels.length, bottom - 19,
+                w * (i + 1) / labels.length - w * i / labels.length - 1, 17, labels[i], i == 5, actions[i]);
+    }
+
+    private double graphValue(String function, double x) {
+        return CalcGraph.value(value -> CalcArithmetic.evaluate(function, angle, answer, BigDecimal.valueOf(value), 10, 0).doubleValue(), x);
+    }
+    private static String coord(double value) {
+        if (Math.abs(value) < 1e-12) return "0";
+        var number = BigDecimal.valueOf(value).round(new java.math.MathContext(5)).stripTrailingZeros();
+        return Math.abs(value) >= 1e5 || Math.abs(value) < .001 ? number.toEngineeringString() : number.toPlainString();
+    }
+    private boolean graphHit(double x, double y) {
+        return mode == Mode.Graphing && !menu && x > graphX && x < graphX + graphW && y > graphY && y < graphY + graphH;
+    }
+
+    @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (!graphDragging) return false;
+        viewport.pan(dx, dy);
+        return true;
+    }
+    @Override public boolean mouseReleased(MouseButtonEvent event) {
+        boolean was = graphDragging;
+        graphDragging = false;
+        return was || super.mouseReleased(event);
+    }
+    @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
+        if (!visible || !expanded || !graphHit(x, y)) return false;
+        viewport.zoom(Math.pow(.82, dy), x - graphX, y - graphY, graphW, graphH);
+        return true;
     }
 
     private void drawField(GuiGraphicsExtractor g, EditBox box, int x, int y, int w) {
@@ -409,6 +491,9 @@ public final class CalcPanel extends AbstractWidget {
         box.setX(x + padding + inset);
         box.setY(y + (FIELD_HEIGHT - font.lineHeight) / 2);
         box.setWidth(usable - inset);
+        // Expanding a graph must not keep the text scroll from the narrow calculator.
+        if (font.width(box.getValue()) + 1 <= box.getWidth())
+            ((dev.vibe.fabric.mixin.EditBoxAccess)(Object)box).vibe$displayStart(0);
         box.extractRenderState(g);
     }
 
@@ -436,6 +521,11 @@ public final class CalcPanel extends AbstractWidget {
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (!visible || !isMouseOver(event.x(), event.y())) return false;
+        if (event.isLeftMouse() && graphHit(event.x(), event.y())) {
+            select(null);
+            graphDragging = true;
+            return true;
+        }
         if (event.isLeftMouse()) {
             for (Field field : fields) {
                 if (!field.contains(event.x(), event.y())) continue;

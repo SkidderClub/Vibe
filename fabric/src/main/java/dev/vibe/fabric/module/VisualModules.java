@@ -195,6 +195,6 @@ public final class VisualModules {
     private static Module extra(Paint paint, Option... options) {
         var settings = new java.util.ArrayList<>(paint.module.options());
         settings.addAll(List.of(options));
-        return new Module(paint.module.name(), paint.module.category(), paint.module.description(), paint.module.enabled(), List.copyOf(settings));
+        return new Module(paint.module.legacyName(), paint.module.category(), paint.module.description(), paint.module.enabled(), List.copyOf(settings));
     }
 }

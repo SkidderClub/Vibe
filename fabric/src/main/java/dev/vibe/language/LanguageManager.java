@@ -263,6 +263,9 @@ public final class LanguageManager {
         Map<String, String> translations = CATALOG.get(selected);
         if (translations == null) return text;
         String translated = translations.get(text.toLowerCase(Locale.ROOT));
+        // Spaced module display names reuse their existing translated catalog entries.
+        if (translated == null && text.indexOf(' ') >= 0)
+            translated = translations.get(text.replace(" ", "").toLowerCase(Locale.ROOT));
         return translated == null ? translateCompound(text, translations) : translated;
     }
 

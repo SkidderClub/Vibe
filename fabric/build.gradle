@@ -197,6 +197,9 @@ tasks.named('processGametestResources') {
 }
 
 // Run the focused single-player and GUI regression checks on their own.
+if (project.hasProperty('interactionUiSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.interactionUiSmoke=true') }
+}
 if (project.hasProperty('inventorySmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.inventorySmoke=true') }
 }

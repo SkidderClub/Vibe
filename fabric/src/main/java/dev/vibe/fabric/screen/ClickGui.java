@@ -274,7 +274,7 @@ public final class ClickGui extends Screen {
         if (design.theme == Glass.Theme.WURST) for (Module module : state.expanded) {
             int index = Modules.CATEGORIES.indexOf(module.category()), w = Math.min(panelW, width - 8);
             if (index < 0) continue;
-            String name = "Settings:" + module.name();
+            String name = "Settings:" + module.legacyName();
             Offset parent = state.offset(module.category()), offset = state.offset(name);
             int categoryX = first + index * (panelW + gap) + parent.x - state.pan;
             int next = categoryX + panelW + 6, y = Math.clamp(top + parent.y + offset.y, 4, Math.max(4, height - 66));
@@ -604,11 +604,10 @@ public final class ClickGui extends Screen {
         boolean favorite = group.equals("Favorite");
         boolean all = group.equals("All") || favorite || !term.isEmpty() && design.layout != Layout.DROPDOWN;
         var stream = modules.all.stream().filter(module -> (all || module.category().equals(group)) && (!favorite || state.favorites.contains(module)));
-        if (!term.isEmpty()) stream = stream.filter(module -> contains(module.name(), term) || module.options().stream().anyMatch(
-                option -> contains(option.label(), term) || option.choices().stream().anyMatch(choice -> contains(choice, term))));
+        if (!term.isEmpty()) stream = stream.filter(module -> dev.vibe.fabric.module.ModuleNames.score(module, term) != Integer.MAX_VALUE);
         if (modules.moduleSorting.value().equals("Alphabetic")) stream = stream.sorted(Comparator.comparing(Module::name, String.CASE_INSENSITIVE_ORDER));
         if (!term.isEmpty() && design.layout == Layout.LAVALAMP)
-            stream = stream.sorted(Comparator.comparing(module -> !contains(module.name(), term)));
+            stream = stream.sorted(Comparator.comparingInt(module -> dev.vibe.fabric.module.ModuleNames.score(module, term)));
         return stream.toList();
     }
 
@@ -643,6 +642,7 @@ public final class ClickGui extends Screen {
         boolean originalSuffix = design.layout == Layout.SKEET || design.theme == Glass.Theme.FUTURISTIC;
         String label = bindCapture == module && !originalSuffix ? "Press a key" : module.name();
         String detail = "";
+        if (lava) detail = String.join(", ", module.aliases());
         if (role == VIBE_CARD) detail = module.description();
         else if (originalSuffix) {
             String key = VibeFabric.moduleKeyLabel(module);
@@ -662,7 +662,8 @@ public final class ClickGui extends Screen {
         row.right = () -> showModule(module);
         if (module.enabled() != null) row.middle = () -> { bindCapture = module; rebuildWidgets(); };
         row.motionKey = module;
-        row.setTooltip(Tooltip.create(Component.literal(module.description())));
+        row.setTooltip(Tooltip.create(Component.literal(module.description() + (module.aliases().isEmpty()
+                ? "" : "\nAliases: " + String.join(", ", module.aliases())))));
         if (design.theme == Glass.Theme.ADJUST && module.enabled() != null) {
             int hit = Math.max(12, ClickThemeDesign.adjustSize(20));
             var eye = control(ICON, "Show in Array List", "", x + w - hit * 2, y, hit, h,
@@ -762,7 +763,7 @@ public final class ClickGui extends Screen {
     }
 
     private void settingsPane(Module module, Area area, int step, boolean title) {
-        var section = new Area(area.x, area.y, area.w, area.h, "Settings:" + module.name());
+        var section = new Area(area.x, area.y, area.w, area.h, "Settings:" + module.legacyName());
         settings(module, section, area.y - scroll(section, settingsHeight(module, step, title)), step, title, false);
     }
 

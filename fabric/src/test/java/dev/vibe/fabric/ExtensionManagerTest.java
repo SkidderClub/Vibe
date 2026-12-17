@@ -74,7 +74,7 @@ public final class ExtensionManagerTest {
         assertEquals(1, manager.getLoaded().size());
         assertEquals("sample_ext", manager.getLoaded().get(0).id);
         assertEquals("hello-extension", manager.getService(String.class));
-        Modules.Module mod = modules.all.stream().filter(m -> m.name().equals("SampleExt")).findFirst().orElse(null);
+        Modules.Module mod = modules.all.stream().filter(m -> m.matchesIdentity("SampleExt")).findFirst().orElse(null);
         assertNotNull(mod);
 
         manager.tickStart();
@@ -95,14 +95,14 @@ public final class ExtensionManagerTest {
         manager.close();
         assertEquals(1, SHUTDOWNS.get());
         assertNull(manager.getService(String.class));
-        assertTrue(modules.all.stream().noneMatch(m -> m.name().equals("SampleExt")));
+        assertTrue(modules.all.stream().noneMatch(m -> m.matchesIdentity("SampleExt")));
 
         // Re-load extension in fresh Modules and restore profile
         Modules second = new Modules();
         ExtensionManager manager2 = new ExtensionManager(gameDir, second, "0.0.8");
         manager2.load();
         assertTrue(settings.loadProfile(second, "with-ext", false, true));
-        Modules.Module restored = second.all.stream().filter(m -> m.name().equals("SampleExt")).findFirst().orElseThrow();
+        Modules.Module restored = second.all.stream().filter(m -> m.matchesIdentity("SampleExt")).findFirst().orElseThrow();
         assertTrue(restored.active());
         assertEquals(9, restored.options().get(0).number());
         manager2.close();

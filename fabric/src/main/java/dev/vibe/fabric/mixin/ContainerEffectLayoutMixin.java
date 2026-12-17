@@ -25,6 +25,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class ContainerEffectLayoutMixin extends AbstractContainerScreen<AbstractContainerMenu> {
     @Shadow @Final private RecipeBookComponent<?> recipeBookComponent;
     @Unique private CalcPanel vibe$calc;
+    @Unique private boolean vibe$calcPointer;
 
     protected ContainerEffectLayoutMixin(AbstractContainerMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, 176, 166);
@@ -66,10 +67,34 @@ abstract class ContainerEffectLayoutMixin extends AbstractContainerScreen<Abstra
     private void vibe$clickCalc(MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> cir) {
         if (vibe$calc == null || recipeBookComponent.isVisible() || !ThemedContainers.active(this)) return;
         if (vibe$calc.mouseClicked(event, doubleClick)) {
+            vibe$calcPointer = true;
             setFocused(vibe$calc);
             vibe$calc.setFocused(true);
+            if (event.isLeftMouse()) setDragging(true);
             cir.setReturnValue(true);
         } else if (getFocused() == vibe$calc) setFocused(null);
+    }
+
+    @Inject(method = "mouseDragged", at = @At("HEAD"), cancellable = true)
+    private void vibe$dragCalc(MouseButtonEvent event, double dx, double dy, CallbackInfoReturnable<Boolean> cir) {
+        if (vibe$calcPointer && vibe$calc != null) {
+            vibe$calc.mouseDragged(event, dx, dy);
+            cir.setReturnValue(true);
+        }
+    }
+
+    @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if (vibe$calcPointer) {
+            vibe$calcPointer = false;
+            setDragging(false);
+            if (vibe$calc != null) vibe$calc.mouseReleased(event);
+            return true;
+        }
+        return super.mouseReleased(event);
+    }
+
+    @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
+        return vibe$calc != null && vibe$calc.mouseScrolled(x, y, dx, dy) || super.mouseScrolled(x, y, dx, dy);
     }
 
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)

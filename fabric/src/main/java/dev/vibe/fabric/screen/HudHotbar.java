@@ -163,9 +163,16 @@ public final class HudHotbar {
     private void drawOffhand(GuiGraphicsExtractor g, Player player, Layout layout) {
         if (player == null || player.getOffhandItem().isEmpty()) return;
         boolean left = player.getMainArm() == HumanoidArm.RIGHT;
-        int x = left ? -layout.size - 6 : layout.width + 6, y = layout.extra;
+        int outsidePad = layout.vanilla ? 0 : layout.pad;
+        int x = left ? -layout.size - outsidePad - 6 : layout.width + outsidePad + 6, y = layout.extra;
         if (layout.vanilla) g.blitSprite(GuiPipeline.TEXTURED, sprite(left ? "hotbar_offhand_left" : "hotbar_offhand_right"), x, y - 1, 29, 24);
-        else HudOverlays.panel(g, element, settings, x, y + layout.pad, layout.size, layout.size, 1);
+        else {
+            // Match the hotbar's outer padding and the slot's item area exactly.
+            HudOverlays.panel(g, element, settings, x - layout.pad, y,
+                    layout.size + 2 * layout.pad, layout.size + 2 * layout.pad, 1);
+            int background = element.theme().equals("Fortnite") ? rarity(player.getOffhandItem()) : settings.empty.getArgb();
+            Glass.round(g, x, y + layout.pad, layout.size, layout.size, 3, background);
+        }
         int ix = x + (layout.size - 16) / 2, iy = y + layout.pad + (layout.size - 16) / 2;
         g.item(player.getOffhandItem(), ix, iy);
         if (settings.counts.isEnabled() || settings.durability.isEnabled())

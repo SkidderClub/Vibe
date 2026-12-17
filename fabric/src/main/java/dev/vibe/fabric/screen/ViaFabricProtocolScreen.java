@@ -31,7 +31,7 @@ final class ViaFabricProtocolScreen extends ToolScreen {
             return;
         }
         capacity = Math.max(1, (h - 92) / 22);
-        search = addRenderableWidget(new ProtocolSearch(x + 17, y + 34, w - 34));
+        search = addRenderableWidget(new ProtocolSearch(font, x + 17, y + 34, w - 34));
         search.setValue(query);
         search.setCanLoseFocus(true);
         search.moveCursorToEnd(false);
@@ -111,12 +111,12 @@ final class ViaFabricProtocolScreen extends ToolScreen {
             Glass.round(graphics, x + w - 12, top, 3, thumb, 2, color);
         }
     }
-    private final class ProtocolSearch extends EditBox {
+    static final class ProtocolSearch extends EditBox {
         private static final String HINT = "Search versions";
         private static final LegacyMenuFont FACE = LegacyMenuFont.BODY;
 
-        ProtocolSearch(int x, int y, int width) {
-            super(ViaFabricProtocolScreen.this.font, x, y, width, 19, Component.literal(HINT));
+        ProtocolSearch(net.minecraft.client.gui.Font font, int x, int y, int width) {
+            super(font, x, y, width, 19, Component.literal(HINT));
             setBordered(false);
             setMaxLength(48);
         }
@@ -127,11 +127,11 @@ final class ViaFabricProtocolScreen extends ToolScreen {
 
         @Override public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
             String value = getValue();
-            if (value.isEmpty() && !isFocused()) {
+            if (value.isEmpty()) {
                 FACE.centered(graphics, HINT, getX(), getY(), getWidth(), getHeight(), Glass.MUTED);
-                return;
+                if (!isFocused()) return;
             }
-            float left = start(value), middle = getY() + getHeight() / 2f;
+            float left = start(value.isEmpty() ? HINT : value), middle = getY() + getHeight() / 2f;
             int cursor = getCursorPosition();
             float caret = left + FACE.width(value.substring(0, cursor));
             // Follow the caret when the input is wider than the visible field.

@@ -8,4 +8,6 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface EditBoxAccess {
     @Accessor("highlightPos")
     int vibe$highlight();
+    @Accessor("displayPos")
+    void vibe$displayStart(int index);
 }

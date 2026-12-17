@@ -242,7 +242,8 @@ final class ClickThemeDesign {
         if (layout == Layout.LAVALAMP) {
             if (role == Role.MODULE) {
                 if (on || hot) LegacyMenuPaint.glass(g, x, y, w, h, tint, false, on ? .53f : .22f);
-                left(g, BODY, label, x + 9, y, w - 23, h, animation > .5f || on ? text : muted);
+                left(g, BODY, label, x + 9, y, w - 23, detail.isEmpty() ? h : h - 10, animation > .5f || on ? text : muted);
+                if (!detail.isEmpty()) left(g, COMPACT, detail, x + 9, y + h - 12, w - 23, 11, muted);
                 lavaDot(g, x + w - 11, y + h / 2, 5, animation, tint);
             } else if (role == Role.PICK) {
                 if (on || hot) Glass.round(g, x, y, w, h, 5, alpha(tint, on ? 115 : 30));
