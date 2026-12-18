@@ -57,10 +57,14 @@ final class ImpactRenderer {
     }
 
     private static net.minecraft.client.renderer.texture.TextureResources atlas() {
-        var image = new java.awt.image.BufferedImage(160, 200, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        int resolution = 4;
+        int width = 160 * resolution, height = 40 * HitmarkerEffects.WORDS.length * resolution;
+        var image = new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_ARGB);
         var g = image.createGraphics();
         try {
             g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(java.awt.RenderingHints.KEY_FRACTIONALMETRICS, java.awt.RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+            g.scale(resolution, resolution);
             var font = new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.BOLD | java.awt.Font.ITALIC, 28);
             for (int i = 0; i < HitmarkerEffects.WORDS.length; i++) {
                 var outline = font.createGlyphVector(g.getFontRenderContext(), HitmarkerEffects.WORDS[i]).getOutline();
@@ -75,8 +79,8 @@ final class ImpactRenderer {
                 g.translate(-x, -y);
             }
         } finally { g.dispose(); }
-        try (var pixels = new com.mojang.blaze3d.platform.NativeImage(160, 200, true)) {
-            for (int y = 0; y < 200; y++) for (int x = 0; x < 160; x++) pixels.setPixel(x, y, image.getRGB(x, y));
+        try (var pixels = new com.mojang.blaze3d.platform.NativeImage(width, height, true)) {
+            for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) pixels.setPixel(x, y, image.getRGB(x, y));
             return net.minecraft.client.renderer.texture.TextureResources.from2dImage(() -> "Vibe comic words", pixels);
         }
     }

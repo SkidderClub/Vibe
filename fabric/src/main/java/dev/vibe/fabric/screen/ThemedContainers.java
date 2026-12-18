@@ -30,6 +30,10 @@ public final class ThemedContainers {
         return VibeFabric.HUD.containers.eligible(screen);
     }
 
+    static boolean inventoryHighlight(Screen screen) {
+        return VibeFabric.HUD.containers.settings.inventoryHighlight.isEnabled() && active(screen);
+    }
+
     public static float requestedScale(Screen screen) {
         return active(screen) ? VibeFabric.HUD.containers.settings.inventoryScale.getFloat() / 100 : 1;
     }
@@ -87,7 +91,7 @@ public final class ThemedContainers {
     }
 
     public static void slot(GuiGraphicsExtractor graphics, int x, int y) {
-        if (active(Minecraft.getInstance().gui.screen())) VibeFabric.HUD.containers.drawSlot(graphics, x, y);
+        if (active(Minecraft.getInstance().gui.screen())) VibeFabric.HUD.containers.drawSlot(graphics, x + 1, y + 1);
     }
 
     private void drawSlot(GuiGraphicsExtractor graphics, int x, int y) {

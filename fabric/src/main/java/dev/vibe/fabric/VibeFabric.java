@@ -169,6 +169,7 @@ public final class VibeFabric implements ClientModInitializer {
             });
         }
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+            dev.vibe.account.FabricAccounts.startCookieImporter();
             // Fabric loads options.txt after mod initialization. Install the profile keys after that load.
             CONFIG.startProtocolProfiles();
             controlsReady = true;
@@ -187,6 +188,7 @@ public final class VibeFabric implements ClientModInitializer {
             if (saveOptions) client.options.save();
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(HUD::stopMedia);
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> dev.vibe.account.FabricAccounts.stopCookieImporter());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             MODULES.phone.close();
             MODULES.girlfriend.clear(client);

@@ -3,6 +3,7 @@ package dev.vibe.fabric.screen;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.language.LanguageManager;
 import dev.vibe.server.ServerJoinTracker;
+import dev.vibe.ui.server.ServerAddressDisplay;
 import dev.vibe.ui.server.ServerBrowserLayout;
 import dev.vibe.ui.server.ServerOrder;
 import java.text.DateFormat;
@@ -148,8 +149,8 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         String term = query.strip().toLowerCase(Locale.ROOT);
         if (term.isEmpty()) filteredEntries = allEntries;
         else filteredEntries = allEntries.stream().filter(entry -> entry instanceof ServerSelectionList.OnlineServerEntry online
-                && (online.getServerData().name.toLowerCase(Locale.ROOT).contains(term)
-                || (!minecraft.options.hideServerAddress && online.getServerData().ip.toLowerCase(Locale.ROOT).contains(term))))
+                && (ServerAddressDisplay.mask(online.getServerData().name).toLowerCase(Locale.ROOT).contains(term)
+                || (!minecraft.options.hideServerAddress && ServerAddressDisplay.mask(online.getServerData().ip).toLowerCase(Locale.ROOT).contains(term))))
                 .toList();
         var chosen = serverSelectionList.getSelected();
         if (!serverSelectionList.children().equals(filteredEntries)) serverSelectionList.replaceEntries(filteredEntries);
@@ -437,22 +438,61 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
             default -> "Pinging";
         };
         int textBudget = Math.max(0, right - textX - (layout.listW >= 420 ? 154 : 86));
-        LegacyMenuFont.BOLD.draw(graphics, LegacyMenuFont.BOLD.fit(server.name, textBudget), textX, y + 4, Glass.TEXT);
+        LegacyMenuFont.BOLD.draw(graphics, LegacyMenuFont.BOLD.fit(ServerAddressDisplay.mask(server.name), textBudget),
+                textX, y + 4, Glass.TEXT);
         if (!miniblox && layout.listW >= 420 && server.players != null) {
             String population = server.players.online() + "/" + server.players.max();
             LegacyMenuFont.SMALL.draw(graphics, LegacyMenuFont.SMALL.fit(population, 70), right - 152, y + 6, Glass.MUTED);
         }
         LegacyMenuFont.SMALL.draw(graphics, latency, right - 75, y + 6, Glass.MUTED);
-        String description = miniblox
-                ? "Miniblox Translation Layer · Ready"
-                : (server.motd == null ? "" : server.motd.getString().lines().findFirst().orElse(""));
-        if (description.isEmpty()) description = "Checking server...";
-        LegacyMenuFont.BODY.draw(graphics, LegacyMenuFont.BODY.fit(description, textBudget), textX, y + 21, Glass.MUTED);
-        if (h >= 50) LegacyMenuFont.SMALL.draw(graphics, LegacyMenuFont.SMALL.fit(
-                minecraft.options.hideServerAddress ? "Saved server" : server.ip, textBudget), textX, y + 36, Glass.MUTED);
+        Component description = miniblox ? Component.literal("Miniblox Translation Layer · Ready") : server.motd;
+        if (description == null || description.getString().isEmpty()) description = Component.literal("Checking server...");
+        if (textBudget > 0) {
+            // Wrap the original styled component so server-supplied colors and formatting survive.
+            var descriptionLines = font.split(Glass.label("").copy().append(description), textBudget);
+            int descriptionY = h < 50 ? y + 16 : y + 18;
+            graphics.enableScissor(textX, descriptionY - 1, textX + textBudget, y + h - 12);
+            for (int i = 0; i < Math.min(2, descriptionLines.size()); i++)
+                drawDescription(graphics, descriptionLines.get(i), textX, descriptionY + i * 10);
+            graphics.disableScissor();
+        }
+        LegacyMenuFont.SMALL.draw(graphics, LegacyMenuFont.SMALL.fit(
+                minecraft.options.hideServerAddress ? "Saved server" : ServerAddressDisplay.mask(server.ip), textBudget),
+                textX, y + h - 12, Glass.MUTED);
         for (int j = 0; j < 3; j++) for (int i = 0; i < 2; i++)
             Glass.round(graphics, x + 4 + i * 3, y + h / 2 - 5 + j * 4, 2, 2, 1, hovered ? 0xafa1aebd : 0x63768194);
         drawJoinBadge(graphics, theme, server, right, y + h - 25, hovered);
+    }
+
+    private static void drawDescription(GuiGraphicsExtractor graphics, net.minecraft.util.FormattedCharSequence line, int x, int y) {
+        // Keep the smooth menu font and render adjacent glyphs with the same Minecraft style as a single run.
+        record Run(net.minecraft.network.chat.Style style, StringBuilder text) { }
+        var runs = new ArrayList<Run>();
+        line.accept((index, style, codepoint) -> {
+            if (runs.isEmpty() || !runs.getLast().style().equals(style)) runs.add(new Run(style, new StringBuilder()));
+            runs.getLast().text().appendCodePoint(codepoint);
+            return true;
+        });
+        // Server resource-pack glyphs and animated obfuscated text use Minecraft's own font renderer.
+        var menuFont = Glass.label("").getStyle().getFont();
+        if (runs.stream().anyMatch(run -> run.style().isObfuscated() || !menuFont.equals(run.style().getFont()))) {
+            graphics.text(net.minecraft.client.Minecraft.getInstance().font, line, x, y, Glass.TEXT, false);
+            return;
+        }
+        float cursor = x;
+        for (Run run : runs) {
+            var style = run.style();
+            LegacyMenuFont face = style.isBold()
+                    ? (style.isItalic() ? LegacyMenuFont.SMALL_BOLD_ITALIC : LegacyMenuFont.SMALL_BOLD)
+                    : (style.isItalic() ? LegacyMenuFont.SMALL_ITALIC : LegacyMenuFont.SMALL);
+            String value = run.text().toString();
+            int color = style.getColor() == null ? Glass.TEXT : 0xff000000 | style.getColor().getValue();
+            float advance = face.width(value);
+            face.draw(graphics, value, cursor, y, color, "Ag");
+            if (style.isUnderlined()) graphics.fill(Math.round(cursor), y + 9, Math.round(cursor + advance), y + 10, color);
+            if (style.isStrikethrough()) graphics.fill(Math.round(cursor), y + 4, Math.round(cursor + advance), y + 5, color);
+            cursor += advance;
+        }
     }
 
     private void drawJoinBadge(GuiGraphicsExtractor graphics, Glass.Theme theme, ServerData server, int right, int y, boolean hovered) {

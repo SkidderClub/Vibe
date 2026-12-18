@@ -74,6 +74,17 @@ public final class InventoryEditorScreen extends Screen {
             slot(graphics, 170, 184, InventorySlots.OFFHAND, mx, my);
             Type hand = layout.get(InventorySlots.OFFHAND);
             text(graphics, hand == null ? "Drag an item here" : hand.label(), 194, 189, SkeetToolPaint.MUTED);
+            SkeetToolPaint.panel(graphics, font, 166, 216, 188, 58, "Emergency offhand");
+            SkeetToolPaint.row(graphics, 170, 234, 176, 16, editor.emergencyTotem.on(), inside(mx, my, 170, 234, 176, 16));
+            text(graphics, "Totem override", 175, 238, SkeetToolPaint.TEXT);
+            text(graphics, editor.emergencyTotem.on() ? "On" : "Off", 325, 238, SkeetToolPaint.MUTED);
+            if (editor.emergencyTotem.on()) {
+                text(graphics, "Below " + editor.totemHealth.display() + " HP", 174, 253, SkeetToolPaint.TEXT);
+                graphics.fill(174, 265, 346, 267, 0xff32343c);
+                int knob = 174 + (int)Math.round((editor.totemHealth.decimal() - 1) / 19 * 172);
+                graphics.fill(174, 265, knob, 267, 0xff79adff);
+                graphics.fill(knob - 2, 263, knob + 2, 269, 0xffe6ecff);
+            }
             for (int index = 0; index < ARMOR.length; index++) {
                 int x = 364 + index * 30;
                 Type worn = layout.get(36 + index);
@@ -134,6 +145,17 @@ public final class InventoryEditorScreen extends Screen {
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         int mx = localX(event.x()), my = localY(event.y());
         if (event.buttonInfo().isLeftMouse()) {
+            if (inside(mx, my, 170, 234, 176, 16)) {
+                editor.emergencyTotem.set(editor.emergencyTotem.on() ? "Off" : "On");
+                VibeFabric.saveSettings();
+                return true;
+            }
+            if (editor.emergencyTotem.on() && inside(mx, my, 170, 259, 180, 13)) {
+                double health = 1 + Math.clamp((mx - 174) / 172.0, 0, 1) * 19;
+                editor.totemHealth.set(Double.toString(Math.round(health * 2) / 2.0));
+                VibeFabric.saveSettings();
+                return true;
+            }
             int visible = 0;
             for (Type type : TYPES) {
                 if (!available(type)) continue;

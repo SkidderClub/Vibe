@@ -25,6 +25,7 @@ public final class InventoryEditor {
         HOE("Hoe", Items.DIAMOND_HOE, false),
         ROD("Rod", Items.FISHING_ROD, false),
         BOW("Bow", Items.BOW, false),
+        CROSSBOW("Crossbow", Items.CROSSBOW, false),
         DISK("Music Discs / Music Blocks", Items.MUSIC_DISC_13),
         BLOCK("Blocks", Items.OAK_PLANKS),
         STAIRS("Stairs", Items.OAK_STAIRS),
@@ -52,6 +53,7 @@ public final class InventoryEditor {
         TOTEM("Totem of Undying", Items.TOTEM_OF_UNDYING),
         ROCKET("Firework Rocket", Items.FIREWORK_ROCKET),
         TORCH("Torch", Items.TORCH),
+        COBWEB("Cobweb", Items.COBWEB),
         HELMET("Helmet", Items.DIAMOND_HELMET, false),
         CHESTPLATE("Chestplate", Items.DIAMOND_CHESTPLATE, false),
         LEGGINGS("Leggings", Items.DIAMOND_LEGGINGS, false),
@@ -72,12 +74,14 @@ public final class InventoryEditor {
             String texture = switch (this) {
                 case BLOCK, STAIRS, SLAB -> "block/oak_planks";
                 case FLOWER -> "block/poppy";
+                case COBWEB -> "block/cobweb";
                 case SAND -> "block/sand";
                 case TNT -> "block/tnt_side";
                 case TORCH -> "block/torch";
                 case SHIELD -> "gui/sprites/container/slot/shield";
                 case BARRIER -> "item/barrier";
                 case COMPASS -> "item/compass_16";
+                case CROSSBOW -> "item/crossbow_standby";
                 case HEALING_POTION, POTION -> "item/splash_potion";
                 default -> "item/" + BuiltInRegistries.ITEM.getKey(item).getPath();
             };
@@ -96,8 +100,17 @@ public final class InventoryEditor {
     private final Option layout = Option.text("Layout Data", MUSIC_RULE_VERSION + "40=DISK").when(() -> false);
     final Option drawPosition = Option.toggle("Draw Position", true);
     final Option positionColor = Option.legacy(new ColorSetting("Position Color", 0xff2de2c2, drawPosition::on));
+    public final Option emergencyTotem = Option.toggle("Offhand Totem Override", false);
+    public final Option totemHealth = Option.decimal("Totem Health (HP)", 8, 1, 20, .5).when(emergencyTotem::on);
     public final Module module = new Module("Inventory Editor", "Client", "Arrange preferred inventory slots and the drop bin",
-            null, List.of(layout, drawPosition, positionColor));
+            null, List.of(layout, drawPosition, positionColor, emergencyTotem, totemHealth));
+
+    public InventorySlots<Type> effectiveLayout(net.minecraft.client.player.LocalPlayer player) {
+        var result = layout();
+        if (emergencyTotem.on() && player.getHealth() < totemHealth.decimal())
+            result.set(InventorySlots.OFFHAND, Type.TOTEM);
+        return result;
+    }
 
     public InventorySlots<Type> layout() {
         String encoded = layout.value();

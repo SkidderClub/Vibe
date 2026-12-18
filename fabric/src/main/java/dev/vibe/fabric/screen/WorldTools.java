@@ -27,21 +27,27 @@ public final class WorldTools {
             var client = Minecraft.getInstance();
             var server = client.getCurrentServer();
             if (server == null || server.isRealm() || !ServerAddress.isValidAddress(server.ip)) return;
-            var previous = new VibeMultiplayer(new VibeHome());
-            try {
+            connect(new VibeMultiplayer(new VibeHome()), ServerAddress.parseString(server.ip), server, true);
+        });
+    }
+
+    static void connect(Screen parent, ServerAddress address, net.minecraft.client.multiplayer.ServerData server, boolean randomUsername) {
+        var client = Minecraft.getInstance();
+        try {
+            if (randomUsername) {
                 String name = dev.vibe.account.RandomUsername.generate();
                 var account = dev.vibe.account.Account.offline(name);
                 var user = new net.minecraft.client.User(name, account.getUuid(), "0",
                         java.util.Optional.empty(), java.util.Optional.empty());
                 var session = dev.vibe.account.LiveAccountSession.prepare(client, user);
-                client.disconnect(previous, false);
+                if (client.level != null || client.getConnection() != null) client.disconnect(parent, false);
                 ((dev.vibe.account.LiveAccountSession)client).vibe$useSession(session);
-                ConnectScreen.startConnecting(previous, client, ServerAddress.parseString(server.ip), server, false, null);
-            } catch (java.io.IOException | RuntimeException error) {
-                VibeFabric.LOGGER.warn("Could not switch offline username", error);
-                client.gui.setScreen(previous);
-            }
-        });
+            } else if (client.level != null || client.getConnection() != null) client.disconnect(parent, false);
+            ConnectScreen.startConnecting(parent, client, address, server, false, null);
+        } catch (java.io.IOException | RuntimeException error) {
+            VibeFabric.LOGGER.warn("Could not reconnect to server", error);
+            client.gui.setScreen(parent);
+        }
     }
 
     public static void pause(GuiGraphicsExtractor g, Screen screen) {
@@ -92,9 +98,7 @@ public final class WorldTools {
         var server = client.getCurrentServer();
         if (server == null || server.isRealm() || !ServerAddress.isValidAddress(server.ip)) return null;
         return widget(width < 480 ? 96 : width - 122, width < 480 ? 7 : 30, width < 480 ? 86 : 114, "Reconnect", () -> {
-            var previous = new VibeMultiplayer(new VibeHome());
-            client.disconnect(previous, false);
-            ConnectScreen.startConnecting(previous, client, ServerAddress.parseString(server.ip), server, false, null);
+            connect(new VibeMultiplayer(new VibeHome()), ServerAddress.parseString(server.ip), server, false);
         });
     }
 

@@ -84,6 +84,7 @@ public final class VisualModules {
     public final Option f5Ease = Option.choice("Easing", "Sine", "Linear", "Sine", "Cubic", "Quintic");
     public final Option f5Direction = Option.choice("Direction", "Top", "Top", "Left", "Right");
     public final Module smoothF5 = visual("SmoothF5", "Smooth perspective transitions around the player", f5Speed, f5Ease, f5Direction);
+    public final Module fastSneak = visual("Fast Sneak", "Snap the camera to its crouching or standing height");
     public final Option freeLookHold = Option.toggle("Hold", true);
     public final Module freeLook = visual("FreeLook", "Look around independently of player aim; Hold uses this module's keybind", freeLookHold);
     public final FreecamSettings flight = new FreecamSettings();

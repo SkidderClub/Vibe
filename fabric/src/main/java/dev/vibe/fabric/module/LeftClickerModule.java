@@ -23,6 +23,8 @@ public final class LeftClickerModule {
     public final Option critical = Option.choice("Wait For Critical", "None", "None", "Always", "Smart").when(() -> !cpsMode());
     public final Option criticalChance = Option.number("Wait For Critical Chance", 100, 0, 100, 1)
             .when(() -> advanced() && !critical.value().equals("None"));
+    public final Option stationaryCritical = Option.toggle("Stationary Crits 100%", true)
+            .when(() -> advanced() && critical.value().equals("Smart"));
     public final Option reachMedian = Option.decimal("HitReach Median", 3, 0, 6, .01).when(this::advanced);
     public final Option reachVariance = Option.decimal("HitReach Variance", .01, 0, 2, .001).when(this::advanced);
     public final Option cooldownMedian = Option.decimal("Cooldown Median", 1, .6, 1.2, .01).when(this::advanced);
@@ -55,7 +57,7 @@ public final class LeftClickerModule {
 
     public final Module module = Modules.toggle("LeftClicker", "Combat", "Assist attacks using CPS or attack cooldown timing.", false,
             mode, cps, cooldownMode, cooldown, reachMedian, reachVariance, cooldownMedian, cooldownVariance,
-            delayMedian, delayVariance, smartFail, critical, criticalChance, cooldownFirstHit, notBlocking, requireHold, triggerMode, limitItems, itemWhitelist, breakBlocks, breakBlocksDelay,
+            delayMedian, delayVariance, smartFail, critical, criticalChance, stationaryCritical, cooldownFirstHit, notBlocking, requireHold, triggerMode, limitItems, itemWhitelist, breakBlocks, breakBlocksDelay,
             breakBlocksWhitelist, blockBreakItems, randomize, randomization, jitter, jitterAmount, forceFirstHit);
 
     private final Random random = new Random();
@@ -100,8 +102,16 @@ public final class LeftClickerModule {
         return distance <= clickRange;
     }
 
-    private boolean waiting(net.minecraft.client.player.LocalPlayer p) {
-        if (!waitForCrit || critical.value().equals("None")) return false;
+    boolean criticalWaitSelected(boolean movementPressed) {
+        return !critical.value().equals("None") && (waitForCrit || advanced() && critical.value().equals("Smart")
+                && stationaryCritical.on() && !movementPressed);
+    }
+
+    private boolean waiting(Minecraft client) {
+        var keys = client.options;
+        boolean movementPressed = keys.keyUp.isDown() || keys.keyDown.isDown() || keys.keyLeft.isDown() || keys.keyRight.isDown();
+        if (!criticalWaitSelected(movementPressed)) return false;
+        var p = client.player;
         boolean eligible = !p.isInWater() && !p.onClimbable() && !p.isPassenger()
                 && !p.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS);
         if (eligible && !p.onGround() && p.fallDistance > 0 && !p.isSprinting()
@@ -217,7 +227,7 @@ public final class LeftClickerModule {
             if (Double.isNaN(threshold) || sampledAdvanced != advanced()) sampleClick(now);
             if (advanced() && (client.player == lastPlayer && now < readyAt
                     || pointed != null && !withinSampledReach(CombatSupport.distanceToBox(client.player, pointed), now))) return;
-            if (waiting(client.player) || client.player.isHandsBusy()
+            if (waiting(client) || client.player.isHandsBusy()
                     || client.player.cannotAttackWithItem(client.player.getMainHandItem(), 0)) return;
             lastForceTarget = pointed;
             click = CombatSupport.attackChargeReady(client.player, threshold) || entered && cooldownFirstHit.on();
@@ -237,7 +247,7 @@ public final class LeftClickerModule {
 
     private void tryEarlySwing(Minecraft client) {
         var p = client.player;
-        if (p.getAttackStrengthScale(0) < 1 || waiting(p) || System.nanoTime() / 1_000_000L < readyAt) return;
+        if (p.getAttackStrengthScale(0) < 1 || waiting(client) || System.nanoTime() / 1_000_000L < readyAt) return;
         var eyes = p.getEyePosition();
         double reach = p.entityInteractionRange();
         var end = eyes.add(p.getLookAngle().scale(6));

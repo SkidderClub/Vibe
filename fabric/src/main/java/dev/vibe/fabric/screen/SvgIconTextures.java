@@ -3,7 +3,7 @@ package dev.vibe.fabric.screen;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
-import dev.vibe.ui.clickgui.BreezeIconArt;
+import dev.vibe.ui.clickgui.SvgIconArt;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
@@ -13,21 +13,21 @@ import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
-final class BreezeIconTextures {
+final class SvgIconTextures {
     private static final int RASTER_SIZE = 96;
-    private static final Map<String, Identifier> TEXTURES = new HashMap<>();
+    private static final Map<Identifier, Identifier> TEXTURES = new HashMap<>();
 
-    private BreezeIconTextures() { }
+    private SvgIconTextures() { }
 
-    static void draw(GuiGraphicsExtractor graphics, String name, int x, int y, int size, int tint) {
-        Identifier texture = TEXTURES.computeIfAbsent(name, BreezeIconTextures::register);
+    static void draw(GuiGraphicsExtractor graphics, String sheet, String name, int x, int y, int size, int tint) {
+        Identifier id = Identifier.fromNamespaceAndPath("vibe", sheet + "/symbol/" + name);
+        Identifier texture = TEXTURES.computeIfAbsent(id, key -> register(key, sheet, name));
         graphics.blit(GuiPipeline.TEXTURED, texture, x, y, 0, 0, size, size,
                 RASTER_SIZE, RASTER_SIZE, RASTER_SIZE, RASTER_SIZE, tint);
     }
 
-    private static Identifier register(String name) {
-        var image = BreezeIconArt.rasterize(name, RASTER_SIZE);
-        Identifier texture = Identifier.fromNamespaceAndPath("vibe", "breeze/symbol/" + name);
+    private static Identifier register(Identifier texture, String sheet, String name) {
+        var image = SvgIconArt.rasterize(sheet, name, RASTER_SIZE);
         var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
         try (NativeImage pixels = new NativeImage(RASTER_SIZE, RASTER_SIZE, false)) {
             for (int y = 0; y < RASTER_SIZE; y++)

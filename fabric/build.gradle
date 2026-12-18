@@ -197,6 +197,24 @@ tasks.named('processGametestResources') {
 }
 
 // Run the focused single-player and GUI regression checks on their own.
+if (project.hasProperty('serverUiSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.serverUiSmoke=true') }
+}
+if (project.hasProperty('tokenLoginSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.tokenLoginSmoke=true') }
+}
+if (project.hasProperty('codexThemeSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.codexThemeSmoke=true') }
+}
+if (project.hasProperty('cameraHudSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.cameraHudSmoke=true') }
+}
+if (project.hasProperty('inventoryPlanSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.inventoryPlanSmoke=true') }
+}
+if (project.hasProperty('inventoryHighlightSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.inventoryHighlightSmoke=true') }
+}
 if (project.hasProperty('interactionUiSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.interactionUiSmoke=true') }
 }

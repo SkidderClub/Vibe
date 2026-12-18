@@ -5,9 +5,12 @@ import dev.vibe.fabric.VibeFabric;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -16,6 +19,7 @@ import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
 @Mixin(Camera.class)
 abstract class CameraVisualsMixin {
+    @Shadow private Entity entity;
     @Shadow private boolean detached;
     @Shadow private float yRot;
     @Shadow private float xRot;
@@ -24,6 +28,23 @@ abstract class CameraVisualsMixin {
     @Shadow private Vec3 position;
     @Shadow protected abstract void setRotation(float yaw, float pitch);
     @Shadow protected abstract void setPosition(Vec3 position);
+    @Unique private boolean vibe$wasCrouching;
+
+    @Inject(method = "alignWithEntity", at = @At("HEAD"))
+    private void vibe$fastSneak(float partial, CallbackInfo ci) {
+        var player = Minecraft.getInstance().player;
+        if (player == null || entity != player) {
+            vibe$wasCrouching = false;
+            return;
+        }
+        Pose pose = player.getPose();
+        boolean crouching = pose == Pose.CROUCHING;
+        if (VibeFabric.MODULES.visuals.fastSneak.active()
+                && (crouching || vibe$wasCrouching && pose == Pose.STANDING)) {
+            eyeHeight = eyeHeightOld = player.getEyeHeight();
+        }
+        vibe$wasCrouching = crouching;
+    }
 
     @Inject(method = "alignWithEntity", at = @At("RETURN"))
     private void vibe$cameraPosition(float partial, CallbackInfo ci) {

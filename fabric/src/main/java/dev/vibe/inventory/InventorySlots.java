@@ -60,8 +60,12 @@ public final class InventorySlots<T extends Enum<T>> {
     public boolean isAssigned(T type) { return type != null && entries.containsValue(type); }
 
     public boolean isDropType(T type) {
+        return matchesDropRule(rule -> rule == type);
+    }
+
+    public boolean matchesDropRule(Predicate<T> matches) {
         for (Map.Entry<Integer, T> entry : entries.entrySet())
-            if (bin(entry.getKey()) && entry.getValue() == type) return true;
+            if (bin(entry.getKey()) && matches.test(entry.getValue())) return true;
         return false;
     }
 
@@ -93,6 +97,14 @@ public final class InventorySlots<T extends Enum<T>> {
         if (slot >= 0 && slot <= 8) return slot + 36;
         if (slot >= 9 && slot <= 35) return slot;
         if (slot >= 36 && slot <= 39) return slot - 31;
+        return -1;
+    }
+
+    public static int fromContainerSlot(int slot) {
+        if (slot == 45) return OFFHAND;
+        if (slot >= 36 && slot <= 44) return slot - 36;
+        if (slot >= 9 && slot <= 35) return slot;
+        if (slot >= 5 && slot <= 8) return slot + 31;
         return -1;
     }
 }

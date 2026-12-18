@@ -10,7 +10,13 @@ void main() {
     float scale = floor(texCoord0.y / 51.) * .125;
     float corner = mod(floor(texCoord0.y), 51.) * .01;
     float stroke = floor(texCoord0.x / 128.) * .25 * scale;
+#ifdef ROTATED_HUD
+    vec2 dx = dFdx(texCoord0);
+    vec2 dy = dFdy(texCoord0);
+    vec2 quad = .5 / max(sqrt(dx * dx + dy * dy), vec2(.000001));
+#else
     vec2 quad = .5 / max(fwidth(texCoord0), vec2(.000001));
+#endif
     vec2 halfBox = max(vec2(.1), quad * .5 - stroke * .5 - 1.);
     float radius = min(mod(floor(texCoord0.x), 128.) * .25 * scale, min(halfBox.x, halfBox.y));
     vec2 edge = abs((fract(texCoord0) * 2. - 1.) * quad) - halfBox;

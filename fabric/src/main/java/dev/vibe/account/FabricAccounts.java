@@ -7,60 +7,124 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.client.User;
 import net.minecraft.client.main.GameConfig;
 
 public final class FabricAccounts {
     private static volatile User launcherUser;
+    private static final Object VAULT_LOCK = new Object();
+    private static volatile long revision;
+    private static CookieFolderImporter cookies;
+    private static ScheduledExecutorService cookieWorker;
     private final AccountStore store;
     private final AutoLoginPreference selection;
     private final List<Account> accounts;
+    private long loadedRevision;
 
     public FabricAccounts(Path directory) throws IOException {
         store = new AccountStore(directory);
         selection = new AutoLoginPreference(directory);
-        accounts = new ArrayList<>(store.load());
+        synchronized (VAULT_LOCK) {
+            accounts = new ArrayList<>(store.load());
+            loadedRevision = revision;
+        }
     }
 
     public static Path directory() { return VibeFabric.DIRECTORY.resolve("accounts"); }
     public static Path cookieDirectory() { return directory().resolve("cookies"); }
     public static User launcherUser() { return launcherUser; }
-    public List<Account> accounts() { return List.copyOf(accounts); }
+    public List<Account> accounts() { synchronized (VAULT_LOCK) { return List.copyOf(accounts); } }
+    public boolean refresh() throws IOException {
+        synchronized (VAULT_LOCK) {
+            if (loadedRevision == revision) return false;
+            reload();
+            return true;
+        }
+    }
+
+    private void reload() throws IOException {
+        var current = store.load();
+        accounts.clear();
+        accounts.addAll(current);
+        loadedRevision = revision;
+    }
+
+    public static synchronized CookieFolderImporter cookieImporter() {
+        if (cookies == null) cookies = new CookieFolderImporter(cookieDirectory(),
+                jar -> new MicrosoftLogin().fromCookies(jar, ignored -> {}).account,
+                account -> new FabricAccounts(directory()).saveImported(account));
+        return cookies;
+    }
+
+    public static synchronized void startCookieImporter() {
+        if (cookieWorker != null) return;
+        cookieWorker = Executors.newSingleThreadScheduledExecutor(r -> {
+            var thread = new Thread(r, "Vibe cookie importer");
+            thread.setDaemon(true);
+            return thread;
+        });
+        cookieWorker.scheduleWithFixedDelay(cookieImporter()::scan, 0, 2, TimeUnit.SECONDS);
+    }
+
+    public static synchronized void stopCookieImporter() {
+        if (cookieWorker != null) cookieWorker.shutdownNow();
+        cookieWorker = null;
+    }
     public boolean selected(Account account) { return selection.matches(account); }
 
     public Account addOffline(String name) throws IOException { return save(Account.offline(name)); }
 
     public Account save(Account account) throws IOException {
-        List<Account> next = new ArrayList<>(accounts);
-        int slot = -1;
-        for (int i = 0; i < next.size(); i++) {
-            if (next.get(i).sameIdentity(account)) {
-                slot = i;
-                break;
-            }
-        }
-        if (slot < 0) next.add(account);
-        else next.set(slot, account);
-        store.save(next);
-        accounts.clear();
-        accounts.addAll(next);
+        saveImported(account);
         return account;
     }
 
-    public void select(Account account) throws IOException {
-        if (account != null && accounts.stream().noneMatch(account::sameIdentity)) {
-            throw new IllegalArgumentException("Only a saved profile can be selected here.");
+    private boolean saveImported(Account account) throws IOException {
+        synchronized (VAULT_LOCK) {
+            reload();
+            List<Account> next = new ArrayList<>(accounts);
+            int slot = -1;
+            for (int i = 0; i < next.size(); i++) {
+                if (next.get(i).sameIdentity(account)) {
+                    slot = i;
+                    break;
+                }
+            }
+            if (slot < 0) next.add(account);
+            else next.set(slot, account);
+            store.save(next);
+            accounts.clear();
+            accounts.addAll(next);
+            loadedRevision = ++revision;
+            return slot < 0;
         }
-        selection.set(account);
+    }
+
+    public void select(Account account) throws IOException {
+        synchronized (VAULT_LOCK) {
+            refresh();
+            if (account != null && accounts.stream().noneMatch(account::sameIdentity)) {
+                throw new IllegalArgumentException("Only a saved profile can be selected here.");
+            }
+            selection.set(account);
+        }
     }
 
     public void remove(Account account) throws IOException {
-        if (!accounts.contains(account)) return;
-        List<Account> next = new ArrayList<>(accounts);
-        next.remove(account);
-        if (selected(account)) selection.set(null);
-        store.save(next);
-        accounts.remove(account);
+        synchronized (VAULT_LOCK) {
+            reload();
+            var existing = accounts.stream().filter(account::sameIdentity).findFirst().orElse(null);
+            if (existing == null) return;
+            List<Account> next = new ArrayList<>(accounts);
+            next.remove(existing);
+            if (selected(account)) selection.set(null);
+            store.save(next);
+            accounts.remove(existing);
+            loadedRevision = ++revision;
+        }
     }
 
     /**

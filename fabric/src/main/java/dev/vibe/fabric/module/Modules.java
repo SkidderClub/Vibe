@@ -21,7 +21,7 @@ public final class Modules {
     public final List<Option> menu = List.of(menuBackground, menuStyle, menuColor, menuColorMode);
 
     public final Option theme = Option.choice("Theme", "Skeet", "Skeet", "Futuristic", "NeverLose", "Augustus",
-            "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Lavalamp", "Wurst", "Diablo", "Adjust", "Fan");
+            "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Lavalamp", "Wurst", "Diablo", "Adjust", "Fan", "Codex");
     public final Option moduleSorting = Option.choice("Module Sorting", "Normal", "Normal", "Alphabetic");
     public final Option breezePalette = Option.choice("Breeze Theme", "Default", "Default", "Fancy", "Silence",
             "Flarial", "Leaf", "Pink", "Quantum", "Hello Kitty").when(() -> theme.value().equals("Breeze"));
@@ -157,7 +157,7 @@ public final class Modules {
             visuals.path, items.module, visuals.tntEsp, visuals.hitmarker, visuals.killEffects, visuals.motionBlur,
             chests.module, visuals.bedEsp.module, visuals.blockChange, visuals.blocks, visuals.transparentLava, visuals.blockOverlay.module,
             visuals.cute, visuals.trajectories, fullbright, visuals.saturation, visuals.breakProgress,
-            visuals.fovChanger, noHurtCam, noBob, visuals.fakePlayer, visuals.smoothF5, visuals.freeLook,
+            visuals.fovChanger, noHurtCam, noBob, visuals.fakePlayer, visuals.smoothF5, visuals.fastSneak, visuals.freeLook,
             visuals.itemGlow, visuals.itemPhysics, visuals.damageEsp, visuals.crosshair, visuals.shulkerPreview, visuals.cosmetics,
             visuals.customModels, visuals.chunkAnimation, client.music, visuals.animations, visuals.ambience,
             targets.module, keepSprint, client.disabler,

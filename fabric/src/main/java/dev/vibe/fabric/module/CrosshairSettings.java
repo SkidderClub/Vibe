@@ -63,10 +63,21 @@ public final class CrosshairSettings extends VisualSettings {
     public final ColorSetting cooldownColor = addSetting(new ColorSetting("Cooldown Color", 0xff70bcff,
             () -> cooldown.isEnabled() && !cooldownMatch.isEnabled()));
     public final ColorSetting cooldownTrack = addSetting(new ColorSetting("Cooldown Track", 0x99070a11, cooldown::isEnabled));
+    public final BooleanSetting cooldownGlow = addSetting(new BooleanSetting("Cooldown Glow", false, cooldown::isEnabled));
+    public final NumberSetting cooldownGlowRadius = addSetting(new NumberSetting("Cooldown Glow Radius", 4, 1, 8, .5,
+            this::glowVisible));
+    public final NumberSetting cooldownGlowStrength = addSetting(new NumberSetting("Cooldown Glow Strength", .65, .05, 1, .05,
+            this::glowVisible));
+    public final BooleanSetting cooldownGlowMatch = addSetting(new BooleanSetting("Match Cooldown Color", true,
+            this::glowVisible));
+    public final ColorSetting cooldownGlowColor = addSetting(new ColorSetting("Cooldown Glow Color", 0xff70bcff,
+            () -> glowVisible() && !cooldownGlowMatch.isEnabled()));
     public final BooleanSetting cooldownReverse = addSetting(new BooleanSetting("Reverse Cooldown", false, cooldown::isEnabled));
     public final BooleanSetting showReady = addSetting(new BooleanSetting("Show When Ready", false, cooldown::isEnabled));
 
     private NumberSetting offset(String label, BooleanSetting enabled) {
         return addSetting(new NumberSetting(label, 0, -160, 160, 1, enabled::isEnabled));
     }
+
+    private boolean glowVisible() { return cooldown.isEnabled() && cooldownGlow.isEnabled(); }
 }

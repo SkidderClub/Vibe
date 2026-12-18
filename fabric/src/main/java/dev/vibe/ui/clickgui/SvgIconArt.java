@@ -12,6 +12,8 @@ import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -19,14 +21,15 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
-/** Rasterizes Vibe's bundled Breeze SVG symbols for both Minecraft versions. */
-public final class BreezeIconArt {
+/** Rasterizes symbols from the bundled ClickGUI icon sheets. */
+public final class SvgIconArt {
     private static final Pattern PATH_TOKEN = Pattern.compile("[MLCQZ]|[-+]?(?:[0-9]*\\.)?[0-9]+");
-    private static Document document;
+    private static final Map<String, Document> SHEETS = new HashMap<>();
 
-    private BreezeIconArt() { }
+    private SvgIconArt() { }
 
-    private static Document symbols() throws Exception {
+    private static Document symbols(String sheet) throws Exception {
+        Document document = SHEETS.get(sheet);
         if (document == null) {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
@@ -34,17 +37,19 @@ public final class BreezeIconArt {
             factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
             factory.setXIncludeAware(false);
             factory.setExpandEntityReferences(false);
-            try (InputStream input = BreezeIconArt.class.getResourceAsStream("/assets/vibe/breeze/icons.svg")) {
-                if (input == null) throw new IllegalStateException("Breeze icons are missing");
+            try (InputStream input = SvgIconArt.class.getResourceAsStream("/assets/vibe/" + sheet + "/icons.svg")) {
+                if (input == null) throw new IllegalStateException("Missing SVG icon sheet: " + sheet);
                 document = factory.newDocumentBuilder().parse(input);
+                SHEETS.put(sheet, document);
             }
         }
         return document;
     }
 
-    public static BufferedImage rasterize(String name, int pixels) {
+    public static BufferedImage rasterize(String sheet, String name, int pixels) {
         try {
-            Element symbol = element("symbol", name);
+            Document document = symbols(sheet);
+            Element symbol = element(document, "symbol", name);
             BufferedImage image = new BufferedImage(pixels, pixels, BufferedImage.TYPE_INT_ARGB);
             Graphics2D graphics = image.createGraphics();
             try {
@@ -60,7 +65,7 @@ public final class BreezeIconArt {
                     Shape shape = shape(child);
                     if ("currentColor".equals(child.getAttribute("fill"))) graphics.fill(shape);
                     if (!"none".equals(child.getAttribute("stroke"))) graphics.draw(shape);
-                    if (child.hasAttribute("mask")) mask(graphics, child.getAttribute("mask"));
+                    if (child.hasAttribute("mask")) mask(document, graphics, child.getAttribute("mask"));
                 }
             } finally { graphics.dispose(); }
             int[] data = image.getRGB(0, 0, pixels, pixels, null, 0, pixels);
@@ -70,22 +75,22 @@ public final class BreezeIconArt {
         } catch (RuntimeException error) {
             throw error;
         } catch (Exception error) {
-            throw new IllegalStateException("Cannot rasterize Breeze icon", error);
+            throw new IllegalStateException("Cannot rasterize icon " + sheet + "/" + name, error);
         }
     }
 
-    private static Element element(String tag, String id) throws Exception {
-        NodeList candidates = symbols().getElementsByTagName(tag);
+    private static Element element(Document document, String tag, String id) {
+        NodeList candidates = document.getElementsByTagName(tag);
         for (int i = 0; i < candidates.getLength(); i++) {
             Element candidate = (Element)candidates.item(i);
             if (id.equals(candidate.getAttribute("id"))) return candidate;
         }
-        throw new IllegalArgumentException("Missing Breeze SVG " + tag + " " + id);
+        throw new IllegalArgumentException("Missing SVG " + tag + " " + id);
     }
 
-    private static void mask(Graphics2D graphics, String reference) throws Exception {
+    private static void mask(Document document, Graphics2D graphics, String reference) {
         String id = reference.substring(reference.indexOf('#') + 1, reference.indexOf(')'));
-        NodeList children = element("mask", id).getChildNodes();
+        NodeList children = element(document, "mask", id).getChildNodes();
         graphics.setComposite(AlphaComposite.Clear);
         for (int i = 0; i < children.getLength(); i++) {
             if (!(children.item(i) instanceof Element)) continue;
@@ -112,7 +117,7 @@ public final class BreezeIconArt {
                 return new RoundRectangle2D.Double(number(e, "x"), number(e, "y"), number(e, "width"), number(e, "height"), corner, corner);
             case "polygon": return polygon(e.getAttribute("points"));
             case "path": return path(e.getAttribute("d"));
-            default: throw new IllegalArgumentException("Unsupported Breeze SVG primitive " + e.getTagName());
+            default: throw new IllegalArgumentException("Unsupported SVG primitive " + e.getTagName());
         }
     }
 

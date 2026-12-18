@@ -42,27 +42,56 @@ public final class LegacyMenuPaint {
     private static final GuiPipeline ARC = GuiPipeline.of(() -> pipeline("progress_arc", null,
             Identifier.fromNamespaceAndPath("vibe", "menu/progress_arc")));
 
-    public static void progressArc(GuiGraphicsExtractor g, int x, int y, float radius, float width,
+    private static final int GLOW_LAYERS = 5;
+
+    public static void progressArc(GuiGraphicsExtractor g, float x, float y, float radius, float width,
                                    float fraction, boolean reverse, int color) {
         if (fraction <= 0 || color >>> 24 == 0) return;
-        float outer = radius + width / 2 + 1;
+        int stroke = Math.round(width * 16);
+        int ringRadius = Math.round(radius);
+        float outer = ringRadius + stroke / 32f + 1;
         // The integer UV tiles carry sweep and stroke, leaving the fractional UVs for the quad.
         float u = Math.round(fraction * 1024) + (reverse ? 2048 : 0) + .25f;
-        float v = Math.round(width * 16) + 256 * Math.round(radius) + .25f;
+        float v = stroke + 512 * ringRadius + .25f;
         g.pose().pushMatrix().translate(x - outer, y - outer).scale(2 * outer);
         g.blit(ARC, QUAD, 0, 0, 2 * u, 2 * v, 1, 1, 1, 1, 2, 2, color);
         g.pose().popMatrix();
     }
 
-    public static void progressBar(GuiGraphicsExtractor g, int x, int y, int length, float width,
-                                   float fraction, boolean reverse, int track, int color) {
+    public static void progressArcGlow(GuiGraphicsExtractor g, float x, float y, float radius, float width,
+                                       float fraction, boolean reverse, float glowRadius, int glowColor) {
+        if (glowRadius <= 0 || fraction <= 0 || glowColor >>> 24 == 0) return;
+        for (int layer = GLOW_LAYERS; layer > 0; layer--) {
+            float spread = glowRadius * layer / GLOW_LAYERS;
+            progressArc(g, x, y, radius, width + 2 * spread, fraction, reverse, glowLayer(glowColor, layer));
+        }
+    }
+
+    public static void progressBar(GuiGraphicsExtractor g, float x, float y, int length, float width,
+                                   float fraction, boolean reverse, int track, int color, float glowRadius, int glowColor) {
         float left = x - length * .5f;
         espBox(g, left, y, length, width, width / 2, 0, 0, track);
         float fill = length * fraction;
-        if (fill > 0) espBox(g, reverse ? left + length - fill : left, y, fill, width, width / 2, 0, 0, color);
+        if (fill <= 0) return;
+        float start = reverse ? left + length - fill : left;
+        if (glowRadius > 0 && glowColor >>> 24 != 0) {
+            for (int layer = GLOW_LAYERS; layer > 0; layer--) {
+                float spread = glowRadius * layer / GLOW_LAYERS;
+                espBox(g, start - spread, y - spread, fill + 2 * spread, width + 2 * spread,
+                        width / 2 + spread, 0, 0, glowLayer(glowColor, layer));
+            }
+        }
+        espBox(g, start, y, fill, width, width / 2, 0, 0, color);
+    }
+
+    private static int glowLayer(int color, int layer) {
+        float opacity = (GLOW_LAYERS + 1 - layer) * .045f;
+        return color & 0x00ffffff | Math.round((color >>> 24) * opacity) << 24;
     }
 
     private static final GuiPipeline BOX = GuiPipeline.of(() -> pipeline("esp_box", null,
+            Identifier.fromNamespaceAndPath("vibe", "menu/esp_box")));
+    private static final GuiPipeline ROTATED_BOX = GuiPipeline.of(() -> pipeline("rotated_box", "ROTATED_HUD",
             Identifier.fromNamespaceAndPath("vibe", "menu/esp_box")));
     private static final GuiPipeline GRADIENT_BOX = GuiPipeline.of(() -> pipeline("esp_gradient_box", "COLOR_STOPS",
             Identifier.fromNamespaceAndPath("vibe", "menu/esp_box")));
@@ -98,6 +127,17 @@ public final class LegacyMenuPaint {
     static void espBox(GuiGraphicsExtractor g, float x, float y, float w, float h,
                        float radius, float thickness, float cornerFraction, int tint,
                        dev.vibe.ui.render.esp.EspGradient gradient, boolean global) {
+        espBox(g, x, y, w, h, radius, thickness, cornerFraction, tint, gradient, global,
+                gradient == null ? BOX : GRADIENT_BOX);
+    }
+
+    public static void rotatedBox(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, int tint) {
+        espBox(g, x, y, w, h, radius, 0, 0, tint, null, false, ROTATED_BOX);
+    }
+
+    private static void espBox(GuiGraphicsExtractor g, float x, float y, float w, float h,
+                               float radius, float thickness, float cornerFraction, int tint,
+                               dev.vibe.ui.render.esp.EspGradient gradient, boolean global, GuiPipeline shape) {
         if (w <= 0 || h <= 0 || tint >>> 24 == 0) return;
         // Include padding for a centred stroke. UV integer tiles carry the shape parameters.
         int stroke = thickness <= 0 ? 0 : Math.clamp(Math.round(thickness * 4), 1, 120);
@@ -109,7 +149,7 @@ public final class LegacyMenuPaint {
         g.pose().pushMatrix().translate(x - pad, y - pad).scale(w + 2 * pad, h + 2 * pad);
         var texture = gradient == null ? QUAD : EspGradientStrip.texture(gradient);
         if (gradient != null) tint = EspGradientStrip.parameters(gradient, global, tint);
-        g.blit(gradient == null ? BOX : GRADIENT_BOX, texture, 0, 0, 2 * u, 2 * v, 1, 1, 1, 1, 2, 2, tint);
+        g.blit(shape, texture, 0, 0, 2 * u, 2 * v, 1, 1, 1, 1, 2, 2, tint);
         g.pose().popMatrix();
     }
 

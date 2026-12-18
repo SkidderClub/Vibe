@@ -16,11 +16,13 @@ import dev.vibe.fabric.screen.VibeHome;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.InputType;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.player.RemotePlayer;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 
 public final class FabricSmokeTest implements FabricClientGameTest {
@@ -46,6 +48,30 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitForScreen(VibeHome.class);
         context.waitTicks(6);
         context.takeScreenshot("vibe-home");
+        if (Boolean.getBoolean("vibe.serverUiSmoke")) {
+            dev.vibe.fabric.screen.ServerUiSmoke.verify(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.tokenLoginSmoke")) {
+            dev.vibe.fabric.screen.AccountLoginSmoke.verify(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.codexThemeSmoke")) {
+            codexTheme(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.cameraHudSmoke")) {
+            cameraHud(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.inventoryPlanSmoke")) {
+            inventoryPlanAndTrap(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.inventoryHighlightSmoke")) {
+            inventoryHighlight(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.interactionUiSmoke")) {
             dev.vibe.fabric.screen.InteractionUiSmoke.verify(context);
             return;
@@ -301,7 +327,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         for (String choice : VibeFabric.MODULES.theme.choices()) {
             String current = VibeFabric.MODULES.theme.value();
             if (choice.equals(current)) continue;
-            click(context, current);
+            click(context, "Codex".equals(current) ? "Themes" : current);
             click(context, choice);
             if (!choice.equals(VibeFabric.MODULES.theme.value())) throw new AssertionError("ClickGUI theme: " + choice);
             context.waitTicks(7);
@@ -1400,6 +1426,472 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 client.gui.screen().onClose();
             });
         }
+    }
+
+    private static void inventoryHighlight(ClientGameTestContext context) {
+        try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
+            context.waitFor(c -> c.player != null && c.level != null && c.gui.screen() == null, 300);
+            var server = session.getServer();
+            server.runCommand("clear @p");
+            server.runCommand("item replace entity @p inventory.0 with minecraft:crossbow");
+            server.runCommand("item replace entity @p inventory.1 with minecraft:sand");
+            server.runCommand("item replace entity @p inventory.2 with minecraft:oak_planks");
+            server.runCommand("item replace entity @p inventory.3 with minecraft:bow");
+            server.runCommand("item replace entity @p inventory.4 with minecraft:crossbow");
+            server.runCommand("item replace entity @p armor.feet with minecraft:diamond_boots");
+            server.runCommand("item replace entity @p weapon.offhand with minecraft:shield");
+            context.waitFor(c -> c.player.inventoryMenu.getSlot(13).getItem().is(Items.CROSSBOW)
+                    && c.player.inventoryMenu.getSlot(45).getItem().is(Items.SHIELD), 100);
+            context.runOnClient(c -> {
+                var layout = new InventorySlots<>(Type::repeatable);
+                layout.set(0, Type.BLOCK);
+                layout.set(1, Type.SAND);
+                layout.set(2, Type.CROSSBOW);
+                layout.set(3, Type.BOW);
+                layout.set(39, Type.BOOTS);
+                layout.set(InventorySlots.OFFHAND, Type.SHIELD);
+                VibeFabric.MODULES.inventoryEditor.save(layout);
+                var inventory = VibeFabric.MODULES.world.inventory;
+                inventory.imDropDuplicates.set("On");
+                var plan = inventory.inventoryPlan(c.player);
+                if (!plan.correct().equals(java.util.Set.of(8, 45)) || !plan.drops().equals(java.util.List.of(13))
+                        || plan.moves().stream().noneMatch(move -> move.source() == 9 && move.destination() == 38)
+                        || plan.moves().stream().noneMatch(move -> move.source() == 10 && move.destination() == 37)
+                        || plan.moves().stream().noneMatch(move -> move.source() == 11 && move.destination() == 36)
+                        || plan.moves().stream().noneMatch(move -> move.source() == 12 && move.destination() == 39))
+                    throw new AssertionError("Crossbow and overlapping block assignments were incorrect: " + plan);
+                var settings = new java.util.Properties();
+                settings.setProperty("hud.custom_guis.shown", "On");
+                settings.setProperty("hud.custom_guis.Custom GUIs Inventory Highlight", "On");
+                settings.setProperty("hud.custom_guis.Custom GUIs Inventory Scale", "150");
+                settings.setProperty("hud.notifications.shown", "Off");
+                VibeFabric.HUD.load(settings);
+                c.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(c.player));
+                c.gui.toastManager().clear();
+            });
+            context.waitTicks(8);
+            context.takeScreenshot("vibe-inventory-crossbow-plan");
+            hoverInventorySlot(context, 9);
+            context.runOnClient(FabricSmokeTest::pressInventoryMouse);
+            context.waitFor(c -> c.player.inventoryMenu.getCarried().is(Items.CROSSBOW), 60);
+            context.runOnClient(c -> {
+                var plan = VibeFabric.MODULES.world.inventory.inventoryPlan(c.player, c.player.inventoryMenu.getCarried());
+                if (!plan.correct().containsAll(java.util.Set.of(8, 45)) || !plan.drops().contains(13)
+                        || plan.moves().stream().noneMatch(move -> move.source() == -1 && move.destination() == 38))
+                    throw new AssertionError("Held crossbow lost its assignment or other slot highlights: " + plan);
+            });
+            hoverInventorySlot(context, 24);
+            context.takeScreenshot("vibe-inventory-held-crossbow");
+            hoverInventorySlot(context, 38);
+            context.runOnClient(FabricSmokeTest::pressInventoryMouse);
+            context.waitFor(c -> c.player.inventoryMenu.getCarried().isEmpty() && c.player.inventoryMenu.getSlot(38).getItem().is(Items.CROSSBOW), 60);
+            hoverInventorySlot(context, 13);
+            context.runOnClient(FabricSmokeTest::pressInventoryMouse);
+            context.waitFor(c -> c.player.inventoryMenu.getCarried().is(Items.CROSSBOW), 60);
+            context.runOnClient(c -> {
+                var plan = VibeFabric.MODULES.world.inventory.inventoryPlan(c.player, c.player.inventoryMenu.getCarried());
+                if (!plan.correct().contains(38) || !plan.drops().contains(-1))
+                    throw new AssertionError("Held duplicate crossbow was not marked for dropping: " + plan);
+            });
+            hoverInventorySlot(context, 25);
+            context.takeScreenshot("vibe-inventory-held-duplicate");
+            hoverInventorySlot(context, 13);
+            context.runOnClient(FabricSmokeTest::pressInventoryMouse);
+            context.waitFor(c -> c.player.inventoryMenu.getCarried().isEmpty(), 60);
+            context.runOnClient(c -> {
+                var inventory = VibeFabric.MODULES.world.inventory;
+                inventory.imStartDelay.set("0;0");
+                inventory.imDelay.set("0;0");
+                inventory.inventoryManager.enabled().set("On");
+            });
+            context.waitFor(c -> c.player.inventoryMenu.getSlot(36).getItem().is(Items.OAK_PLANKS)
+                    && c.player.inventoryMenu.getSlot(37).getItem().is(Items.SAND)
+                    && c.player.inventoryMenu.getSlot(38).getItem().is(Items.CROSSBOW)
+                    && c.player.inventoryMenu.getSlot(39).getItem().is(Items.BOW)
+                    && !c.player.inventoryMenu.getSlot(13).hasItem(), 120);
+            context.runOnClient(c -> {
+                VibeFabric.MODULES.world.inventory.inventoryManager.enabled().set("Off");
+                c.gui.screen().onClose();
+            });
+            server.runCommand("item replace entity @p hotbar.0 with minecraft:sand");
+            server.runCommand("item replace entity @p inventory.1 with minecraft:oak_planks");
+            context.waitFor(c -> c.player.inventoryMenu.getSlot(36).getItem().is(Items.SAND)
+                    && c.player.inventoryMenu.getSlot(10).getItem().is(Items.OAK_PLANKS), 100);
+            context.runOnClient(c -> {
+                var editor = VibeFabric.MODULES.inventoryEditor;
+                var layout = editor.layout();
+                layout.set(40, Type.SAND);
+                editor.save(layout);
+                var plan = VibeFabric.MODULES.world.inventory.inventoryPlan(c.player);
+                if (plan.correct().contains(36) || !plan.drops().contains(37)
+                        || plan.moves().stream().noneMatch(move -> move.source() == 10 && move.destination() == 36 && !move.reverse()))
+                    throw new AssertionError("Generic block assignment ignored the sand drop-bin rule: " + plan);
+            });
+        }
+    }
+
+    private static void hoverInventorySlot(ClientGameTestContext context, int index) {
+        context.runOnClient(c -> {
+            var widget = c.gui.screen().children().stream()
+                    .filter(net.minecraft.client.gui.components.inventory.SlotGroup.class::isInstance)
+                    .map(net.minecraft.client.gui.components.inventory.SlotGroup.class::cast)
+                    .flatMap(group -> group.children().stream()).filter(w -> w.slot().index == index)
+                    .findFirst().orElseThrow();
+            c.setLastInputType(InputType.MOUSE);
+            moveScaledInventory(c, widget.getX() + 9, widget.getY() + 9);
+        });
+        context.waitTicks(3);
+    }
+
+    private static void inventoryPlanAndTrap(ClientGameTestContext context) {
+        context.runOnClient(c -> c.gui.setScreen(new AccountsScreen(c.gui.screen())));
+        click(context, "Cookie folder");
+        context.waitTicks(15);
+        context.takeScreenshot("vibe-cookie-import");
+        click(context, "Back");
+        click(context, "Back");
+        context.waitForScreen(VibeHome.class);
+        context.runOnClient(c -> {
+            VibeFabric.MODULES.theme.set("Lavalamp");
+            c.gui.setScreen(new ClickGui(c.gui.screen()));
+        });
+        setInput(context, "AutoTrap");
+        context.waitTicks(20);
+        context.takeScreenshot("vibe-lavalamp-search");
+        context.runOnClient(c -> c.gui.screen().onClose());
+        try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
+            context.waitFor(c -> c.player != null && c.level != null && c.gui.screen() == null, 300);
+            var server = session.getServer();
+            server.runCommand("fill 28 -61 29 32 -61 34 minecraft:stone");
+            server.runCommand("tp @p 30.5 -60 30.5 0 0");
+            server.runCommand("item replace entity @p hotbar.0 with minecraft:cobweb 16");
+            context.waitFor(c -> c.player.getX() == 30.5 && c.player.getMainHandItem().is(Items.COBWEB), 120);
+            context.runOnClient(c -> {
+                var dummy = new RemotePlayer(c.level, new GameProfile(UUID.randomUUID(), "TrapPreview"));
+                dummy.setId(264015);
+                dummy.setPos(30.5, -60, 32.5);
+                c.level.addEntity(dummy);
+                var trap = VibeFabric.MODULES.world.autoTrap;
+                trap.noRotation.set("On");
+                trap.piercing.set("On");
+                trap.startDelay.set("0;0");
+                trap.placeDelay.set("1000;1000");
+                trap.module.enabled().set("On");
+                c.mouseHandler.grabMouse();
+            });
+            context.waitTicks(4);
+            var destination = new net.minecraft.core.BlockPos(30, -60, 32);
+            context.runOnClient(c -> {
+                if (!c.level.getBlockState(destination).isAir() || MoveFix.hasOtherRotationOwner("test"))
+                    throw new AssertionError("AutoTrap acted while no supporting block face was under the crosshair");
+                c.player.setXRot((float)Math.toDegrees(Math.atan2(c.player.getEyeY() + 60, 1.53)));
+            });
+            context.waitFor(c -> c.level.getBlockState(destination).is(net.minecraft.world.level.block.Blocks.COBWEB), 100);
+            context.runOnClient(c -> {
+                if (MoveFix.hasOtherRotationOwner("test") || c.player.getYRot() != 0
+                        || Math.abs(c.player.getXRot() - Math.toDegrees(Math.atan2(c.player.getEyeY() + 60, 1.53))) > .01)
+                    throw new AssertionError("No Rotation changed AutoTrap's look angles");
+                VibeFabric.MODULES.world.autoTrap.module.enabled().set("Off");
+            });
+
+            server.runCommand("setblock 30 -60 32 minecraft:air");
+            server.runCommand("setblock 30 -60 33 minecraft:stone");
+            server.runCommand("tp @p 30.05 -60 30.5 0 24.13");
+            var wall = new net.minecraft.core.BlockPos(30, -60, 33);
+            context.waitFor(c -> c.level.getBlockState(destination).isAir()
+                    && c.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit
+                    && hit.getBlockPos().equals(wall) && hit.getDirection() == net.minecraft.core.Direction.NORTH, 120);
+            context.runOnClient(c -> VibeFabric.MODULES.world.autoTrap.module.enabled().set("On"));
+            context.waitFor(c -> c.level.getBlockState(destination).is(net.minecraft.world.level.block.Blocks.COBWEB), 100);
+            context.runOnClient(c -> {
+                if (MoveFix.hasOtherRotationOwner("test") || c.player.getYRot() != 0 || Math.abs(c.player.getXRot() - 24.13f) > .01)
+                    throw new AssertionError("Wall placement changed AutoTrap's look angles");
+                VibeFabric.MODULES.world.autoTrap.module.enabled().set("Off");
+            });
+
+            server.runCommand("setblock 30 -60 33 minecraft:air");
+            context.runOnClient(c -> {
+                c.level.setBlock(wall, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                c.level.setBlock(destination, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                var dummy = (RemotePlayer)c.level.getEntity(264015);
+                dummy.setPos(30.5, -60, 32.6);
+                dummy.setOnGround(true);
+                dummy.xo = dummy.getX();
+                dummy.zo = dummy.getZ() - .35;
+                c.player.setXRot((float)Math.toDegrees(Math.atan2(c.player.getEyeY() + 60, 3)));
+                var eyes = c.player.getEyePosition();
+                var direction = net.minecraft.world.phys.Vec3.directionFromRotation(c.player.getXRot(), c.player.getYRot());
+                c.hitResult = c.level.clip(new net.minecraft.world.level.ClipContext(eyes,
+                        eyes.add(direction.scale(c.player.blockInteractionRange())), net.minecraft.world.level.ClipContext.Block.OUTLINE,
+                        net.minecraft.world.level.ClipContext.Fluid.NONE, c.player));
+                var trap = VibeFabric.MODULES.world.autoTrap;
+                trap.tick(c);
+                trap.module.enabled().set("On");
+                trap.predictMovement.set("Off");
+                trap.tick(c);
+                if (!c.level.getBlockState(wall).isAir()) throw new AssertionError("Trap placed ahead with prediction disabled");
+                trap.predictMovement.set("On");
+                trap.tick(c);
+                if (!c.level.getBlockState(wall).is(net.minecraft.world.level.block.Blocks.COBWEB))
+                    throw new AssertionError("Trap did not place in the predicted next block");
+                trap.module.enabled().set("Off");
+                var visual = VibeFabric.MODULES.visuals;
+                visual.hitmarker.enabled().set("On");
+                visual.hit.modes.setValue(java.util.Set.of("Comic"));
+                visual.hit.comicDuration.setValue(1500d);
+                visual.hit.comicWalls.setValue(true);
+                c.player.setXRot(0);
+                VibeFabric.VISUAL_FEEDBACK.attack(dummy);
+                dummy.hurtTime = 10;
+                VibeFabric.VISUAL_FEEDBACK.tick(c);
+            });
+            context.waitTicks(5);
+            context.takeScreenshot("vibe-comic-hitmarker");
+            context.runOnClient(c -> VibeFabric.MODULES.visuals.hitmarker.enabled().set("Off"));
+
+            server.runCommand("item replace entity @p hotbar.0 with minecraft:diamond_sword");
+            server.runCommand("item replace entity @p inventory.0 with minecraft:diamond_helmet");
+            server.runCommand("item replace entity @p inventory.1 with minecraft:bread");
+            server.runCommand("item replace entity @p inventory.2 with minecraft:diamond");
+            server.runCommand("item replace entity @p inventory.3 with minecraft:sand");
+            server.runCommand("item replace entity @p inventory.4 with minecraft:sand");
+            server.runCommand("item replace entity @p armor.feet with minecraft:diamond_boots");
+            server.runCommand("item replace entity @p weapon.offhand with minecraft:shield");
+            context.waitFor(c -> c.player.inventoryMenu.getSlot(13).getItem().is(Items.SAND)
+                    && c.player.inventoryMenu.getSlot(45).getItem().is(Items.SHIELD), 100);
+            context.runOnClient(c -> {
+                var layout = new InventorySlots<>(Type::repeatable);
+                layout.set(0, Type.SWORD);
+                layout.set(11, Type.FOOD);
+                layout.set(12, Type.IGNORE);
+                layout.set(36, Type.HELMET);
+                layout.set(39, Type.BOOTS);
+                layout.set(InventorySlots.OFFHAND, Type.SHIELD);
+                layout.set(40, Type.SAND);
+                VibeFabric.MODULES.inventoryEditor.save(layout);
+
+                var plan = VibeFabric.MODULES.world.inventory.inventoryPlan(c.player);
+                if (!plan.correct().equals(java.util.Set.of(8, 36, 45)) || !plan.drops().equals(java.util.List.of(13))
+                        || plan.moves().size() != 2 || plan.moves().get(0).source() != 9 || plan.moves().get(0).destination() != 5
+                        || plan.moves().get(1).source() != 10 || plan.moves().get(1).destination() != 11)
+                    throw new AssertionError("Unexpected inventory highlight plan: " + plan);
+                var settings = new java.util.Properties();
+                settings.setProperty("hud.custom_guis.shown", "On");
+                settings.setProperty("hud.custom_guis.Custom GUIs Inventory Highlight", "On");
+                settings.setProperty("hud.custom_guis.Custom GUIs Inventory Scale", "125");
+                settings.setProperty("hud.notifications.shown", "Off");
+                VibeFabric.HUD.load(settings);
+                c.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(c.player));
+            });
+            context.waitTicks(12);
+            context.runOnClient(c -> c.gui.toastManager().clear());
+            context.takeScreenshot("vibe-inventory-highlight-plan");
+            context.runOnClient(c -> {
+                var inventory = VibeFabric.MODULES.world.inventory;
+                inventory.imStartDelay.set("0;0");
+                inventory.imDelay.set("0;0");
+                inventory.inventoryManager.enabled().set("On");
+            });
+            context.waitFor(c -> {
+                var menu = c.player.inventoryMenu;
+                return menu.getSlot(5).getItem().is(Items.DIAMOND_HELMET)
+                        && menu.getSlot(10).getItem().is(Items.DIAMOND) && menu.getSlot(11).getItem().is(Items.BREAD)
+                        && menu.getSlot(12).getItem().is(Items.SAND) && !menu.getSlot(13).hasItem()
+                        && menu.getCarried().isEmpty();
+            }, 120);
+            context.runOnClient(c -> {
+                VibeFabric.MODULES.world.inventory.inventoryManager.enabled().set("Off");
+                c.gui.screen().onClose();
+            });
+            server.runCommand("item replace entity @p inventory.5 with minecraft:wooden_sword");
+            server.runCommand("item replace entity @p inventory.6 with minecraft:leather_helmet");
+            server.runCommand("item replace entity @p inventory.7 with minecraft:totem_of_undying");
+            server.runCommand("item replace entity @p inventory.8 with minecraft:cobweb");
+            context.waitFor(c -> c.player.inventoryMenu.getSlot(17).getItem().is(Items.COBWEB), 100);
+            context.runOnClient(c -> {
+                var editor = VibeFabric.MODULES.inventoryEditor;
+                var inventory = VibeFabric.MODULES.world.inventory;
+                var layout = editor.layout();
+                layout.set(1, Type.COBWEB);
+                editor.save(layout);
+                editor.emergencyTotem.set("On");
+                editor.totemHealth.set("8");
+                inventory.imDropDuplicates.set("On");
+                float health = c.player.getHealth();
+                c.player.setHealth(6);
+                var plan = inventory.inventoryPlan(c.player);
+                if (!plan.drops().containsAll(java.util.List.of(14, 15))
+                        || plan.moves().stream().noneMatch(move -> move.source() == 16 && move.destination() == 45)
+                        || plan.moves().stream().noneMatch(move -> move.source() == 17 && move.destination() == 37))
+                    throw new AssertionError("Emergency and duplicate inventory plan: " + plan);
+                c.player.setHealth(health);
+                openScaledInventory(c, 150);
+                c.gui.toastManager().clear();
+            });
+            context.waitTicks(10);
+            context.takeScreenshot("vibe-inventory-duplicate-and-block-scale");
+            context.runOnClient(c -> c.gui.screen().onClose());
+        }
+    }
+
+    private static void cameraHud(ClientGameTestContext context) {
+        try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
+            context.waitFor(c -> c.player != null && c.level != null && c.gui.screen() == null, 300);
+            context.waitTicks(10);
+            context.runOnClient(c -> {
+                var player = c.player;
+                var camera = c.gameRenderer.mainCamera();
+                var visuals = VibeFabric.MODULES.visuals;
+                visuals.fastSneak.enabled().set("Off");
+                player.setPose(Pose.STANDING);
+                camera.tick();
+                camera.update(DeltaTracker.ONE);
+                player.setPose(Pose.CROUCHING);
+                camera.update(DeltaTracker.ONE);
+                if (Math.abs(camera.position().y - player.getEyeY()) < .05)
+                    throw new AssertionError("Vanilla crouch interpolation was lost with Fast Sneak disabled");
+                visuals.fastSneak.enabled().set("On");
+                camera.update(DeltaTracker.ONE);
+                if (Math.abs(camera.position().y - player.getEyeY()) > 1e-5)
+                    throw new AssertionError("Fast Sneak did not snap to crouching eye height");
+                player.setPose(Pose.STANDING);
+                camera.update(DeltaTracker.ONE);
+                if (Math.abs(camera.position().y - player.getEyeY()) > 1e-5)
+                    throw new AssertionError("Fast Sneak did not snap to standing eye height");
+
+                visuals.crosshair.enabled().set("On");
+                var hair = visuals.hair;
+                hair.style.setValue("Cross Dot");
+                hair.color.setValue(0xff00ff60);
+                hair.rotate.setValue(true);
+                hair.showReady.setValue(true);
+                hair.cooldownStyle.setValue("Ring");
+                hair.cooldownGlow.setValue(true);
+                hair.cooldownGlowMatch.setValue(false);
+                hair.cooldownGlowColor.setValue(0xffff40de);
+            });
+            int scale = context.computeOnClient(c -> c.getWindow().getGuiScale());
+            context.waitTicks(70);
+            assertReticleCenter(context.takeScreenshot("vibe-crosshair-glow-ring"), scale);
+            context.runOnClient(c -> {
+                var hair = VibeFabric.MODULES.visuals.hair;
+                hair.cooldownStyle.setValue("Bar");
+                hair.gap.setValue(0d);
+                hair.thickness.setValue(2d);
+                hair.outlineSize.setValue(2d);
+                var window = c.getWindow();
+                window.setWindowed(window.getWidth() | 1, window.getHeight() | 1);
+            });
+            context.waitFor(c -> c.getWindow().getWidth() % 2 == 1 && c.getWindow().getHeight() % 2 == 1, 100);
+            context.waitTicks(4);
+            scale = context.computeOnClient(c -> c.getWindow().getGuiScale());
+            assertReticleCenter(context.takeScreenshot("vibe-crosshair-glow-bar"), scale);
+        }
+    }
+
+    private static void assertReticleCenter(java.nio.file.Path screenshot, int guiScale) {
+        try {
+            var image = javax.imageio.ImageIO.read(screenshot.toFile());
+            double cx = (image.getWidth() - 1) * .5, cy = (image.getHeight() - 1) * .5;
+            int radius = 13 * guiScale;
+            double sumX = 0, sumY = 0;
+            int count = 0;
+            for (int y = (int)Math.ceil(cy - radius); y <= cy + radius; y++) {
+                for (int x = (int)Math.ceil(cx - radius); x <= cx + radius; x++) {
+                    if (Math.hypot(x - cx, y - cy) > radius) continue;
+                    int color = image.getRGB(x, y);
+                    int r = color >> 16 & 255, g = color >> 8 & 255, b = color & 255;
+                    if (g < 175 || g - r < 115 || g - b < 90) continue;
+                    sumX += x;
+                    sumY += y;
+                    count++;
+                }
+            }
+            if (count < 12 || Math.abs(sumX / count - cx) > .4 || Math.abs(sumY / count - cy) > .4) {
+                throw new AssertionError("Rotated reticle center " + sumX / count + ", " + sumY / count
+                        + " differs from the framebuffer center " + cx + ", " + cy);
+            }
+        } catch (java.io.IOException error) {
+            throw new AssertionError("Could not read the reticle screenshot", error);
+        }
+    }
+
+    private static void codexTheme(ClientGameTestContext context) {
+        context.runOnClient(c -> c.gui.setScreen(new ClickGui(c.gui.screen())));
+        click(context, VibeFabric.MODULES.theme.value());
+        click(context, "Codex");
+        context.takeScreenshot("vibex-sidebar");
+        click(context, "Visual");
+        setInput(context, "BlockESP");
+        click(context, "Block ESP");
+        resizeVibex(context);
+        click(context, "Maximize");
+        context.waitTicks(4);
+        context.takeScreenshot("vibex-settings");
+        var options = VibeFabric.MODULES.visuals;
+        sendVibex(context, "set Range to 32");
+        if (options.blockRange.number() != 32) throw new AssertionError("Vibex did not apply the range setting");
+        context.takeScreenshot("vibex-typing");
+        sendVibex(context, "set Range to 1000");
+        if (options.blockRange.number() != 32) throw new AssertionError("Vibex accepted a range outside its bounds");
+        sendVibex(context, "turn on Exposed Only");
+        if (!options.blockExposed.on()) throw new AssertionError("Vibex did not apply the boolean setting");
+        context.runOnClient(c -> vibexComposer(c.gui.screen()).setValue("enable"));
+        click(context, "Send");
+        if (!options.blocks.active()) throw new AssertionError("Vibex did not enable the module");
+        context.waitTicks(40);
+        context.takeScreenshot("vibex-conversation");
+        click(context, "Open");
+        context.runOnClient(c -> {
+            if (!c.gui.screen().getTitle().getString().equals("Block ESP Editor")) throw new AssertionError("Vibex lost the module editor");
+            c.gui.screen().onClose();
+        });
+        sendVibex(context, "disable");
+        if (options.blocks.active()) throw new AssertionError("Vibex did not disable the module");
+        click(context, "Restore");
+        context.takeScreenshot("vibex-resized");
+        click(context, "Themes");
+        click(context, "Skeet");
+        if (!VibeFabric.MODULES.theme.value().equals("Skeet")) throw new AssertionError("Vibex could not switch themes");
+        context.runOnClient(c -> c.gui.screen().onClose());
+        context.waitForScreen(VibeHome.class);
+    }
+
+    private static void resizeVibex(ClientGameTestContext context) {
+        context.runOnClient(c -> {
+            var screen = (ClickGui)c.gui.screen();
+            var composer = vibexComposer(screen);
+            composer.setValue("set Range to ");
+            int width = composer.getWidth(), y = composer.getY();
+            int screenW = c.getWindow().getGuiScaledWidth(), screenH = c.getWindow().getGuiScaledHeight();
+            int cornerX = (screenW - Math.min(690, screenW - 24)) / 2 + Math.min(690, screenW - 24) - 4;
+            int cornerY = (screenH - Math.min(470, screenH - 20)) / 2 + Math.min(470, screenH - 20) - 4;
+            var left = new MouseButtonInfo(1, 0);
+            var start = new MouseButtonEvent(cornerX, cornerY, left);
+            var end = new MouseButtonEvent(cornerX - 36, cornerY - 24, left);
+            if (!screen.mouseClicked(start, false) || !screen.mouseDragged(end, -36, -24) || !screen.mouseReleased(end))
+                throw new AssertionError("Vibex did not handle the resize gesture");
+            if (composer.getWidth() >= width || composer.getY() >= y || !composer.getValue().equals("set Range to "))
+                throw new AssertionError("Vibex did not reflow the composer and preserve its draft during resize");
+            composer.setValue("");
+        });
+    }
+
+    private static void sendVibex(ClientGameTestContext context, String prompt) {
+        context.runOnClient(c -> {
+            var screen = c.gui.screen();
+            var composer = vibexComposer(screen);
+            screen.setFocused(composer);
+            composer.setValue(prompt);
+            if (!screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEYCODE_RETURN, 0, false)))
+                throw new AssertionError("Vibex did not consume Enter from the composer");
+        });
+    }
+
+    private static net.minecraft.client.gui.components.EditBox vibexComposer(net.minecraft.client.gui.screens.Screen screen) {
+        return screen.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                .map(net.minecraft.client.gui.components.EditBox.class::cast)
+                .filter(box -> box.getMessage().getString().equals("Message Vibex")).findFirst().orElseThrow();
     }
 
     private static void scrollInspectorToBottom(ClientGameTestContext context) {

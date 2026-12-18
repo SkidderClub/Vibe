@@ -7,8 +7,8 @@ layout(location = 0) out vec4 fragColor;
 
 void main() {
     float sweep = mod(floor(texCoord0.x), 2048.) / 1024. * 6.28318530718;
-    float radius = floor(texCoord0.y / 256.);
-    float halfStroke = mod(floor(texCoord0.y), 256.) / 32.;
+    float radius = floor(texCoord0.y / 512.);
+    float halfStroke = mod(floor(texCoord0.y), 512.) / 32.;
     vec2 p = (fract(texCoord0) * 4. - 2.) * (radius + halfStroke + 1.);
     if (texCoord0.x >= 2048.) p.x = -p.x;
     float a = mod(atan(p.x, -p.y) + 6.28318530718, 6.28318530718);

@@ -7,8 +7,10 @@ import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.inventory.InventorySlots;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
@@ -27,6 +29,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BowItem;
@@ -354,83 +357,203 @@ public final class InventoryAutomationModules {
         if (now < nextSortMs || !p.inventoryMenu.getCarried().isEmpty()) return;
 
         var menu = p.inventoryMenu;
-        InventorySlots<Type> layout = VibeFabric.MODULES.inventoryEditor.layout();
-
-        for (int rule : EQUIPMENT) {
-            Type desired = layout.get(rule);
-            if (desired == null || desired == Type.IGNORE) continue;
-            int target = InventorySlots.toContainerSlot(rule);
-            Slot worn = menu.getSlot(target);
-            if (matchesType(worn.getItem(), desired) || !worn.mayPickup(p)) continue;
-            if (rule == InventorySlots.OFFHAND && desired == Type.BARRIER && !worn.hasItem()) continue;
-            for (int i = 9; i < 45; i++) {
-                Slot source = menu.getSlot(i);
-                ItemStack stack = source.getItem();
-                Type reserved = layout.get(i >= 36 ? i - 36 : i);
-                if (reserved == Type.IGNORE || !source.mayPickup(p)) continue;
-                if (desired == Type.BARRIER) {
-                    if (!stack.isEmpty() || reserved != null) continue;
-                } else if (!matchesType(stack, desired) || !worn.mayPlace(stack)) continue;
-                if (rule == InventorySlots.OFFHAND) {
-                    client.gameMode.handleContainerInput(menu.containerId, i,
-                            net.minecraft.world.entity.player.Inventory.SLOT_OFFHAND, ContainerInput.SWAP, p);
-                } else {
-                    if (stack.getCount() != 1 || stack.isBroken() || p.isFallFlying()) continue;
-                    if (i >= 36) {
-                        client.gameMode.handleContainerInput(menu.containerId, target, i - 36, ContainerInput.SWAP, p);
-                    } else {
-                        // Return the previous equipment to the source even with a full inventory.
-                        client.gameMode.handleContainerInput(menu.containerId, i, 0, ContainerInput.PICKUP, p);
-                        if (!menu.getCarried().isEmpty())
-                            client.gameMode.handleContainerInput(menu.containerId, target, 0, ContainerInput.PICKUP, p);
-                        if (!menu.getCarried().isEmpty())
-                            client.gameMode.handleContainerInput(menu.containerId, i, 0, ContainerInput.PICKUP, p);
-                    }
-                }
-                mark(menu, i, target, now);
-                nextSortMs = now + sample(imDelay);
-                return;
-            }
+        InventoryPlan plan = inventoryPlan(p);
+        if (!plan.moves().isEmpty()) {
+            InventoryMove move = plan.moves().getFirst();
+            swap(client, p, move);
+            mark(menu, move.source(), move.destination(), now);
+        } else if (!plan.drops().isEmpty()) {
+            int slot = plan.drops().getFirst();
+            client.gameMode.handleContainerInput(menu.containerId, slot, 1, ContainerInput.THROW, p);
+            mark(menu, slot, -1, now);
+        } else {
+            return;
         }
-
-        // 1. Move matching items into their preferred hotbar slots (0..8 -> menu slots 36..44)
-        for (int hotbar = 0; hotbar < 9; hotbar++) {
-            Type desired = layout.get(hotbar);
-            if (desired == null || desired == Type.IGNORE || desired == Type.BARRIER) continue;
-            ItemStack current = p.getInventory().getItem(hotbar);
-            if (matchesType(current, desired)) continue;
-            for (int slotIdx = 9; slotIdx < 45; slotIdx++) {
-                if (slotIdx == 36 + hotbar) continue;
-                ItemStack stack = menu.slots.get(slotIdx).getItem();
-                Type reserved = layout.get(slotIdx >= 36 ? slotIdx - 36 : slotIdx);
-                if (reserved == Type.IGNORE || reserved == desired) continue;
-                if (!stack.isEmpty() && matchesType(stack, desired)) {
-                    client.gameMode.handleContainerInput(menu.containerId, slotIdx, hotbar, ContainerInput.SWAP, p);
-                    mark(menu, slotIdx, 36 + hotbar, now);
-                    nextSortMs = now + sample(imDelay);
-                    return;
-                }
-            }
-        }
-
-        // 2. Drop items assigned to the Inventory Editor bin (slots 40..63 in InventorySlots)
-        for (int slotIdx = 9; slotIdx < 45; slotIdx++) {
-            int invIndex = slotIdx >= 36 ? slotIdx - 36 : slotIdx;
-            if (layout.get(invIndex) == Type.IGNORE) continue;
-            ItemStack stack = menu.slots.get(slotIdx).getItem();
-            if (!stack.isEmpty() && isBinItem(layout, stack)) {
-                client.gameMode.handleContainerInput(menu.containerId, slotIdx, 1, ContainerInput.THROW, p);
-                mark(menu, slotIdx, -1, now);
-                nextSortMs = now + sample(imDelay);
-                return;
-            }
-        }
+        nextSortMs = now + sample(imDelay);
     }
 
-    private static final int[] EQUIPMENT = {InventorySlots.OFFHAND, 36, 37, 38, 39};
+    /** A virtual source used only by the inventory preview while a stack is held by the cursor. */
+    public static final int CURSOR_SLOT = -1;
+
+    public record InventoryMove(int source, int destination, boolean swap, boolean reverse) {}
+    public record InventoryPlan(List<InventoryMove> moves, List<Integer> drops, Set<Integer> correct) {}
+
+    public InventoryPlan inventoryPlan(LocalPlayer player) {
+        return inventoryPlan(player, ItemStack.EMPTY);
+    }
+
+    public InventoryPlan inventoryPlan(LocalPlayer player, ItemStack carried) {
+        return inventoryPlan(player, VibeFabric.MODULES.inventoryEditor.effectiveLayout(player), imDropDuplicates.on(), carried);
+    }
+
+    static InventoryPlan inventoryPlan(LocalPlayer player, InventorySlots<Type> layout, boolean dropDuplicates) {
+        return inventoryPlan(player, layout, dropDuplicates, ItemStack.EMPTY);
+    }
+
+    private static InventoryPlan inventoryPlan(LocalPlayer player, InventorySlots<Type> layout, boolean dropDuplicates, ItemStack carried) {
+        var menu = player.inventoryMenu;
+        var moves = new ArrayList<InventoryMove>();
+        var drops = new ArrayList<Integer>();
+        var correct = new HashSet<Integer>();
+        var occupied = new HashSet<Integer>();
+        var best = new EnumMap<Type, Integer>(Type.class);
+        if (dropDuplicates) {
+            for (int i = InventoryMenu.ARMOR_SLOT_START; i <= InventoryMenu.SHIELD_SLOT; i++) {
+                if (ruleAt(layout, i) == Type.IGNORE) continue;
+                var stack = menu.getSlot(i).getItem();
+                Type type = classify(stack);
+                if (!uniqueGear(type)) continue;
+                Integer previous = best.get(type);
+                if (previous == null || gearValue(type, stack) > gearValue(type, menu.getSlot(previous).getItem())
+                        || gearValue(type, stack) == gearValue(type, menu.getSlot(previous).getItem())
+                            && ruleAt(layout, i) == type && ruleAt(layout, previous) != type) {
+                    best.put(type, i);
+                }
+            }
+            Type carriedType = classify(carried);
+            if (uniqueGear(carriedType)) {
+                Integer previous = best.get(carriedType);
+                if (previous == null || gearValue(carriedType, carried) > gearValue(carriedType, menu.getSlot(previous).getItem())
+                        || gearValue(carriedType, carried) == gearValue(carriedType, menu.getSlot(previous).getItem())
+                            && ruleAt(layout, previous) != carriedType)
+                    best.put(carriedType, CURSOR_SLOT);
+            }
+        }
+        for (int i = InventoryMenu.ARMOR_SLOT_START; i <= InventoryMenu.SHIELD_SLOT; i++) {
+            Type rule = ruleAt(layout, i);
+            if (rule == Type.IGNORE) occupied.add(i);
+            else if (rule != Type.BLOCK && matchesSlot(layout, menu.getSlot(i).getItem(), rule)
+                    && best.getOrDefault(rule, i) == i) {
+                correct.add(i);
+                occupied.add(i);
+            }
+        }
+
+        // Keep equipment and hotbar priority, but allocate specific block categories before generic blocks.
+        var targets = new ArrayList<Integer>();
+        targets.add(InventoryMenu.SHIELD_SLOT);
+        for (int i = InventoryMenu.ARMOR_SLOT_START; i < InventoryMenu.ARMOR_SLOT_END; i++)
+            targets.add(i);
+        for (int i = InventoryMenu.USE_ROW_SLOT_START; i < InventoryMenu.USE_ROW_SLOT_END; i++)
+            targets.add(i);
+        for (int i = InventoryMenu.INV_SLOT_START; i < InventoryMenu.INV_SLOT_END; i++)
+            targets.add(i);
+        for (int index : targets) {
+            if (ruleAt(layout, index) != Type.BLOCK)
+                planMove(player, layout, index, occupied, moves, best, carried);
+        }
+        for (int index : targets) {
+            if (ruleAt(layout, index) == Type.BLOCK && !occupied.contains(index)
+                    && matchesSlot(layout, menu.getSlot(index).getItem(), Type.BLOCK)) {
+                correct.add(index);
+                occupied.add(index);
+            }
+        }
+        for (int index : targets) {
+            if (ruleAt(layout, index) == Type.BLOCK)
+                planMove(player, layout, index, occupied, moves, best, carried);
+        }
+
+        for (int i = InventoryMenu.INV_SLOT_START; i < InventoryMenu.USE_ROW_SLOT_END; i++) {
+            Slot slot = menu.getSlot(i);
+            var stack = slot.getItem();
+            Type type = classify(stack);
+            boolean duplicate = type != null && best.containsKey(type) && best.get(type) != i
+                    && !matchesType(stack, ruleAt(layout, i));
+            if (!occupied.contains(i) && slot.hasItem() && slot.mayPickup(player) && (isBinItem(layout, stack) || duplicate))
+                drops.add(i);
+        }
+        Type carriedType = classify(carried);
+        if (!carried.isEmpty() && !occupied.contains(CURSOR_SLOT) && (isBinItem(layout, carried)
+                || best.containsKey(carriedType) && best.get(carriedType) != CURSOR_SLOT)) drops.add(CURSOR_SLOT);
+        return new InventoryPlan(List.copyOf(moves), List.copyOf(drops), Set.copyOf(correct));
+    }
+
+    private static void planMove(LocalPlayer player, InventorySlots<Type> layout, int index, Set<Integer> occupied,
+                                 List<InventoryMove> moves, EnumMap<Type, Integer> best, ItemStack carried) {
+        Type desired = ruleAt(layout, index);
+        if (desired == null || occupied.contains(index)) return;
+        var menu = player.inventoryMenu;
+        Slot target = menu.getSlot(index);
+        boolean keepFree = desired == Type.BARRIER;
+        if ((keepFree && !target.hasItem()) || !target.mayPickup(player)) return;
+        if (!keepFree && !occupied.contains(CURSOR_SLOT) && best.getOrDefault(desired, CURSOR_SLOT) == CURSOR_SLOT
+                && matchesSlot(layout, carried, desired) && canPlace(player, target, carried)) {
+            moves.add(new InventoryMove(CURSOR_SLOT, index, target.hasItem(), false));
+            occupied.add(CURSOR_SLOT);
+            occupied.add(index);
+            return;
+        }
+        int first = keepFree ? InventoryMenu.INV_SLOT_START : InventoryMenu.ARMOR_SLOT_START;
+        int end = keepFree ? InventoryMenu.USE_ROW_SLOT_END : InventoryMenu.SHIELD_SLOT + 1;
+        Slot chosen = null;
+        for (int i = first; i < end; i++) {
+            if (i == index || occupied.contains(i)) continue;
+            if (!keepFree && best.getOrDefault(desired, i) != i) continue;
+            Slot candidate = menu.getSlot(i);
+            if (keepFree ? candidate.hasItem() || ruleAt(layout, i) != null : !matchesSlot(layout, candidate.getItem(), desired)) continue;
+            Slot from = keepFree ? target : candidate, to = keepFree ? candidate : target;
+            if (canSwap(player, from, to)) {
+                chosen = candidate;
+                // Prefer an unassigned stack over taking one already fulfilling a generic block rule.
+                if (ruleAt(layout, i) != Type.BLOCK || !matchesSlot(layout, candidate.getItem(), Type.BLOCK)) break;
+            }
+        }
+        if (chosen == null) return;
+        Slot from = keepFree ? target : chosen, to = keepFree ? chosen : target;
+        boolean reverse = to.hasItem() && matchesSlot(layout, to.getItem(), ruleAt(layout, from.index));
+        moves.add(new InventoryMove(from.index, to.index, to.hasItem(), reverse));
+        occupied.add(from.index);
+        occupied.add(to.index);
+    }
+
+    private static boolean canPlace(LocalPlayer player, Slot to, ItemStack item) {
+        return (to.index >= InventoryMenu.ARMOR_SLOT_END || !player.isFallFlying() && !item.isBroken() && item.getCount() == 1)
+                && to.mayPlace(item) && item.getCount() <= to.getMaxStackSize(item);
+    }
+
+    private static boolean matchesSlot(InventorySlots<Type> layout, ItemStack stack, Type desired) {
+        return matchesType(stack, desired) && (desired != Type.BLOCK
+                || !layout.matchesDropRule(rule -> rule != Type.BLOCK && matchesType(stack, rule)));
+    }
+
+    private static boolean canSwap(LocalPlayer player, Slot from, Slot to) {
+        boolean armor = from.index < InventoryMenu.ARMOR_SLOT_END || to.index < InventoryMenu.ARMOR_SLOT_END;
+        ItemStack item = from.getItem(), replaced = to.getItem();
+        return from.mayPickup(player) && to.mayPickup(player)
+                && (!armor || !player.isFallFlying() && !item.isBroken() && item.getCount() == 1)
+                && to.mayPlace(item) && item.getCount() <= to.getMaxStackSize(item)
+                && (replaced.isEmpty() || from.mayPlace(replaced) && replaced.getCount() <= from.getMaxStackSize(replaced));
+    }
+
+    private static Type ruleAt(InventorySlots<Type> layout, int slot) {
+        return layout.get(InventorySlots.fromContainerSlot(slot));
+    }
+
+    private static void swap(Minecraft client, LocalPlayer player, InventoryMove move) {
+        var menu = player.inventoryMenu;
+        int from = move.source(), to = move.destination();
+        int fromKey = swapKey(from), toKey = swapKey(to);
+        if (fromKey >= 0 || toKey >= 0) {
+            client.gameMode.handleContainerInput(menu.containerId, fromKey >= 0 ? to : from,
+                    fromKey >= 0 ? fromKey : toKey, ContainerInput.SWAP, player);
+            return;
+        }
+        // A pickup swap can return the displaced stack even in a full inventory.
+        client.gameMode.handleContainerInput(menu.containerId, from, 0, ContainerInput.PICKUP, player);
+        if (!menu.getCarried().isEmpty())
+            client.gameMode.handleContainerInput(menu.containerId, to, 0, ContainerInput.PICKUP, player);
+        if (!menu.getCarried().isEmpty())
+            client.gameMode.handleContainerInput(menu.containerId, from, 0, ContainerInput.PICKUP, player);
+    }
+
+    private static int swapKey(int slot) {
+        if (slot == InventoryMenu.SHIELD_SLOT) return net.minecraft.world.entity.player.Inventory.SLOT_OFFHAND;
+        return InventoryMenu.isHotbarSlot(slot) ? slot - InventoryMenu.USE_ROW_SLOT_START : -1;
+    }
 
     static boolean isBinItem(InventorySlots<Type> layout, ItemStack stack) {
-        return layout.isDropType(classify(stack));
+        return layout.matchesDropRule(rule -> matchesType(stack, rule));
     }
 
     static List<Slot> smartLoot(List<Slot> chest, List<Slot> owned, List<Slot> storage,
@@ -521,7 +644,7 @@ public final class InventoryAutomationModules {
     }
 
     private static boolean matchesType(ItemStack stack, Type desired) {
-        if (stack == null || stack.isEmpty()) return false;
+        if (desired == null || stack == null || stack.isEmpty()) return false;
         if (desired == Type.DISK)
             return stack.has(DataComponents.JUKEBOX_PLAYABLE) || stack.is(Items.JUKEBOX) || stack.is(Items.NOTE_BLOCK);
         if (desired == Type.POTION || desired == Type.HEALING_POTION) {
@@ -558,6 +681,7 @@ public final class InventoryAutomationModules {
         if (stack.is(Items.TOTEM_OF_UNDYING)) return Type.TOTEM;
         if (stack.is(Items.FIREWORK_ROCKET)) return Type.ROCKET;
         if (stack.is(Items.TORCH) || stack.is(Items.SOUL_TORCH)) return Type.TORCH;
+        if (stack.is(Items.COBWEB)) return Type.COBWEB;
         var equipment = stack.get(DataComponents.EQUIPPABLE);
         if (equipment != null && !stack.is(Items.PLAYER_HEAD) && !(stack.getItem() instanceof BlockItem)) {
             switch (equipment.slot()) {
@@ -574,6 +698,7 @@ public final class InventoryAutomationModules {
         if (stack.is(ItemTags.SHOVELS)) return Type.SHOVEL;
         if (stack.is(ItemTags.HOES)) return Type.HOE;
         if (stack.getItem() instanceof BowItem) return Type.BOW;
+        if (stack.is(Items.CROSSBOW)) return Type.CROSSBOW;
         if (stack.is(Items.FISHING_ROD)) return Type.ROD;
         if (stack.is(Items.ARROW)) return Type.ARROW;
         if (stack.is(Items.ENDER_PEARL)) return Type.ENDER_PEARL;

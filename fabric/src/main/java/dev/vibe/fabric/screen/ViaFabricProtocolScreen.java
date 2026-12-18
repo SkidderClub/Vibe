@@ -112,42 +112,52 @@ final class ViaFabricProtocolScreen extends ToolScreen {
         }
     }
     static final class ProtocolSearch extends EditBox {
-        private static final String HINT = "Search versions";
-        private static final LegacyMenuFont FACE = LegacyMenuFont.BODY;
+        private final String hint;
+        private final LegacyMenuFont face;
+        private final int ink, muted;
 
         ProtocolSearch(net.minecraft.client.gui.Font font, int x, int y, int width) {
-            super(font, x, y, width, 19, Component.literal(HINT));
+            this(font, x, y, width, "Search versions", LegacyMenuFont.BODY, Glass.TEXT, Glass.MUTED);
+        }
+
+        ProtocolSearch(net.minecraft.client.gui.Font font, int x, int y, int width, String hint,
+                       LegacyMenuFont face, int ink, int muted) {
+            super(font, x, y, width, 19, Component.literal(hint));
+            this.hint = hint;
+            this.face = face;
+            this.ink = ink;
+            this.muted = muted;
             setBordered(false);
             setMaxLength(48);
         }
 
         private float start(String value) {
-            return getX() + Math.max(0, (getWidth() - FACE.width(value)) / 2);
+            return getX() + Math.max(0, (getWidth() - face.width(value)) / 2);
         }
 
         @Override public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
             String value = getValue();
             if (value.isEmpty()) {
-                FACE.centered(graphics, HINT, getX(), getY(), getWidth(), getHeight(), Glass.MUTED);
+                face.centered(graphics, hint, getX(), getY(), getWidth(), getHeight(), muted);
                 if (!isFocused()) return;
             }
-            float left = start(value.isEmpty() ? HINT : value), middle = getY() + getHeight() / 2f;
+            float left = start(value.isEmpty() ? hint : value), middle = getY() + getHeight() / 2f;
             int cursor = getCursorPosition();
-            float caret = left + FACE.width(value.substring(0, cursor));
+            float caret = left + face.width(value.substring(0, cursor));
             // Follow the caret when the input is wider than the visible field.
             float offset = Math.max(0, caret - (getX() + getWidth() - 2));
             graphics.enableScissor(getX(), getY(), getX() + getWidth(), getY() + getHeight());
             try {
                 int anchor = ((dev.vibe.fabric.mixin.EditBoxAccess)(Object)this).vibe$highlight();
                 if (isFocused() && anchor != cursor) {
-                    float edge = left + FACE.width(value.substring(0, anchor)) - offset;
+                    float edge = left + face.width(value.substring(0, anchor)) - offset;
                     graphics.fill((int)Math.min(edge, caret - offset), (int)middle - 7,
                             (int)Math.ceil(Math.max(edge, caret - offset)), (int)middle + 7, 0x806291ab);
                 }
-                if (!value.isEmpty()) FACE.aligned(graphics, value, left - offset, middle, Glass.TEXT);
+                if (!value.isEmpty()) face.aligned(graphics, value, left - offset, middle, ink);
                 if (isFocused() && System.currentTimeMillis() / 500 % 2 == 0) {
                     int cx = Math.round(caret - offset);
-                    graphics.fill(cx, (int)middle - 6, cx + 1, (int)middle + 6, Glass.TEXT);
+                    graphics.fill(cx, (int)middle - 6, cx + 1, (int)middle + 6, ink);
                 }
             } finally { graphics.disableScissor(); }
         }
@@ -155,11 +165,11 @@ final class ViaFabricProtocolScreen extends ToolScreen {
         private int indexAt(double x) {
             String value = getValue();
             float left = start(value);
-            float caret = left + FACE.width(value.substring(0, getCursorPosition()));
+            float caret = left + face.width(value.substring(0, getCursorPosition()));
             left -= Math.max(0, caret - (getX() + getWidth() - 2));
             for (int i = 0; i < value.length();) {
                 int end = value.offsetByCodePoints(i, 1);
-                float mid = (FACE.width(value.substring(0, i)) + FACE.width(value.substring(0, end))) / 2;
+                float mid = (face.width(value.substring(0, i)) + face.width(value.substring(0, end))) / 2;
                 if (x < left + mid) return i;
                 i = end;
             }

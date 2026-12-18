@@ -4,6 +4,7 @@ import dev.vibe.account.Account;
 import dev.vibe.account.RandomUsername;
 import dev.vibe.account.MicrosoftLogin;
 import dev.vibe.account.MinecraftToken;
+import dev.vibe.account.MicrosoftRefreshToken;
 import dev.vibe.account.LiveAccountSession;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,6 +24,8 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.network.chat.Component;
 
 public final class AccountsScreen extends Screen {
@@ -37,7 +40,15 @@ public final class AccountsScreen extends Screen {
     private FabricAccounts profiles;
     private Account selected;
     private EditBox name;
-    private enum Page { ACCOUNTS, MORE, COOKIES, TOKEN }
+    private MinecraftToken accessToken;
+    private MicrosoftRefreshToken refreshToken;
+    private Glass.Control tokenSubmit;
+    private enum Page {
+        ACCOUNTS("Accounts"), MORE("More"), COOKIES("Cookie folder"), TOKEN("Token login"), COOKIE_LOGIN("Cookie login");
+
+        final String title;
+        Page(String title) { this.title = title; }
+    }
     private Page page = Page.ACCOUNTS;
     private String query = "";
     private int x, y, w, h, first, left, inner, body, searchY, listY, listWidth, rowHeight, statusY, rail;
@@ -58,6 +69,7 @@ public final class AccountsScreen extends Screen {
     @Override protected void init() {
         rows.clear();
         name = null;
+        tokenSubmit = null;
 
         w = Math.min(640, width - 24);
         h = Math.min(420, height - 20);
@@ -94,11 +106,26 @@ public final class AccountsScreen extends Screen {
             return;
         }
         if (page == Page.TOKEN) {
-            button(left, body + 40, inner, 26, "Paste access token", true, this::pasteToken);
+            int half = (inner - 8) / 2;
+            tokenSubmit = button(left, footer, half, 24, "Add and use", true, this::submitToken);
+            tokenSubmit.active = canSubmitToken();
+            button(left + half + 8, footer, inner - half - 8, 24, "Paste", false, this::pasteToken);
             return;
         }
         if (page == Page.COOKIES) {
-            button(left, footer, inner, 24, "Open folder", true, this::openCookieFolder);
+            var importer = FabricAccounts.cookieImporter();
+            int third = (inner - 16) / 3;
+            button(left, footer, third, 24, "Open folder", true, this::openCookieFolder);
+            button(left + third + 8, footer, third, 24, importer.isPaused() ? "Resume" : "Pause", false, () -> {
+                importer.setPaused(!importer.isPaused());
+                rebuildWidgets();
+            });
+            button(left + 2 * (third + 8), footer, inner - 2 * (third + 8), 24, "Copy path", false,
+                    () -> minecraft.keyboardHandler.setClipboard(importer.getDirectory().toString()));
+            return;
+        }
+        if (page == Page.COOKIE_LOGIN) {
+            button(left, footer, inner, 24, "Bulk import", false, () -> show(Page.COOKIES));
             return;
         }
         button(x + w - 123, y + 15, 55, 24, "More", false, () -> show(Page.MORE));
@@ -108,22 +135,22 @@ public final class AccountsScreen extends Screen {
         if (wide) {
             int height = Math.clamp((statusY - 10 - body - 148) / 5, 22, 32);
             int top = body + 18, step = height + 4;
-            button(rail, top, 190, height, "Cookie login", true, () -> show(Page.COOKIES));
+            button(rail, top, 190, height, "Cookie login", true, () -> show(Page.COOKIE_LOGIN));
             button(rail, top + step, 190, height, "Microsoft login", false, this::toggleMicrosoftSignIn);
             button(rail, top + 2 * step, 190, height, "Token login", false, () -> show(Page.TOKEN));
             button(rail, top + 3 * step, 190, height, "Random offline", false, () -> add(RandomUsername.generate()));
-            button(rail, top + 4 * step, 190, height, "Cookie folder", false, this::openCookieFolder)
-                    .detail("Open the local folder", 0);
+            button(rail, top + 4 * step, 190, height, "Cookie folder", false, () -> show(Page.COOKIES))
+                    .detail("Automatic bulk import", 0);
             button(rail, footer - 34, 190, 26, "Auto login", false, this::toggleAutoLogin);
             button(rail, footer, 119, 26, "Use account", true, () -> choose(selected));
             button(rail + 127, footer, 63, 26, "Remove", false, this::confirmRemove);
         } else {
             int third = (inner - 16) / 3, half = (inner - 8) / 2;
-            button(left, body, third, 20, "Cookie login", true, () -> show(Page.COOKIES));
+            button(left, body, third, 20, "Cookie login", true, () -> show(Page.COOKIE_LOGIN));
             button(left + third + 8, body, third, 20, "Microsoft login", false, this::toggleMicrosoftSignIn);
             button(left + 2 * (third + 8), body, inner - 2 * (third + 8), 20, "Token login", false, () -> show(Page.TOKEN));
             button(left, body + 24, half, 20, "Random offline", false, () -> add(RandomUsername.generate()));
-            button(left + half + 8, body + 24, inner - half - 8, 20, "Cookie folder", false, this::openCookieFolder);
+            button(left + half + 8, body + 24, inner - half - 8, 20, "Cookie folder", false, () -> show(Page.COOKIES));
             button(left, footer, third, 24, "Use account", true, () -> choose(selected));
             button(left + third + 8, footer, third, 24, "Auto login", false, this::toggleAutoLogin);
             button(left + 2 * (third + 8), footer, inner - 2 * (third + 8), 24, "Remove", false, this::confirmRemove);
@@ -139,6 +166,11 @@ public final class AccountsScreen extends Screen {
     }
 
     private void show(Page next) {
+        if (page != next && (next == Page.TOKEN || page == Page.TOKEN)) {
+            accessToken = null;
+            refreshToken = null;
+            status = next == Page.TOKEN ? "Paste a Minecraft access token or Microsoft refresh token." : "Choose a profile to play.";
+        }
         page = next;
         rebuildWidgets();
     }
@@ -164,7 +196,14 @@ public final class AccountsScreen extends Screen {
     }
 
     @Override public void onFilesDrop(List<Path> files) {
-        if (page != Page.COOKIES || loginTask != null || profiles == null) return;
+        if ((page != Page.COOKIES && page != Page.COOKIE_LOGIN) || loginTask != null || profiles == null) return;
+        if (page == Page.COOKIES || files.size() > 1) {
+            try {
+                FabricAccounts.cookieImporter().enqueue(files);
+                show(Page.COOKIES);
+            } catch (IOException error) { status = "Could not queue all cookie exports."; }
+            return;
+        }
         if (files.size() != 1 || !Files.isRegularFile(files.getFirst())) {
             status = "Drop one Microsoft cookie file at a time.";
             return;
@@ -174,14 +213,62 @@ public final class AccountsScreen extends Screen {
                 () -> new MicrosoftLogin().fromCookies(path, ignored -> { }));
     }
 
+    @Override public void tick() {
+        super.tick();
+        if (tokenSubmit != null) tokenSubmit.active = canSubmitToken();
+        if (profiles == null || loginTask != null) return;
+        try {
+            if (profiles.refresh()) {
+                if (selected != null) selected = profiles.accounts().stream().filter(selected::sameIdentity).findFirst().orElse(null);
+                refreshRows();
+            }
+        } catch (IOException error) { status = "Could not refresh the account vault."; }
+    }
+
     private void pasteToken() {
-        MinecraftToken token = MinecraftToken.parse(minecraft.keyboardHandler.getClipboard());
-        if (token == null) {
-            status = "Copy a Minecraft access token to your clipboard first.";
-            return;
+        readToken(minecraft.keyboardHandler.getClipboard());
+    }
+
+    void readToken(String clipboard) {
+        accessToken = MinecraftToken.parse(clipboard);
+        refreshToken = accessToken == null ? MicrosoftRefreshToken.parse(clipboard) : null;
+        status = refreshToken != null ? "Refresh token ready. Choose Add and use."
+                : accessToken == null ? "The clipboard does not contain a valid access or refresh token."
+                : accessToken.isExpired(System.currentTimeMillis()) ? "This access token has expired. Paste a new one."
+                : "Access token ready. Choose Add and use.";
+        if (tokenSubmit != null) tokenSubmit.active = canSubmitToken();
+    }
+
+    private boolean canSubmitToken() {
+        return profiles != null && loginTask == null && (refreshToken != null
+                || accessToken != null && !accessToken.isExpired(System.currentTimeMillis()));
+    }
+
+    private void submitToken() {
+        if (!canSubmitToken()) return;
+        var access = accessToken;
+        var refresh = refreshToken;
+        accessToken = null;
+        refreshToken = null;
+        if (refresh != null) beginImport("Checking the Microsoft refresh token…",
+                () -> new MicrosoftLogin().fromRefreshToken(refresh, ignored -> { }));
+        else beginImport("Checking the Minecraft access token…",
+                () -> new MicrosoftLogin().fromAccessToken(access, ignored -> { }));
+    }
+
+    @Override public boolean keyPressed(KeyEvent event) {
+        if (page == Page.TOKEN && loginTask == null) {
+            if (event.isPaste()) { pasteToken(); return true; }
+            if (event.isConfirmation()) { submitToken(); return true; }
+            if (event.key() == InputConstants.KEY_BACKSPACE || event.key() == InputConstants.KEY_DELETE) {
+                accessToken = null;
+                refreshToken = null;
+                status = "Paste a Minecraft access token or Microsoft refresh token.";
+                if (tokenSubmit != null) tokenSubmit.active = false;
+                return true;
+            }
         }
-        beginImport("Checking the Minecraft access token…",
-                () -> new MicrosoftLogin().fromAccessToken(token, ignored -> { }));
+        return super.keyPressed(event);
     }
 
     private void beginImport(String message, Callable<MicrosoftLogin.Result> operation) {
@@ -321,7 +408,7 @@ public final class AccountsScreen extends Screen {
         for (int i = first; i < Math.min(accounts.size(), first + count); i++) {
             Account account = accounts.get(i);
             rows.add(button(left, listY + (i - first) * rowHeight, listWidth - 6, rowHeight - 3, account.getName(),
-                    account == selected, () -> { selected = account; refreshRows(); }).title(""));
+                    account.sameIdentity(selected), () -> { selected = account; refreshRows(); }).title(""));
         }
     }
 
@@ -352,14 +439,12 @@ public final class AccountsScreen extends Screen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
         Glass.panel(graphics, theme, x, y, w, h);
-        String title = loginTask != null ? deviceCode != null ? "Sign in" : "Please wait" : switch (page) {
-            case ACCOUNTS -> "Accounts";
-            case MORE -> "More";
-            case COOKIES -> "Cookie folder";
-            case TOKEN -> "Token login";
-        };
+        String title = loginTask != null ? deviceCode != null ? "Sign in" : "Please wait" : page.title;
         LegacyMenuFont.TITLE.draw(graphics, title, left, y + 14, Glass.TEXT);
-        LegacyMenuFont.SMALL.draw(graphics, "Playing as " + minecraft.getUser().getName(), left, y + 33, Glass.MUTED);
+        String subtitle = page == Page.COOKIES
+                ? (FabricAccounts.cookieImporter().isPaused() ? "Paused after the current file" : "Automatic account import")
+                : "Playing as " + minecraft.getUser().getName();
+        LegacyMenuFont.SMALL.draw(graphics, subtitle, left, y + 33, Glass.MUTED);
         if (name != null) {
             int inputY = page == Page.ACCOUNTS ? searchY : body + 30;
             Glass.field(graphics, theme, left, inputY, page == Page.ACCOUNTS ? listWidth : inner - 75, 24, name.isFocused());
@@ -368,15 +453,47 @@ public final class AccountsScreen extends Screen {
         }
         Glass.field(graphics, theme, left, statusY, inner, 27, false);
         graphics.fill(left + 9, statusY + 11, left + 13, statusY + 15, 0xff7dddc3);
-        LegacyMenuFont.SMALL.draw(graphics, LegacyMenuFont.SMALL.fit(status, inner - 28), left + 20, statusY + 10, Glass.MUTED);
+        String message = page == Page.COOKIES ? FabricAccounts.cookieImporter().getStatus() : status;
+        LegacyMenuFont.SMALL.draw(graphics, LegacyMenuFont.SMALL.fit(message, inner - 28), left + 20, statusY + 10, Glass.MUTED);
         super.extractRenderState(graphics);
         if (deviceCode != null) LegacyMenuFont.TITLE.centered(graphics, deviceCode.userCode, left, body + 21, inner, 36, Glass.TEXT);
         if (loginTask != null || profiles == null) return;
         if (page == Page.ACCOUNTS) drawAccounts(graphics);
-        else if (page == Page.COOKIES) LegacyMenuFont.BODY.centered(graphics,
+        else if (page == Page.COOKIES) drawCookieFolder(graphics);
+        else if (page == Page.COOKIE_LOGIN) LegacyMenuFont.BODY.centered(graphics,
                 "Drop a Microsoft cookie file here to sign in", left, body + 16, inner, 34, Glass.TEXT);
-        else if (page == Page.TOKEN) LegacyMenuFont.SMALL.centered(graphics,
-                "Copy your Minecraft access token, then paste it below", left, body + 9, inner, 27, Glass.MUTED);
+        else if (page == Page.TOKEN) drawTokenPage(graphics);
+    }
+
+    private void drawTokenPage(GuiGraphicsExtractor graphics) {
+        LegacyMenuFont.SMALL.centered(graphics, "Minecraft access token or Microsoft refresh token",
+                left, body, inner, 16, Glass.MUTED);
+        Glass.field(graphics, theme, left, body + 20, inner, 26, false);
+        String preview = accessToken != null ? "Access token • " + accessToken.preview()
+                : refreshToken != null ? "Microsoft refresh token • ready" : "Press Ctrl+V or Paste";
+        LegacyMenuFont.SMALL.centered(graphics, LegacyMenuFont.SMALL.fit(preview, inner - 16), left, body + 20, inner, 26, Glass.TEXT);
+        String detail = refreshToken != null ? "Renews the saved sign-in after the access token expires."
+                : accessToken == null ? "" : accessToken.isExpired(System.currentTimeMillis()) ? "Expired"
+                : accessToken.expiresAt() == 0 ? "Expiry unknown; Minecraft will verify the token."
+                : "Expires in " + Math.max(1, (accessToken.expiresAt() - System.currentTimeMillis()) / 60_000) + " minutes.";
+        LegacyMenuFont.SMALL.centered(graphics, detail, left, body + 49, inner, 14, Glass.MUTED);
+    }
+
+    private void drawCookieFolder(GuiGraphicsExtractor graphics) {
+        var folder = FabricAccounts.cookieImporter();
+        String[] lines = {"This run: " + folder.getSummary(), "Drop Netscape .txt exports here or into the cookie folder.",
+                "valid: verified and saved. invalid: rejected or expired.",
+                "error: check failed; move the export back to retry.",
+                "Each processed file has a .result note. Existing profiles are updated.",
+                "The current session stays active. Import runs in the background."};
+        int top = body;
+        for (String line : lines) {
+            for (String wrapped : LegacyMenuFont.SMALL.wrap(line, inner - 4)) {
+                if (top + 9 > statusY - 38) return;
+                LegacyMenuFont.SMALL.draw(graphics, wrapped, left + 2, top, Glass.TEXT);
+                top += 11;
+            }
+        }
     }
 
     private void drawAccounts(GuiGraphicsExtractor graphics) {

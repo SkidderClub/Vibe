@@ -27,6 +27,7 @@ final class Glass {
         DIABLO(0xef251821, 0xf533202c, 0xffed627e, 3),
         ADJUST(0xf4191d27, 0xf530394d, 0xff879fff, 5),
         FAN(0xf31c2031, 0xfa30344a, 0xff798be7, 6),
+        CODEX(0xff1a1b29, 0xff252639, 0xffb5c3ff, 6),
         LIQUIDGLASS(0xb11e3747, 0xb4223e50, 0xff8ad9f8, 8),
         MINIMALISTIC(0xde171d26, 0xea27313c, 0xffc7d7e4, 4);
 

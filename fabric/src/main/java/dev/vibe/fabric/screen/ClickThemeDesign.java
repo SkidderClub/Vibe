@@ -58,6 +58,7 @@ final class ClickThemeDesign {
             case AUGUSTUS -> alpha(0x181818, VibeFabric.MODULES.augustusAlpha.number());
             case XANAX -> 0xff141414;
             case BREEZE -> alpha(breeze.background, 229);
+            case CODEX -> theme.canvas;
             default -> 0xff161616;
         };
         raised = switch (theme) {
@@ -66,6 +67,7 @@ final class ClickThemeDesign {
             case AUGUSTUS -> 0xff222222;
             case XANAX -> 0xff202020;
             case ADJUST -> 0xff18181c;
+            case CODEX -> theme.control;
             default -> 0xff1b1b1e;
         };
         border = switch (theme) {
@@ -73,6 +75,7 @@ final class ClickThemeDesign {
             case ADJUST -> 0x66454a57;
             case BREEZE -> breeze.border;
             case FUTURISTIC -> 0xaa3e88b7;
+            case CODEX -> 0xff37394f;
             default -> 0xff28272a;
         };
         text = theme == Glass.Theme.NEVERLOSE ? 0xffd3d7df : theme == Glass.Theme.BREEZE ? breeze.text : 0xfff0f1f5;
@@ -90,6 +93,7 @@ final class ClickThemeDesign {
             case FUTURISTIC, SKEET -> VibeFabric.MODULES.primaryColor.argb();
             case ADJUST -> VisualModules.tint(VibeFabric.MODULES.primaryColor.value());
             case LAVALAMP -> MenuBackdrops.accent();
+            case CODEX -> theme.accent;
             default -> 0xffa2bd68;
         };
     }
@@ -276,19 +280,19 @@ final class ClickThemeDesign {
             columnRow(g, label, detail, x, y, w, h, animation, hot, tint);
         } else if (layout == Layout.BREEZE && role == Role.NAV) {
             if (on || hot) Glass.round(g, x, y, w, h, 8, on ? tint : alpha(breeze.raised, 180));
-            BreezeIconTextures.draw(g, group, x + 7, y + (h - 17) / 2, 17, on ? 0xffffffff : color);
+            SvgIconTextures.draw(g, "breeze", group, x + 7, y + (h - 17) / 2, 17, on ? 0xffffffff : color);
             left(g, h <= 22 ? SMALL : BODY, label, x + 26, y, w - 30, h, on ? 0xffffffff : color);
         } else if (layout == Layout.BREEZE && role == Role.ICON && !group.isEmpty()) {
             if (hot) Glass.round(g, x, y, w, h, 5, breeze.raised);
             int size = Math.min(20, Math.min(h, w) - 2);
-            if (size > 0) BreezeIconTextures.draw(g, group, x + (w - size) / 2, y + (h - size) / 2, size, color);
+            if (size > 0) SvgIconTextures.draw(g, "breeze", group, x + (w - size) / 2, y + (h - size) / 2, size, color);
         } else if (layout == Layout.BREEZE && role == Role.VIBE_CARD) {
             Glass.round(g, x, y, w, h, 12, hot ? breeze.raised : raised);
             g.enableScissor(x, y, x + 33, y + h);
             Glass.round(g, x, y, w, h, 12, on ? tint : breeze.raised);
             g.disableScissor();
             if (on) {
-                BreezeIconTextures.draw(g, "check-circle", x + 4, y + (h - 25) / 2, 25, text);
+                SvgIconTextures.draw(g, "breeze", "check-circle", x + 4, y + (h - 25) / 2, 25, text);
             } else Glass.round(g, x + 14, y + h / 2 - 2, 4, 4, 2, muted);
             left(g, BOLD, label, x + 40, y + 3, w - 66, h / 2, text);
             left(g, SMALL, detail, x + 40, y + h / 2, w - 66, h / 2 - 2, muted);

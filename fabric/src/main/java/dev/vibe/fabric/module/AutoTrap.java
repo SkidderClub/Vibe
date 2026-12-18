@@ -31,10 +31,12 @@ import net.minecraft.world.phys.Vec3;
 public final class AutoTrap {
     private static final String OWNER = "autotrap";
     public final Option modes = Option.multi("Modes", List.of("Lava", "Cobweb"), List.of("Cobweb"));
-    public final Option piercing = Option.toggle("Piercing", false);
+    public final Option noRotation = Option.toggle("No Rotation", false);
+    public final Option predictMovement = Option.toggle("Movement Prediction", false);
+    public final Option piercing = Option.toggle("Piercing", false).when(() -> !noRotation.on());
     public final Option startDelay = Option.range("Start Delay (ms)", 0, 100, 0, 2000, 5);
     public final Option placeDelay = Option.range("Place Delay (ms)", 250, 400, 0, 3000, 5);
-    public final Option rotationSpeed = Option.range("Rotation Speed", 45, 70, 1, 180, 1);
+    public final Option rotationSpeed = Option.range("Rotation Speed", 45, 70, 1, 180, 1).when(() -> !noRotation.on());
     public final Option pickup = Option.toggle("Pick Up Lava", true).when(() -> modes.selected("Lava"));
     public final Option pickupDelay = Option.range("Pickup Delay (ms)", 700, 1000, 0, 10000, 25)
             .when(() -> modes.selected("Lava") && pickup.on());
@@ -46,7 +48,7 @@ public final class AutoTrap {
     private BlockPos lava;
 
     public AutoTrap() {
-        var options = new ArrayList<Option>(List.of(modes, piercing, startDelay, placeDelay, rotationSpeed));
+        var options = new ArrayList<Option>(List.of(modes, noRotation, predictMovement, piercing, startDelay, placeDelay, rotationSpeed));
         switching = new ItemSwitching(s -> options.add(Option.legacy(s)), "Silent");
         options.addAll(List.of(pickup, pickupDelay));
         module = Modules.toggle("Autotrap", "World", "Place cobwebs or lava at the player you are looking at", false,
@@ -54,6 +56,8 @@ public final class AutoTrap {
     }
 
     public void tick(Minecraft client) {
+        boolean manual = noRotation.on();
+        if (manual) MoveFix.discardOwnedState(OWNER);
         if (world != client.level || !module.active()) reset(client.level);
         if (!module.active() || !MovementSupport.controlling(client) || client.gameMode == null
                 || client.player.isUsingItem() || client.gameMode.isDestroying() || client.options.keyUse.isDown()) {
@@ -72,23 +76,34 @@ public final class AutoTrap {
             if (!fluid.is(FluidTags.LAVA) || !fluid.isSource()) lava = null;
             else {
                 int bucket = slot(player, false, true);
-                var hit = visible(client, Vec3.atCenterOf(lava), ClipContext.Fluid.SOURCE_ONLY);
-                if (bucket >= 0 && hit != null && hit.getBlockPos().equals(lava) && aim(player, hit.getLocation())) {
+                var hit = manual ? look(player, world, ClipContext.Fluid.SOURCE_ONLY)
+                        : visible(client, Vec3.atCenterOf(lava), ClipContext.Fluid.SOURCE_ONLY);
+                boolean aimedAtSource = hit != null && hit.getBlockPos().equals(lava);
+                if (bucket >= 0 && aimedAtSource && (manual || aim(player, hit.getLocation()))) {
                     if (use(client, bucket, hit, true)) lava = null;
                     pickupAt = now + sample(placeDelay);
                 } else MoveFix.release(OWNER);
-                return;
+                if (!manual || aimedAtSource) return;
             }
         } else lava = null;
         BlockPos destination = null;
         Player selected = null;
-        if (piercing.on() && client.hitResult instanceof EntityHitResult entity && entity.getEntity() instanceof Player other) {
+        BlockHitResult lookedAt = null;
+        if (!manual && piercing.on() && client.hitResult instanceof EntityHitResult entity && entity.getEntity() instanceof Player other) {
             selected = other;
             destination = BlockPos.containing(other.getX(), other.getBoundingBox().minY + .05, other.getZ());
+            if (predictMovement.on()) {
+                AABB projected = predictedBounds(other);
+                BlockPos ahead = BlockPos.containing(projected.getCenter().x, projected.minY + .05, projected.getCenter().z);
+                if (world.getBlockState(ahead).canBeReplaced() && world.getFluidState(ahead).isEmpty()
+                        && !player.getBoundingBox().intersects(new AABB(ahead))) destination = ahead;
+            }
         } else if (client.hitResult instanceof BlockHitResult block && block.getType() == HitResult.Type.BLOCK) {
+            lookedAt = block;
             destination = block.getBlockPos().relative(block.getDirection());
             AABB cell = new AABB(destination).inflate(.05);
-            for (Player other : world.players()) if (other != player && other.getBoundingBox().intersects(cell)
+            for (Player other : world.players()) if (other != player && (other.getBoundingBox().intersects(cell)
+                    || predictMovement.on() && predictedBounds(other).intersects(cell))
                     && VibeFabric.MODULES.targets.canTarget(other)) { selected = other; break; }
         }
         if (selected == null || !VibeFabric.MODULES.targets.canTarget(selected) || selected == player
@@ -105,12 +120,12 @@ public final class AutoTrap {
         boolean bucket = web < 0;
         int slot = bucket && modes.selected("Lava") ? slot(player, false, false) : web;
         if (slot < 0) { MoveFix.release(OWNER); return; }
-        BlockHitResult hit = support(client, destination, bucket);
-        if (hit == null || !piercing.on() && intersectsTarget(player, selected, hit.getLocation())) {
+        BlockHitResult hit = manual ? manualSupport(player, lookedAt, world) : support(client, destination, bucket);
+        if (hit == null || !manual && !piercing.on() && intersectsTarget(player, selected, hit.getLocation())) {
             MoveFix.release(OWNER);
             return;
         }
-        if (!aim(player, hit.getLocation())) return;
+        if (!manual && !aim(player, hit.getLocation())) return;
         if (use(client, slot, hit, bucket) && bucket && pickup.on()) {
             lava = destination.immutable();
             pickupAt = now + sample(pickupDelay);
@@ -137,6 +152,22 @@ public final class AutoTrap {
         return target.getBoundingBox().clip(self.getEyePosition(), point).isPresent();
     }
 
+    private AABB predictedBounds(Player other) {
+        var bounds = other.getBoundingBox();
+        if (!other.onGround() || other.isPassenger() || other.isInWater() || other.isInLava()) return bounds;
+        // Use the actually observed horizontal step and let it decay without assuming further input.
+        Vec3 step = new Vec3(other.getX() - other.xo, 0, other.getZ() - other.zo);
+        double speed = step.horizontalDistance();
+        if (speed < .025 || speed > .65) return bounds;
+        for (int tick = 0; tick < 3; tick++) {
+            step = step.scale(.546);
+            Vec3 allowed = net.minecraft.world.entity.Entity.collideBoundingBox(other, step, bounds, world, List.of());
+            bounds = bounds.move(allowed);
+            if (allowed.horizontalDistanceSqr() < 1e-5) break;
+        }
+        return bounds;
+    }
+
     private static BlockHitResult visible(Minecraft client, Vec3 point, ClipContext.Fluid fluids) {
         var player = client.player;
         Vec3 eyes = player.getEyePosition(), delta = point.subtract(eyes);
@@ -144,6 +175,23 @@ public final class AutoTrap {
         var hit = client.level.clip(new ClipContext(eyes, point.add(delta.normalize().scale(.015)),
                 ClipContext.Block.OUTLINE, fluids, player));
         return hit.getType() == HitResult.Type.BLOCK ? hit : null;
+    }
+
+    private static BlockHitResult look(LocalPlayer player, ClientLevel world, ClipContext.Fluid fluids) {
+        Vec3 eyes = player.getEyePosition();
+        Vec3 direction = Vec3.directionFromRotation(player.getXRot(), player.getYRot());
+        var hit = world.clip(new ClipContext(eyes, eyes.add(direction.scale(player.blockInteractionRange())),
+                ClipContext.Block.OUTLINE, fluids, player));
+        return hit.getType() == HitResult.Type.BLOCK ? hit : null;
+    }
+
+    private static BlockHitResult manualSupport(LocalPlayer player, BlockHitResult crosshair, ClientLevel world) {
+        if (crosshair == null || crosshair.getDirection() == Direction.DOWN
+                || world.getBlockState(crosshair.getBlockPos()).canBeReplaced()) return null;
+        // Confirm the current camera still hits the same face when a tick runs between rendered frames.
+        var hit = look(player, world, ClipContext.Fluid.NONE);
+        return hit != null && hit.getBlockPos().equals(crosshair.getBlockPos())
+                && hit.getDirection() == crosshair.getDirection() ? hit : null;
     }
 
     private static BlockHitResult support(Minecraft client, BlockPos destination, boolean lava) {
@@ -164,6 +212,7 @@ public final class AutoTrap {
             var player = client.player;
             InteractionResult result = lease.perform(() -> {
                 if (!bucket) return client.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, hit);
+                if (noRotation.on()) return client.gameMode.useItem(player, InteractionHand.MAIN_HAND);
                 float yaw = player.getYRot(), pitch = player.getXRot();
                 var angles = MoveFix.angles(player);
                 try {

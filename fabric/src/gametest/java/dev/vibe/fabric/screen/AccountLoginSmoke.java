@@ -1,0 +1,62 @@
+package dev.vibe.fabric.screen;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+
+public final class AccountLoginSmoke {
+    private AccountLoginSmoke() {}
+
+    public static void verify(ClientGameTestContext context) {
+        context.runOnClient(c -> c.gui.setScreen(new AccountsScreen(c.gui.screen())));
+        click(context, "Cookie folder");
+        context.waitTicks(5);
+        click(context, "Back");
+        click(context, "Token login");
+        context.waitTicks(15);
+        context.takeScreenshot("vibe-token-login");
+        context.runOnClient(c -> {
+            var screen = (AccountsScreen)c.gui.screen();
+            screen.readToken("invalid");
+            if (button(screen, "Add and use").active) throw new AssertionError("Invalid token became usable");
+            screen.readToken(jwt(1));
+            if (button(screen, "Add and use").active) throw new AssertionError("Expired token became usable");
+            screen.readToken(jwt(System.currentTimeMillis() / 1000 + 3600));
+            if (!button(screen, "Add and use").active) throw new AssertionError("Access token not recognized");
+            screen.keyPressed(new KeyEvent(InputConstants.KEY_BACKSPACE, InputConstants.KEYCODE_BACKSPACE, 0, false));
+            if (button(screen, "Add and use").active) throw new AssertionError("Cleared token remained usable");
+            screen.readToken("M.CSynthetic_Test_Refresh_00000");
+            if (!button(screen, "Add and use").active) throw new AssertionError("Refresh token not recognized");
+        });
+        context.waitTicks(4);
+        context.takeScreenshot("vibe-refresh-token-login");
+        click(context, "Back");
+        click(context, "Back");
+        context.waitForScreen(VibeHome.class);
+    }
+
+    private static String jwt(long expiry) {
+        var encoder = Base64.getUrlEncoder().withoutPadding();
+        return encoder.encodeToString("{\"alg\":\"RS256\"}".getBytes(StandardCharsets.UTF_8)) + "."
+                + encoder.encodeToString(("{\"exp\":" + expiry + "}").getBytes(StandardCharsets.UTF_8)) + ".c3ludGhldGlj";
+    }
+
+    private static AbstractButton button(AccountsScreen screen, String label) {
+        return screen.children().stream().filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast)
+                .filter(button -> button.getMessage().getString().equals(label)).findFirst().orElseThrow();
+    }
+
+    private static void click(ClientGameTestContext context, String label) {
+        context.runOnClient(c -> {
+            var widget = button((AccountsScreen)c.gui.screen(), label);
+            if (!widget.mouseClicked(new MouseButtonEvent(widget.getX() + widget.getWidth() / 2.0,
+                    widget.getY() + widget.getHeight() / 2.0, new MouseButtonInfo(1, 0)), false))
+                throw new AssertionError("Could not activate " + label);
+        });
+    }
+}

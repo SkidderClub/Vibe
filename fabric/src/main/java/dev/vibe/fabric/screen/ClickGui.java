@@ -23,6 +23,7 @@ import java.util.Set;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -43,6 +44,7 @@ public final class ClickGui extends Screen {
             .map(container -> container.getMetadata().getVersion().getFriendlyString()).orElse("");
 
     private final Screen parent;
+    private final CodexClickView codex = new CodexClickView(this);
     private final Modules modules = VibeFabric.MODULES;
     private final List<Caption> labels = new ArrayList<>();
     private final List<Gauge> gauges = new ArrayList<>();
@@ -100,6 +102,10 @@ public final class ClickGui extends Screen {
         frame = frame();
         if (choosingTheme) {
             themePicker();
+            return;
+        }
+        if (codexActive()) {
+            codex.init(minecraft);
             return;
         }
         switch (design.layout) {
@@ -572,10 +578,14 @@ public final class ClickGui extends Screen {
         int textLeft = searchInset();
         int textWidth = Math.max(8, area.w - textLeft - 8);
         int textY = area.y + Math.max(3, (area.h - 12) / 2);
-        boolean reuse = priorSearch != null && priorSearch.getValue().equals(query) && priorSearch.getMessage().getString().equals(hint);
+        boolean lava = design.layout == Layout.LAVALAMP;
+        boolean reuse = priorSearch != null && priorSearch.getValue().equals(query) && priorSearch.getMessage().getString().equals(hint)
+                && (priorSearch instanceof ViaFabricProtocolScreen.ProtocolSearch) == lava;
         search = addRenderableWidget(reuse ? priorSearch
+                : lava ? new ViaFabricProtocolScreen.ProtocolSearch(font, area.x + textLeft, area.y, textWidth,
+                        hint, SMALL, design.text, design.muted)
                 : new EditBox(font, area.x + textLeft, textY, textWidth, 12, Component.literal(hint)));
-        search.setRectangle(textWidth, 12, area.x + textLeft, textY);
+        search.setRectangle(textWidth, lava ? area.h : 12, area.x + textLeft, lava ? area.y : textY);
         search.setBordered(false);
         search.setTextShadow(false);
         search.setTextColor(design.text);
@@ -921,14 +931,14 @@ public final class ClickGui extends Screen {
         return bindCapture != null || dev.vibe.fabric.module.GuiMove.typing(this);
     }
 
-    private boolean hasEditor(Module module) {
+    boolean hasEditor(Module module) {
         return module == modules.espEditor || module == modules.hudEditor || module == modules.keybindEditor || module == modules.inventoryEditor.module
                 || module == modules.friendEditor || module == modules.client.statistics || module == modules.client.configEditor
                 || module == modules.visuals.blocks || module == modules.visuals.customModels
                 || module == modules.visuals.freecam || module == modules.nes.module || modules.isArcade(module) || module == modules.slots || modules.boardGames.forModule(module) != null;
     }
 
-    private void openModule(Module module) {
+    void openModule(Module module) {
         Screen screen;
         if (module == modules.espEditor) screen = new EspEditorScreen(this);
         else if (module == modules.hudEditor) screen = new HudEditor(this);
@@ -956,14 +966,19 @@ public final class ClickGui extends Screen {
         button("Tools", x + first + second, y, w - first - second, 16, () -> minecraft.gui.setScreen(new ToolScreen.Index(this)));
     }
 
-    private void showThemes() { modePopup = null; inlineColor = null; choosingTheme = true; rebuildWidgets(); }
+    void showThemes() { modePopup = null; inlineColor = null; choosingTheme = true; rebuildWidgets(); }
+
+    void addCodexWidget(AbstractWidget widget) { addRenderableWidget(widget); }
+    void refreshCodex() { rebuildWidgets(); }
+    private boolean codexActive() { return !choosingTheme && design != null && design.theme == Glass.Theme.CODEX; }
 
     private void themePicker() {
         int w = Math.min(364, width - 28), h = Math.min(188, height - 20);
         frame = new Area((width - w) / 2, (height - h) / 2, w, h, "Themes");
         label(BOLD, "ClickGUI theme", frame.x + 12, frame.y + 9, w - 24, 21, design.text);
         var choices = modules.theme.choices();
-        int cell = (w - 24) / 3, step = Math.max(15, (h - 39) / 5);
+        int rows = (choices.size() + 2) / 3;
+        int cell = (w - 24) / 3, step = Math.max(12, (h - 39) / rows);
         for (int i = 0; i < choices.size(); i++) {
             String choice = choices.get(i);
             control(CHOICE, choice, "", frame.x + 12 + i % 3 * cell, frame.y + 34 + i / 3 * step, cell - 3, step - 3,
@@ -1011,6 +1026,10 @@ public final class ClickGui extends Screen {
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor graphics) {
+        if (codexActive()) {
+            graphics.fill(0, 0, width, height, minecraft.level == null ? 0xff10111d : 0xb710111d);
+            return;
+        }
         if (minecraft.level == null) {
             if (design.layout == Layout.LAVALAMP) MenuBackdrops.draw(graphics);
             else graphics.fill(0, 0, width, height, 0xff161820);
@@ -1037,6 +1056,11 @@ public final class ClickGui extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        if (codexActive()) {
+            codex.draw(g);
+            super.extractRenderState(g);
+            return;
+        }
         long now = System.nanoTime();
         double elapsed = motionAt == 0 ? 1 : Math.clamp((now - motionAt) / 1e9, 0, .05);
         motionStep = (float)(1 - Math.exp(-16 * elapsed));
@@ -1112,13 +1136,13 @@ public final class ClickGui extends Screen {
             }
             int textInset = searchInset();
             if (design.layout == Layout.BREEZE)
-                BreezeIconTextures.draw(g, "search", searchBox.x + 6, searchBox.y + (searchBox.h - 17) / 2, 17, design.muted);
+                SvgIconTextures.draw(g, "breeze", "search", searchBox.x + 6, searchBox.y + (searchBox.h - 17) / 2, 17, design.muted);
             else if (design.layout == Layout.LAVALAMP || design.layout == Layout.NEVERLOSE) {
                 int x = searchBox.x + 13, y = searchBox.y + searchBox.h / 2 - 1;
                 HudPrimitives.ring(g, x, y, 4, design.muted);
                 HudPrimitives.line(g, x + 3, y + 3, x + 7, y + 7, 1, design.muted);
             }
-            if (query.isBlank() && !search.isFocused())
+            if (design.layout != Layout.LAVALAMP && query.isBlank() && !search.isFocused())
                 left(g, SMALL, search.getMessage().getString(), searchBox.x + textInset, searchBox.y,
                         searchBox.w - textInset - 7, searchBox.h, design.muted);
         }
@@ -1150,12 +1174,12 @@ public final class ClickGui extends Screen {
                 int footerHeight = frame.h < 300 ? 14 : 23;
                 Glass.round(g, account.x, account.bottom() - footerHeight, account.w, footerHeight, 7, design.breeze.raised);
                 int size = frame.h < 300 ? 24 : 30;
-                BreezeIconTextures.draw(g, "profile", account.x + 6, account.y + 7, size, design.muted);
+                SvgIconTextures.draw(g, "breeze", "profile", account.x + 6, account.y + 7, size, design.muted);
                 left(g, SMALL, username, account.x + size + 10, account.y + 7, account.w - size - 13, 18, design.text);
             } else {
                 fill(g, account.x + 1, account.y, account.w - 2, 1, design.border);
                 HudPrimitives.ring(g, account.x + 14, account.y + 22, 11, 0xff284d7c);
-                BreezeIconTextures.draw(g, "profile", account.x + 7, account.y + 15, 14, design.accent);
+                SvgIconTextures.draw(g, "breeze", "profile", account.x + 7, account.y + 15, 14, design.accent);
                 left(g, SMALL, username, account.x + 32, account.y + 7, account.w - 34, 17, design.text);
                 left(g, COMPACT, "Vibe " + VERSION, account.x + 32, account.y + 23, account.w - 34, 12, design.muted);
             }
@@ -1293,6 +1317,7 @@ public final class ClickGui extends Screen {
     }
 
     @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        if (codexActive()) return codex.scroll(x, y, vertical) || super.mouseScrolled(x, y, horizontal, vertical);
         if (choosingTheme) return super.mouseScrolled(x, y, horizontal, vertical);
         if (modePopup != null) {
             modePopup.scroll(vertical);
@@ -1329,6 +1354,8 @@ public final class ClickGui extends Screen {
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (codexActive()) return super.mouseClicked(event, doubleClick) || codex.press(event, doubleClick)
+                || event.isLeftMouse() && codex.clickSetting(event.x(), event.y());
         double mx = event.x(), my = event.y();
         if (modePopup != null) {
             ModePopup popup = modePopup;
@@ -1413,6 +1440,7 @@ public final class ClickGui extends Screen {
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (codexActive()) return codex.drag(event) || super.mouseDragged(event, dx, dy);
         if (draggingScrollbar != null) {
             scrollTo(event.y());
             return true;
@@ -1457,6 +1485,7 @@ public final class ClickGui extends Screen {
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if (codexActive()) return codex.release(event) || super.mouseReleased(event);
         if (draggingScrollbar != null || resizeFrame) {
             draggingScrollbar = null;
             resizeFrame = false;
@@ -1490,6 +1519,7 @@ public final class ClickGui extends Screen {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
+        if (codexActive() && codex.keyPressed(event)) return true;
         boolean escape = event.key() == InputConstants.KEY_ESCAPE;
         if (bindCapture == null && (escape && (modePopup != null || expanded != null)
                 || InputConstants.getKey(event).equals(VibeFabric.moduleKey(VibeFabric.MODULES.clickGui)))) {

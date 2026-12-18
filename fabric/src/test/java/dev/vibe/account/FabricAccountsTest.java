@@ -32,4 +32,14 @@ public class FabricAccountsTest {
         reopened.remove(stored);
         assertSame(config, FabricAccounts.selectStartupProfile(directory, config));
     }
+
+    @Test public void backgroundImportAndOpenManagerMergeSavedProfiles() throws Exception {
+        var directory = temporary.getRoot().toPath();
+        var openManager = new FabricAccounts(directory);
+        var importer = new FabricAccounts(directory);
+        importer.addOffline("First");
+        openManager.addOffline("Second");
+        assertTrue(importer.refresh());
+        assertEquals(java.util.List.of("First", "Second"), importer.accounts().stream().map(Account::getName).toList());
+    }
 }

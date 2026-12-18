@@ -25,6 +25,8 @@ final class LegacyMenuFont {
     static final LegacyMenuFont BODY = new LegacyMenuFont(Font.PLAIN, 12);
     static final LegacyMenuFont SMALL = new LegacyMenuFont(Font.PLAIN, 10);
     static final LegacyMenuFont SMALL_BOLD = new LegacyMenuFont(Font.BOLD, 10);
+    static final LegacyMenuFont SMALL_ITALIC = new LegacyMenuFont(Font.ITALIC, 10);
+    static final LegacyMenuFont SMALL_BOLD_ITALIC = new LegacyMenuFont(Font.BOLD | Font.ITALIC, 10);
     static final LegacyMenuFont TINY = new LegacyMenuFont(Font.PLAIN, 8);
     static final LegacyMenuFont TINY_BOLD = new LegacyMenuFont(Font.BOLD, 8);
     static final LegacyMenuFont COMPACT = new LegacyMenuFont(Font.PLAIN, 9);

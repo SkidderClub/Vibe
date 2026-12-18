@@ -2,13 +2,16 @@ package dev.vibe.fabric.mixin;
 
 import com.mojang.blaze3d.platform.Window;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.vibe.fabric.screen.ContainerScale;
 import net.minecraft.client.MouseHandler;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
+import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -152,5 +155,16 @@ abstract class ContainerScaleMouseMixin {
     private boolean vibe$drag(Screen screen, MouseButtonEvent event, double dx, double dy, Operation<Boolean> vanilla) {
         float scale = ContainerScale.current(screen);
         return vanilla.call(screen, ContainerScale.mouse(event, scale), dx / scale, dy / scale);
+    }
+}
+
+@Mixin(GuiRenderer.class)
+abstract class ContainerItemAtlasMixin {
+    @ModifyExpressionValue(method = "getGuiScaleInvalidatingItemAtlasIfChanged", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/state/WindowRenderState;guiScale:I"))
+    private int vibe$scaledItemResolution(int guiScale) {
+        var screen = Minecraft.getInstance().gui.screen();
+        if (!(screen instanceof AbstractContainerScreen<?>)) return guiScale;
+        return (int)Math.ceil(guiScale * ContainerScale.current(screen));
     }
 }

@@ -104,13 +104,14 @@ public abstract class OverlaySettings {
     public static final class Containers extends OverlaySettings{
         public final MultiSelectSetting screens;
         public final ColorSetting slots,slotBorder;
-        public final BooleanSetting slotOutline,centerInventory;
+        public final BooleanSetting slotOutline,centerInventory,inventoryHighlight;
         public final NumberSetting inventoryScale;
         public Containers(Function<Setting<?>,Setting<?>> r){super(r,"Custom GUIs");
             screens=add(new MultiSelectSetting("Custom GUIs Screens",Arrays.asList("Inventory","Chests","Crafting","Furnaces","Dispensers","Hoppers","Brewing","Anvils","Enchanting","Trading","Beacons"),Arrays.asList("Inventory","Chests","Crafting","Furnaces","Dispensers","Hoppers","Brewing","Anvils","Enchanting","Trading","Beacons")));
             slots=color("Slot Background",0x24232D3B);slotBorder=color("Slot Border",0x404A657B);slotOutline=bool("Slot Outlines",true);
             centerInventory=bool("Center Inventory with Effects",true);
             inventoryScale=number("Inventory Scale",100,100,200,5);
+            inventoryHighlight=bool("Inventory Highlight",false);
         }
     }
     public static final class Health extends OverlaySettings {
