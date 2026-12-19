@@ -12,6 +12,30 @@ import net.minecraft.client.input.MouseButtonInfo;
 public final class AccountLoginSmoke {
     private AccountLoginSmoke() {}
 
+    public static void verifyDoubleClick(ClientGameTestContext context) {
+        context.runOnClient(c -> {
+            try {
+                var profiles = new dev.vibe.account.FabricAccounts(dev.vibe.account.FabricAccounts.directory());
+                profiles.addOffline("DoubleClickTest");
+            } catch (java.io.IOException error) { throw new AssertionError(error); }
+            c.gui.setScreen(new AccountsScreen(c.gui.screen()));
+            var screen = (AccountsScreen)c.gui.screen();
+            var row = button(screen, "DoubleClickTest");
+            var event = new MouseButtonEvent(row.getX() + row.getWidth() / 2.0, row.getY() + row.getHeight() / 2.0,
+                    new MouseButtonInfo(1, 0));
+            c.setLastInputType(net.minecraft.client.InputType.MOUSE);
+            screen.mouseClicked(event, false);
+            screen.mouseReleased(event);
+            if (c.getUser().getName().equals("DoubleClickTest")) throw new AssertionError("Single click signed in");
+            screen.mouseClicked(event, true);
+        });
+        context.waitFor(c -> c.getUser().getName().equals("DoubleClickTest"), 100);
+        context.waitTicks(4);
+        context.takeScreenshot("vibe-alt-double-click");
+        context.runOnClient(c -> c.gui.screen().onClose());
+        context.waitForScreen(VibeHome.class);
+    }
+
     public static void verify(ClientGameTestContext context) {
         context.runOnClient(c -> c.gui.setScreen(new AccountsScreen(c.gui.screen())));
         click(context, "Cookie folder");

@@ -151,6 +151,10 @@ public class PortedModulesTest {
         modules.world.scaffoldAndBlockIn.scaffold.enabled().set("On");
         modules.client.flagDetector.enabled().set("On");
         modules.client.flagTicks.set("45");
+        modules.client.disablerMode.set("Rewound," + dev.vibe.fabric.module.Disabler.CUBECRAFT + "," + dev.vibe.fabric.module.Disabler.CUBECRAFT_GUI);
+        modules.movement.fly.mode.set("Creative");
+        modules.movement.fly.creativeSpeed.set("0.23");
+        modules.targets.antiBot.set("No Movement,Smaller Player Size,Invalid Health");
         store.save(modules);
 
         var restored = new Modules();
@@ -162,6 +166,11 @@ public class PortedModulesTest {
         assertTrue(restored.world.scaffoldAndBlockIn.scaffold.active());
         assertTrue(restored.client.flagDetector.active());
         assertEquals(45, restored.client.flagTicks.number());
+        assertTrue(restored.client.disablerMode.multi());
+        assertEquals(modules.client.disablerMode.value(), restored.client.disablerMode.value());
+        assertEquals("Creative", restored.movement.fly.mode.value());
+        assertEquals(.23, restored.movement.fly.creativeSpeed.decimal(), 0);
+        assertEquals(modules.targets.antiBot.value(), restored.targets.antiBot.value());
     }
 
     @Test public void killauraAndAiAuraEnforceMutualExclusion() {

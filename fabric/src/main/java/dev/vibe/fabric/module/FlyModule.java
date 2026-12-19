@@ -8,14 +8,23 @@ import dev.vibe.fabric.rotation.MoveFix;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundPlayerAbilitiesPacket;
 import net.minecraft.world.phys.Vec3;
 
-/** Port of Legacy's FlyModule: Basic, GroundSpoof, Rewound, and legacy AAC modes. */
+/** Legacy flight modes and LiquidBounce's Creative flight, activated with native double jump.
+ * Creative adaptation copyright (c) 2015–2026 CCBlueX, GPL-3.0-or-later.
+ * See LICENSES/LIQUIDBOUNCE-CUBECRAFT-FLY.md. */
 public final class FlyModule {
     public final Option mode = Option.choice("Mode", "Basic",
-            "Basic", "GroundSpoof", "Rewound", "AAC1.9.10", "AAC3.0.5", "AAC3.1.6-Gomme", "AAC3.3.12", "AAC3.3.12-Glide", "AAC3.3.13");
-    public final Option horizontalSpeed = Option.decimal("Horizontal Speed", 0.8, 0.1, 3.0, 0.1);
-    public final Option verticalSpeed = Option.decimal("Vertical Speed", 0.35, 0.1, 2.0, 0.05);
+            "Basic", "Creative", "GroundSpoof", "Rewound", "AAC1.9.10", "AAC3.0.5", "AAC3.1.6-Gomme", "AAC3.3.12", "AAC3.3.12-Glide", "AAC3.3.13");
+    public final Option horizontalSpeed = Option.decimal("Horizontal Speed", 0.8, 0.1, 3.0, 0.1).when(() -> !creative());
+    public final Option verticalSpeed = Option.decimal("Vertical Speed", 0.35, 0.1, 2.0, 0.05).when(() -> !creative());
+    public final Option creativeSpeed = Option.decimal("Speed", .1, .1, 5, .01).when(this::creative);
+    public final Option creativeSprint = Option.toggle("Sprint Speed", true).when(this::creative);
+    public final Option creativeSprintSpeed = Option.decimal("Sprint Speed Value", .1, .1, 5, .01).when(() -> creative() && creativeSprint.on());
+    public final Option creativeMaxVelocity = Option.decimal("Max Velocity", 4, 1, 20, .1).when(this::creative);
+    public final Option creativeBypass = Option.toggle("Bypass Vanilla Check", true).when(this::creative);
     public final Option aacSpeed = Option.decimal("AAC1.9.10-Speed", 0.3, 0.0, 1.0, 0.01).when(() -> mode.value().equals("AAC1.9.10"));
     public final Option aacFast = Option.toggle("AAC3.0.5-Fast", true).when(() -> mode.value().equals("AAC3.0.5"));
     public final Option aacMotion = Option.decimal("AAC3.3.12-Motion", 10.0, 0.1, 10.0, 0.1).when(() -> mode.value().equals("AAC3.3.12"));
@@ -30,7 +39,8 @@ public final class FlyModule {
             .when(() -> mode.value().equals("Rewound") && rewoundTimer.on());
 
     public final Module module = Modules.toggle("Fly", "Movement", "Simple client flight", false,
-            mode, horizontalSpeed, verticalSpeed, aacSpeed, aacFast, aacMotion, aacMotion2,
+            mode, horizontalSpeed, verticalSpeed, creativeSpeed, creativeSprint, creativeSprintSpeed, creativeMaxVelocity, creativeBypass,
+            aacSpeed, aacFast, aacMotion, aacMotion2,
             rewoundSpeed, rewoundDamage, rewoundTimer, rewoundTimerSpeed, rewoundTimerTime);
 
     private boolean wasEnabled;
@@ -43,6 +53,59 @@ public final class FlyModule {
     private boolean aacWasDead;
     private long rewoundStartMs;
     private LocalPlayer owner;
+    private LocalPlayer creativeOwner;
+    private boolean originalMayFly, originalFlying;
+    private float originalFlyingSpeed;
+
+    private boolean creative() { return mode.value().equals("Creative"); }
+
+    /** Grants native flight permission before Minecraft evaluates its double-jump timer. */
+    public void beforeInput(LocalPlayer player) {
+        if (creativeOwner != null && (!module.active() || !creative() || creativeOwner != player || !player.isAlive())) restoreCreative();
+        if (!module.active() || !creative() || player == null || !player.isAlive()) return;
+        if (wasEnabled) onDisable(owner);
+        if (creativeOwner == null) {
+            creativeOwner = player;
+            originalMayFly = player.getAbilities().mayfly;
+            originalFlying = player.getAbilities().flying;
+            originalFlyingSpeed = player.getAbilities().getFlyingSpeed();
+        }
+        player.getAbilities().mayfly = true;
+        var client = Minecraft.getInstance();
+        player.getAbilities().setFlyingSpeed((float)(creativeSprint.on() && client.options.keySprint.isDown()
+                ? creativeSprintSpeed.decimal() : creativeSpeed.decimal()));
+    }
+
+    public void serverAbilities(LocalPlayer player, ClientboundPlayerAbilitiesPacket packet) {
+        if (player == null || creativeOwner != player) return;
+        originalMayFly = packet.canFly();
+        originalFlying = packet.isFlying();
+        originalFlyingSpeed = packet.getFlyingSpeed();
+        beforeInput(player);
+    }
+
+    private void restoreCreative() {
+        if (creativeOwner == null) return;
+        var abilities = creativeOwner.getAbilities();
+        abilities.mayfly = originalMayFly;
+        if (!originalMayFly) abilities.flying = originalFlying;
+        abilities.setFlyingSpeed(originalFlyingSpeed);
+        creativeOwner = null;
+    }
+
+    private boolean flyDown(LocalPlayer player) {
+        return module.active() && creative() && player == creativeOwner && player.getAbilities().flying && creativeBypass.on()
+                && player.tickCount % 40 == 0 && player.level().getBlockStates(player.getBoundingBox().move(0, -.55, 0)).allMatch(state -> state.isAir());
+    }
+
+    public Packet<?> outgoing(Minecraft client, Packet<?> packet) {
+        if (!(packet instanceof ServerboundMovePlayerPacket move) || !move.hasPosition() || client.player == null
+                || !client.isSameThread() || !flyDown(client.player)) return packet;
+        var p = client.player;
+        double x = move.getX(p.getX()), y = p.yo - .04, z = move.getZ(p.getZ());
+        return move.hasRotation() ? new ServerboundMovePlayerPacket.PosRot(x, y, z, move.getYRot(p.getYRot()), move.getXRot(p.getXRot()),
+                move.isOnGround(), move.horizontalCollision()) : new ServerboundMovePlayerPacket.Pos(x, y, z, move.isOnGround(), move.horizontalCollision());
+    }
 
     public float rewoundTimerProgress(LocalPlayer player) {
         if (!module.active() || player == null || owner != player || !mode.value().equals("Rewound") || !rewoundTimer.on()) return -1;
@@ -52,6 +115,15 @@ public final class FlyModule {
 
     public void tick(Minecraft client) {
         LocalPlayer p = client.player;
+        beforeInput(p);
+        if (module.active() && creative()) {
+            if (p == null || !p.isAlive() || !p.getAbilities().flying) return;
+            double maximum = creativeMaxVelocity.decimal();
+            if (p.getDeltaMovement().lengthSqr() > maximum * maximum) p.setDeltaMovement(p.getDeltaMovement().normalize().scale(maximum));
+            if (client.gui.screen() == null && flyDown(p)) p.connection.send(new ServerboundMovePlayerPacket.Pos(
+                    p.getX(), p.getY(), p.getZ(), p.onGround(), p.horizontalCollision));
+            return;
+        }
         if (!module.active()) {
             if (wasEnabled) onDisable(p);
             return;
@@ -197,6 +269,7 @@ public final class FlyModule {
     }
 
     public void onDisable(LocalPlayer p) {
+        restoreCreative();
         wasEnabled = false;
         VibeFabric.MODULES.world.clearTimerOverride("fly");
         LocalPlayer target = p != null ? p : owner;

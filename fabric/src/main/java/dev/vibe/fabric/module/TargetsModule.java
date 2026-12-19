@@ -4,6 +4,7 @@ import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import java.util.List;
+import java.util.IdentityHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -27,6 +28,24 @@ public final class TargetsModule {
     public final Option mobs = Option.toggle("Mobs", false);
     public final Option animals = Option.toggle("Animals", false);
     public final Option invisibles = Option.toggle("Invisibles", false);
+    public final Option antiBot = Option.multi("AntiBot",
+            List.of("No Movement", "Smaller Player Size", "Invalid Health", "Invalid Position", "Invalid Rotation"),
+            List.of("Invalid Health", "Invalid Position", "Invalid Rotation"));
+    private final IdentityHashMap<Player, Movement> movement = new IdentityHashMap<>();
+    private net.minecraft.client.multiplayer.ClientLevel observedWorld;
+
+    private static final class Movement {
+        net.minecraft.world.phys.Vec3 lastPosition;
+        boolean moved;
+
+        Movement(Player player) { lastPosition = player.position(); }
+
+        void observe(Player player) {
+            var position = player.position();
+            if (finite(position) && finite(lastPosition) && position.distanceToSqr(lastPosition) > 1e-8) moved = true;
+            lastPosition = position;
+        }
+    }
     public final Option ignoreTeammates = Option.toggle("Ignore Teammates", false);
     public final Option teammateDetection = Option.choice("Teammate Detection", "Scoreboard",
             "Auto", "Name Color", "Chestplate", "Scoreboard").when(ignoreTeammates::on);
@@ -53,7 +72,7 @@ public final class TargetsModule {
     public final Option pos2Z = Option.number("Pos2 Z", 0, -30000000, 30000000, 1).when(targetArea::on);
 
     public final Module module = new Module("Targets", "Combat", "Choose which entities combat and ESP use", null,
-            List.of(players, mobs, animals, invisibles, ignoreTeammates, teammateDetection, shield, simulateHealth,
+            List.of(players, mobs, animals, invisibles, antiBot, ignoreTeammates, teammateDetection, shield, simulateHealth,
                     targetArea, displayTargetArea, invertArea, pos1X, pos1Y, pos1Z, pos2X, pos2Y, pos2Z));
 
     public void setCorner(int corner, BlockPos pos) {
@@ -106,6 +125,7 @@ public final class TargetsModule {
         if (!invisibles.on() && entity.isInvisible()) return false;
         if (entity instanceof Player other) {
             if (!players.on()) return false;
+            if (isBot(other)) return false;
             if (!VibeFabric.MODULES.friends.shouldAttack(other)) return false;
             return !ignoreTeammates.on() || !isTeammate(other);
         }
@@ -116,9 +136,50 @@ public final class TargetsModule {
     public boolean canVisualize(LivingEntity entity) {
         if (entity == null || !entity.isAlive() || entity.isRemoved()) return false;
         if (!invisibles.on() && entity.isInvisible()) return false;
-        if (entity instanceof Player) return players.on();
+        if (entity instanceof Player player) return players.on() && (player == Minecraft.getInstance().player || !isBot(player));
         if (entity instanceof Enemy) return mobs.on();
         return entity instanceof Animal && animals.on();
+    }
+
+    public void tick(Minecraft client) {
+        if (observedWorld != client.level) {
+            movement.clear();
+            observedWorld = client.level;
+        }
+        if (client.level == null || !antiBot.selected("No Movement")) {
+            movement.clear();
+            return;
+        }
+        movement.keySet().removeIf(player -> player.isRemoved() || client.level.getEntity(player.getId()) != player);
+        for (Player player : client.level.players()) if (player != client.player)
+            movement.computeIfAbsent(player, Movement::new).observe(player);
+    }
+
+    public boolean isBot(Player player) {
+        if (player == null || player == Minecraft.getInstance().player) return false;
+        if (antiBot.selected("Invalid Health") && (!Float.isFinite(player.getHealth()) || !Float.isFinite(player.getMaxHealth())
+                || !Float.isFinite(player.getAbsorptionAmount()) || player.getMaxHealth() <= 0 || player.getHealth() < 0
+                || player.getHealth() > player.getMaxHealth() + .001f || player.getAbsorptionAmount() < 0)) return true;
+        var box = player.getBoundingBox();
+        if (antiBot.selected("Invalid Position") && (!finite(player.position()) || !finite(player.getDeltaMovement())
+                || !Double.isFinite(box.minX) || !Double.isFinite(box.maxX) || !Double.isFinite(box.minY) || !Double.isFinite(box.maxY)
+                || !Double.isFinite(box.minZ) || !Double.isFinite(box.maxZ) || box.getXsize() <= 0 || box.getYsize() <= 0 || box.getZsize() <= 0
+                || !Float.isFinite(player.getScale()) || player.getScale() <= 0)) return true;
+        if (antiBot.selected("Invalid Rotation") && (!Float.isFinite(player.getYRot()) || !Float.isFinite(player.getXRot())
+                || Math.abs(player.getXRot()) > 90.001f)) return true;
+        // Scale is independent of crouching, swimming, and other legitimate pose changes.
+        if (antiBot.selected("Smaller Player Size") && player.getScale() < 1 - 1e-5f) return true;
+        if (antiBot.selected("No Movement")) {
+            if (observedWorld != Minecraft.getInstance().level) tick(Minecraft.getInstance());
+            Movement state = movement.computeIfAbsent(player, Movement::new);
+            state.observe(player);
+            return !state.moved;
+        }
+        return false;
+    }
+
+    private static boolean finite(net.minecraft.world.phys.Vec3 position) {
+        return Double.isFinite(position.x) && Double.isFinite(position.y) && Double.isFinite(position.z);
     }
 
     public boolean isTeammate(Player other) {

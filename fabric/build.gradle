@@ -179,7 +179,7 @@ processResources {
 
 jar {
     from('../LICENSE')
-    from('../LICENSES') { include 'OFL-1.1.txt', 'GOTHAJ-SCAFFOLD.md', 'SCHIZOID.md', 'webgl-noise-MIT.txt'; into 'LICENSES' }
+    from('../LICENSES') { include 'OFL-1.1.txt', 'GOTHAJ-SCAFFOLD.md', 'SCHIZOID.md', 'webgl-noise-MIT.txt', 'LIQUIDBOUNCE-CUBECRAFT-FLY.md', 'GPL-3.0.txt'; into 'LICENSES' }
 }
 
 fabricApi {
@@ -199,6 +199,12 @@ tasks.named('processGametestResources') {
 // Run the focused single-player and GUI regression checks on their own.
 if (project.hasProperty('serverUiSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.serverUiSmoke=true') }
+}
+if (project.hasProperty('flagMenusSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.flagMenusSmoke=true') }
+}
+if (project.hasProperty('flightTargetsSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.flightTargetsSmoke=true') }
 }
 if (project.hasProperty('tokenLoginSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.tokenLoginSmoke=true') }

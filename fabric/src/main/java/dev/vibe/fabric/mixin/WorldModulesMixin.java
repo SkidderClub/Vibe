@@ -84,6 +84,7 @@ final class WorldModulesMixin {
         private void vibe$clearInactiveClicker(CallbackInfo ci) {
             var client = (Minecraft)(Object)this;
             var clicker = VibeFabric.MODULES.combat.leftClicker;
+            clicker.observeSession(client);
             if (client.gui.screen() != null || client.player == null) {
                 VibeFabric.MODULES.combat.shieldBreaker.tick(client);
                 VibeFabric.MODULES.world.autoToolAndWater.tickAutoTool(client);

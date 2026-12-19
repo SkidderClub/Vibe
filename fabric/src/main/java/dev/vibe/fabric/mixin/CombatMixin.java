@@ -60,6 +60,7 @@ final class CombatMixin {
                 vanilla.call(packet);
                 return;
             }
+            VibeFabric.MODULES.client.flagMonitor.motion(client, packet.id(), packet.movement());
             ClientboundSetEntityMotionPacket filtered = VibeFabric.MODULES.combat.reachAndVelocity.filterVelocity(client, packet);
             if (filtered != null) vanilla.call(filtered);
         }

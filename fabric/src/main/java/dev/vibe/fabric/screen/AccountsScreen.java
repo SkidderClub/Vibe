@@ -25,6 +25,7 @@ import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.network.chat.Component;
 
@@ -39,6 +40,8 @@ public final class AccountsScreen extends Screen {
 
     private FabricAccounts profiles;
     private Account selected;
+    private Account lastClickedAccount;
+    private long lastAccountClick;
     private EditBox name;
     private MinecraftToken accessToken;
     private MicrosoftRefreshToken refreshToken;
@@ -68,6 +71,7 @@ public final class AccountsScreen extends Screen {
 
     @Override protected void init() {
         rows.clear();
+        lastClickedAccount = null;
         name = null;
         tokenSubmit = null;
 
@@ -427,10 +431,33 @@ public final class AccountsScreen extends Screen {
         if (profiles != null && loginTask == null && page == Page.ACCOUNTS && mouseY >= listY
                 && mouseY < listY + visibleRows() * rowHeight && mouseX >= left && mouseX <= left + listWidth) {
             first -= (int)Math.signum(vertical);
+            lastClickedAccount = null;
             refreshRows();
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
+    }
+
+    @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (profiles != null && loginTask == null && page == Page.ACCOUNTS && event.buttonInfo().isLeftMouse()) {
+            var accounts = filtered();
+            for (int i = 0; i < rows.size() && first + i < accounts.size(); i++) {
+                if (!rows.get(i).isMouseOver(event.x(), event.y())) continue;
+                var account = accounts.get(first + i);
+                long now = System.nanoTime();
+                if (account.sameIdentity(lastClickedAccount) && (doubleClick || now - lastAccountClick <= 500_000_000L)) {
+                    selected = account;
+                    lastClickedAccount = null;
+                    choose(account);
+                    return true;
+                }
+                lastClickedAccount = account;
+                lastAccountClick = now;
+                return super.mouseClicked(event, doubleClick);
+            }
+        }
+        lastClickedAccount = null;
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor graphics) {

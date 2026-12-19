@@ -3,6 +3,13 @@
 The LiquidBounce AutoDodge planner and trajectory adaptation is documented in
 [LIQUIDBOUNCE-AUTODODGE.md](LIQUIDBOUNCE-AUTODODGE.md).
 
+LeftClicker's `AttackCooldown` and `ClickerCriticals` use the behavior of
+[CombatManager.kt](https://github.com/CCBlueX/LiquidBounce/blob/9ccc025e4c2c152788641ed8c4dfa037340c42f4/src/main/kotlin/net/ccbluex/liquidbounce/utils/combat/CombatManager.kt)
+and [CriticalsJump.kt](https://github.com/CCBlueX/LiquidBounce/blob/9ccc025e4c2c152788641ed8c4dfa037340c42f4/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/criticals/modes/CriticalsJump.kt)
+as a reference. Copyright 2015–2026 CCBlueX and contributors, GPL-3.0-or-later.
+Vibe uses its existing server tick estimate, counts completed ticks conservatively,
+and predicts landings using Minecraft's collision boxes.
+
 TargetHUD layout and artwork ports from ThunderHack Recode and LiquidBounce,
 and the NightX Item Physics transform reference, are documented in
 [TARGET-HUD-PORTS.md](TARGET-HUD-PORTS.md).

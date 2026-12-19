@@ -21,7 +21,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class ServerCameraMixin {
     @Inject(method = "handleSetTime", at = @At("RETURN"))
     private void vibe$serverTime(ClientboundSetTimePacket packet, CallbackInfo ci) {
-        ServerTickRate.observe(this, packet.gameTime(), System.nanoTime() / 1_000_000L);
+        var level = Minecraft.getInstance().level;
+        if (level != null) {
+            ServerTickRate.observe(this, packet.gameTime(), System.nanoTime() / 1_000_000L,
+                    level.tickRateManager().tickrate());
+        }
     }
     @Inject(method = "setTitleText", at = @At("HEAD"))
     private void vibe$phaseTitle(ClientboundSetTitleTextPacket packet, CallbackInfo ci) {

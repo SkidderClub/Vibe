@@ -33,7 +33,7 @@ abstract class TargetHudAttackMixin {
         var client = Minecraft.getInstance();
         if (player != client.player || player.isSpectator()) return;
         if (entity instanceof Player other) VibeFabric.MODULES.targets.simulation.attack(player, other);
-        VibeFabric.MODULES.combat.leftClicker.recordAttack(client);
+        VibeFabric.MODULES.combat.leftClicker.recordAttack(client, entity);
         if (entity instanceof Player target) VibeFabric.HUD.recordAttack(client, target);
         if (entity instanceof net.minecraft.world.entity.LivingEntity living) VibeFabric.VISUAL_FEEDBACK.attack(living);
     }

@@ -25,8 +25,6 @@ final class LegacyMenuFont {
     static final LegacyMenuFont BODY = new LegacyMenuFont(Font.PLAIN, 12);
     static final LegacyMenuFont SMALL = new LegacyMenuFont(Font.PLAIN, 10);
     static final LegacyMenuFont SMALL_BOLD = new LegacyMenuFont(Font.BOLD, 10);
-    static final LegacyMenuFont SMALL_ITALIC = new LegacyMenuFont(Font.ITALIC, 10);
-    static final LegacyMenuFont SMALL_BOLD_ITALIC = new LegacyMenuFont(Font.BOLD | Font.ITALIC, 10);
     static final LegacyMenuFont TINY = new LegacyMenuFont(Font.PLAIN, 8);
     static final LegacyMenuFont TINY_BOLD = new LegacyMenuFont(Font.BOLD, 8);
     static final LegacyMenuFont COMPACT = new LegacyMenuFont(Font.PLAIN, 9);
@@ -34,6 +32,11 @@ final class LegacyMenuFont {
     static final LegacyMenuFont BOLD = new LegacyMenuFont(Font.BOLD, 12);
     static final LegacyMenuFont LARGE_BOLD = new LegacyMenuFont(Font.BOLD, 16);
     static final LegacyMenuFont TITLE = new LegacyMenuFont(Font.BOLD, 18);
+    // A readable medium-weight face for compact server information at every GUI scale.
+    static final LegacyMenuFont SERVER = asset("codex/Inter-SemiBold.ttf", 10);
+    static final LegacyMenuFont SERVER_BOLD = new LegacyMenuFont(SERVER.font.deriveFont(Font.BOLD), 10);
+    static final LegacyMenuFont SERVER_ITALIC = new LegacyMenuFont(SERVER.font.deriveFont(Font.ITALIC), 10);
+    static final LegacyMenuFont SERVER_BOLD_ITALIC = new LegacyMenuFont(SERVER.font.deriveFont(Font.BOLD | Font.ITALIC), 10);
     private static final FontRenderContext CONTEXT = new FontRenderContext(null, true, true);
     private final Font font;
     private final int size;

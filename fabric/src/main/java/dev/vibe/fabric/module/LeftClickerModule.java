@@ -2,15 +2,29 @@ package dev.vibe.fabric.module;
 
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.mixin.AttackInputAccess;
+import dev.vibe.fabric.mixin.AttackStrengthAccess;
+import dev.vibe.fabric.mixin.HotbarControllerMixin;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
+import dev.vibe.hud.ServerTickRate;
 import dev.vibe.input.ClickDeadline;
 import java.util.List;
 import java.util.Random;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ServerboundAttackPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
+import net.minecraft.network.protocol.game.ServerboundPunchPacket;
+import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 
@@ -21,18 +35,14 @@ public final class LeftClickerModule {
     public final Option cooldownMode = Option.choice("Cooldown Mode", "Basic", "Basic", "Advanced").when(() -> !cpsMode());
     public final Option notBlocking = Option.toggle("Not While Blocking", true);
     public final Option critical = Option.choice("Wait For Critical", "None", "None", "Always", "Smart").when(() -> !cpsMode());
-    public final Option criticalChance = Option.number("Wait For Critical Chance", 100, 0, 100, 1)
-            .when(() -> advanced() && !critical.value().equals("None"));
-    public final Option stationaryCritical = Option.toggle("Stationary Crits 100%", true)
-            .when(() -> advanced() && critical.value().equals("Smart"));
     public final Option reachMedian = Option.decimal("HitReach Median", 3, 0, 6, .01).when(this::advanced);
     public final Option reachVariance = Option.decimal("HitReach Variance", .01, 0, 2, .001).when(this::advanced);
-    public final Option cooldownMedian = Option.decimal("Cooldown Median", 1, .6, 1.2, .01).when(this::advanced);
+    public final Option cooldownMedian = Option.decimal("Cooldown Median", 1, 1, 1.2, .01).when(this::advanced);
     public final Option cooldownVariance = Option.decimal("Cooldown Variance", .001, 0, .1, .001).when(this::advanced);
     public final Option delayMedian = Option.number("Delay Median (ms)", 30, 0, 1500, 1).when(this::advanced);
     public final Option delayVariance = Option.number("Delay Variance (ms²)", 100, 0, 40000, 1).when(this::advanced);
     public final Option smartFail = Option.toggle("SmartFail", false).when(this::advanced);
-    public final Option cooldown = Option.range("Cooldown Min/Max", 1, 1, .6, 1.2, .01).when(() -> !cpsMode() && !advanced());
+    public final Option cooldown = Option.range("Cooldown Min/Max", 1, 1, 1, 1.2, .01).when(() -> !cpsMode() && !advanced());
     public final Option cooldownFirstHit = Option.toggle("Force First Hit In Cooldown Mode", false).when(() -> !cpsMode());
     public final Option requireHold = Option.toggle("Hold To Click", true);
     public final Option triggerMode = Option.toggle("Trigger Mode", false);
@@ -57,15 +67,21 @@ public final class LeftClickerModule {
 
     public final Module module = Modules.toggle("LeftClicker", "Combat", "Assist attacks using CPS or attack cooldown timing.", false,
             mode, cps, cooldownMode, cooldown, reachMedian, reachVariance, cooldownMedian, cooldownVariance,
-            delayMedian, delayVariance, smartFail, critical, criticalChance, stationaryCritical, cooldownFirstHit, notBlocking, requireHold, triggerMode, limitItems, itemWhitelist, breakBlocks, breakBlocksDelay,
+            delayMedian, delayVariance, smartFail, critical, cooldownFirstHit, notBlocking, requireHold, triggerMode, limitItems, itemWhitelist, breakBlocks, breakBlocksDelay,
             breakBlocksWhitelist, blockBreakItems, randomize, randomization, jitter, jitterAmount, forceFirstHit);
 
     private final Random random = new Random();
     private final ClickDeadline schedule = new ClickDeadline();
+    private final AttackCooldown attackCooldown = new AttackCooldown();
     private long nextDrift;
     private double driftingCps;
     private Entity lastForceTarget;
-    private net.minecraft.client.player.LocalPlayer lastPlayer;
+    private Entity lastCooldownTarget;
+    private LocalPlayer lastPlayer;
+    private LocalPlayer clockPlayer;
+    private ClientPacketListener clockConnection;
+    private LocalPlayer releaseSprint;
+    private boolean sentSprint;
     private int lastAttackTick = Integer.MIN_VALUE;
     private double threshold = Double.NaN;
     private BlockPos mining;
@@ -74,8 +90,7 @@ public final class LeftClickerModule {
     private double clickRange;
     private long reachRetryAt;
     private long readyAt;
-    private Entity sampleTarget;
-    private boolean waitForCrit, sampledAdvanced, missed;
+    private boolean sampledAdvanced, missed;
     private boolean advanced() { return !cpsMode() && cooldownMode.value().equals("Advanced"); }
 
     double normal(double median, double variance, double min, double max) {
@@ -85,9 +100,8 @@ public final class LeftClickerModule {
     private void sampleClick(long now) {
         sampledAdvanced = advanced();
         if (sampledAdvanced) sampleReach(now);
-        threshold = sampledAdvanced ? normal(cooldownMedian.decimal(), cooldownVariance.decimal(), .6, 1.2)
+        threshold = sampledAdvanced ? normal(cooldownMedian.decimal(), cooldownVariance.decimal(), 1, 1.2)
                 : cooldown.lower() + random.nextDouble() * (cooldown.upper() - cooldown.lower());
-        waitForCrit = !sampledAdvanced || random.nextInt(100) < criticalChance.number();
     }
 
     private void sampleReach(long now) {
@@ -102,34 +116,64 @@ public final class LeftClickerModule {
         return distance <= clickRange;
     }
 
-    boolean criticalWaitSelected(boolean movementPressed) {
-        return !critical.value().equals("None") && (waitForCrit || advanced() && critical.value().equals("Smart")
-                && stationaryCritical.on() && !movementPressed);
-    }
-
-    private boolean waiting(Minecraft client) {
-        var keys = client.options;
-        boolean movementPressed = keys.keyUp.isDown() || keys.keyDown.isDown() || keys.keyLeft.isDown() || keys.keyRight.isDown();
-        if (!criticalWaitSelected(movementPressed)) return false;
-        var p = client.player;
-        boolean eligible = !p.isInWater() && !p.onClimbable() && !p.isPassenger()
-                && !p.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS);
-        if (eligible && !p.onGround() && p.fallDistance > 0 && !p.isSprinting()
-                && p.getAttackStrengthScale(0) > .9f) return false;
-        return critical.value().equals("Always") || eligible && !p.onGround() && p.getDeltaMovement().y > 0;
-    }
-
     private boolean cpsMode() { return mode.value().equals("CPS"); }
 
-    public void recordAttack(Minecraft client) {
+    public void recordAttack(Minecraft client, Entity target) {
         if (!module.active() || client.player == null) return;
         if (lastPlayer != client.player) readyAt = 0;
         if (advanced()) readyAt = System.nanoTime() / 1_000_000L
                 + Math.round(normal(delayMedian.number(), delayVariance.number(), 0, 1500));
         threshold = Double.NaN;
         lastForceTarget = client.hitResult instanceof EntityHitResult hit ? hit.getEntity() : null;
+        lastCooldownTarget = target;
         lastPlayer = client.player;
         lastAttackTick = client.player.tickCount;
+    }
+
+    public void outgoing(Minecraft client, ClientPacketListener connection, Packet<?> packet) {
+        if (!client.isSameThread() || client.player == null || connection != client.getConnection()) return;
+        if (packet instanceof ServerboundAttackPacket || packet instanceof ServerboundPunchPacket
+                || packet instanceof ServerboundSetCarriedItemPacket) {
+            long now = millis();
+            observeSession(client, now);
+            attackCooldown.reset(now);
+        } else if (packet instanceof ServerboundPlayerCommandPacket command && command.getId() == client.player.getId()) {
+            observeSession(client, millis());
+            switch (command.getAction()) {
+                case START_SPRINTING -> sentSprint = true;
+                case STOP_SPRINTING -> sentSprint = false;
+                default -> { }
+            }
+        }
+    }
+
+    public void resetCooldown(Minecraft client) {
+        resetCooldown(client, millis());
+    }
+
+    private void resetCooldown(Minecraft client, long now) {
+        clockPlayer = client.player;
+        clockConnection = client.getConnection();
+        attackCooldown.reset(now);
+        readyAt = 0;
+        lastCooldownTarget = null;
+        sentSprint = false;
+        resetInput();
+    }
+
+    public void observeSession(Minecraft client) {
+        observeSession(client, millis());
+    }
+
+    private void observeSession(Minecraft client, long now) {
+        if (client.player == clockPlayer && client.getConnection() == clockConnection) return;
+        resetCooldown(client, now);
+    }
+
+    public void beforeSendSprint(LocalPlayer player) {
+        if (releaseSprint != player) return;
+        releaseSprint = null;
+        if (module.active() && !cpsMode()) player.setSprinting(false);
     }
 
     public void resetInput() {
@@ -137,7 +181,7 @@ public final class LeftClickerModule {
         lastForceTarget = null;
         threshold = Double.NaN;
         mining = null;
-        sampleTarget = null;
+        releaseSprint = null;
         missed = false;
     }
 
@@ -170,6 +214,7 @@ public final class LeftClickerModule {
     }
 
     public void tick(Minecraft client) {
+        releaseSprint = null;
         if (!canAssist(client) || requireHold.on() && !client.options.keyAttack.isDown()) {
             resetInput();
             return;
@@ -178,7 +223,6 @@ public final class LeftClickerModule {
         if (client.hitResult != null && client.hitResult.getType() == HitResult.Type.BLOCK) {
             schedule.reset();
             lastForceTarget = null;
-            threshold = Double.NaN;
             return;
         }
         Entity pointed = client.hitResult instanceof EntityHitResult ehr ? ehr.getEntity() : null;
@@ -186,22 +230,18 @@ public final class LeftClickerModule {
             schedule.reset();
             return;
         }
-        if (sampleTarget != pointed) {
-            sampleTarget = pointed;
-            threshold = Double.NaN;
-        }
         var targets = VibeFabric.MODULES.targets;
-        long now = System.nanoTime() / 1_000_000L;
-        if (advanced() && smartFail.on() && client.hitResult != null
-                && client.hitResult.getType() == HitResult.Type.MISS && !missed
-                && !VibeFabric.MODULES.combat.shieldBreaker.busy()) {
-            if (Double.isNaN(threshold)) sampleClick(now);
-            tryEarlySwing(client);
-        }
         if (pointed != null) missed = false;
-        if (targets.waitForShield(pointed) || VibeFabric.MODULES.combat.shieldBreaker.busy()
-                || triggerMode.on() && (!(pointed instanceof net.minecraft.world.entity.LivingEntity living)
-                || !targets.canTarget(living))) {
+        if (targets.waitForShield(pointed) || VibeFabric.MODULES.combat.shieldBreaker.busy()) {
+            lastForceTarget = null;
+            schedule.reset();
+            return;
+        }
+        if (!cpsMode()) {
+            tickCooldown(client, pointed);
+            return;
+        }
+        if (triggerMode.on() && (!(pointed instanceof LivingEntity living) || !targets.canTarget(living))) {
             lastForceTarget = null;
             schedule.reset();
             return;
@@ -211,33 +251,16 @@ public final class LeftClickerModule {
             return;
         }
         boolean entered = pointed != null && pointed != lastForceTarget;
-        if (pointed == null || cpsMode()) lastForceTarget = pointed;
-        if (client.player == lastPlayer && client.player.tickCount == lastAttackTick) {
-            if (!cpsMode()) threshold = Double.NaN;
-            return;
-        }
-        boolean click;
-        if (cpsMode()) {
-            threshold = Double.NaN;
-            if (forceFirstHit.on() && entered) schedule.reset();
-            click = schedule.poll(now, () -> delay(now)) > 0;
-        } else {
-            schedule.reset();
-            if (pointed == null && (client.hitResult == null || client.getCameraEntity() != client.player)) return;
-            if (Double.isNaN(threshold) || sampledAdvanced != advanced()) sampleClick(now);
-            if (advanced() && (client.player == lastPlayer && now < readyAt
-                    || pointed != null && !withinSampledReach(CombatSupport.distanceToBox(client.player, pointed), now))) return;
-            if (waiting(client) || client.player.isHandsBusy()
-                    || client.player.cannotAttackWithItem(client.player.getMainHandItem(), 0)) return;
-            lastForceTarget = pointed;
-            click = CombatSupport.attackChargeReady(client.player, threshold) || entered && cooldownFirstHit.on();
-        }
-        if (!click) return;
+        lastForceTarget = pointed;
+        threshold = Double.NaN;
+        if (client.player == lastPlayer && client.player.tickCount == lastAttackTick) return;
+        if (forceFirstHit.on() && entered) schedule.reset();
+        long now = millis();
+        if (schedule.poll(now, () -> delay(now)) <= 0) return;
         client.missTime = 0;
         ((AttackInputAccess)client).vibe$startAttack();
         dev.vibe.input.ClickStats.recordLeft();
-        threshold = Double.NaN;
-        if (cpsMode() && jitter.on()) {
+        if (jitter.on()) {
             float amt = (float) jitterAmount.decimal();
             client.player.setYRot(client.player.getYRot() + (random.nextFloat() - 0.5f) * amt * 2f);
             float pitch = client.player.getXRot() + (random.nextFloat() - 0.5f) * amt;
@@ -245,13 +268,91 @@ public final class LeftClickerModule {
         }
     }
 
-    private void tryEarlySwing(Minecraft client) {
+    private void tickCooldown(Minecraft client, Entity pointed) {
+        schedule.reset();
         var p = client.player;
-        if (p.getAttackStrengthScale(0) < 1 || waiting(client) || System.nanoTime() / 1_000_000L < readyAt) return;
+        if (client.getCameraEntity() != p || client.missTime > 0 || p.isHandsBusy() || client.gameMode.isDestroying()
+                || client.level.tickRateManager().isFrozen()) return;
+        if (p == lastPlayer && p.tickCount == lastAttackTick) return;
+        if (pointed != null) {
+            if (triggerMode.on() && (!(pointed instanceof LivingEntity living)
+                    || !VibeFabric.MODULES.targets.canTarget(living))) return;
+            if (!CombatSupport.hasCurrentAttackTarget(client, pointed)) return;
+        } else if (!advanced() || !smartFail.on() || missed || client.hitResult == null
+                || client.hitResult.getType() != HitResult.Type.MISS) return;
+
+        observeSession(client);
+        // A hotbar key can change the slot earlier in this same tick. Flush it before deciding
+        // charge so the attack can't immediately follow a previously unsent slot change.
+        ((HotbarControllerMixin)client.gameMode).vibe$syncSelectedSlot();
+        long now = millis();
+        if (advanced() && now < readyAt) return;
+        if (Double.isNaN(threshold) || sampledAdvanced != advanced()) sampleClick(now);
+        if (advanced() && pointed != null
+                && !withinSampledReach(CombatSupport.distanceToBox(p, pointed), now)) return;
+
+        double tps = serverRate(client, now);
+        double delay = weaponDelay(client);
+        if (!Double.isFinite(delay) || delay <= 0) return;
+        double required = pointed != null && pointed != lastCooldownTarget && cooldownFirstHit.on() ? 1 : threshold;
+        double wait = attackCooldown.millisUntilReady(now, tps, delay, required);
+        String criticalMode = critical.value();
+        if (pointed instanceof LivingEntity && !criticalMode.equals("None") && (p.isSprinting() || sentSprint)
+                && !p.onGround() && (p.fallDistance > 0 || p.getDeltaMovement().y < 0)
+                && wait <= client.level.tickRateManager().millisecondsPerTick() && ClickerCriticals.eligible(p)) {
+            // Let vanilla send the sprint update before the next attack.
+            releaseSprint = p;
+            return;
+        }
+        if (!attackCooldown.ready(now, tps, delay, required)) return;
+        if (((AttackStrengthAccess)p).vibe$attackTicks() + .5 < delay) return;
+
+        if (pointed == null) {
+            if (tryEarlySwing(client)) missed = true;
+            return;
+        }
+
+        if (pointed instanceof LivingEntity && !criticalMode.equals("None")) {
+            double charge = attackCooldown.progress(now, tps, delay);
+            if (ClickerCriticals.waiting(client, criticalMode, charge, wait)) return;
+        } else if (criticalMode.equals("Always")) {
+            return;
+        }
+        var weapon = p.getInventory().getItem(HotbarSwitches.selectedSlot(client));
+        if (p.cannotAttackWithItem(weapon, 0)) return;
+        ((AttackInputAccess)client).vibe$startAttack();
+        dev.vibe.input.ClickStats.recordLeft();
+    }
+
+    private static double serverRate(Minecraft client, long now) {
+        double nominal = client.level.tickRateManager().tickrate();
+        double measured = ServerTickRate.value(client.getConnection(), now);
+        return Double.isFinite(measured) ? Math.min(nominal, measured) : nominal;
+    }
+
+    private static double weaponDelay(Minecraft client) {
+        var p = client.player;
+        int slot = HotbarSwitches.selectedSlot(client);
+        if (slot == p.getInventory().getSelectedSlot()) return p.getCurrentItemAttackStrengthDelay();
+        var current = p.getAttribute(Attributes.ATTACK_SPEED);
+        if (current == null) return p.getCurrentItemAttackStrengthDelay();
+        var simulated = new AttributeInstance(Attributes.ATTACK_SPEED, ignored -> { });
+        simulated.replaceFrom(current);
+        p.getMainHandItem().forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+            if (attribute.equals(Attributes.ATTACK_SPEED)) simulated.removeModifier(modifier.id());
+        });
+        p.getInventory().getItem(slot).forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+            if (attribute.equals(Attributes.ATTACK_SPEED)) simulated.addOrUpdateTransientModifier(modifier);
+        });
+        return 20 / simulated.getValue();
+    }
+
+    private boolean tryEarlySwing(Minecraft client) {
+        var p = client.player;
         var eyes = p.getEyePosition();
         double reach = p.entityInteractionRange();
         var end = eyes.add(p.getLookAngle().scale(6));
-        for (var e : client.level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+        for (var e : client.level.getEntitiesOfClass(LivingEntity.class,
                 new net.minecraft.world.phys.AABB(eyes, end).inflate(1))) {
             if (!VibeFabric.MODULES.targets.canTarget(e) || VibeFabric.MODULES.targets.waitForShield(e)
                     || e.getBoundingBox().clip(eyes, end).isEmpty() || !p.hasLineOfSight(e)) continue;
@@ -260,12 +361,14 @@ public final class LeftClickerModule {
             double closing = p.getDeltaMovement().subtract(velocity).dot(axis);
             double gap = CombatSupport.distanceToBox(p, e) - reach;
             if (velocity.dot(axis) < -.01 || gap <= .25 + Math.max(.1, closing) * p.getCurrentItemAttackStrengthDelay()) continue;
-            // A vanilla miss can swing only. Never substitute a distant entity into the hit result.
+            // A miss still sends a punch. The outgoing hook starts a full recharge before the next hit.
             ((AttackInputAccess)client).vibe$startAttack();
-            missed = true;
-            return;
+            return true;
         }
+        return false;
     }
+
+    private static long millis() { return System.nanoTime() / 1_000_000L; }
 
     private long delay(long now) {
         double minimum = cps.lower(), maximum = cps.upper();

@@ -2,6 +2,7 @@ package dev.vibe.fabric.module;
 
 import com.mojang.authlib.GameProfile;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.mixin.AttackStrengthAccess;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.util.List;
@@ -17,8 +18,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 
 /** Exercises cooldown attacks against a server-side player in a LAN-published world. */
 public final class MultiplayerCooldownSmoke {
@@ -55,6 +58,7 @@ public final class MultiplayerCooldownSmoke {
                 player.gameMode.changeGameModeForPlayer(GameType.SURVIVAL);
                 player.setPos(30.5, -60, 32.5);
                 player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+                player.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
                 player.setHealth(1000);
                 s.getPlayerList().broadcastAll(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(player)));
                 s.overworld().addNewPlayer(player);
@@ -74,7 +78,6 @@ public final class MultiplayerCooldownSmoke {
                     left.cooldownVariance.set("0.016");
                     left.delayMedian.set("6");
                     left.critical.set("Smart");
-                    left.criticalChance.set("56");
                     left.requireHold.set("Off");
                     left.triggerMode.set("On");
                     left.module.enabled().set("On");
@@ -84,6 +87,57 @@ public final class MultiplayerCooldownSmoke {
                 VibeFabric.LOGGER.info("Multiplayer LeftClicker {} cooldown reduced the target's server-side health", mode);
                 context.waitTicks(12);
             }
+            server.runCommand("item replace entity @a weapon.mainhand with minecraft:diamond_sword");
+            server.runCommand("tp @a 30.5 -60 27.1 0 0");
+            context.waitFor(c -> c.player.getZ() < 28 && c.player.getMainHandItem().is(Items.DIAMOND_SWORD)
+                    && c.hitResult != null && c.hitResult.getType() == HitResult.Type.MISS
+                    && c.player.getAttackStrengthScale(0) >= 1, 120);
+            float beforeMiss = server.computeOnServer(s -> dummy.getHealth());
+            context.runOnClient(c -> {
+                var left = VibeFabric.MODULES.combat.leftClicker;
+                left.cooldownMode.set("Advanced");
+                left.cooldownMedian.set("1");
+                left.cooldownVariance.set("0");
+                left.reachVariance.set("0");
+                left.delayMedian.set("0");
+                left.delayVariance.set("0");
+                left.critical.set("None");
+                left.smartFail.set("On");
+                left.cooldownFirstHit.set("On");
+                left.module.enabled().set("On");
+            });
+            context.waitFor(c -> ((AttackStrengthAccess)c.player).vibe$attackTicks() < 4, 120);
+            server.runCommand("tp @a 30.5 -60 30.5 0 8");
+            server.waitFor(s -> dummy.getHealth() < beforeMiss, 120);
+            context.runOnClient(c -> VibeFabric.MODULES.combat.leftClicker.module.enabled().set("Off"));
+            float damage = beforeMiss - server.computeOnServer(s -> dummy.getHealth());
+            if (Math.abs(damage - 7) > .01)
+                throw new AssertionError("Expected 7 damage after the SmartFail swing and Force First Hit, got " + damage);
+            VibeFabric.LOGGER.info("LeftClicker dealt full sword damage after SmartFail with Force First Hit enabled");
+
+            server.runCommand("tp @a 30.5 -60 30.5 0 30");
+            context.waitTicks(22);
+            float beforeJump = server.computeOnServer(s -> dummy.getHealth());
+            try {
+                context.runOnClient(c -> {
+                    var left = VibeFabric.MODULES.combat.leftClicker;
+                    left.critical.set("Smart");
+                    left.smartFail.set("Off");
+                    c.options.keyJump.setDown(true);
+                    left.module.enabled().set("On");
+                });
+                server.waitFor(s -> dummy.getHealth() < beforeJump, 120);
+            } finally {
+                context.runOnClient(c -> {
+                    c.options.keyJump.setDown(false);
+                    VibeFabric.MODULES.combat.leftClicker.module.enabled().set("Off");
+                });
+            }
+            float criticalDamage = beforeJump - server.computeOnServer(s -> dummy.getHealth());
+            if (Math.abs(criticalDamage - 10.5) > .01)
+                throw new AssertionError("Expected a falling diamond sword critical for 10.5 damage, got " + criticalDamage);
+            VibeFabric.LOGGER.info("LeftClicker Smart waited for a vanilla critical");
+
             for (String mode : List.of("Cooldown", "Normal", "Drag Clicking", "Butterfly")) {
                 for (boolean lock : new boolean[]{false, true}) {
                     server.runCommand("tp @a 29.2 -60 30.5 0 0");

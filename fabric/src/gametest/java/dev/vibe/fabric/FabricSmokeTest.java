@@ -48,8 +48,18 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitForScreen(VibeHome.class);
         context.waitTicks(6);
         context.takeScreenshot("vibe-home");
+        if (Boolean.getBoolean("vibe.flightTargetsSmoke")) {
+            dev.vibe.fabric.module.FlightTargetsSmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.serverUiSmoke")) {
             dev.vibe.fabric.screen.ServerUiSmoke.verify(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.flagMenusSmoke")) {
+            dev.vibe.fabric.screen.ServerUiSmoke.verify(context);
+            dev.vibe.fabric.screen.AccountLoginSmoke.verifyDoubleClick(context);
+            dev.vibe.fabric.module.FlagDetectorSmoke.verify(context);
             return;
         }
         if (Boolean.getBoolean("vibe.tokenLoginSmoke")) {
@@ -2259,7 +2269,6 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 clicker.delayMedian.set("6");
                 clicker.delayVariance.set("100");
                 clicker.critical.set("Smart");
-                clicker.criticalChance.set("56");
                 clicker.cooldownFirstHit.set("Off");
                 clicker.notBlocking.set("On");
                 clicker.triggerMode.set("On");
@@ -2574,7 +2583,6 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 clicker.cooldownVariance.set("0.016");
                 clicker.delayMedian.set("6");
                 clicker.critical.set("Smart");
-                clicker.criticalChance.set("56");
                 clicker.triggerMode.set("On");
                 clicker.requireHold.set("Off");
                 clicker.smartFail.set("On");
@@ -2727,7 +2735,6 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 left.cooldownMedian.set("0.89");
                 left.cooldownVariance.set("0.016");
                 left.critical.set("Smart");
-                left.criticalChance.set("56");
                 left.smartFail.set("On");
             });
             context.waitTicks(14);

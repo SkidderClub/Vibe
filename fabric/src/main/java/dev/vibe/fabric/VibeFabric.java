@@ -229,6 +229,7 @@ public final class VibeFabric implements ClientModInitializer {
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "debug_info"), dev.vibe.fabric.screen.DebugInfoHud::render);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "extensions"), EXTENSIONS::renderHud);
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
+            MODULES.targets.tick(client);
             MODULES.combat.killAura.pauseInGui(client);
             MoveFix.tick(client);
             EXTENSIONS.tickStart();

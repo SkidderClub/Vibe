@@ -36,9 +36,11 @@ public final class ClientModules {
             musicSettings.all.stream().map(Option::legacy).toArray(Option[]::new));
 
     // Disabler
-    public final Option disablerMode = Option.choice("Mode", "Rewound", "Rewound");
+    public final Option disablerMode = Option.multi("Modes",
+            List.of("Rewound", Disabler.CUBECRAFT, Disabler.CUBECRAFT_GUI), List.of("Rewound"));
     public final Module disabler = Modules.toggle("Disabler", "Client",
-            "Defer Rewound transaction confirmations until the next movement update", false, disablerMode);
+            "Select server-specific packet handling modes", false, disablerMode);
+    public final Disabler disablerLogic = new Disabler(disabler, disablerMode);
 
     // Blur
     public final Option blurElements = Option.multi("Blur Elements",
@@ -59,10 +61,12 @@ public final class ClientModules {
             "View encrypted client and account activity", null, List.of());
 
     // Flag Detector
-    public final Option flagStopMovement = Option.toggle("Stop Movement", false);
-    public final Option flagTicks = Option.number("Ticks", 20, 1, 200, 1).when(flagStopMovement::on);
+    public final Option flagModes = Option.multi("Modes", List.of("Setback", "Damage", "Velocity", "Reach"), List.of("Setback"));
+    public final Option flagStopMovement = Option.toggle("Stop Movement", false).when(() -> flagModes.selected("Setback"));
+    public final Option flagTicks = Option.number("Ticks", 20, 1, 200, 1).when(() -> flagModes.selected("Setback") && flagStopMovement.on());
     public final Module flagDetector = Modules.toggle("Flag Detector", "Client",
-            "Reports nearby server position corrections", false, flagStopMovement, flagTicks);
+            "Reports server corrections, excessive melee damage and velocity, and changed reach", false, flagModes, flagStopMovement, flagTicks);
+    public final CombatFlagMonitor flagMonitor = new CombatFlagMonitor(this);
 
     // Debug
     public final Option debugModes = Option.multi("Modes",
@@ -130,6 +134,7 @@ public final class ClientModules {
     private ClientLevel flagWorld;
     private int stableTicks;
     private int flags;
+    private final java.util.Map<String, Integer> flagCounts = new java.util.HashMap<>();
     private int pauseUntilTick;
     private final AtomicBoolean claimRunning = new AtomicBoolean();
     private long nextClaimMs;
@@ -157,7 +162,7 @@ public final class ClientModules {
     }
 
     public boolean movementPausedByFlag(LocalPlayer player) {
-        return flagDetector.active() && flagStopMovement.on() && player != null && player.tickCount < pauseUntilTick;
+        return flagMode("Setback") && flagStopMovement.on() && player != null && player.tickCount < pauseUntilTick;
     }
 
     public void debugLog(String mode, String message) {
@@ -171,6 +176,7 @@ public final class ClientModules {
     }
 
     public void tick(Minecraft client) {
+        disablerLogic.tick(client);
         // Flag Detector world settle tracking
         if (flagWorld != client.level) {
             flagWorld = client.level;
@@ -179,6 +185,7 @@ public final class ClientModules {
         } else if (flagWorld != null) {
             stableTicks++;
         }
+        flagMonitor.tick(client);
 
         // Join Claim
         if (joinClaim.active() && client.player != null && client.level != null && !client.hasSingleplayerServer()) {
@@ -218,7 +225,7 @@ public final class ClientModules {
     }
 
     public void observePositionCorrection(Minecraft client, ClientboundPlayerPositionPacket packet) {
-        if (!flagDetector.active() || client.player == null || client.level == null
+        if (!flagMode("Setback") || client.player == null || client.level == null
                 || client.level != flagWorld || stableTicks < 20) return;
         Vec3 pos = packet.change().position();
         Set<Relative> rel = packet.relatives();
@@ -226,9 +233,20 @@ public final class ClientModules {
         double dy = rel.contains(Relative.Y) ? pos.y : pos.y - client.player.getY();
         double dz = rel.contains(Relative.Z) ? pos.z : pos.z - client.player.getZ();
         if (dx * dx + dy * dy + dz * dz > 9.0) return;
-        flags++;
         if (flagStopMovement.on()) pauseUntilTick = client.player.tickCount + flagTicks.number();
-        client.player.sendSystemMessage(Component.literal("§fFlag detected: §b" + flags));
+        reportFlag(client, "Setback", String.format(Locale.ROOT, "%.2f block correction", Math.sqrt(dx * dx + dy * dy + dz * dz)));
+    }
+
+    boolean flagMode(String mode) { return flagDetector.active() && flagModes.selected(mode); }
+
+    public int flagCount(String mode) { return flagCounts.getOrDefault(mode, 0); }
+
+    void reportFlag(Minecraft client, String mode, String detail) {
+        if (!flagMode(mode) || client.player == null) return;
+        int count = flagCounts.merge(mode, 1, Integer::sum);
+        flags++;
+        client.player.sendSystemMessage(Component.literal("§7[§bFlag Detector§7] §f" + mode + " §b#" + count
+                + " §7(total " + flags + ") §f" + detail));
     }
 
     public void onChatMessage(Minecraft client, String text) {

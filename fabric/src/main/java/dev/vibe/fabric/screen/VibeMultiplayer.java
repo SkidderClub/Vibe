@@ -442,9 +442,9 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
                 textX, y + 4, Glass.TEXT);
         if (!miniblox && layout.listW >= 420 && server.players != null) {
             String population = server.players.online() + "/" + server.players.max();
-            LegacyMenuFont.SMALL.draw(graphics, LegacyMenuFont.SMALL.fit(population, 70), right - 152, y + 6, Glass.MUTED);
+            LegacyMenuFont.SERVER.draw(graphics, LegacyMenuFont.SERVER.fit(population, 70), right - 152, y + 6, Glass.TEXT);
         }
-        LegacyMenuFont.SMALL.draw(graphics, latency, right - 75, y + 6, Glass.MUTED);
+        LegacyMenuFont.SERVER.draw(graphics, latency, right - 75, y + 6, Glass.TEXT);
         Component description = miniblox ? Component.literal("Miniblox Translation Layer · Ready") : server.motd;
         if (description == null || description.getString().isEmpty()) description = Component.literal("Checking server...");
         if (textBudget > 0) {
@@ -456,9 +456,9 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
                 drawDescription(graphics, descriptionLines.get(i), textX, descriptionY + i * 10);
             graphics.disableScissor();
         }
-        LegacyMenuFont.SMALL.draw(graphics, LegacyMenuFont.SMALL.fit(
+        LegacyMenuFont.SERVER.draw(graphics, LegacyMenuFont.SERVER.fit(
                 minecraft.options.hideServerAddress ? "Saved server" : ServerAddressDisplay.mask(server.ip), textBudget),
-                textX, y + h - 12, Glass.MUTED);
+                textX, y + h - 12, Glass.TEXT);
         for (int j = 0; j < 3; j++) for (int i = 0; i < 2; i++)
             Glass.round(graphics, x + 4 + i * 3, y + h / 2 - 5 + j * 4, 2, 2, 1, hovered ? 0xafa1aebd : 0x63768194);
         drawJoinBadge(graphics, theme, server, right, y + h - 25, hovered);
@@ -475,7 +475,8 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         });
         // Server resource-pack glyphs and animated obfuscated text use Minecraft's own font renderer.
         var menuFont = Glass.label("").getStyle().getFont();
-        if (runs.stream().anyMatch(run -> run.style().isObfuscated() || !menuFont.equals(run.style().getFont()))) {
+        if (runs.stream().anyMatch(run -> run.style().isObfuscated() || !menuFont.equals(run.style().getFont())
+                && !net.minecraft.network.chat.FontDescription.DEFAULT.equals(run.style().getFont()))) {
             graphics.text(net.minecraft.client.Minecraft.getInstance().font, line, x, y, Glass.TEXT, false);
             return;
         }
@@ -483,8 +484,8 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         for (Run run : runs) {
             var style = run.style();
             LegacyMenuFont face = style.isBold()
-                    ? (style.isItalic() ? LegacyMenuFont.SMALL_BOLD_ITALIC : LegacyMenuFont.SMALL_BOLD)
-                    : (style.isItalic() ? LegacyMenuFont.SMALL_ITALIC : LegacyMenuFont.SMALL);
+                    ? (style.isItalic() ? LegacyMenuFont.SERVER_BOLD_ITALIC : LegacyMenuFont.SERVER_BOLD)
+                    : (style.isItalic() ? LegacyMenuFont.SERVER_ITALIC : LegacyMenuFont.SERVER);
             String value = run.text().toString();
             int color = style.getColor() == null ? Glass.TEXT : 0xff000000 | style.getColor().getValue();
             float advance = face.width(value);
@@ -504,9 +505,9 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
             case UNKNOWN -> JoinBadge.UNKNOWN;
         };
         String label = LanguageManager.translate(badge.label);
-        int width = Math.min(76, (int)Math.ceil(LegacyMenuFont.SMALL.width(label)) + 16), x = right - width;
+        int width = Math.min(76, (int)Math.ceil(LegacyMenuFont.SERVER.width(label)) + 16), x = right - width;
         Glass.field(graphics, theme, x, y, width, 18, false);
-        LegacyMenuFont.SMALL.centered(graphics, LegacyMenuFont.SMALL.fit(label, width - 12), x, y, width, 18, badge.color);
+        LegacyMenuFont.SERVER.centered(graphics, LegacyMenuFont.SERVER.fit(label, width - 12), x, y, width, 18, badge.color);
         int mx = graphics.mouseX(), my = graphics.mouseY();
         if (!hovered || mx < x || mx >= right || my < y || my >= y + 18) return;
         var tooltip = new ArrayList<Component>();

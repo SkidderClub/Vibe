@@ -24,6 +24,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LocalPlayer.class)
 abstract class LocalPlayerMixin {
+    @Inject(method = "aiStep", at = @At("HEAD"))
+    private void vibe$creativeFlight(CallbackInfo ci) {
+        VibeFabric.MODULES.movement.fly.beforeInput((LocalPlayer)(Object)this);
+    }
+
     @Inject(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;tick()V",
             shift = At.Shift.AFTER))
     private void vibe$movementModules(CallbackInfo ci) {
@@ -58,6 +63,11 @@ abstract class LocalPlayerMixin {
         if (MovementModules.loaded(player, player.getBoundingBox())) {
             player.move(MoverType.SELF, new Vec3(0, extra * interval, 0));
         }
+    }
+
+    @Inject(method = "sendIsSprintingIfNeeded", at = @At("HEAD"))
+    private void vibe$leftClickSprint(CallbackInfo ci) {
+        VibeFabric.MODULES.combat.leftClicker.beforeSendSprint((LocalPlayer)(Object)this);
     }
 
     @Inject(method = "sendPosition", at = @At("HEAD"))
