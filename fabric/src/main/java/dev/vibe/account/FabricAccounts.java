@@ -19,17 +19,19 @@ public final class FabricAccounts {
     private static volatile long revision;
     private static CookieFolderImporter cookies;
     private static ScheduledExecutorService cookieWorker;
+    private final Path vaultDirectory;
     private final AccountStore store;
-    private final AutoLoginPreference selection;
+    private AutoLoginPreference selection;
     private final List<Account> accounts;
     private long loadedRevision;
 
     public FabricAccounts(Path directory) throws IOException {
+        vaultDirectory = directory;
         store = new AccountStore(directory);
-        selection = new AutoLoginPreference(directory);
+        accounts = new ArrayList<>();
         synchronized (VAULT_LOCK) {
-            accounts = new ArrayList<>(store.load());
-            loadedRevision = revision;
+            reload();
+            removeExpiredTokens(System.currentTimeMillis());
         }
     }
 
@@ -37,19 +39,30 @@ public final class FabricAccounts {
     public static Path cookieDirectory() { return directory().resolve("cookies"); }
     public static User launcherUser() { return launcherUser; }
     public List<Account> accounts() { synchronized (VAULT_LOCK) { return List.copyOf(accounts); } }
-    public boolean refresh() throws IOException {
+    public boolean refresh() throws IOException { return refresh(System.currentTimeMillis()); }
+
+    boolean refresh(long now) throws IOException {
         synchronized (VAULT_LOCK) {
-            if (loadedRevision == revision) return false;
+            if (loadedRevision == revision && accounts.stream().noneMatch(account -> account.isAccessTokenExpired(now))) {
+                return false;
+            }
             reload();
+            removeExpiredTokens(now);
             return true;
         }
     }
 
     private void reload() throws IOException {
         var current = store.load();
+        selection = new AutoLoginPreference(vaultDirectory);
         accounts.clear();
         accounts.addAll(current);
         loadedRevision = revision;
+    }
+
+    private void removeExpiredTokens(long now) throws IOException {
+        var expired = accounts.stream().filter(account -> account.isAccessTokenExpired(now)).toList();
+        if (!expired.isEmpty()) removeAccounts(expired);
     }
 
     public static synchronized CookieFolderImporter cookieImporter() {
@@ -73,7 +86,7 @@ public final class FabricAccounts {
         if (cookieWorker != null) cookieWorker.shutdownNow();
         cookieWorker = null;
     }
-    public boolean selected(Account account) { return selection.matches(account); }
+    public boolean selected(Account account) { synchronized (VAULT_LOCK) { return selection.matches(account); } }
 
     public Account addOffline(String name) throws IOException { return save(Account.offline(name)); }
 
@@ -84,6 +97,7 @@ public final class FabricAccounts {
 
     private boolean saveImported(Account account) throws IOException {
         synchronized (VAULT_LOCK) {
+            if (account.isAccessTokenExpired(System.currentTimeMillis())) throw new IOException("The Minecraft access token has expired.");
             reload();
             List<Account> next = new ArrayList<>(accounts);
             int slot = -1;
@@ -110,6 +124,7 @@ public final class FabricAccounts {
                 throw new IllegalArgumentException("Only a saved profile can be selected here.");
             }
             selection.set(account);
+            loadedRevision = ++revision;
         }
     }
 
@@ -117,14 +132,21 @@ public final class FabricAccounts {
         synchronized (VAULT_LOCK) {
             reload();
             var existing = accounts.stream().filter(account::sameIdentity).findFirst().orElse(null);
-            if (existing == null) return;
-            List<Account> next = new ArrayList<>(accounts);
-            next.remove(existing);
-            if (selected(account)) selection.set(null);
-            store.save(next);
-            accounts.remove(existing);
-            loadedRevision = ++revision;
+            if (existing != null) removeAccounts(List.of(existing));
         }
+    }
+
+    private void removeAccounts(List<Account> removed) throws IOException {
+        List<Account> next = new ArrayList<>(accounts);
+        next.removeAll(removed);
+        // Microsoft and token entries for the same Minecraft profile use the same UUID.
+        for (var uuid : removed.stream().map(Account::getUuid).distinct().toList()) {
+            if (next.stream().noneMatch(other -> other.getUuid().equals(uuid))) AccountPackCache.delete(vaultDirectory, uuid);
+        }
+        if (removed.stream().anyMatch(selection::matches)) selection.set(null);
+        store.save(next);
+        accounts.removeAll(removed);
+        loadedRevision = ++revision;
     }
 
     /**

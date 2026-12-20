@@ -14,17 +14,37 @@ layout(location = 0) out vec4 fragColor;
 
 vec4 model(vec2 uv) { return texture(Sampler0, clamp(uv, vec2(.001), vec2(.999))); }
 
+// GUI models don't have the world's distance texture. Search complete square
+// rings near the rim, then space the samples out across the softer halo.
+float nanoDistance(vec2 uv, vec2 pixel, float limit) {
+    float best = 99.0;
+    for (int r = 1; r <= 52; r += max(1, r / 5)) {
+        if (float(r) > min(limit, best)) break;
+        int stepPx = max(1, r / 3);
+        for (int i = -r; i < r; i += stepPx) {
+            vec2 d = vec2(r, i);
+            if (model(uv + d * pixel).a > .45 || model(uv - d * pixel).a > .45 ||
+                    model(uv + vec2(-d.y,d.x) * pixel).a > .45 || model(uv - vec2(-d.y,d.x) * pixel).a > .45)
+                best = min(best, length(d));
+        }
+    }
+    return best - .5;
+}
+
 void main() {
     vec4 base = model(texCoord0);
     ivec4 code = ivec4(vertexColor * 255.0 + .5);
-    int flags = code.r & 15, mode = (code.r >> 4) & 3;
-    int palette = min(4, code.b >> 4);
-    float strength = float(code.b & 15) / 10.0;
     float time = float(code.a * 256 + code.g) / 60.0;
     vec2 pixel = 1.0 / vec2(textureSize(Sampler0, 0));
     float inside = step(.45, base.a);
     float distancePx = 99.0;
-    for (int ring = 0; ring < 18 && inside == 0.0 && distancePx == 99.0; ++ring) {
+    bool nano = (code.r & 64) != 0;
+    if (nano && inside == 0.0) {
+        vec4 controls = param(code.b,86);
+        float reach = (code.r & 31) != 0 ? 52.0 : ceil(controls.r * 6.0 + controls.g * 36.0 + 1.0);
+        distancePx = nanoDistance(texCoord0, pixel, reach);
+    }
+    for (int ring = 0; !nano && ring < 18 && inside == 0.0 && distancePx == 99.0; ++ring) {
         float radius = ring == 0 ? 1.5 : float(ring) * 3.0;
         for (int i = 0; i < 8; ++i) {
             if (model(texCoord0 + DIRECTIONS[i] * pixel * radius).a > .45) {

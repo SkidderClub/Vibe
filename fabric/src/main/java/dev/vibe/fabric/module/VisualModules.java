@@ -22,7 +22,7 @@ public final class VisualModules {
     public final Module crosshair = hair.module("CustomCrosshair", "Custom first-person crosshair");
     public final BlockOverlaySettings blockOverlay = new BlockOverlaySettings();
     public final BedEspSettings bedEsp = new BedEspSettings();
-    public final Paint blockEsp = new Paint("BlockESP", "Highlight blocks selected in the block editor.", "Cyan", true);
+    public final Paint blockEsp = new Paint("BlockESP", "Highlight blocks selected in the block editor.", "Cyan", true, "SMP");
     public final Option blockList = Option.text("Selected blocks", "minecraft:diamond_ore,minecraft:deepslate_diamond_ore", 262144).when(() -> false);
     public final Option blockStyles = Option.text("Block styles", "", 1048576).when(() -> false);
     public final Option blockRange = Option.number("Range", 24, 8, 48, 4);
@@ -133,13 +133,17 @@ public final class VisualModules {
         public final Module module;
 
         Paint(String name, String description, String base, boolean xray) {
+            this(name, description, base, xray, "Visual");
+        }
+
+        Paint(String name, String description, String base, boolean xray, String category) {
             color = VisualModules.color(base);
             style = Option.choice("Style", "Outline", "Outline", "Fill", "Both");
             throughWalls = Option.toggle("Through walls", xray);
             width = Option.number("Line width", 2, 1, 6, 1);
             opacity = Option.number("Fill opacity", 23, 0, 100, 1);
             colorMode = Option.choice("Color mode", "Static", "Static", "Fade", "Rainbow");
-            module = visual(name, description, color, colorMode, style, throughWalls, width, opacity);
+            module = Modules.toggle(name, category, description, false, color, colorMode, style, throughWalls, width, opacity);
         }
 
         public int color(double phase) {

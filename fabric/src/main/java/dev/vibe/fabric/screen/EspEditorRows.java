@@ -1,6 +1,7 @@
 package dev.vibe.fabric.screen;
 
 import dev.vibe.fabric.module.Modules.Esp;
+import dev.vibe.fabric.module.EspEffects.ShaderEffect;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.module.impl.visual.Esp2DSettings;
 import dev.vibe.module.impl.visual.Esp2DSettings.Element;
@@ -125,8 +126,8 @@ final class EspEditorRows {
         if (!esp.hasShader() || !section("Shader ESP", 0)) return;
         if (esp.item != null && esp.effects.shaders("Players").usesGradient() && section("Global gradient", 1))
             gradient(esp.effects.itemGradient);
-        for (String mode : Esp.SHADER_MODES) {
-            if (esp.modes.selected(mode) && section(mode.substring(6), 1)) effectOptions(mode);
+        for (var effect : ShaderEffect.MENU_ORDER) {
+            if (esp.modes.selected(effect.label) && section(effect.title, 1)) effectOptions(effect.label);
         }
     }
 

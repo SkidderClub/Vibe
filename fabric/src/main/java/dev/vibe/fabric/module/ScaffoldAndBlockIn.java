@@ -2,9 +2,11 @@ package dev.vibe.fabric.module;
 
 import dev.vibe.combat.RotationMath;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.mixin.AttackInputAccess;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.rotation.MoveFix;
+import dev.vibe.fabric.screen.ViaFabricProtocols;
 import dev.vibe.inventory.ItemSwitching;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -28,6 +30,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /** Port of Legacy's ScaffoldModule and BlockInModule using MoveFix and HotbarSwitches. */
@@ -179,6 +182,11 @@ public final class ScaffoldAndBlockIn {
                 : s.keepY.isEnabled();
         if (p.onGround() || startY == Integer.MIN_VALUE || !keep || jumping && !telly || p.getY() < startY)
             startY = (int)Math.floor(p.getY()) - 1;
+        if (s.tower.is("Vanilla") || s.tower.is("None") && s.mode.is("Normal") && s.rotations.is("Normal")
+                && ViaFabricProtocols.isLegacyJavaConnection(p.connection.getConnection())) {
+            tickVanillaPlacement(client, p, jumping);
+            return;
+        }
         if (p.onGround()) airTicks = 0;
         else if (++airTicks == 1) tellyDelay = hyp ? 3 : sample(s.tellyTicks);
         if (selected < 0 || !isSolidBlock(p.getInventory().getItem(selected))
@@ -210,13 +218,47 @@ public final class ScaffoldAndBlockIn {
             }
             starting = false;
             if (hyp) nextClick = now() + Math.round(1000 / s.hypixelClickSpeed.getDouble());
-            if (s.line.isEnabled()) {
-                placedLine.add(target);
-                while (placedLine.size() > 64) placedLine.remove(placedLine.iterator().next());
-            }
+            rememberPlacement(target);
             if (p.getInventory().getItem(selected).getCount() <= reserve || velocity.lengthSqr() == 0) break;
             target = BlockPos.containing(Vec3.atCenterOf(target).add(velocity));
         }
+    }
+
+    private void tickVanillaPlacement(Minecraft client, LocalPlayer player, boolean jumping) {
+        MoveFix.release(OWNER_SCAFFOLD);
+        VibeFabric.MODULES.world.clearTimerOverride("scaffold_tower");
+        selected = player.getInventory().getSelectedSlot();
+        var held = player.getMainHandItem();
+        failed = false;
+        if (!isSolidBlock(held) || held.getCount() <= reserve || player.isUsingItem() || client.gameMode.isDestroying()) return;
+
+        boolean tower = s.tower.is("Vanilla") && jumping && !MovementSupport.moving(player);
+        if (tower && (player.onGround() || player.isInWater() || player.isInLava() || player.onClimbable())) return;
+        int y = tower ? (int)Math.floor(player.getBoundingBox().minY) - 1 : startY;
+        var target = BlockPos.containing(player.getX(), y, player.getZ());
+        if (!player.level().getBlockState(target).canBeReplaced() || player.getBoundingBox().intersects(new AABB(target))) return;
+
+        ((AttackInputAccess)client).vibe$pick(1);
+        if (!(client.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK
+                || !hit.getBlockPos().relative(hit.getDirection()).equals(target)
+                || tower && (hit.getDirection() != Direction.UP || !hit.getBlockPos().equals(target.below()))) {
+            failed = true;
+            return;
+        }
+        var result = client.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, hit);
+        if (!result.consumesAction()) {
+            failed = true;
+            return;
+        }
+        if (s.swing.isEnabled()) player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
+        starting = false;
+        rememberPlacement(target);
+    }
+
+    private void rememberPlacement(BlockPos target) {
+        if (!s.line.isEnabled()) return;
+        placedLine.add(target);
+        while (placedLine.size() > 64) placedLine.remove(placedLine.iterator().next());
     }
 
     private boolean place(Minecraft client, LocalPlayer p, BlockHitResult hit) {

@@ -16,7 +16,8 @@ import net.minecraft.resources.Identifier;
 
 /** One row per appearance. Shared by the world post chain and GUI entity previews.
  * 0..11 = three texels per effect (front, hidden, controls), 12..17 = glass and Chams,
- * 18..19 = gradient mask and direction, 20..83 = the gradient stops sampled in order.
+ * 18..19 = gradient mask and direction, 20..83 = the gradient stops sampled in order,
+ * 84..87 = N an o front, hidden and two control texels.
  */
 public final class EspMaterials {
     private static final Identifier ID = Identifier.fromNamespaceAndPath("vibe", "textures/effect/esp_materials.png");
@@ -27,7 +28,7 @@ public final class EspMaterials {
 
     public static void update() {
         var modules = VibeFabric.MODULES;
-        if (pixels == null) pixels = new NativeImage(84, 5, true);
+        if (pixels == null) pixels = new NativeImage(88, 5, true);
         reach = 1;
         double time = System.nanoTime() / 1e9;
         for (int i = 0; i < 3; i++) row(modules.players, EspProfile.NAMES.get(i), i, time);
@@ -70,12 +71,16 @@ public final class EspMaterials {
                 case FireSettings fire -> Math.max(14, fire.height.getInt() + 2);
                 case GlowSettings glow -> glow.radius.getInt() + 1;
                 case WaveSettings wave -> wave.reach.getInt() + 1;
+                case NanoSettings nano -> (int)Math.ceil(nano.outlineWidth.getDouble()) + 1
+                        + (nano.glowStrength.getDouble() > 0 ? nano.glowRadius.getInt() : 0);
                 default -> 1;
             });
-            int base = 3 * index;
-            if (s.colorMode.is("Global Gradient")) gradientBits |= 1 << index;
+            int base = effect == ShaderEffect.NANO ? 84 : 3 * index;
+            boolean gradient = s.colorMode.is("Global Gradient");
+            if (gradient) gradientBits |= 1 << index;
             double alpha = s.opacity.getDouble() / 100;
-            pixels.setPixel(base, row, tint(s.resolveColor(0, false, time), override, alpha));
+            int front = gradient && effect == ShaderEffect.NANO ? 0xffffffff : s.resolveColor(0, false, time);
+            pixels.setPixel(base, row, tint(front, override, alpha));
             pixels.setPixel(base + 1, row, tint(s.behindWallsColor.getArgb(), override, alpha));
             int params = switch (s) {
                 case FireSettings f -> pack(f.outlineWidth.getDouble()/6, f.height.getDouble()/32, f.speed.getDouble()/3, f.glow.getDouble());
@@ -84,6 +89,12 @@ public final class EspMaterials {
                 case GlassSettings g -> {
                     pixels.setPixel(12, row, pack(g.rimStrength.getDouble(),0,0,0));
                     yield pack(g.refraction.getDouble()/14, g.frost.getDouble(), g.tint.getDouble(), g.rimWidth.getDouble()/7);
+                }
+                case NanoSettings n -> {
+                    pixels.setPixel(base + 3, row, pack(n.innerGlow.getDouble()/100, n.fillOpacity.getDouble()/100,
+                            n.separateWallColor.isEnabled() ? 1 : 0, 0));
+                    yield pack(n.outlineWidth.getDouble()/6, n.glowRadius.getDouble()/36,
+                            n.glowStrength.getDouble()/2, n.coreBrightness.getDouble()/100);
                 }
                 default -> throw new IllegalStateException(effect.label);
             };
@@ -100,8 +111,7 @@ public final class EspMaterials {
         }
         pixels.setPixel(18, row, gradientBits << 16 | 0xff000000);
         if (gradientBits == 0) return;
-        var gradient = new EspGradient(esp.profiles != null ? esp.profiles.layout(kind).global
-                : esp.chest != null ? esp.chest.gradient : esp.effects.itemGradient, time);
+        var gradient = new EspGradient(esp.shaderGradient(kind), time);
         pixels.setPixel(19, row, pack(.5+.5*gradient.dx, .5+.5*gradient.dy, gradient.phase/2, 0));
         for (int n = 0; n < 64; n++) pixels.setPixel(20 + n, row, tint(gradient.at(n/63f), override, 1));
     }

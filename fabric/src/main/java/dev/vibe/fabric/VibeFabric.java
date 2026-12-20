@@ -154,11 +154,15 @@ public final class VibeFabric implements ClientModInitializer {
                     new KeyMapping(module.name(), InputConstants.UNKNOWN.getValue(), moduleCategory)));
         }
         MODELS.refresh();
+        var pearlBind = MODULES.combat.pearlBind;
+        pearlBind.module.enabled().onChange(value -> {
+            if ("On".equals(value)) pearlBind.activate(Minecraft.getInstance(), !CONFIG.loading());
+        });
         CONFIG.load(MODULES);
         MODULES.interfaceLanguage.set(IDENTITY.getLanguage());
         MODULES.interfaceLanguage.onChange(IDENTITY::setLanguage);
         dev.vibe.language.LanguageManager.bind(MODULES.interfaceLanguage::value);
-        for (var module : MODULES.all) if (module.enabled() != null) {
+        for (var module : MODULES.all) if (module.enabled() != null && module != pearlBind.module) {
             module.enabled().onChange(value -> {
                 if (module == MODULES.killsayModule()) MODULES.killsay.reset();
                 if (CONFIG.loading()) return;
@@ -205,6 +209,7 @@ public final class VibeFabric implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STOPPING.register(dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE::close);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> MODELS.close());
         ClientLifecycleEvents.CLIENT_STOPPING.register(dev.vibe.fabric.screen.WaifuOverlay::release);
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> dev.vibe.fabric.screen.PracticeServer.shutdown());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> dev.vibe.core.DiscordPresence.disable());
         ClientReceiveMessageEvents.ALLOW_GAME.register((message,overlay) -> overlay || !MODULES.rewoundPit.filterMessage(message.getString()));
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
@@ -217,6 +222,7 @@ public final class VibeFabric implements ClientModInitializer {
         ClientReceiveMessageEvents.CHAT.register((message, signed, sender, boundType, receptionTimestamp) ->
                 MODULES.boardGames.receive(message.getString(), sender == null ? null : sender.name()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            dev.vibe.fabric.screen.PracticeServer.disconnected(handler.getServerData());
             MODULES.boardGames.disconnect();
             MODULES.autoFish.disconnected();
         });
@@ -232,9 +238,13 @@ public final class VibeFabric implements ClientModInitializer {
             MODULES.targets.tick(client);
             MODULES.combat.killAura.pauseInGui(client);
             MoveFix.tick(client);
+            MODULES.combat.autoTotem.tick(client);
+            MODULES.combat.crystalAura.prepare(client);
+            MODULES.builder.prepare(client);
             EXTENSIONS.tickStart();
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            dev.vibe.fabric.screen.PracticeServer.tick(client);
             dev.vibe.fabric.render.LavaOpacity.tick(client);
             MODULES.hypixel.tick(client);
             MODULES.rewoundPit.tick(client);
@@ -359,6 +369,11 @@ public final class VibeFabric implements ClientModInitializer {
     }
     public static boolean loadOnlineProfile(String name, com.google.gson.JsonObject root, boolean withKeybinds, boolean withVisuals) {
         return CONFIG.loadOnline(MODULES, name, root, withKeybinds, withVisuals);
+    }
+
+    public static ClientSettings.OnlineLoadResult loadOnlineProfileWithReport(String name, com.google.gson.JsonObject root,
+                                                                            boolean withKeybinds, boolean withVisuals) {
+        return CONFIG.loadOnlineWithReport(MODULES, name, root, withKeybinds, withVisuals);
     }
     public static void deleteProfile(String name) throws java.io.IOException { CONFIG.deleteProfile(name); }
     public static boolean renameProfile(String from, String to) throws java.io.IOException { return CONFIG.renameProfile(from, to); }

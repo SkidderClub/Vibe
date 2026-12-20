@@ -153,7 +153,8 @@ public final class ClickGui extends Screen {
         int cx = x + side + 18, cw = w - side - 34;
         control(ICON, "×", "", frame.right() - 35, y + 12, 23, 24, false, false, "", this::onClose);
         int first = x + 74, last = frame.right() - 47, count = Modules.CATEGORIES.size();
-        int min = Modules.CATEGORIES.stream().mapToInt(group -> (int)Math.ceil(SMALL.width(group)) + 18).max().orElse(52);
+        int min = Modules.CATEGORIES.stream().mapToInt(group -> (int)Math.ceil(SMALL.width(group)) + 18
+                + (group.equals("SMP") ? 14 : 0)).max().orElse(52);
         int gap = 5;
         boolean overflow = last - first < count * min + (count - 1) * gap;
         if (overflow) {
@@ -348,7 +349,9 @@ public final class ClickGui extends Screen {
         label(SMALL, "NeverLose", frame.x + 39, frame.y + 8, rail - 44, 15, design.text);
         label(COMPACT, "Vibe Client", frame.x + 39, frame.y + 24, rail - 44, 12, design.muted);
         boolean spacious = frame.h >= 330;
-        int categoryY = y + (spacious ? 70 : 53), categoryStep = spacious ? 27 : Math.max(12, (frame.h - 98) / Modules.CATEGORIES.size());
+        int categoryY = y + (spacious ? 70 : 53), categoryStep = spacious
+                ? Math.min(27, Math.max(12, (frame.h - 139) / Modules.CATEGORIES.size()))
+                : Math.max(12, (frame.h - 98) / Modules.CATEGORIES.size());
         if (spacious) label(COMPACT, "GAMEPLAY", x + 14, categoryY - 16, rail - 24, 13, design.muted);
         for (String group : Modules.CATEGORIES) {
             if (spacious && group.equals("Client")) {
@@ -449,7 +452,7 @@ public final class ClickGui extends Screen {
         control(ICON, "×", "", frame.right() - 30, y, 29, 27, false, false, "", this::onClose);
         int first = x + rail + 11, tabX = first, tabY = y + 39, right = frame.right() - 8;
         for (String group : Modules.CATEGORIES) {
-            int tabW = (int)Math.ceil(SMALL.width(group.toUpperCase(Locale.ROOT))) + 4;
+            int tabW = (int)Math.ceil(SMALL.width(group.toUpperCase(Locale.ROOT))) + 4 + (group.equals("SMP") ? 19 : 0);
             if (tabX > first && tabX + tabW > right) { tabX = first; tabY += 24; }
             tab(group, tabX, tabY, tabW, 21, true);
             tabX += tabW + 14;
@@ -528,7 +531,7 @@ public final class ClickGui extends Screen {
         var groups = new ArrayList<>(Modules.CATEGORIES);
         groups.addAll(List.of("Favorite", "All"));
         int content = 0;
-        for (String group : groups) content += (int)Math.ceil(SMALL.width(group)) + 18;
+        for (String group : groups) content += (int)Math.ceil(SMALL.width(group)) + 18 + (group.equals("SMP") ? 14 : 0);
         boolean overflow = content > w;
         breezeTabs = new Area(x, y, w, h, "Breeze categories");
         Area view = new Area(x + (overflow ? 14 : 0), y, w - (overflow ? 28 : 0), h, "Category strip");
@@ -540,7 +543,7 @@ public final class ClickGui extends Screen {
         }
         int at = view.x - state.breezeTab;
         for (String group : groups) {
-            int cell = (int)Math.ceil(SMALL.width(group)) + 14;
+            int cell = (int)Math.ceil(SMALL.width(group)) + 14 + (group.equals("SMP") ? 14 : 0);
             if (at + cell > view.x && at < view.right()) {
                 var button = control(TAB, group, "", at, y, cell, h, query.isBlank() && state.category.equals(group),
                         false, group, () -> selectCategory(group));
@@ -934,7 +937,7 @@ public final class ClickGui extends Screen {
     boolean hasEditor(Module module) {
         return module == modules.espEditor || module == modules.hudEditor || module == modules.keybindEditor || module == modules.inventoryEditor.module
                 || module == modules.friendEditor || module == modules.client.statistics || module == modules.client.configEditor
-                || module == modules.visuals.blocks || module == modules.visuals.customModels
+                || module == modules.visuals.blocks || module == modules.baseFinder.module || module == modules.builder.module || module == modules.visuals.customModels
                 || module == modules.visuals.freecam || module == modules.nes.module || modules.isArcade(module) || module == modules.slots || modules.boardGames.forModule(module) != null;
     }
 
@@ -948,6 +951,8 @@ public final class ClickGui extends Screen {
         else if (module == modules.client.statistics) screen = ToolScreen.statisticsScreen(this);
         else if (module == modules.client.configEditor) screen = ToolScreen.profilesScreen(this);
         else if (module == modules.visuals.blocks) screen = new ToolScreen.Blocks(this);
+        else if (module == modules.baseFinder.module) screen = new ToolScreen.Blocks(this, modules.baseFinder);
+        else if (module == modules.builder.module) screen = new BuildManagerScreen(this, modules.builder);
         else if (module == modules.visuals.customModels) screen = new ToolScreen.Models(this);
         else if (module == modules.visuals.freecam) screen = new ToolScreen.Rig(this);
         else if (module == modules.nes.module) screen = new NesScreen(this, modules.nes);

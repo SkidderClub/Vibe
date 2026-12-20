@@ -203,7 +203,7 @@ final class CodexClickView {
             var entries = matches.toList();
             if (entries.isEmpty()) continue;
             boolean open = !query.isEmpty() || expanded.contains(category);
-            rows.add(new NavRow(category, "category", open ? "collapse" : "expand", false,
+            rows.add(new NavRow(category, category.equals("SMP") ? "smp" : "category", open ? "collapse" : "expand", false,
                     !open && selected != null && selected.category().equals(category), () -> {
                 if (!query.isEmpty()) {
                     expanded.add(category);

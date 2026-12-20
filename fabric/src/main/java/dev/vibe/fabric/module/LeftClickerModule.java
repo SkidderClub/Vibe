@@ -64,12 +64,15 @@ public final class LeftClickerModule {
     public final Option jitter = Option.toggle("Jitter", false).when(this::cpsMode);
     public final Option jitterAmount = Option.decimal("Jitter Amount", 0.45, 0.05, 2.0, 0.05).when(() -> cpsMode() && jitter.on());
     public final Option forceFirstHit = Option.toggle("Force First Hit", false).when(this::cpsMode);
+    public final Option localHitLogging = Option.toggle("Hit Debug Logging", false);
 
     public final Module module = Modules.toggle("LeftClicker", "Combat", "Assist attacks using CPS or attack cooldown timing.", false,
             mode, cps, cooldownMode, cooldown, reachMedian, reachVariance, cooldownMedian, cooldownVariance,
             delayMedian, delayVariance, smartFail, critical, cooldownFirstHit, notBlocking, requireHold, triggerMode, limitItems, itemWhitelist, breakBlocks, breakBlocksDelay,
-            breakBlocksWhitelist, blockBreakItems, randomize, randomization, jitter, jitterAmount, forceFirstHit);
+            breakBlocksWhitelist, blockBreakItems, randomize, randomization, jitter, jitterAmount, forceFirstHit, localHitLogging);
 
+    private static final boolean LAUNCH_HIT_LOGGING = Boolean.getBoolean("vibe.localHitDebug");
+    public final LocalHitDebug hitDebug = new LocalHitDebug();
     private final Random random = new Random();
     private final ClickDeadline schedule = new ClickDeadline();
     private final AttackCooldown attackCooldown = new AttackCooldown();
@@ -118,7 +121,17 @@ public final class LeftClickerModule {
 
     private boolean cpsMode() { return mode.value().equals("CPS"); }
 
+    public void updateHitDebug(Minecraft client) {
+        hitDebug.update(client, LAUNCH_HIT_LOGGING || localHitLogging.on());
+    }
+
     public void recordAttack(Minecraft client, Entity target) {
+        if (client.player != null && target instanceof LivingEntity living && hitDebug.tracingClientHit(client)) {
+            long now = millis();
+            double tps = serverRate(client, now);
+            double estimate = attackCooldown.progress(now, tps, client.player.getCurrentItemAttackStrengthDelay());
+            hitDebug.clientAttack(client.player, living, estimate, tps, client.missTime);
+        }
         if (!module.active() || client.player == null) return;
         if (lastPlayer != client.player) readyAt = 0;
         if (advanced()) readyAt = System.nanoTime() / 1_000_000L
@@ -258,7 +271,7 @@ public final class LeftClickerModule {
         long now = millis();
         if (schedule.poll(now, () -> delay(now)) <= 0) return;
         client.missTime = 0;
-        ((AttackInputAccess)client).vibe$startAttack();
+        startAttack(client);
         dev.vibe.input.ClickStats.recordLeft();
         if (jitter.on()) {
             float amt = (float) jitterAmount.decimal();
@@ -320,8 +333,12 @@ public final class LeftClickerModule {
         }
         var weapon = p.getInventory().getItem(HotbarSwitches.selectedSlot(client));
         if (p.cannotAttackWithItem(weapon, 0)) return;
-        ((AttackInputAccess)client).vibe$startAttack();
+        startAttack(client);
         dev.vibe.input.ClickStats.recordLeft();
+    }
+
+    private void startAttack(Minecraft client) {
+        hitDebug.withInput(client, LocalHitDebug.Input.LEFT_CLICKER, ((AttackInputAccess)client)::vibe$startAttack);
     }
 
     private static double serverRate(Minecraft client, long now) {

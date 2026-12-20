@@ -104,13 +104,21 @@ public class PortedModulesTest {
             assertTrue("Unknown category: " + module.category(), Modules.CATEGORIES.contains(module.category()));
             counts.merge(module.category(), 1, Integer::sum);
         }
-        assertEquals(Integer.valueOf(24), counts.get("Combat"));
-        assertEquals(Integer.valueOf(45), counts.get("Visual"));
+        assertEquals(Integer.valueOf(25), counts.get("Combat"));
+        assertEquals(Integer.valueOf(44), counts.get("Visual"));
         assertEquals(Integer.valueOf(23), counts.get("Movement"));
         assertEquals(Integer.valueOf(18), counts.get("World"));
         assertEquals(Integer.valueOf(17), counts.get("Meme"));
         assertEquals(Integer.valueOf(27), counts.get("Client"));
-        assertEquals(154, modules.all.size());
+        assertEquals(Integer.valueOf(5), counts.get("SMP"));
+        assertEquals(159, modules.all.size());
+        assertEquals("SMP", modules.combat.autoTotem.module.category());
+        assertEquals("SMP", modules.combat.crystalAura.module.category());
+        assertEquals("SMP", modules.visuals.blocks.category());
+        assertEquals("SMP", modules.baseFinder.module.category());
+        assertTrue(keys.contains(modules.combat.autoTotem.module.key()));
+        assertTrue(modules.combat.autoTotem.switching.silent());
+        assertTrue(keys.contains(modules.combat.crystalAura.module.key()));
         assertTrue(keys.contains(modules.visuals.fastSneak.key()));
         assertTrue(modules.visuals.fastSneak.options().isEmpty());
     }

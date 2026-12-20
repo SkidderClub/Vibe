@@ -3,6 +3,9 @@ package dev.vibe.fabric.screen;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.module.BlockPalette;
+import dev.vibe.fabric.module.BaseFinderModule;
+import dev.vibe.fabric.module.Modules.Module;
+import dev.vibe.fabric.module.VisualModules;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -115,28 +118,55 @@ public abstract class ToolScreen extends Screen {
         private int channel;
         private static final String[] LABELS = {"Outline", "Fill", "Tracer"};
         private final BlockPalette palette = new BlockPalette();
-        Blocks(Screen parent) { super(parent, "Block ESP Editor"); }
+        private final Module module;
+        private final Option selection, styles, naturalColors, exposed;
+        private final VisualModules.Paint paint;
+        private final java.util.function.IntSupplier defaultColor;
+
+        Blocks(Screen parent) {
+            this(parent, "Block ESP Editor", VibeFabric.MODULES.visuals.blocks,
+                    VibeFabric.MODULES.visuals.blockList, VibeFabric.MODULES.visuals.blockStyles,
+                    VibeFabric.MODULES.visuals.blockNatural, VibeFabric.MODULES.visuals.blockExposed,
+                    VibeFabric.MODULES.visuals.blockEsp, () -> VibeFabric.MODULES.visuals.blockEsp.color(0));
+        }
+
+        Blocks(Screen parent, BaseFinderModule finder) {
+            this(parent, "BaseFinder Block Editor", finder.module, finder.customBlocks, finder.blockStyles,
+                    finder.natural, finder.exposedOnly, finder.paint, () -> finder.color(BaseFinderModule.Indicator.CUSTOM));
+        }
+
+        private Blocks(Screen parent, String title, Module module, Option selection, Option styles,
+                       Option naturalColors, Option exposed, VisualModules.Paint paint, java.util.function.IntSupplier defaultColor) {
+            super(parent, title);
+            this.module = module;
+            this.selection = selection;
+            this.styles = styles;
+            this.naturalColors = naturalColors;
+            this.exposed = exposed;
+            this.paint = paint;
+            this.defaultColor = defaultColor;
+        }
 
         @Override protected void build() {
             rows.clear();
             picker = null;
             selected = new LinkedHashSet<>();
-            for (String id : VibeFabric.MODULES.visuals.blockList.value().split(",")) if (!id.isBlank()) selected.add(id);
+            for (String id : selection.value().split(",")) if (!id.isBlank()) selected.add(id);
             search = input(x + 12, y + 33, w - 24, "Search block names or IDs", query, 80);
             search.setResponder(value -> {
                 query = value;
                 scroll = 0;
                 refresh();
             });
-            var visuals = VibeFabric.MODULES.visuals;
-            boolean enabled = visuals.blocks.active();
-            button(x + w - 208, y + h - 25, 99, "Exposed Only", visuals.blockExposed.on(), () -> {
-                visuals.blockExposed.adjust(1);
+            boolean enabled = module.active();
+            button(x + w - 208, y + h - 25, 99, "Exposed Only", exposed.on(), () -> {
+                exposed.adjust(1);
                 VibeFabric.saveSettings();
                 rebuildWidgets();
             });
-            button(x + w - 103, y + h - 25, 91, enabled ? "ESP on" : "ESP off", enabled, () -> {
-                visuals.blocks.enabled().adjust(1);
+            String name = module == VibeFabric.MODULES.visuals.blocks ? "ESP" : "Finder";
+            button(x + w - 103, y + h - 25, 91, name + (enabled ? " on" : " off"), enabled, () -> {
+                module.enabled().adjust(1);
                 VibeFabric.saveSettings();
                 rebuildWidgets();
             });
@@ -172,13 +202,11 @@ public abstract class ToolScreen extends Screen {
         }
 
         private BlockPalette.Rule rule() {
-            var options = VibeFabric.MODULES.visuals;
-            return palette.rules(options.blockStyles.value()).getOrDefault(editing, BlockPalette.defaults(options.blockEsp));
+            return palette.rules(styles.value()).getOrDefault(editing, BlockPalette.defaults(paint));
         }
 
         private int natural() {
-            var visual = VibeFabric.MODULES.visuals;
-            if (!visual.blockNatural.on()) return visual.blockEsp.color(0);
+            if (!naturalColors.on()) return defaultColor.getAsInt();
             var state = BuiltInRegistries.BLOCK.getValue(editing).defaultBlockState();
             return BlockPalette.natural(editing, state.getMapColor(net.minecraft.world.level.EmptyBlockGetter.INSTANCE,
                     net.minecraft.core.BlockPos.ZERO).col);
@@ -244,15 +272,14 @@ public abstract class ToolScreen extends Screen {
         }
 
         private void save(BlockPalette.Rule rule) {
-            var setting = VibeFabric.MODULES.visuals.blockStyles;
-            setting.set(palette.update(setting.value(), editing, rule));
+            styles.set(palette.update(styles.value(), editing, rule));
             VibeFabric.saveSettings();
             refresh();
         }
 
         private void toggle(Identifier id) {
             if (!selected.remove(id.toString())) selected.add(id.toString());
-            VibeFabric.MODULES.visuals.blockList.set(String.join(",", selected));
+            selection.set(String.join(",", selected));
             VibeFabric.saveSettings();
             refresh();
         }
@@ -487,8 +514,10 @@ public abstract class ToolScreen extends Screen {
             VibeFabric.onlineConfigs().fetch(entry).whenComplete((root, error) -> minecraft.execute(() -> {
                 if (error != null) status = dev.vibe.config.OnlineConfigService.errorMessage(error);
                 else {
-                    boolean ok = VibeFabric.loadOnlineProfile(entry, root, loadKeybinds, loadVisuals);
-                    status = ok ? "Loaded online/" + entry + " (save locally to keep a copy)" : "Could not apply online config.";
+                    var result = VibeFabric.loadOnlineProfileWithReport(entry, root, loadKeybinds, loadVisuals);
+                    if (!result.loaded()) status = "Could not apply online config.";
+                    else if (result.skippedModules().isEmpty()) status = "Loaded online/" + entry + " (save locally to keep a copy)";
+                    else status = "Loaded supported settings. Unavailable modes in " + String.join(", ", result.skippedModules());
                 }
                 if (minecraft.gui.screen() == this) rebuildWidgets();
             }));

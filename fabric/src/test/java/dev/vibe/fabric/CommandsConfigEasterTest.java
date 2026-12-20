@@ -134,6 +134,29 @@ public final class CommandsConfigEasterTest {
     }
 
     @Test
+    public void onlineProfileSkipsModulesWithUnavailableModesWithoutTurningOnDefaults() throws Exception {
+        var settings = new ClientSettings(temp.newFolder("online-mode-profile").toPath(), new HudLayout());
+        var modules = new Modules();
+        modules.combat.critAndReset.critMode.set("Jump");
+        JsonObject profile = JsonParser.parseString("""
+                {"modules":[
+                  {"id":"criticals","enabled":true,"settings":{"Mode":"RewoundAdjust"}},
+                  {"id":"noslow","enabled":true,"settings":{"Mode":"Rewound"}},
+                  {"id":"sprint","enabled":true}
+                ]}
+                """).getAsJsonObject();
+
+        var result = settings.loadOnlineWithReport(modules, "legacy", profile, false, true);
+
+        assertTrue(result.loaded());
+        assertEquals(java.util.List.of("Criticals", "No Slow"), result.skippedModules());
+        assertFalse(modules.combat.critAndReset.criticals.active());
+        assertEquals("Jump", modules.combat.critAndReset.critMode.value());
+        assertFalse(modules.noSlow.module.active());
+        assertTrue(modules.sprint.active());
+    }
+
+    @Test
     public void espPreservesLegacyModesAndProfileAlpha() throws Exception {
         Path dir = temp.newFolder("esp-profile").toPath();
         Files.createDirectory(dir.resolve("configs"));

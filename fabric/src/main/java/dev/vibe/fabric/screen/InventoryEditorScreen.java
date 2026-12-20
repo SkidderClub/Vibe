@@ -72,8 +72,9 @@ public final class InventoryEditorScreen extends Screen {
             for (int i = 0; i < 9; i++) slot(graphics, 170 + i * SLOT, 135, i, mx, my);
             SkeetToolPaint.panel(graphics, font, 166, 164, 188, 46, "Offhand");
             slot(graphics, 170, 184, InventorySlots.OFFHAND, mx, my);
-            Type hand = layout.get(InventorySlots.OFFHAND);
-            text(graphics, hand == null ? "Drag an item here" : hand.label(), 194, 189, SkeetToolPaint.MUTED);
+            Type hand = shownType(InventorySlots.OFFHAND);
+            text(graphics, editor.offhandLocked() ? "Totem (AutoTotem)"
+                    : hand == null ? "Drag an item here" : hand.label(), 194, 189, SkeetToolPaint.MUTED);
             SkeetToolPaint.panel(graphics, font, 166, 216, 188, 58, "Emergency offhand");
             SkeetToolPaint.row(graphics, 170, 234, 176, 16, editor.emergencyTotem.on(), inside(mx, my, 170, 234, 176, 16));
             text(graphics, "Totem override", 175, 238, SkeetToolPaint.TEXT);
@@ -127,9 +128,13 @@ public final class InventoryEditorScreen extends Screen {
     }
 
     private void slot(GuiGraphicsExtractor graphics, int x, int y, int slot, int mx, int my) {
-        Type type = layout.get(slot);
+        Type type = shownType(slot);
         SkeetToolPaint.row(graphics, x, y, 18, 18, type == Type.BARRIER, inside(mx, my, x, y, 18, 18));
         if (type != null) icon(graphics, type, x + 1, y + 1);
+    }
+
+    private Type shownType(int slot) {
+        return slot == InventorySlots.OFFHAND && editor.offhandLocked() ? Type.TOTEM : layout.get(slot);
     }
 
     private boolean available(Type type) {
@@ -170,6 +175,7 @@ public final class InventoryEditorScreen extends Screen {
         }
         int slot = slotAt(mx, my);
         if (slot < 0) return super.mouseClicked(event, doubleClick);
+        if (slot == InventorySlots.OFFHAND && editor.offhandLocked()) return true;
         if (event.buttonInfo().isRightMouse()) set(slot, null);
         else if (event.buttonInfo().isLeftMouse()) dragging = layout.get(slot);
         return true;
@@ -184,6 +190,7 @@ public final class InventoryEditorScreen extends Screen {
     }
 
     private void set(int slot, Type type) {
+        if (slot == InventorySlots.OFFHAND && editor.offhandLocked()) return;
         layout.set(slot, type);
         editor.save(layout);
     }

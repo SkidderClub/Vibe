@@ -36,6 +36,8 @@ public final class VisualWorld {
     private static final VisualModules OPTIONS = VibeFabric.MODULES.visuals;
     private static final int TRAIL_LIMIT = 80;
     private final NearbyShapes shapes = new NearbyShapes();
+    private final BaseFinder baseFinder = new BaseFinder(VibeFabric.MODULES.baseFinder);
+    BaseFinder baseFinder() { return baseFinder; }
     private final BlockPalette palette = new BlockPalette();
     private final LinkedHashMap<BlockPos, Change> changes = new LinkedHashMap<>();
     private final Map<Integer, ArrayDeque<Vec3>> trails = new HashMap<>();
@@ -59,6 +61,7 @@ public final class VisualWorld {
             path.clear();
             debris.clear();
         }
+        baseFinder.tick(client);
         if (world == null || client.player == null) return;
         shapes.tick(world, client.player.blockPosition(), OPTIONS);
         changes.values().removeIf(change -> millis() - change.time > OPTIONS.changeLife.number());
@@ -102,6 +105,7 @@ public final class VisualWorld {
 
     public void changed(ClientLevel level, BlockPos pos, BlockState before, BlockState after) {
         if (world != level || before == after || before.getBlock() == after.getBlock()) return;
+        baseFinder.changed(level, pos, before, after);
         var client = Minecraft.getInstance();
         if (client.player == null || pos.distSqr(client.player.blockPosition()) > 42 * 42) return;
         if (OPTIONS.blockChange.active()) {
@@ -125,11 +129,14 @@ public final class VisualWorld {
         if (!(OPTIONS.blockOverlay.module.active() || OPTIONS.bedEsp.module.active() || defender.bedDefender.active() || OPTIONS.blocks.active()
                 || OPTIONS.collisions.active() || OPTIONS.blockChange.active() || OPTIONS.tntEsp.active()
                 || OPTIONS.targetEsp.active() || OPTIONS.trajectories.active() || OPTIONS.movementPredictor.active()
-                || OPTIONS.blockDebris.active() || OPTIONS.path.active() || OPTIONS.breakProgress.active())) return;
+                || OPTIONS.blockDebris.active() || OPTIONS.path.active() || OPTIONS.breakProgress.active()
+                || VibeFabric.MODULES.baseFinder.module.active() || VibeFabric.MODULES.builder.module.active())) return;
         try (var collector = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
             if (OPTIONS.blockOverlay.module.active() && client.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK)
                 BlockOverlay.draw(client, hit.getBlockPos(), OPTIONS.blockOverlay);
             if (OPTIONS.bedEsp.module.active()) beds.draw(client);
+            baseFinder.draw(client);
+            VibeFabric.MODULES.builder.render(client);
             if (defender.bedDefender.active()) BedDefensePreview.world(context, defender.defensePreview(client.level));
             if (OPTIONS.blocks.active()) {
                 var rules = palette.rules(OPTIONS.blockStyles.value());

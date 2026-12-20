@@ -1,20 +1,26 @@
 package dev.vibe.fabric.screen;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.ui.server.ServerAddressDisplay;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.Optional;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.ServerSelectionList;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
 
 public final class ServerUiSmoke {
@@ -53,7 +59,9 @@ public final class ServerUiSmoke {
             Component reason = Component.literal("You have been disconnected").withStyle(ChatFormatting.RED, ChatFormatting.BOLD)
                     .append(Component.literal("\nReason: Example server message").withStyle(ChatFormatting.GOLD))
                     .append(Component.literal("\nContact server support for more information.").withStyle(ChatFormatting.AQUA));
-            client.gui.setScreen(new DisconnectedScreen(parent, Component.literal("Disconnected"), reason));
+            var details = new DisconnectionDetails(reason, Optional.of(Path.of("report.txt")),
+                    Optional.of(URI.create("https://example.invalid/report")));
+            client.gui.setScreen(new DisconnectedScreen(parent, Component.literal("Disconnected"), details));
         });
         context.waitTicks(6);
         context.takeScreenshot("vibe-disconnect-lavalamp");
@@ -61,6 +69,10 @@ public final class ServerUiSmoke {
             Screen screen = client.gui.screen();
             if (!button(screen, "Reconnect").active || !button(screen, "Random username").active)
                 throw new AssertionError("Disconnected screen lost the connection destination");
+            click(button(screen, "Alt Manager"));
+            if (!(client.gui.screen() instanceof AccountsScreen)) throw new AssertionError("Alt Manager did not open");
+            escape(client.gui.screen());
+            if (client.gui.screen() != screen) throw new AssertionError("Closing Alt Manager lost the disconnect screen");
             var copy = button(screen, "Copy text");
             String saved = client.keyboardHandler.getClipboard();
             try {
@@ -71,12 +83,8 @@ public final class ServerUiSmoke {
                 if (!copied.equals("You have been disconnected\nReason: Example server message\nContact server support for more information."))
                     throw new AssertionError("Disconnect reason was not copied in full (" + copied.length() + " characters)");
             } finally { client.keyboardHandler.setClipboard(saved); }
-            screen.resize(320, 180);
-            for (String label : new String[]{"Reconnect", "Random username", "Copied!"}) {
-                var button = button(screen, label);
-                if (button.getX() < 0 || button.getRight() > screen.width || button.getY() < 0 || button.getBottom() > screen.height)
-                    throw new AssertionError("Button outside resized screen: " + label);
-            }
+            verifyLayout(screen, 320, 180);
+            verifyLayout(screen, 220, 160);
             click(button(screen, "Reconnect"));
         });
         context.waitForScreen(DisconnectedScreen.class);
@@ -89,10 +97,33 @@ public final class ServerUiSmoke {
             if (username.equals(client.getUser().getName())) throw new AssertionError("Random username did not replace the test session");
         });
         context.waitForScreen(DisconnectedScreen.class);
-        context.runOnClient(client -> click(button(client.gui.screen(), "Back to Server List")));
+        context.runOnClient(client -> escape(client.gui.screen()));
         context.waitForScreen(VibeMultiplayer.class);
         context.runOnClient(client -> client.gui.screen().onClose());
         context.waitForScreen(VibeHome.class);
+    }
+
+    private static void escape(Screen screen) {
+        if (!screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false)))
+            throw new AssertionError("Escape did not close " + screen.getTitle().getString());
+    }
+
+    private static void verifyLayout(Screen screen, int width, int height) {
+        screen.resize(width, height);
+        var buttons = screen.children().stream().filter(AbstractButton.class::isInstance)
+                .map(AbstractButton.class::cast).toList();
+        if (buttons.size() != 7) throw new AssertionError("Disconnect actions or native buttons were lost or duplicated");
+        for (int i = 0; i < buttons.size(); i++) {
+            var button = buttons.get(i);
+            if (button.getX() < 0 || button.getRight() > width || button.getY() < 0 || button.getBottom() > height)
+                throw new AssertionError("Button outside resized screen: " + button.getMessage().getString());
+            for (var other : buttons.subList(0, i)) {
+                if (button.getX() < other.getRight() && other.getX() < button.getRight()
+                        && button.getY() < other.getBottom() && other.getY() < button.getBottom()) {
+                    throw new AssertionError("Overlapping disconnect buttons");
+                }
+            }
+        }
     }
 
     private static int closedLoopbackPort() {

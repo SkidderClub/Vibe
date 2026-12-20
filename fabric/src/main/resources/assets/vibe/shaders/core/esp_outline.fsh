@@ -11,7 +11,7 @@ void main() {
     if (texture(Sampler0, texCoord0).a == 0.0) discard;
     fragColor = vec4(ColorModulator.rgb * vertexColor.rgb, ColorModulator.a);
     ivec3 mark = ivec3(floor(fragColor.rgb * 255.0 + .5));
-    if ((mark.g != 231 && mark.g != 232) || mark.r < 128 || mark.r >= 192 || mark.b >= 5 || (mark.r & 31) == 0) return;
+    if ((mark.g != 231 && mark.g != 232) || mark.r < 128 || mark.b >= 5 || (mark.r & 95) == 0) return;
     if (mark.b < 3 && !gl_FrontFacing) discard;
     // The outline attachment is RGBA8 without a depth buffer. Pack twelve
     // logarithmic reverse-Z bits while keeping the profile row and alpha mask.

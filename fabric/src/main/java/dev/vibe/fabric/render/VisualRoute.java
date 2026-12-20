@@ -18,6 +18,10 @@ public final class VisualRoute {
     private VisualRoute() { }
 
     public static List<Vec3> find(ClientLevel world, Player player, BlockPos goal, int range, boolean partial) {
+        return find(world, player, goal, range, partial, false);
+    }
+
+    public static List<Vec3> find(ClientLevel world, Player player, BlockPos goal, int range, boolean partial, boolean exact) {
         var start = player.blockPosition();
         var nodes = new PriorityQueue<Node>(Comparator.comparingDouble(n -> n.cost + estimate(n.pos, goal)));
         var costs = new HashMap<BlockPos, Double>();
@@ -30,7 +34,7 @@ public final class VisualRoute {
             Node n = nodes.poll();
             if (n.cost > costs.getOrDefault(n.pos, Double.MAX_VALUE)) continue;
             if (estimate(n.pos, goal) < estimate(best.pos, goal)) best = n;
-            if (n.pos.distSqr(goal) < 2.1) { best = n; done = true; break; }
+            if (exact ? n.pos.equals(goal) : n.pos.distSqr(goal) < 2.1) { best = n; done = true; break; }
             for (Direction direction : Direction.Plane.HORIZONTAL) {
                 BlockPos across = n.pos.relative(direction);
                 for (int offset : new int[]{0, 1, -1, -2, -3}) {

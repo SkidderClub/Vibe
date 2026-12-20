@@ -1,8 +1,10 @@
 package dev.vibe.fabric.mixin;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.module.LocalHitDebug;
 import dev.vibe.input.ClickStats;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
@@ -37,9 +39,17 @@ final class WorldModulesMixin {
             return VibeFabric.MODULES.world.autoToolAndWater.withTool(() -> original.call());
         }
 
+        @WrapOperation(method = "handleKeybinds", at = @At(value = "INVOKE",
+                target = "Lnet/minecraft/client/Minecraft;startAttack()Z"))
+        private boolean vibe$debugManualAttack(Minecraft client, Operation<Boolean> original) {
+            return VibeFabric.MODULES.combat.leftClicker.hitDebug.withInput(
+                    client, LocalHitDebug.Input.MANUAL, () -> original.call(client));
+        }
+
         @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method = "continueAttack")
         private void vibe$toolMining(boolean held, Operation<Void> original) {
-            if (!held && VibeFabric.MODULES.world.bed.ownsMining((Minecraft)(Object)this)) return;
+            if (!held && (VibeFabric.MODULES.world.bed.ownsMining((Minecraft)(Object)this)
+                    || VibeFabric.MODULES.builder.ownsMining((Minecraft)(Object)this))) return;
             VibeFabric.MODULES.world.autoToolAndWater.withTool(() -> original.call(held));
         }
 
@@ -84,6 +94,7 @@ final class WorldModulesMixin {
         private void vibe$clearInactiveClicker(CallbackInfo ci) {
             var client = (Minecraft)(Object)this;
             var clicker = VibeFabric.MODULES.combat.leftClicker;
+            clicker.updateHitDebug(client);
             clicker.observeSession(client);
             if (client.gui.screen() != null || client.player == null) {
                 VibeFabric.MODULES.combat.shieldBreaker.tick(client);
@@ -106,6 +117,8 @@ final class WorldModulesMixin {
             VibeFabric.MODULES.combat.leftClicker.tick(client);
             VibeFabric.MODULES.world.inputActions(client);
             VibeFabric.MODULES.combat.killAura.tick(client);
+            VibeFabric.MODULES.combat.crystalAura.input(client);
+            VibeFabric.MODULES.builder.input(client);
             VibeFabric.MODULES.world.interactAura.tick(client, rightClickDelay > 0);
         }
 
@@ -123,6 +136,15 @@ final class WorldModulesMixin {
 
     @Mixin(KeyboardHandler.class)
     abstract static class Keyboard {
+        @Inject(method = "keyPress", at = @At("HEAD"))
+        private void vibe$debugAttackPress(long window, int action, net.minecraft.client.input.KeyEvent event, CallbackInfo ci) {
+            var client = Minecraft.getInstance();
+            if (action == InputConstants.PRESS && window == client.getWindow().handle()
+                    && client.options.keyAttack.matches(event)) {
+                VibeFabric.MODULES.combat.leftClicker.hitDebug.manualPress(client, "keyboard");
+            }
+        }
+
         @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
         private void vibe$phone(long window, int action, net.minecraft.client.input.KeyEvent event, CallbackInfo ci) {
             var client = Minecraft.getInstance();

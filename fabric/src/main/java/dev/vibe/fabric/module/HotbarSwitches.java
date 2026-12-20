@@ -16,8 +16,18 @@ public final class HotbarSwitches {
     private HotbarSwitches() { }
 
     public static Lease acquire(Minecraft client, ItemSwitching options, int slot) {
-        if (client.player == null || client.gameMode == null || slot < 0 || slot > 8 || active != null) return null;
-        var lease = new Lease(client, options, slot);
+        return acquire(client, options, slot, false);
+    }
+
+    static Lease acquirePriority(Minecraft client, ItemSwitching options, int slot) {
+        return acquire(client, options, slot, true);
+    }
+
+    private static Lease acquire(Minecraft client, ItemSwitching options, int slot, boolean priority) {
+        if (client.player == null || client.gameMode == null || slot < 0 || slot > 8) return null;
+        if (active != null && (!priority || active.inside)) return null;
+        // A priority swap may borrow the slot briefly, then resume the current owner's selection.
+        var lease = new Lease(client, options, slot, active);
         active = lease;
         if (!lease.silent) lease.player.getInventory().setSelectedSlot(slot);
         try {
@@ -66,14 +76,16 @@ public final class HotbarSwitches {
         private final ItemSwitching options;
         private final int original, slot;
         private final boolean silent;
+        private final Lease previous;
         private boolean inside;
 
-        private Lease(Minecraft client, ItemSwitching options, int slot) {
+        private Lease(Minecraft client, ItemSwitching options, int slot, Lease previous) {
             this.client = client;
             this.options = options;
             this.player = client.player;
             this.controller = client.gameMode;
             this.slot = slot;
+            this.previous = previous;
             original = player.getInventory().getSelectedSlot();
             silent = options.silent();
         }
@@ -106,7 +118,7 @@ public final class HotbarSwitches {
 
         @Override public void close() {
             if (active != this) return;
-            active = null;
+            active = previous;
             var inventory = player.getInventory();
             if ((!silent || inside) && inventory.getSelectedSlot() == slot) inventory.setSelectedSlot(original);
             if (context()) {

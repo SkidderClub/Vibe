@@ -6,9 +6,11 @@ vec4 param(int row, int slot) {
 
 vec4 effectColor(ivec3 code, int effect, vec2 uv) {
     int row = code.b;
-    vec4 front = param(row, effect*3);
-    if ((code.r & 32) != 0) {
-        vec4 back = param(row, effect*3+1);
+    int base = effect == 4 ? 84 : effect*3;
+    vec4 front = param(row, base);
+    if ((code.r & 32) != 0 && (effect != 4 || param(row,87).b > .5)) {
+        vec4 back = param(row, base+1);
+        if (effect == 4) return back;
         back.a *= front.a;
         return back;
     }
@@ -16,6 +18,10 @@ vec4 effectColor(ivec3 code, int effect, vec2 uv) {
     if ((bits & (1 << effect)) == 0) return front;
     vec3 dir = param(row,19).rgb;
     vec2 axis = dir.xy*2.0-1.0;
+    if (effect == 4) {
+        // Match EspGradient's screen-space direction and top-left origin.
+        axis *= vec2(textureSize(Mask, 0)) * vec2(1.0, -1.0);
+    }
     float t = .5 + dot(uv-.5,axis)/max(.001,abs(axis.x)+abs(axis.y));
     float stop = (1.0 - abs(mod(t+2.0*dir.z, 2.0)-1.0))*63.0;
     int x = 20 + int(stop);
@@ -26,6 +32,38 @@ vec4 combine(vec4 under, vec4 over) {
     float a = over.a + under.a*(1.0-over.a);
     return vec4((over.rgb*over.a+under.rgb*under.a*(1.0-over.a))/max(.0001,a),a);
 }
+// Only covered pixels need an inward distance. The post chain already computed
+// the Euclidean distance on the outside, where the wide halo is most visible.
+float nanoInner(vec2 uv, vec2 size, float radius) {
+    float reach = max(1.0, radius * .55);
+    for (int i = 1; i <= 20; ++i) {
+        if (float(i) > reach + .5) break;
+        for (int j = 0; j < 8; ++j) {
+            if (texture(Mask, uv + DIRECTIONS[j] * float(i) / size).a < .45) {
+                float t = (float(i) - .5) / reach;
+                return exp(-2.8*t*t) * (1.0 - smoothstep(.65, 1.0, t));
+            }
+        }
+    }
+    return 0.0;
+}
+
+vec4 nanoLayer(ivec3 code, vec2 uv, vec2 size, bool inside, float distancePx) {
+    vec4 paint = effectColor(code, 4, uv);
+    vec4 controls = param(code.b,86), extra = param(code.b,87);
+    float width = controls.r * 6.0, radius = controls.g * 36.0, strength = controls.b * 2.0;
+    if (inside) {
+        float inner = 0.0;
+        if (extra.r * strength > 0.0) inner = nanoInner(uv, size, radius) * extra.r * strength;
+        return vec4(paint.rgb, paint.a * mix(extra.g, 1.0, min(inner, 1.0)));
+    }
+    float rim = 1.0 - smoothstep(width - .65, width + .65, distancePx);
+    float t = max(0.0, distancePx - width) / radius;
+    float bloom = strength * exp(-4.5*t*t) * (1.0 - smoothstep(.65, 1.0, t));
+    vec3 core = mix(paint.rgb, vec3(1.0), controls.a);
+    return vec4(mix(paint.rgb, core, rim), paint.a * mix(min(1.0, bloom), 1.0, rim));
+}
+
 vec4 auraLayer(vec4 color, float distance, int Waves, vec4 controls, float time) {
     float Reach = controls.x * (Waves == 1 ? 48.0 : 36.0);
     float Travel = controls.w * 60.0 * time;
@@ -219,5 +257,6 @@ vec4 legacyEsp(ivec3 code, vec2 uv, float time, bool inside, float distancePx) {
         if ((flags & 4) != 0) outColor = combine(outColor, auraLayer(effectColor(code,2,uv),distancePx,1,param(code.b,8),time));
         if ((flags & 1) != 0) outColor = combine(outColor, fireLayer(code,uv,size,time));
     }
+    if ((flags & 64) != 0) outColor = combine(outColor, nanoLayer(code,uv,size,inside,distancePx));
     return outColor;
 }

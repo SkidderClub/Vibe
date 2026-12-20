@@ -1,6 +1,7 @@
 package dev.vibe.fabric.mixin;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.vibe.fabric.VibeFabric;
 import dev.vibe.input.ClickStats;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
@@ -17,6 +18,9 @@ abstract class ClickStatsMixin {
         var client = Minecraft.getInstance();
         if (action != InputConstants.PRESS || client.player == null || client.gui.screen() != null
                 || window == 0 || window != client.getWindow().handle()) return;
+        if (client.options.keyAttack.matches(InputConstants.Type.MOUSE.getOrCreate(button.button()))) {
+            VibeFabric.MODULES.combat.leftClicker.hitDebug.manualPress(client, "mouse");
+        }
         if (button.isLeftMouse()) ClickStats.recordLeft();
         else if (button.isRightMouse()) ClickStats.recordRight();
     }

@@ -53,10 +53,8 @@ public final class ShaderEsp {
     public static int appearance(Esp settings, boolean behind, String kind, double distance) {
         var shaders = settings.effects.shaders(kind);
         int flags = 0;
-        int bit = 1;
         for (var effect : dev.vibe.fabric.module.EspEffects.ShaderEffect.MENU_ORDER) {
-            if (shaders.selected(effect) && distance <= shaders.get(effect).range.getDouble()) flags |= bit;
-            bit <<= 1;
+            if (shaders.selected(effect) && distance <= shaders.get(effect).range.getDouble()) flags |= effect.mask;
         }
         if (settings.profiles != null && settings.modes.selected("Chams")) flags |= 16;
         if (flags == 0) return 0;
@@ -65,10 +63,9 @@ public final class ShaderEsp {
         return 0xff80e700 | (behind ? 0x200000 : 0) | flags << 16 | row;
     }
 
-    /** Armour is submitted separately from the player's skin. Preserve any
-     * independent Fire, Glow, Waves or Glass channels in the same outline. */
+    /** Armour is submitted separately from the player's skin. Preserve all shader channels. */
     public static int armorMask(int color) {
-        if ((color & 0xd0ff00) != 0x90e700 || (color & 255) >= 3) return color;
+        if ((color & 0x90ff00) != 0x90e700 || (color & 255) >= 3) return color;
         // The compositor can apply Visible Armor and Invisible Armor independently
         // with the same per-pixel depth comparison as the body.
         return (color & ~0x00ff00) | 0x00e800;

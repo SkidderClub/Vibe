@@ -11,6 +11,11 @@
   <symbol id="category" viewBox="0 0 24 24">
     <path d="M 12 3 L 20 7.5 L 20 16.5 L 12 21 L 4 16.5 L 4 7.5 Z M 4 7.5 L 12 12 L 20 7.5 M 12 12 L 12 21"/>
   </symbol>
+  <symbol id="smp" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9.5"/>
+    <circle cx="12" cy="12" r="3.1"/>
+    <path d="M 5.2 10 L 6.7 8.5 M 11 5.5 L 12.5 6.5 M 17 7.5 L 18 9 M 17.8 15 L 16.4 16.5 M 10.5 18 L 9 17.3 M 5.8 15 L 6.8 16"/>
+  </symbol>
   <symbol id="conversation" viewBox="0 0 24 24">
     <path d="M 7 4 L 17 4 Q 21 4 21 8 L 21 13 Q 21 17 17 17 L 11 17 L 5 21 L 5 17 Q 3 16 3 13 L 3 8 Q 3 4 7 4 Z"/>
     <path d="M 8 10.5 L 16 10.5"/>

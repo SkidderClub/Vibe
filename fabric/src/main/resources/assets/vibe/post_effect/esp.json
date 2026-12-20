@@ -6,7 +6,7 @@
       "fragment_shader": "vibe:post/esp_distance_0",
       "inputs": [
         { "sampler_name": "Source", "target": "minecraft:entity_outline" },
-        { "sampler_name": "Material", "location": "vibe:esp_materials", "width": 84, "height": 5 }
+        { "sampler_name": "Material", "location": "vibe:esp_materials", "width": 88, "height": 5 }
       ],
       "output": "vibe:esp_rows"
     },
@@ -15,7 +15,7 @@
       "fragment_shader": "vibe:post/esp_distance_1",
       "inputs": [
         { "sampler_name": "Source", "target": "vibe:esp_rows" },
-        { "sampler_name": "Material", "location": "vibe:esp_materials", "width": 84, "height": 5 }
+        { "sampler_name": "Material", "location": "vibe:esp_materials", "width": 88, "height": 5 }
       ],
       "output": "vibe:esp_field"
     },
@@ -27,7 +27,7 @@
         { "sampler_name": "Field", "target": "vibe:esp_field" },
         { "sampler_name": "Scene", "target": "minecraft:main", "bilinear": true },
         { "sampler_name": "SceneDepth", "target": "minecraft:main", "use_depth_buffer": true },
-        { "sampler_name": "Material", "location": "vibe:esp_materials", "width": 84, "height": 5 }
+        { "sampler_name": "Material", "location": "vibe:esp_materials", "width": 88, "height": 5 }
       ],
       "output": "vibe:esp_swap"
     },

@@ -85,20 +85,51 @@ def exampleExtensionJar = tasks.register('exampleExtensionJar', Jar) {
     from '../LICENSE'
 }
 
+def practiceWorldPack = tasks.register('practiceWorldPack', Zip) {
+    from('src/practiceWorld')
+    archiveFileName = 'vibe-practice-world.zip'
+    destinationDirectory = layout.buildDirectory.dir('generated/practice-world')
+    reproducibleFileOrder = true
+    preserveFileTimestamps = false
+}
+
 processResources {
+    from(practiceWorldPack)
     from('../extensions/cosmetica/src/main/resources') { include 'assets/**' }
     from('../extensions/cosmetica/LICENSES') { into 'LICENSES/cosmetica' }
 }
 
 def bundled = files(exampleExtensionJar)
 tasks.named('assemble') { dependsOn bundled }
+
+// Loom normally runs from the compiler output directories. A rebuild can remove
+// those files while Minecraft is still loading classes or reloading resources.
+def devClientSnapshot = layout.projectDirectory.dir(".gradle/vibe-client/${UUID.randomUUID()}")
+def stageDevClient = tasks.register('stageDevClient', Sync) {
+    into devClientSnapshot
+    into('mod') { from sourceSets.main.output }
+    into('extensions') { from bundled }
+}
+def devClient = sourceSets.create('devClient') {
+    runtimeClasspath = files(devClientSnapshot.dir('mod')).builtBy(stageDevClient) +
+            (sourceSets.main.runtimeClasspath - sourceSets.main.output)
+}
+loom.runs.client.sourceSet.set(devClient.name)
+
+def removeDevClientSnapshot = tasks.register('removeDevClientSnapshot', Delete) {
+    delete devClientSnapshot
+    mustRunAfter tasks.named('runClient')
+}
+stageDevClient.configure { finalizedBy removeDevClientSnapshot }
+
 if (project.hasProperty('vibeFreshRun')) {
     loom.runs.client.runDir "build/fresh-" + UUID.randomUUID()
 }
 tasks.named('runClient') {
-    dependsOn bundled
-    inputs.files(bundled)
-    systemProperty 'vibe.bundledExtensions', bundled.asPath
+    dependsOn stageDevClient
+    systemProperty 'vibe.bundledExtensions', devClientSnapshot.dir('extensions')
+            .file(exampleExtensionJar.get().archiveFileName.get()).asFile.absolutePath
+    if (project.hasProperty('vibeLocalHitDebug')) systemProperty 'vibe.localHitDebug', 'true'
 }
 
 sourceSets.create('cosmeticaTest') {
@@ -197,8 +228,20 @@ tasks.named('processGametestResources') {
 }
 
 // Run the focused single-player and GUI regression checks on their own.
+if (project.hasProperty('nanoEspSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.nanoEspSmoke=true') }
+}
 if (project.hasProperty('serverUiSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.serverUiSmoke=true') }
+}
+if (project.hasProperty('practiceWorldSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.practiceWorldSmoke=true') }
+}
+if (project.hasProperty('legacyServerJar') && project.hasProperty('legacyJava')) {
+    tasks.named('runClientGameTest') {
+        systemProperty 'vibe.legacyServerJar', project.property('legacyServerJar')
+        systemProperty 'vibe.legacyJava', project.property('legacyJava')
+    }
 }
 if (project.hasProperty('flagMenusSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.flagMenusSmoke=true') }
@@ -208,6 +251,9 @@ if (project.hasProperty('flightTargetsSmoke')) {
 }
 if (project.hasProperty('tokenLoginSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.tokenLoginSmoke=true') }
+}
+if (project.hasProperty('accountPackSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.accountPackSmoke=true') }
 }
 if (project.hasProperty('codexThemeSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.codexThemeSmoke=true') }
@@ -244,6 +290,15 @@ if (project.hasProperty('containerEspCooldownSmoke')) {
 }
 if (project.hasProperty('multiplayerCooldownSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.multiplayerCooldownSmoke=true') }
+}
+if (project.hasProperty('crystalCombatSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.crystalCombatSmoke=true') }
+}
+if (project.hasProperty('baseFinderSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.baseFinderSmoke=true') }
+}
+if (project.hasProperty('builderSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.builderSmoke=true') }
 }
 if (project.hasProperty('controlsSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.controlsSmoke=true') }

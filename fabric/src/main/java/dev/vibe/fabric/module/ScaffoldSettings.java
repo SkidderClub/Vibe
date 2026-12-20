@@ -48,7 +48,7 @@ final class ScaffoldSettings {
     final BooleanSetting sideways = addSetting(new BooleanSetting("Sideways", false,
             () -> mode.is("Normal") && rotations.is("Normal")));
     final ModeSetting sprint = addSetting(new ModeSetting("Sprint", "Always", "Always", "Off", "Legit"));
-    final ModeSetting tower = addSetting(new ModeSetting("Tower", "None", "None", "NCP", "Timer", "Intave", "RewoundNovoline"));
+    final ModeSetting tower = addSetting(new ModeSetting("Tower", "None", "None", "Vanilla", "NCP", "Timer", "Intave", "RewoundNovoline"));
     final BooleanSetting stopTowerOnFlag = addSetting(new BooleanSetting("Stop tower on flag", true, () -> tower.is("NCP")));
     final BooleanSetting keepY = addSetting(new BooleanSetting("Keep Y", true, () -> !hypixelRotations()));
     final BooleanSetting sneak = addSetting(new BooleanSetting("Sneak", false, () -> mode.is("Normal")));

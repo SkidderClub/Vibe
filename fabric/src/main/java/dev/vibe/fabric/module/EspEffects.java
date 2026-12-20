@@ -54,17 +54,18 @@ public final class EspEffects {
 
     public static final String SHADER_FIRE = "ShaderFire", SHADER_GLOW = "ShaderGlow", SHADER_WAVES = "ShaderWaves", SHADER_GLASS = "ShaderGlass";
     public enum ShaderEffect {
-        GLASS(SHADER_GLASS), GLOW(SHADER_GLOW), WAVES(SHADER_WAVES), FIRE(SHADER_FIRE);
+        // Outline red bits 16 and 32 are reserved for Chams and occlusion.
+        GLASS(SHADER_GLASS, 8), GLOW(SHADER_GLOW, 2), WAVES(SHADER_WAVES, 4), FIRE(SHADER_FIRE, 1),
+        NANO("N an o", 64);
 
         public static final List<ShaderEffect> DRAW_ORDER = Collections.unmodifiableList(Arrays.asList(values()));
-        public static final List<ShaderEffect> MENU_ORDER = Collections.unmodifiableList(Arrays.asList(FIRE, GLOW, WAVES, GLASS));
-        public final String label;
-        ShaderEffect(String label) { this.label = label; }
-
-        static List<String> modes(String... overlays) {
-            List<String> options = new ArrayList<>(Arrays.asList(overlays));
-            for (ShaderEffect effect : MENU_ORDER) options.add(effect.label);
-            return options;
+        public static final List<ShaderEffect> MENU_ORDER = List.of(FIRE, GLOW, WAVES, GLASS, NANO);
+        public final String label, title;
+        public final int mask;
+        ShaderEffect(String label, int mask) {
+            this.label = label;
+            this.title = label.startsWith("Shader") ? label.substring("Shader".length()) : label;
+            this.mask = mask;
         }
     }
     public static final class ShaderOptions {
@@ -77,6 +78,7 @@ public final class EspEffects {
             settings[ShaderEffect.GLOW.ordinal()] = new GlowSettings(prefix, () -> visible.test(ShaderEffect.GLOW), register);
             settings[ShaderEffect.WAVES.ordinal()] = new WaveSettings(prefix, () -> visible.test(ShaderEffect.WAVES), register);
             settings[ShaderEffect.GLASS.ordinal()] = new GlassSettings(prefix, () -> visible.test(ShaderEffect.GLASS), register);
+            settings[ShaderEffect.NANO.ordinal()] = new NanoSettings(prefix, () -> visible.test(ShaderEffect.NANO), register);
         }
 
         ShaderOptions(MultiSelectSetting modes, Consumer<Setting<?>> register) {
@@ -101,6 +103,7 @@ public final class EspEffects {
         public final ShaderEffect effect;
         public final ModeSetting colorMode;
         public final ColorSetting color, fadeColor, behindWallsColor;
+        public final BooleanSetting separateWallColor;
         public final NumberSetting colorSpeed, opacity, range;
         final BooleanSupplier visible;
         final String prefix;
@@ -121,7 +124,10 @@ public final class EspEffects {
                     () -> visible.getAsBoolean() && (colorMode.is("Fade") || colorMode.is("Rainbow"))));
             opacity = addSetting(new NumberSetting(prefix + "Opacity", 100, 0, 100, 1, visible));
             range = addSetting(new NumberSetting(prefix + "Range", 48, 4, 128, 1, visible));
-            behindWallsColor = addSetting(new ColorSetting(prefix + "Behind Walls Color", 0xC2B681FF, visible));
+            separateWallColor = effect == ShaderEffect.NANO
+                    ? addSetting(new BooleanSetting(prefix + "Separate Wall Color", false, visible)) : null;
+            behindWallsColor = addSetting(new ColorSetting(prefix + "Behind Walls Color", 0xC2B681FF,
+                    () -> visible.getAsBoolean() && (separateWallColor == null || separateWallColor.isEnabled())));
         }
 
         final <T extends Setting<?>> T addSetting(T setting) {
@@ -138,6 +144,20 @@ public final class EspEffects {
             }
             float blend = (float) (.5 - .5 * Math.cos(phase * 2 * Math.PI));
             return dev.vibe.ui.render.esp.EspGradient.blend(base, fadeColor.resolve(team, hurt), blend);
+        }
+    }
+
+    public static final class NanoSettings extends ShaderSettings {
+        public final NumberSetting outlineWidth, coreBrightness, glowRadius, glowStrength, innerGlow, fillOpacity;
+
+        private NanoSettings(String prefix, BooleanSupplier visible, Consumer<Setting<?>> register) {
+            super(prefix, visible, ShaderEffect.NANO, 0xFFFF299E, register);
+            outlineWidth = addSetting(new NumberSetting(this.prefix + "Outline Width", 2, .5, 6, .25, visible));
+            coreBrightness = addSetting(new NumberSetting(this.prefix + "Core Brightness", 60, 0, 100, 1, visible));
+            glowRadius = addSetting(new NumberSetting(this.prefix + "Glow Radius", 14, 1, 36, 1, visible));
+            glowStrength = addSetting(new NumberSetting(this.prefix + "Glow Strength", .85, 0, 2, .05, visible));
+            innerGlow = addSetting(new NumberSetting(this.prefix + "Inner Glow", 55, 0, 100, 1, visible));
+            fillOpacity = addSetting(new NumberSetting(this.prefix + "Fill Opacity", 7, 0, 100, 1, visible));
         }
     }
 

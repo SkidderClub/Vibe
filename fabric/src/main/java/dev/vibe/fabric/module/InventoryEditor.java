@@ -8,6 +8,7 @@ import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.inventory.InventorySlots;
 import dev.vibe.setting.ColorSetting;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
@@ -105,9 +106,15 @@ public final class InventoryEditor {
     public final Module module = new Module("Inventory Editor", "Client", "Arrange preferred inventory slots and the drop bin",
             null, List.of(layout, drawPosition, positionColor, emergencyTotem, totemHealth));
 
+    private final BooleanSupplier autoTotem;
+
+    InventoryEditor(BooleanSupplier autoTotem) { this.autoTotem = autoTotem; }
+
+    public boolean offhandLocked() { return autoTotem.getAsBoolean(); }
+
     public InventorySlots<Type> effectiveLayout(net.minecraft.client.player.LocalPlayer player) {
         var result = layout();
-        if (emergencyTotem.on() && player.getHealth() < totemHealth.decimal())
+        if (offhandLocked() || emergencyTotem.on() && player != null && player.getHealth() < totemHealth.decimal())
             result.set(InventorySlots.OFFHAND, Type.TOTEM);
         return result;
     }

@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.screen.HudEditor;
 import dev.vibe.fabric.module.InventoryEditor.Type;
+import dev.vibe.fabric.module.EspEffects.ShaderEffect;
 import dev.vibe.inventory.InventorySlots;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
@@ -48,12 +49,24 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitForScreen(VibeHome.class);
         context.waitTicks(6);
         context.takeScreenshot("vibe-home");
+        if (Boolean.getBoolean("vibe.nanoEspSmoke")) {
+            nanoEsp(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.flightTargetsSmoke")) {
             dev.vibe.fabric.module.FlightTargetsSmoke.verify(context);
             return;
         }
         if (Boolean.getBoolean("vibe.serverUiSmoke")) {
             dev.vibe.fabric.screen.ServerUiSmoke.verify(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.practiceWorldSmoke")) {
+            dev.vibe.fabric.screen.PracticeWorldSmoke.verify(context);
+            return;
+        }
+        if (System.getProperty("vibe.legacyServerJar") != null) {
+            dev.vibe.fabric.screen.LegacyCompatibilitySmoke.verify(context);
             return;
         }
         if (Boolean.getBoolean("vibe.flagMenusSmoke")) {
@@ -64,6 +77,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         }
         if (Boolean.getBoolean("vibe.tokenLoginSmoke")) {
             dev.vibe.fabric.screen.AccountLoginSmoke.verify(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.accountPackSmoke")) {
+            dev.vibe.fabric.screen.AccountPackSmoke.verify(context);
             return;
         }
         if (Boolean.getBoolean("vibe.codexThemeSmoke")) {
@@ -89,6 +106,18 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         if (Boolean.getBoolean("vibe.controlsSmoke")) {
             dev.vibe.fabric.screen.ControlsSmoke.verify(context);
             dev.vibe.fabric.module.MultiplayerCooldownSmoke.verify(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.crystalCombatSmoke")) {
+            dev.vibe.fabric.module.CrystalCombatSmoke.verify(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.baseFinderSmoke")) {
+            dev.vibe.fabric.render.BaseFinderSmoke.verify(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.builderSmoke")) {
+            dev.vibe.fabric.module.BuilderSmoke.verify(context);
             return;
         }
         if (Boolean.getBoolean("vibe.multiplayerCooldownSmoke")) {
@@ -1831,7 +1860,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         click(context, VibeFabric.MODULES.theme.value());
         click(context, "Codex");
         context.takeScreenshot("vibex-sidebar");
-        click(context, "Visual");
+        click(context, "SMP");
         setInput(context, "BlockESP");
         click(context, "Block ESP");
         resizeVibex(context);
@@ -2863,6 +2892,110 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         var button = new MouseButtonInfo(1, 0);
         client.mouseHandler.onButton(window.handle(), button, InputConstants.PRESS);
         client.mouseHandler.onButton(window.handle(), button, InputConstants.RELEASE);
+    }
+
+    private static void nanoEsp(ClientGameTestContext context) {
+        var modules = VibeFabric.MODULES;
+        var groups = java.util.List.of(modules.players, modules.chests, modules.items);
+        context.runOnClient(c -> {
+            groups.forEach(esp -> esp.modes.set("3D"));
+            c.gui.setScreen(new dev.vibe.fabric.screen.EspEditorScreen(c.gui.screen()));
+        });
+        for (String tab : java.util.List.of("Player ESP", "ChestESP", "ItemESP")) {
+            click(context, tab);
+            click(context, "3D");
+            click(context, "N an o");
+            click(context, "ESP off");
+            context.waitTicks(5);
+            var preview = context.takeScreenshot("nano-editor-" + tab.replace(" ", ""));
+            assertNanoRim(preview, -.70, -.15, 0xffa9d8);
+        }
+        context.runOnClient(c -> c.gui.screen().onClose());
+        context.waitForScreen(VibeHome.class);
+        try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
+            session.getConnection().waitForChunksRender();
+            var server = session.getServer();
+            server.runCommand("tp @a 31.5 -58 30.5 0 7");
+            server.runCommand("fill 20 -59 26 42 -59 42 minecraft:polished_deepslate");
+            server.runCommand("fill 20 -58 39 42 -51 39 minecraft:deepslate_bricks");
+            server.runCommand("setblock 33 -58 35 minecraft:chest");
+            server.runCommand("setblock 28 -58 35 minecraft:purple_shulker_box");
+            context.waitFor(c -> c.player != null && c.player.blockPosition().getX() == 31
+                    && c.level.getBlockEntity(new net.minecraft.core.BlockPos(33, -58, 35)) instanceof ChestBlockEntity, 120);
+            context.runOnClient(c -> {
+                var dummy = new RemotePlayer(c.level, new GameProfile(UUID.randomUUID(), "Preview"));
+                dummy.setId(264000);
+                dummy.setPos(31.5, -58, 35.5);
+                dummy.setYRot(180);
+                dummy.setYHeadRot(180);
+                dummy.yBodyRot = 180;
+                c.level.addEntity(dummy);
+                var item = new net.minecraft.world.entity.item.ItemEntity(c.level, 30, -57.25, 35,
+                        new ItemStack(Items.DIAMOND), 0, 0, 0);
+                item.setId(264001);
+                item.setNoGravity(true);
+                c.level.addEntity(item);
+            });
+            context.waitTicks(20);
+            var world = context.takeScreenshot("nano-world");
+            // From left to right, the chest, player, diamond and shulker box.
+            assertNanoRim(world, -.43, -.15, 0xffa9d8);
+            assertNanoRim(world, -.10, .10, 0xffa9d8);
+            assertNanoRim(world, .17, .29, 0xffa9d8);
+            assertNanoRim(world, .31, .60, 0xffa9d8);
+            context.runOnClient(c -> {
+                for (var esp : groups) {
+                    if (!esp.module.active() || esp.mask() != ShaderEffect.NANO.mask) throw new AssertionError(esp.module.name());
+                    esp.effects.shaders("Players").get(ShaderEffect.NANO).colorMode.setValue("Global Gradient");
+                    var gradient = esp.shaderGradient("Players");
+                    gradient.positions.get(0).setValue(.37);
+                    gradient.positions.get(2).setValue(.63);
+                    gradient.colors.get(0).setValue(0xffff299e);
+                    gradient.colors.get(1).setValue(0xff7846fa);
+                    gradient.colors.get(2).setValue(0xff2efcfd);
+                }
+            });
+            context.waitTicks(5);
+            var gradient = context.takeScreenshot("nano-gradient");
+            assertNanoRim(gradient, -.10, .10, 0xffa9d8);
+            assertNanoRim(gradient, -.10, .10, 0xabfefe);
+            context.runOnClient(c -> {
+                c.gui.setScreen(new dev.vibe.fabric.screen.EspEditorScreen(null));
+            });
+            context.waitTicks(5);
+            context.takeScreenshot("nano-editor-gradient");
+            context.runOnClient(c -> {
+                c.gui.screen().onClose();
+                var nano = modules.players.effects.shaders("Players").get(ShaderEffect.NANO);
+                nano.colorMode.setValue("Static");
+                nano.separateWallColor.setEnabled(true);
+                nano.behindWallsColor.setValue(0xff00e0ff);
+            });
+            server.runCommand("setblock 31 -58 34 minecraft:stone_bricks");
+            context.waitTicks(14);
+            var wall = context.takeScreenshot("nano-wall");
+            assertNanoRim(wall, -.10, .10, 0xffa9d8);
+            assertNanoRim(wall, -.10, .10, 0x99f3ff);
+        }
+    }
+
+    private static void assertNanoRim(java.nio.file.Path shot, double from, double to, int rgb) {
+        try {
+            var image = javax.imageio.ImageIO.read(shot.toFile());
+            int height = image.getHeight(), center = image.getWidth() / 2;
+            int left = Math.max(0, center + (int)(from * height));
+            int right = Math.min(image.getWidth(), center + (int)(to * height));
+            int matches = 0;
+            for (int y = height / 3; y < 3 * height / 4; y++) for (int x = left; x < right; x++) {
+                int pixel = image.getRGB(x,y);
+                if (Math.abs((pixel >> 16 & 255) - (rgb >> 16 & 255)) < 18
+                        && Math.abs((pixel >> 8 & 255) - (rgb >> 8 & 255)) < 18
+                        && Math.abs((pixel & 255) - (rgb & 255)) < 18 && ++matches >= 12) return;
+            }
+            throw new AssertionError("Missing rim " + Integer.toHexString(rgb) + " between " + left + " and " + right + " in " + shot);
+        } catch (java.io.IOException error) {
+            throw new AssertionError("Could not read " + shot, error);
+        }
     }
 
     private static void click(ClientGameTestContext context, String label) {

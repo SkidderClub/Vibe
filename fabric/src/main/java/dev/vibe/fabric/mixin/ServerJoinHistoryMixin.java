@@ -2,6 +2,7 @@ package dev.vibe.fabric.mixin;
 
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.ServerListHistory;
+import dev.vibe.fabric.screen.AccountsScreen;
 import dev.vibe.fabric.screen.DisconnectView;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -12,6 +13,7 @@ import net.minecraft.client.gui.components.AbstractStringWidget;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.TransferState;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
@@ -24,6 +26,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 final class ServerJoinHistoryMixin {
     @Mixin(ConnectScreen.class)
@@ -66,7 +69,8 @@ final class ServerJoinHistoryMixin {
                 if (child instanceof AbstractStringWidget) removeWidget(child);
             }
             var buttons = children().stream().filter(Button.class::isInstance).map(AbstractWidget.class::cast).toList();
-            vibe$view = new DisconnectView(parent, title, details.reason(), buttons, vibe$destination);
+            vibe$view = new DisconnectView(parent, title, details.reason(), buttons, vibe$destination,
+                    () -> minecraft.gui.setScreen(new AccountsScreen(this)));
             vibe$view.actions().forEach(this::addRenderableWidget);
             vibe$view.layout(width, height);
         }
@@ -74,6 +78,13 @@ final class ServerJoinHistoryMixin {
         @Inject(method = "repositionElements", at = @At("RETURN"))
         private void vibe$layoutPanel(CallbackInfo callback) {
             if (vibe$view != null) vibe$view.layout(width, height);
+        }
+
+        @Inject(method = "shouldCloseOnEsc", at = @At("HEAD"), cancellable = true)
+        private void vibe$allowEscape(CallbackInfoReturnable<Boolean> callback) { callback.setReturnValue(true); }
+
+        @Override public void onClose() {
+            minecraft.gui.setScreen(minecraft.allowsMultiplayer() ? parent : new TitleScreen());
         }
 
         @Override public void extractBackground(GuiGraphicsExtractor graphics) {

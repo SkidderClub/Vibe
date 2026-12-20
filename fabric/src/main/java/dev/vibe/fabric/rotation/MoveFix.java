@@ -54,6 +54,10 @@ public final class MoveFix {
         return request != null && !request.owner().equals(owner);
     }
 
+    public static boolean ownsRotation(String owner) {
+        return request != null && request.owner().equals(owner);
+    }
+
     public static void discardOwnedState(String owner) {
         boolean ownsRequest = request != null && request.owner().equals(owner);
         boolean ownsReturn = returning != null && returning.owner().equals(owner);

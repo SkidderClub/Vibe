@@ -336,11 +336,20 @@ public final class ClientSettings {
     }
 
     public boolean loadOnline(Modules modules, String name, JsonObject root, boolean withKeybinds, boolean withVisuals) {
-        if (!OnlineConfigService.isProfile(root) || !applyJson(root, modules, withKeybinds, withVisuals, false)) return false;
+        return loadOnlineWithReport(modules, name, root, withKeybinds, withVisuals).loaded();
+    }
+
+    public record OnlineLoadResult(boolean loaded, List<String> skippedModules) { }
+
+    public OnlineLoadResult loadOnlineWithReport(Modules modules, String name, JsonObject root, boolean withKeybinds, boolean withVisuals) {
+        var skipped = new LinkedHashSet<String>();
+        if (!OnlineConfigService.isProfile(root) || !applyJson(root, modules, withKeybinds, withVisuals, false, skipped)) {
+            return new OnlineLoadResult(false, List.of());
+        }
         activeName = "online/" + name;
         hud.profile(activeName);
         saveSession(modules);
-        return true;
+        return new OnlineLoadResult(true, List.copyOf(skipped));
     }
 
     public void deleteProfile(String name) throws IOException {
@@ -453,6 +462,11 @@ public final class ClientSettings {
     }
 
     private boolean applyJson(JsonObject root, Modules modules, boolean withKeybinds, boolean withVisuals, boolean local) {
+        return applyJson(root, modules, withKeybinds, withVisuals, local, null);
+    }
+
+    private boolean applyJson(JsonObject root, Modules modules, boolean withKeybinds, boolean withVisuals, boolean local,
+                              Set<String> skippedModules) {
         if (root == null || modules == null) return false;
         loading = true;
         try {
@@ -473,8 +487,14 @@ public final class ClientSettings {
                     String savedId = getString(data, "id", "");
                     Module module = findModule(modules, savedId);
                     if (module == null) continue;
+                    boolean skipVisuals = !withVisuals && isVisualModule(modules, module);
+                    if (skippedModules != null && !skipVisuals && data.get("settings") instanceof JsonObject settings
+                            && hasUnavailableMode(module, settings)) {
+                        skippedModules.add(module.name());
+                        continue;
+                    }
                     if (withKeybinds) applyKeybind(module, data);
-                    if (!withVisuals && isVisualModule(modules, module)) continue;
+                    if (skipVisuals) continue;
                     if (local && module == modules.client.chatter) restoreChatterRules(data);
                     if (data.has("settings") && data.get("settings").isJsonObject()) {
                         JsonObject settings = data.getAsJsonObject("settings");
@@ -531,6 +551,17 @@ public final class ClientSettings {
         } finally {
             loading = false;
         }
+    }
+
+    private static boolean hasUnavailableMode(Module module, JsonObject settings) {
+        if (!(settings.get("Mode") instanceof JsonPrimitive saved) || !saved.isString()) return false;
+        for (Option option : module.options()) {
+            if (option.label().equals("Mode") && !option.multi() && !option.choices().isEmpty()
+                    && !FabricSettingCommands.isToggle(option)) {
+                return option.choices().stream().noneMatch(saved.getAsString()::equalsIgnoreCase);
+            }
+        }
+        return false;
     }
 
     // Early Fabric builds drove playback exclusively from the card, independent of the module.

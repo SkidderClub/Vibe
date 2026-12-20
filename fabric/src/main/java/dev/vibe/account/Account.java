@@ -53,6 +53,7 @@ public final class Account {
     public boolean isOnline() { return isMicrosoft() || isToken(); }
     /** Access-token expiry in epoch milliseconds, or 0 if unknown or not a token account. */
     public long getTokenExpiry() { return token == null ? 0 : token.expiresAt(); }
+    boolean isAccessTokenExpired(long now) { return token != null && token.isExpired(now); }
     String refreshToken() { return refreshToken; }
     MicrosoftApplication application() { return application; }
     MinecraftToken token() { return token; }

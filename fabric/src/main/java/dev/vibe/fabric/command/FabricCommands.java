@@ -35,15 +35,20 @@ public final class FabricCommands {
             ".toggle", ".t", ".bind", ".b", ".binds", ".config", ".c", ".onlineconfig",
             ".ign", ".waifu", ".friend", ".f", ".target", ".pos", ".pos1", ".pos2",
             ".vomit", ".clear", ".clearinv", ".clearinventory", ".notebot",
-            ".models", ".model", ".extensions", ".source", ".help");
+            ".models", ".model", ".build", ".extensions", ".source", ".help");
     private static final List<String> NOTEBOT_ACTIONS = List.of("play", "preview", "stop", "list", "openFolder");
     private static final Map<String, String> KEY_ALIASES = buildKeyAliases();
 
     private final FabricInventoryDropper dropper = new FabricInventoryDropper(FabricCommands::say);
     private final List<String> log = new ArrayList<>();
+    private boolean openBuilder;
 
     public void tick(Minecraft client) {
         dropper.tick(client);
+        if (openBuilder) {
+            openBuilder = false;
+            client.gui.setScreen(new dev.vibe.fabric.screen.BuildManagerScreen(null, VibeFabric.MODULES.builder));
+        }
     }
 
     public boolean execute(String message) {
@@ -92,6 +97,8 @@ public final class FabricCommands {
             noteBot(trimmed.split("\\s+", 3), parts);
         } else if (".models".equals(command) || ".model".equals(command)) {
             models(parts);
+        } else if (".build".equals(command)) {
+            builder(client, parts, trimmed);
         } else if (".extensions".equals(command)) {
             List<String> status = VibeFabric.extensionStatus();
             if (status.isEmpty()) say("No Vibe extensions loaded. Put extension JARs in vibe/extensions-jar and restart.");
@@ -134,6 +141,12 @@ public final class FabricCommands {
         }
         String root = parts[0].toLowerCase(Locale.ROOT);
         String needle = parts[parts.length - 1].toLowerCase(Locale.ROOT);
+        if (".build".equals(root)) {
+            if (parts.length == 2) addTokens(results, input, List.of("manager", "pos", "rotate", "start", "stop", "load", "save", "status"), needle);
+            else if (parts.length == 3 && parts[1].equalsIgnoreCase("rotate"))
+                addTokens(results, input, List.of("right", "left", "180", "flip", "mirrorx", "mirrory", "mirrorz"), needle);
+            return results;
+        }
         if (".pos".equals(root) || ".pos1".equals(root) || ".pos2".equals(root)) {
             Minecraft client = Minecraft.getInstance();
             if (client.player != null && parts.length <= 4) {
@@ -386,9 +399,12 @@ public final class FabricCommands {
                     say("§c" + OnlineConfigService.errorMessage(error));
                     return;
                 }
-                boolean loaded = VibeFabric.loadOnlineProfile(name, root, false, true);
-                say(loaded ? "Loaded online config §b" + name + "§7. Use .config save <name> to save a local copy."
+                var result = VibeFabric.loadOnlineProfileWithReport(name, root, false, true);
+                say(result.loaded() ? "Loaded online config §b" + name + "§7. Use .config save <name> to save a local copy."
                         : "§cCould not apply online config.");
+                if (!result.skippedModules().isEmpty()) {
+                    say("§eSkipped unavailable modes in " + String.join(", ", result.skippedModules()) + ".");
+                }
             }));
         } else {
             say("Usage: §b.onlineconfig <list|load <name>>");
@@ -620,6 +636,7 @@ public final class FabricCommands {
     }
 
     private void help() {
+        say("§b.build <manager|pos|rotate|start|stop|load|save|status>§7 — Builder and Litematica schematics");
         say("§b.vomit§7 — drop all inventory items, including armor; aliases: §b.clear§7, §b.clearinv§7, §b.clearinventory");
         say("§b.pos [x y z]§7 — set AutoWalk's destination or patrol center; without coordinates, use your current block");
         say("§b.pos1 / .pos2 [x y z]§7 — set the block corners of Targets' 3D area");
@@ -639,6 +656,38 @@ public final class FabricCommands {
         say("§b.<module> <min|max> <value>§7 — set the only range, or name the range first");
         say("§b.<module> <multi-select option>§7 — toggle an option; name its setting if ambiguous");
         say("§8Press Tab in chat for completion.");
+    }
+
+    private void builder(Minecraft client, String[] parts, String message) {
+        var builder = VibeFabric.MODULES.builder;
+        try {
+            String action = parts.length < 2 ? "manager" : parts[1].toLowerCase(Locale.ROOT);
+            switch (action) {
+                case "manager" -> openBuilder = true;
+                case "pos" -> {
+                    if (parts.length == 5) builder.position(new BlockPos(Integer.parseInt(parts[2]),
+                            Integer.parseInt(parts[3]), Integer.parseInt(parts[4])));
+                    else if (parts.length == 2 && client.player != null) {
+                        var pos = client.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit
+                                && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK
+                                ? hit.getBlockPos().relative(hit.getDirection()) : client.player.blockPosition();
+                        builder.position(pos);
+                    } else { say("Usage: .build pos [x y z]"); return; }
+                    VibeFabric.saveSettings();
+                }
+                case "rotate" -> builder.transform(parts.length > 2 ? parts[2].toLowerCase(Locale.ROOT) : "right");
+                case "start" -> builder.start(client);
+                case "stop" -> builder.stop();
+                case "load", "save" -> {
+                    String[] path = message.split("\\s+", 3);
+                    if (path.length < 3) { say("Usage: .build " + action + " <file.litematic>"); return; }
+                    if (action.equals("load")) builder.load(path[2]); else builder.save(path[2]);
+                }
+                case "status" -> { }
+                default -> { say("Usage: .build manager|pos|rotate|start|stop|load|save|status"); return; }
+            }
+            if (!action.equals("manager")) say(builder.status());
+        } catch (IOException | RuntimeException e) { say("§cBuilder: " + e.getMessage()); }
     }
 
     public static Module findModule(String text) {

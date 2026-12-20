@@ -2,6 +2,7 @@ package dev.vibe.fabric.screen;
 
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Esp;
+import dev.vibe.fabric.module.EspEffects.ShaderEffect;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.module.EspProfile;
 import dev.vibe.fabric.module.EspProfile.Appearance;
@@ -17,7 +18,6 @@ import dev.vibe.ui.ScrollbarDrag;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
@@ -25,10 +25,10 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.ItemEntityRenderState;
 import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -120,10 +120,19 @@ public final class EspEditorScreen extends Screen {
                 save();
             });
         }
-        for (int i = 0; i < Esp.SHADER_MODES.size(); i++) {
-            String mode = Esp.SHADER_MODES.get(i);
-            button(mode.substring("Shader".length()), 384 + i * 105, 46, 99, 23, active.modes.selected(mode),
-                    () -> { active.modes.toggle(mode); save(); });
+        int shaderStep = (812 - 384) / ShaderEffect.MENU_ORDER.size();
+        for (int i = 0; i < ShaderEffect.MENU_ORDER.size(); i++) {
+            var effect = ShaderEffect.MENU_ORDER.get(i);
+            button(effect.title, 384 + i * shaderStep, 46, shaderStep - 6, 23, active.modes.selected(effect.label), () -> {
+                active.modes.toggle(effect.label);
+                expanded = null;
+                if (active.modes.selected(effect.label)) {
+                    collapsed.remove("Shader ESP");
+                    collapsed.remove(effect.title);
+                    reveal = effect.title;
+                }
+                save();
+            });
         }
         button(active.module.active() ? "ESP on" : "ESP off", 812, 46, 90, 23, active.module.active(),
                 () -> { active.module.enabled().adjust(1); save(); });
@@ -278,7 +287,10 @@ public final class EspEditorScreen extends Screen {
     private void drawPreview(GuiGraphicsExtractor g) {
         Esp active = groups.get(tab);
         int centerX = sx(193), centerY = sy(tab == 0 ? 333 : 312);
-        int w = Math.round(180 * scale), h = Math.round((tab == 0 ? 187 : 174) * scale);
+        // Reserve room on every side of the model for the widest halo.
+        boolean nano = active.modes.selected(ShaderEffect.NANO.label);
+        int w = Math.round((nano ? 244 : 180) * scale);
+        int h = Math.round((nano ? 244 : tab == 0 ? 187 : 174) * scale);
         int x0 = centerX - w / 2, y0 = centerY - h / 2;
         int x1 = x0 + w, y1 = y0 + h;
         boolean inRange = tab != 1 || distance <= active.chest.distance.number() && active.chest.enabled(chest);
@@ -307,15 +319,13 @@ public final class EspEditorScreen extends Screen {
             shaderSample = state;
             g.entity(state, 83 * scale, new Vector3f(0, .9f, 0), new Quaternionf().rotateZ((float)Math.PI),
                     null, x0, y0, x1, y1);
-        } else if (minecraft.level != null) {
+        } else {
             var sample = sample();
             shaderSample = sample;
             var rotation = new Quaternionf().rotateZ((float)Math.PI).rotateX(.24f)
                     .rotateY((float)Math.toRadians(tab == 1 ? chestYaw : itemYaw));
             float center = (float)(sample.item.getModelBoundingBox().getYsize() * .5 + .1625);
             g.entity(sample, 160 * scale, new Vector3f(0, center, 0), rotation, null, x0, y0, x1, y1);
-        } else {
-            drawMenuSample(g, centerX, centerY);
         }
         g.nextStratum();
         g.pose().pushMatrix().translate(left, top).scale(scale);
@@ -392,26 +402,6 @@ public final class EspEditorScreen extends Screen {
 
     public int previewShader(EntityRenderState entity) { return shaderSample == entity ? shaderMask : 0; }
 
-    private void drawMenuSample(GuiGraphicsExtractor g, int x, int y) {
-        int size = Math.round(100 * scale);
-        if (tab == 1) {
-            if (chest == dev.vibe.fabric.module.ChestAppearance.SHULKER) {
-                var id = Identifier.withDefaultNamespace("textures/entity/shulker/shulker_purple.png");
-                g.blit(GuiPipeline.TEXTURED, id, x - size / 2, y - size / 2, 16, 0, size, size, 16, 16, 64, 64);
-                return;
-            }
-            String texture = List.of("normal", "trapped", "ender").get(chest);
-            var id = Identifier.withDefaultNamespace("textures/entity/chest/" + texture + ".png");
-            int lid = size * 5 / 14, lower = size * 10 / 14;
-            g.blit(GuiPipeline.TEXTURED, id, x - size / 2, y - (lid + lower) / 2, 14, 14, size, lid, 14, 5, 64, 64);
-            g.blit(GuiPipeline.TEXTURED, id, x - size / 2, y - (lid + lower) / 2 + lid, 14, 33, size, lower, 14, 10, 64, 64);
-            return;
-        }
-        String texture = List.of("item/diamond_sword", "block/stone", "item/ender_pearl").get(item);
-        var id = Identifier.withDefaultNamespace("textures/" + texture + ".png");
-        g.blit(GuiPipeline.TEXTURED, id, x - size / 2, y - size / 2, 0, 0, size, size, 16, 16, 16, 16);
-    }
-
     private ItemEntityRenderState sample() {
         int index = tab == 1 ? chest : item;
         if (cachedSample != null && cachedSample.tab == tab && cachedSample.index == index) return cachedSample.state;
@@ -422,8 +412,15 @@ public final class EspEditorScreen extends Screen {
         state.lightCoords = LightCoordsUtil.pack(15, 15);
         state.boundingBoxHeight = state.boundingBoxWidth = .5f;
         state.count = 1;
-        var stack = new ItemStack(type);
-        minecraft.getItemModelResolver().updateForTopItem(state.item, stack, ItemDisplayContext.FIXED, minecraft.level, null, 0);
+        var resolver = minecraft.getItemModelResolver();
+        if (minecraft.level == null) {
+            // Before joining a world item components aren't bound. These samples
+            // have baked models that can render without constructing a live stack.
+            minecraft.getModelManager().getItemModel(BuiltInRegistries.ITEM.getKey(type))
+                    .update(state.item, ItemStack.EMPTY, resolver, ItemDisplayContext.FIXED, null, null, 0);
+        } else {
+            resolver.updateForTopItem(state.item, new ItemStack(type), ItemDisplayContext.FIXED, minecraft.level, null, 0);
+        }
         cachedSample = new ModelSample(tab, index, state);
         return state;
     }

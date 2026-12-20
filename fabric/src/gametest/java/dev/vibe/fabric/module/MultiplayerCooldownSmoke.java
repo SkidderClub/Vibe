@@ -1,16 +1,21 @@
 package dev.vibe.fabric.module;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.mixin.AttackStrengthAccess;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.server.MinecraftServer.MultiplayerScope;
 import net.minecraft.server.level.ClientInformation;
@@ -46,6 +51,7 @@ public final class MultiplayerCooldownSmoke {
                     throw new AssertionError("Cooldown regression requires a LAN-published world");
                 VibeFabric.MODULES.targets.players.set("On");
                 VibeFabric.MODULES.targets.mobs.set("Off");
+                VibeFabric.MODULES.combat.leftClicker.localHitLogging.set("On");
             });
             server.runCommand("gamemode survival @a");
             server.runCommand("tp @a 30.5 -60 30.5 0 8");
@@ -138,6 +144,23 @@ public final class MultiplayerCooldownSmoke {
                 throw new AssertionError("Expected a falling diamond sword critical for 10.5 damage, got " + criticalDamage);
             VibeFabric.LOGGER.info("LeftClicker Smart waited for a vanilla critical");
 
+            server.runCommand("tp @a 30.5 -60 30.5 0 8");
+            context.waitTicks(22);
+            float beforeManual = server.computeOnServer(s -> dummy.getHealth());
+            context.runOnClient(MultiplayerCooldownSmoke::clickMouse);
+            server.waitFor(s -> dummy.getHealth() < beforeManual, 120);
+            float manualDamage = beforeManual - server.computeOnServer(s -> dummy.getHealth());
+            if (Math.abs(manualDamage - 7) > .01)
+                throw new AssertionError("Expected 7 damage from a full-charge manual sword hit, got " + manualDamage);
+
+            server.runCommand("tp @a 30.5 -60 27.1 0 0");
+            context.waitFor(c -> c.player.getZ() < 28 && c.hitResult != null
+                    && c.hitResult.getType() == HitResult.Type.MISS && c.player.getAttackStrengthScale(0) >= 1, 120);
+            context.runOnClient(MultiplayerCooldownSmoke::clickMouse);
+            context.waitFor(c -> ((AttackStrengthAccess)c.player).vibe$attackTicks() < 4, 120);
+            verifyHitDebug(context.computeOnClient(c -> c.gameDirectory.toPath().resolve("logs/latest.log")));
+            context.runOnClient(c -> VibeFabric.MODULES.combat.leftClicker.localHitLogging.set("Off"));
+
             for (String mode : List.of("Cooldown", "Normal", "Drag Clicking", "Butterfly")) {
                 for (boolean lock : new boolean[]{false, true}) {
                     server.runCommand("tp @a 29.2 -60 30.5 0 0");
@@ -167,5 +190,29 @@ public final class MultiplayerCooldownSmoke {
             context.takeScreenshot("vibe-multiplayer-cooldown");
             server.runOnServer(s -> dummy.discard());
         }
+    }
+
+    private static void clickMouse(Minecraft client) {
+        var left = new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0);
+        long window = client.getWindow().handle();
+        client.mouseHandler.onButton(window, left, InputConstants.PRESS);
+        client.mouseHandler.onButton(window, left, InputConstants.RELEASE);
+    }
+
+    private static void verifyHitDebug(Path path) {
+        try {
+            var log = Files.readString(path);
+            requireLog(log, "scope=local input=MANUAL", "manual hit");
+            requireLog(log, "scope=local input=LEFT_CLICKER", "LeftClicker hit");
+            requireLog(log, "input=MANUAL event=press device=mouse raycast=ENTITY", "manual mouse press");
+            requireLog(log, "input=MANUAL event=no_living_target_attack raycast=MISS", "manual miss");
+        } catch (java.io.IOException error) {
+            throw new java.io.UncheckedIOException(error);
+        }
+        VibeFabric.LOGGER.info("HitDebug verified manual mouse presses, manual hits and misses, and LeftClicker hits");
+    }
+
+    private static void requireLog(String log, String entry, String description) {
+        if (!log.contains(entry)) throw new AssertionError("HitDebug did not log the " + description);
     }
 }

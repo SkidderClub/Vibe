@@ -277,7 +277,7 @@ public final class InventoryAutomationModules {
         }
         int chestSlots = chest.getRowCount() * 9;
         List<Slot> chestArea = chest.slots.subList(0, chestSlots);
-        InventorySlots<Type> layout = VibeFabric.MODULES.inventoryEditor.layout();
+        InventorySlots<Type> layout = VibeFabric.MODULES.inventoryEditor.effectiveLayout(p);
         List<Slot> wanted = csSmart.on()
                 ? smartLoot(chestArea, p.inventoryMenu.slots.subList(5, 46), chest.slots.subList(chestSlots, chest.slots.size()),
                     layout, imMaxFood.number(), imMaxBlocks.number())
@@ -358,8 +358,11 @@ public final class InventoryAutomationModules {
 
         var menu = p.inventoryMenu;
         InventoryPlan plan = inventoryPlan(p);
-        if (!plan.moves().isEmpty()) {
-            InventoryMove move = plan.moves().getFirst();
+        boolean totemLocked = VibeFabric.MODULES.inventoryEditor.offhandLocked();
+        InventoryMove move = plan.moves().stream().filter(candidate -> !totemLocked
+                || candidate.source() != InventoryMenu.SHIELD_SLOT && candidate.destination() != InventoryMenu.SHIELD_SLOT)
+                .findFirst().orElse(null);
+        if (move != null) {
             swap(client, p, move);
             mark(menu, move.source(), move.destination(), now);
         } else if (!plan.drops().isEmpty()) {

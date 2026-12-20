@@ -11,7 +11,7 @@ import dev.vibe.setting.MultiSelectSetting;
 
 /** The first set of Vibe modules registered for the Fabric client. */
 public final class Modules {
-    public static final List<String> CATEGORIES = List.of("Combat", "Visual", "Movement", "World", "Meme", "Client");
+    public static final List<String> CATEGORIES = List.of("Combat", "Visual", "Movement", "World", "SMP", "Meme", "Client");
 
     public final Option menuBackground = Option.choice("Background", "Prestige", "Prestige", "Blue Fog", "Galaxy",
             "Purple Water", "Retrowave", "Liquid Lava", "Bubbles", "Panorama");
@@ -120,7 +120,7 @@ public final class Modules {
     public final GuiMove guiMove = new GuiMove();
     public final NoSlow noSlow = new NoSlow();
     public final Waifu waifu = new Waifu();
-    public final InventoryEditor inventoryEditor = new InventoryEditor();
+    public final InventoryEditor inventoryEditor = new InventoryEditor(() -> combat.autoTotem.module.active());
     public final FastBreak fastBreak = new FastBreak();
     public final AutoFish autoFish = new AutoFish();
     public final MemeAnimations meme = new MemeAnimations();
@@ -146,6 +146,8 @@ public final class Modules {
     public final Module hudEditor = new Module("HUD Editor", "Client", "Move watermark and module list", null, List.of());
     public final Module keybindEditor = new Module("Keybind Editor", "Client", "Assign module keys using the current keyboard layout", null, List.of());
     public final Module friendEditor = new Module("Friend Editor", "Client", "Edit friends and view live equipment", null, List.of());
+    public final BaseFinderModule baseFinder = new BaseFinderModule();
+    public final BuilderModule builder = new BuilderModule();
     // Keep the relative order of ported modules from Legacy's ModuleManager.
     public final List<Module> all = new java.util.concurrent.CopyOnWriteArrayList<>(List.of(
             combat.projectiles.projectileDodge, combat.critAndReset.criticals, world.autoToolAndWater.autoWater, movement.targetStrafe.module,
@@ -167,7 +169,8 @@ public final class Modules {
             combat.reachAndVelocity.reach, combat.reachAndVelocity.velocity, combat.leftClicker.module, combat.shieldBreaker.module,
             sprint, movement.autoWalk.module, movement.teleport.module,
             guiMove.module, movement.antiAfk.module, noSlow.module, moveFix,
-            combat.killAura.module, combat.aiAura.aiAura, combat.aiAura.aiAuraV2,
+            combat.killAura.module, combat.aiAura.aiAura, combat.aiAura.aiAuraV2, combat.autoTotem.module, combat.pearlBind.module,
+            combat.crystalAura.module, baseFinder.module, builder.module,
             movement.speed.module, movement.fly.module, visuals.freecam, movement.longJump.module, movement.noFall.module,
             client.blur, waifu.module, meme.dab, meme.wheel, nes.module, boardGames.chess, boardGames.ticTacToe, boardGames.fourWins,
             client.statistics, client.flagDetector, guiParticles.module, client.debug, debugInfo.module, language, discord.module,
@@ -234,7 +237,7 @@ public final class Modules {
 
     public static final class Esp {
         public static final List<String> BOX_MODES = List.of("2D", "3D");
-        public static final List<String> SHADER_MODES = List.of("ShaderFire", "ShaderGlow", "ShaderWaves", "ShaderGlass");
+        public static final List<String> SHADER_MODES = EspEffects.ShaderEffect.MENU_ORDER.stream().map(effect -> effect.label).toList();
         public final Option modes;
         public final ChestAppearance chest;
         public final ItemAppearance item;
@@ -263,9 +266,14 @@ public final class Modules {
 
         public boolean hasShader() { return mask() != 0; }
 
+        public dev.vibe.module.impl.visual.Esp2DSettings.Gradient shaderGradient(String kind) {
+            if (profiles != null) return profiles.layout(kind).global;
+            return chest != null ? chest.gradient : effects.itemGradient;
+        }
+
         public int mask() {
             int mask = 0;
-            for (int i = 0; i < SHADER_MODES.size(); i++) if (modes.selected(SHADER_MODES.get(i))) mask |= 1 << i;
+            for (var effect : EspEffects.ShaderEffect.MENU_ORDER) if (modes.selected(effect.label)) mask |= effect.mask;
             return mask;
         }
     }

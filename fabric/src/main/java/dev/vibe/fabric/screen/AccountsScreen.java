@@ -6,6 +6,7 @@ import dev.vibe.account.MicrosoftLogin;
 import dev.vibe.account.MinecraftToken;
 import dev.vibe.account.MicrosoftRefreshToken;
 import dev.vibe.account.LiveAccountSession;
+import dev.vibe.fabric.VibeFabric;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.Callable;
@@ -181,10 +182,15 @@ public final class AccountsScreen extends Screen {
 
     private void toggleAutoLogin() {
         if (selected == null) return;
+        Account account = selected;
         try {
-            boolean enable = !profiles.selected(selected);
-            profiles.select(enable ? selected : null);
-            status = enable ? "Auto login enabled for " + selected.getName() + "." : "Auto login disabled.";
+            boolean enable = !profiles.selected(account);
+            profiles.select(enable ? account : null);
+            updateSavedRows();
+            status = enable ? "Auto login enabled for " + account.getName() + "." : "Auto login disabled.";
+        } catch (IllegalArgumentException error) {
+            updateSavedRows();
+            status = "That account is no longer saved.";
         } catch (IOException error) { status = "Could not save the auto-login preference."; }
     }
 
@@ -222,11 +228,14 @@ public final class AccountsScreen extends Screen {
         if (tokenSubmit != null) tokenSubmit.active = canSubmitToken();
         if (profiles == null || loginTask != null) return;
         try {
-            if (profiles.refresh()) {
-                if (selected != null) selected = profiles.accounts().stream().filter(selected::sameIdentity).findFirst().orElse(null);
-                refreshRows();
-            }
+            if (profiles.refresh()) updateSavedRows();
         } catch (IOException error) { status = "Could not refresh the account vault."; }
+    }
+
+    private void updateSavedRows() {
+        if (selected != null) selected = profiles.accounts().stream().filter(selected::sameIdentity).findFirst().orElse(null);
+        lastClickedAccount = null;
+        refreshRows();
     }
 
     private void pasteToken() {
@@ -394,11 +403,13 @@ public final class AccountsScreen extends Screen {
                     selected = null;
                     status = "Removed " + account.getName() + ".";
                 } catch (IOException error) {
-                    status = "Could not remove the account.";
+                    VibeFabric.LOGGER.warn("Could not remove the account and its server resource packs", error);
+                    status = "Could not remove the account. Check the log for details.";
                 }
             }
             minecraft.gui.setScreen(this);
-        }, Component.literal("Remove " + account.getName() + "?"), Component.literal("This removes the saved Vibe profile.")));
+        }, Component.literal("Remove " + account.getName() + "?"),
+                Component.literal("This removes the saved profile and its cached server resource packs.")));
     }
 
     private void refreshRows() {
@@ -499,11 +510,12 @@ public final class AccountsScreen extends Screen {
         String preview = accessToken != null ? "Access token • " + accessToken.preview()
                 : refreshToken != null ? "Microsoft refresh token • ready" : "Press Ctrl+V or Paste";
         LegacyMenuFont.SMALL.centered(graphics, LegacyMenuFont.SMALL.fit(preview, inner - 16), left, body + 20, inner, 26, Glass.TEXT);
+        long now = System.currentTimeMillis();
         String detail = refreshToken != null ? "Renews the saved sign-in after the access token expires."
-                : accessToken == null ? "" : accessToken.isExpired(System.currentTimeMillis()) ? "Expired"
+                : accessToken == null ? "" : accessToken.isExpired(now) ? "Expired"
                 : accessToken.expiresAt() == 0 ? "Expiry unknown; Minecraft will verify the token."
-                : "Expires in " + Math.max(1, (accessToken.expiresAt() - System.currentTimeMillis()) / 60_000) + " minutes.";
-        LegacyMenuFont.SMALL.centered(graphics, detail, left, body + 49, inner, 14, Glass.MUTED);
+                : "Expires in " + remainingTime(accessToken.expiresAt(), now);
+        LegacyMenuFont.SMALL.centered(graphics, LegacyMenuFont.SMALL.fit(detail, inner - 8), left, body + 49, inner, 14, Glass.MUTED);
     }
 
     private void drawCookieFolder(GuiGraphicsExtractor graphics) {
@@ -525,6 +537,7 @@ public final class AccountsScreen extends Screen {
 
     private void drawAccounts(GuiGraphicsExtractor graphics) {
         var accounts = filtered();
+        long now = System.currentTimeMillis();
         if (accounts.isEmpty()) LegacyMenuFont.BODY.centered(graphics,
                 query.isBlank() ? "Your accounts appear here" : "No matching accounts", left, listY, listWidth, rowHeight, Glass.TEXT);
         for (int i = first; i < Math.min(accounts.size(), first + visibleRows()); i++) {
@@ -538,7 +551,7 @@ public final class AccountsScreen extends Screen {
             int textX = left + avatar + 17, maxWidth = listWidth - avatar - 34 - chipWidth;
             LegacyMenuFont.BODY.draw(graphics, LegacyMenuFont.BODY.fit(account.getName(), maxWidth),
                     textX, top + (wide ? 8 : 3), Glass.TEXT);
-            LegacyMenuFont.SMALL.draw(graphics, kind(account), textX, top + (wide ? 23 : 15), Glass.MUTED);
+            LegacyMenuFont.SMALL.draw(graphics, kind(account, now, maxWidth), textX, top + (wide ? 23 : 15), Glass.MUTED);
             if (!chip.isEmpty()) {
                 int chipX = left + listWidth - chipWidth - 14, chipY = top + (rowHeight - 19) / 2;
                 Glass.field(graphics, theme, chipX, chipY, chipWidth, 16, false);
@@ -552,13 +565,26 @@ public final class AccountsScreen extends Screen {
             else {
                 drawHead(graphics, selected, rail + 7, top + 7, 28);
                 LegacyMenuFont.BODY.draw(graphics, LegacyMenuFont.BODY.fit(selected.getName(), 140), rail + 43, top + 7, Glass.TEXT);
-                LegacyMenuFont.SMALL.draw(graphics, kind(selected), rail + 43, top + 24, Glass.MUTED);
+                LegacyMenuFont.SMALL.draw(graphics, kind(selected, now, 140), rail + 43, top + 24, Glass.MUTED);
             }
         }
     }
 
-    private static String kind(Account account) {
-        return account.isMicrosoft() ? "Microsoft" : account.isToken() ? "Access token" : "Offline profile";
+    private static String kind(Account account, long now, int width) {
+        if (!account.isToken()) return account.isMicrosoft() ? "Microsoft" : "Offline profile";
+        long expiry = account.getTokenExpiry();
+        String detail = expiry == 0 ? "expiry unknown" : expiry <= now ? "expired" : remainingTime(expiry, now) + " left";
+        String full = "Access token · " + detail;
+        if (LegacyMenuFont.SMALL.width(full) <= width) return full;
+        return LegacyMenuFont.SMALL.fit("Token · " + detail, width);
+    }
+
+    private static String remainingTime(long expiry, long now) {
+        long seconds = Math.ceilDiv(expiry - now, 1000);
+        if (seconds >= 86_400) return seconds / 86_400 + "d " + seconds / 3600 % 24 + "h";
+        if (seconds >= 3600) return seconds / 3600 + "h " + seconds / 60 % 60 + "m";
+        if (seconds >= 60) return seconds / 60 + "m " + seconds % 60 + "s";
+        return seconds + "s";
     }
 
     private static void drawHead(GuiGraphicsExtractor graphics, Account account, int x, int y, int size) {

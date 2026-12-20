@@ -19,7 +19,7 @@ layout(location = 0) out vec4 fragColor;
 bool encoded(vec4 color) {
     ivec3 data = ivec3(color.rgb * 255.0 + .5);
     return color.a > .45 && ((data.g == 231 && data.r >= 65 && data.r < 128 && (data.r & 15) > 0)
-            || ((data.g == 231 || data.g == 232) && data.r >= 128 && data.r < 192 && (data.b & 7) < 5 && (data.r & 31) != 0));
+            || ((data.g == 231 || data.g == 232) && data.r >= 128 && (data.b & 7) < 5 && (data.r & 95) != 0));
 }
 
 void main() {

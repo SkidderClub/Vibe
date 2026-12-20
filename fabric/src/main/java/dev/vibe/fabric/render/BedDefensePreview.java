@@ -78,6 +78,20 @@ public final class BedDefensePreview {
             return best == null ? null : new Pick(best.getBlockPos(), best.getDirection());
         }
 
+        public Pick pickBuild(double mouseX, double mouseY, java.util.Set<BlockPos> blocks, int radius) {
+            double across = (mouseX - x) / zoom, down = (mouseY - y) / zoom;
+            double along = down * sinPitch;
+            Vec3 plane = new Vec3(across * cosYaw + along * sinYaw + .5,
+                    -down * cosPitch, -across * sinYaw + along * cosYaw + 1);
+            Vec3 start = plane.add(direction.scale(64)), end = plane.subtract(direction.scale(64));
+            var floor = AABB.clip(List.of(new AABB(-radius, -1, -radius, radius + 1, 0, radius + 1)),
+                    start, end, BlockPos.ZERO);
+            BlockHitResult best = floor == null ? null : new BlockHitResult(floor.getLocation(), floor.getDirection(),
+                    BlockPos.containing(floor.getLocation().x, -.5, floor.getLocation().z), false);
+            for (BlockPos pos : blocks) best = closer(start, end, best, pos, 1);
+            return best == null ? null : new Pick(best.getBlockPos(), best.getDirection());
+        }
+
         private static BlockHitResult closer(Vec3 start, Vec3 end, BlockHitResult best, BlockPos pos, double height) {
             var hit = AABB.clip(List.of(new AABB(0, 0, 0, 1, height, 1)), start, end, pos);
             return hit != null && (best == null || start.distanceToSqr(hit.getLocation()) < start.distanceToSqr(best.getLocation()))
@@ -129,6 +143,40 @@ public final class BedDefensePreview {
         var atlas = blockAtlas();
         for (var side : Direction.values()) if (view.visible(side))
             draw(graphics, view, atlas, new Face(bounds(BlockPos.ZERO, 1), side, material.texture, 0xff000000 | material.tint, 0, 1, false));
+    }
+
+    public static void build(GuiGraphicsExtractor graphics, View view, int x, int y, int width, int height,
+                             Map<BlockPos, net.minecraft.world.level.block.state.BlockState> blocks, int radius) {
+        var faces = new ArrayList<Face>();
+        for (int bx = -radius; bx <= radius; bx++) for (int bz = -radius; bz <= radius; bz++) {
+            BlockPos pos = new BlockPos(bx, -1, bz);
+            if (!blocks.containsKey(pos)) collect(faces, view, bounds(pos, 1), "stone", 0xff68737c, side -> side == Direction.UP);
+        }
+        blocks.forEach((pos, state) -> {
+            var id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            int color = 0xff000000 | dev.vibe.fabric.module.BlockPalette.natural(id,
+                    state.getMapColor(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col);
+            collect(faces, view, bounds(pos, 1), id.getPath(), color, side -> !blocks.containsKey(pos.relative(side)));
+        });
+        faces.sort(Comparator.comparingDouble(face -> view.depth(face.bounds().getCenter())));
+        graphics.enableScissor(x, y, x + width, y + height);
+        try {
+            var atlas = blockAtlas();
+            for (var face : faces) {
+                var texture = Identifier.withDefaultNamespace("block/" + face.texture());
+                if (face.color() != 0xff68737c && atlas.getSprite(texture).contents().name().equals(texture)) {
+                    draw(graphics, view, atlas, new Face(face.bounds(), face.side(), face.texture(), -1, 0, 1, false));
+                    continue;
+                }
+                var corners = corners(face);
+                var origin = view.project(corners[0]);
+                var u = view.project(corners[1]).sub(origin);
+                var v = view.project(corners[2]).sub(origin);
+                graphics.pose().pushMatrix().mul(new Matrix3x2f(u.x, u.y, v.x, v.y, origin.x, origin.y));
+                try { graphics.fill(0, 0, 1, 1, shade(face.color(), LIGHT[face.side().ordinal()])); }
+                finally { graphics.pose().popMatrix(); }
+            }
+        } finally { graphics.disableScissor(); }
     }
 
     private static TextureAtlas blockAtlas() {
