@@ -46,7 +46,7 @@ public final class BookOfVibeSlots {
         public boolean isWinningPayline(int index) { return index >= 0 && index < winningPaylines.length && winningPaylines[index]; }
         public String resultLabel() {
             if (payout <= 0L) return "No winning line";
-            return winningLines + (winningLines == 1 ? " winning line" : " winning lines") + " • paid " + payout + " Vibe Tokens";
+            return winningLines + (winningLines == 1 ? " winning line" : " winning lines") + " | paid " + payout + " Vibe Tokens";
         }
     }
 

@@ -136,9 +136,19 @@ final class WorldModulesMixin {
 
     @Mixin(KeyboardHandler.class)
     abstract static class Keyboard {
+        // GUI Move samples the physical key. Letting Space also reach the focused slot
+        // switches vanilla to keyboard selection, hides the cursor and can pick up items.
+        @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
+        private void vibe$guiJump(long window, int action, net.minecraft.client.input.KeyEvent event, CallbackInfo ci) {
+            var client = Minecraft.getInstance();
+            if (window == client.getWindow().handle() && VibeFabric.MODULES.guiMove.ownsJump(client, event)) ci.cancel();
+        }
+
         @Inject(method = "keyPress", at = @At("HEAD"))
         private void vibe$debugAttackPress(long window, int action, net.minecraft.client.input.KeyEvent event, CallbackInfo ci) {
             var client = Minecraft.getInstance();
+            if (action == InputConstants.PRESS && window == client.getWindow().handle())
+                VibeFabric.MODULES.client.chatterHotkey(client, dev.vibe.fabric.LegacyKeys.code(event.key()));
             if (action == InputConstants.PRESS && window == client.getWindow().handle()
                     && client.options.keyAttack.matches(event)) {
                 VibeFabric.MODULES.combat.leftClicker.hitDebug.manualPress(client, "keyboard");

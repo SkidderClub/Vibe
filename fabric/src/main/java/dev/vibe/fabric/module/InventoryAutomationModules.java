@@ -16,6 +16,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CraftingScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.tags.ItemTags;
@@ -37,6 +39,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.tags.EnchantmentTags;
+import org.lwjgl.sdl.SDLMouse;
 
 /** Port of Legacy's ChestStealerModule, InventoryManagerModule, and AutoCrafterModule. */
 public final class InventoryAutomationModules {
@@ -94,24 +97,68 @@ public final class InventoryAutomationModules {
             crGear, crMaterial, crStartDelay, crClickDelay, crCraftDelay, crRecipeDelay);
 
     private ChestMenu activeChest;
+    private ContainerScreen silentScreen;
+    private LocalPlayer silentPlayer;
+    private ClientLevel silentLevel;
+
+    public Screen onScreenOpening(Minecraft client, Screen next, Screen current) {
+        ContainerScreen held = silentWindow(client);
+        if (held != null && next instanceof InventoryScreen) {
+            clearSilent();
+            return held;
+        }
+        if (held != null && next != null && !(next instanceof ContainerScreen)) {
+            clearSilent();
+            if (held.getMenu().getCarried().isEmpty()) client.player.closeContainer();
+        }
+        if (!chestStealer.active() || !csSilent.on() || current != null || client.player == null
+                || client.level == null || !client.player.isAlive() || client.player.isSpectator()
+                || RewoundPitModule.reservesActions() || !(next instanceof ContainerScreen screen)
+                || !(screen.getMenu() instanceof ChestMenu) || !eligibleTitle(screen)) return next;
+        silentScreen = screen;
+        silentPlayer = client.player;
+        silentLevel = client.level;
+        return null;
+    }
+
+    private boolean eligibleTitle(ContainerScreen screen) {
+        if (!csTitleCheck.on()) return true;
+        String title = screen.getTitle().getString().toLowerCase(Locale.ROOT);
+        return title.contains("chest") || title.contains("container") || title.contains("barrel") || title.contains("shulker");
+    }
+
+    private ContainerScreen silentWindow(Minecraft client) {
+        return silentScreen != null && silentPlayer == client.player && silentLevel == client.level
+                && silentPlayer.isAlive() && silentPlayer.containerMenu == silentScreen.getMenu() ? silentScreen : null;
+    }
+
+    private void clearSilent() { silentScreen = null; silentPlayer = null; silentLevel = null; }
+    private void revealSilent(Minecraft client) {
+        ContainerScreen held = silentWindow(client);
+        clearSilent();
+        if (held != null && client.gui.screen() == null) client.gui.setScreen(held);
+    }
     private int initialWanted, remainingWanted;
 
     public float lootProgress(Minecraft client) {
-        return chestStealer.active() && activeChest != null && initialWanted > 0
-                && client.gui.screen() instanceof ContainerScreen screen && screen.getMenu() == activeChest
-                ? 1f - remainingWanted / (float) initialWanted : -1;
+        if (!chestStealer.active() || activeChest == null || initialWanted <= 0
+                || client.player == null || !client.player.isAlive() || client.player.containerMenu != activeChest)
+            return -1;
+        ContainerScreen screen = client.gui.screen() instanceof ContainerScreen visible ? visible : silentWindow(client);
+        if (screen == null || screen.getMenu() != activeChest || !eligibleTitle(screen)) return -1;
+        return Math.clamp(1f - remainingWanted / (float) initialWanted, 0f, 1f);
     }
     private long nextStealMs;
     private long emptyChestAt;
     private long nextSortMs;
-    private boolean invOpenSeen;
+    private InventoryMenu sortingMenu;
     private final CraftingController crafting = new CraftingController(this);
 
     public void tick(Minecraft client) {
         if (RewoundPitModule.reservesActions()) {
             activeChest = null;
             route.clear();
-            invOpenSeen = false;
+            sortingMenu = null;
             markedMenu = null;
             return;
         }
@@ -233,7 +280,7 @@ public final class InventoryAutomationModules {
         if (menu != markedMenu || now - markedAt >= 420) return 0;
         int color;
         if (menu == activeChest && chestStealer.active() && csHighlight.on()) color = csColor.argb();
-        else if (!(menu instanceof ChestMenu) && inventoryManager.active() && imHighlight.on() && invOpenSeen)
+        else if (menu == sortingMenu && inventoryManager.active() && imHighlight.on())
             color = targetSlot < 0 ? 0xffff697b : slot.index == targetSlot ? 0xff50e6a3 : imColor.argb();
         else return 0;
         return slot.index == sourceSlot || slot.index == targetSlot ? fade(color, 1 - (now - markedAt) / 420f) : 0;
@@ -245,20 +292,17 @@ public final class InventoryAutomationModules {
 
     private void tickChestStealer(Minecraft client) {
         LocalPlayer p = client.player;
+        if (!chestStealer.active() || !csSilent.on()) revealSilent(client);
+        ContainerScreen screen = client.gui.screen() instanceof ContainerScreen visible ? visible : silentWindow(client);
         if (!chestStealer.active() || p == null || client.gameMode == null
-                || !(client.gui.screen() instanceof ContainerScreen screen)
-                || !(screen.getMenu() instanceof ChestMenu chest) || p.containerMenu != chest) {
+                || screen == null
+                || !(screen.getMenu() instanceof ChestMenu chest) || p.containerMenu != chest || !eligibleTitle(screen)) {
+            if (silentScreen != null && silentWindow(client) == null) clearSilent();
             activeChest = null;
             route.clear();
             wantedSlots = List.of();
             emptyChestAt = 0;
             return;
-        }
-        if (csTitleCheck.on()) {
-            String title = screen.getTitle().getString().toLowerCase(Locale.ROOT);
-            if (!title.contains("chest") && !title.contains("container") && !title.contains("barrel") && !title.contains("shulker")) {
-                return;
-            }
         }
         long now = System.nanoTime() / 1_000_000L;
         if (activeChest != chest) {
@@ -279,7 +323,8 @@ public final class InventoryAutomationModules {
         List<Slot> chestArea = chest.slots.subList(0, chestSlots);
         InventorySlots<Type> layout = VibeFabric.MODULES.inventoryEditor.effectiveLayout(p);
         List<Slot> wanted = csSmart.on()
-                ? smartLoot(chestArea, p.inventoryMenu.slots.subList(5, 46), chest.slots.subList(chestSlots, chest.slots.size()),
+                ? smartLoot(chestArea, p.inventoryMenu.slots.subList(InventoryMenu.ARMOR_SLOT_START, ownedSlotEnd(p.inventoryMenu)),
+                    chest.slots.subList(chestSlots, chest.slots.size()),
                     layout, imMaxFood.number(), imMaxBlocks.number())
                 : chestArea.stream().filter(Slot::hasItem).toList();
         wantedSlots = wanted;
@@ -291,10 +336,12 @@ public final class InventoryAutomationModules {
             if (now < nextStealMs) return;
             if (emptyChestAt == 0) emptyChestAt = now + sample(csCloseDelay);
             if (csAutoClose.on() && now >= emptyChestAt) {
+                clearSilent();
                 p.closeContainer();
                 activeChest = null;
                 emptyChestAt = 0;
             }
+            else if (!csAutoClose.on()) revealSilent(client);
             return;
         }
         emptyChestAt = 0;
@@ -337,27 +384,46 @@ public final class InventoryAutomationModules {
     private void tickInventoryManager(Minecraft client) {
         LocalPlayer p = client.player;
         if (!inventoryManager.active() || p == null || client.gameMode == null || !p.isAlive()) {
-            invOpenSeen = false;
+            sortingMenu = null;
             return;
         }
         boolean inInventory = client.gui.screen() instanceof InventoryScreen;
         if (imMode.value().equals("OpenInv") && !inInventory) {
-            invOpenSeen = false;
+            sortingMenu = null;
             return;
         }
         if (p.containerMenu != p.inventoryMenu || client.gui.screen() != null && !inInventory) {
-            invOpenSeen = false;
+            sortingMenu = null;
             return;
         }
+        var menu = p.inventoryMenu;
         long now = System.nanoTime() / 1_000_000L;
-        if (!invOpenSeen) {
-            invOpenSeen = true;
+        if (sortingMenu != menu) {
+            sortingMenu = menu;
             nextSortMs = now + sample(imStartDelay);
         }
-        if (now < nextSortMs || !p.inventoryMenu.getCarried().isEmpty()) return;
+        if (crafting.ownsCursor(menu)) return;
+        if (inInventory && (SDLMouse.SDL_GetMouseState(null, null)
+                & (SDLMouse.SDL_BUTTON_LMASK | SDLMouse.SDL_BUTTON_RMASK)) != 0) {
+            // Let the player finish placing or dragging the stack before sorting resumes.
+            nextSortMs = Math.max(nextSortMs, now + sample(imDelay));
+            return;
+        }
+        if (now < nextSortMs) return;
 
-        var menu = p.inventoryMenu;
-        InventoryPlan plan = inventoryPlan(p);
+        var layout = VibeFabric.MODULES.inventoryEditor.effectiveLayout(p);
+        ItemStack carried = menu.getCarried();
+        if (!carried.isEmpty()) {
+            int slot = findCursorPlacement(p, layout, carried);
+            if (slot >= 0) {
+                client.gameMode.handleContainerInput(menu.containerId, slot, 0, ContainerInput.PICKUP, p);
+                mark(menu, CURSOR_SLOT, slot, now);
+                nextSortMs = now + sample(imDelay);
+            }
+            return;
+        }
+
+        InventoryPlan plan = inventoryPlan(p, layout, imDropDuplicates.on());
         boolean totemLocked = VibeFabric.MODULES.inventoryEditor.offhandLocked();
         InventoryMove move = plan.moves().stream().filter(candidate -> !totemLocked
                 || candidate.source() != InventoryMenu.SHIELD_SLOT && candidate.destination() != InventoryMenu.SHIELD_SLOT)
@@ -373,6 +439,32 @@ public final class InventoryAutomationModules {
             return;
         }
         nextSortMs = now + sample(imDelay);
+    }
+
+    private static int findCursorPlacement(LocalPlayer player, InventorySlots<Type> layout, ItemStack carried) {
+        var menu = player.inventoryMenu;
+        for (int i = InventoryMenu.ARMOR_SLOT_START; i < InventoryMenu.ARMOR_SLOT_END; i++) {
+            var slot = menu.getSlot(i);
+            Type rule = ruleAt(layout, i);
+            if (!slot.hasItem() && (rule == null || matchesSlot(layout, carried, rule)) && canPlace(player, slot, carried))
+                return i;
+        }
+        int assignedEmpty = -1;
+        int merge = -1;
+        for (int i = InventoryMenu.INV_SLOT_START; i < InventoryMenu.USE_ROW_SLOT_END; i++) {
+            Type rule = ruleAt(layout, i);
+            if (rule == Type.IGNORE || rule == Type.BARRIER) continue;
+            var slot = menu.getSlot(i);
+            if (!canPlace(player, slot, carried)) continue;
+            if (!slot.hasItem()) {
+                if (rule == null) return i;
+                if (assignedEmpty < 0) assignedEmpty = i;
+            } else if (merge < 0 && ItemStack.isSameItemSameComponents(slot.getItem(), carried)
+                    && slot.getItem().getCount() + carried.getCount() <= slot.getMaxStackSize(carried)) {
+                merge = i;
+            }
+        }
+        return assignedEmpty >= 0 ? assignedEmpty : merge;
     }
 
     /** A virtual source used only by the inventory preview while a stack is held by the cursor. */
@@ -393,15 +485,21 @@ public final class InventoryAutomationModules {
         return inventoryPlan(player, layout, dropDuplicates, ItemStack.EMPTY);
     }
 
+    private static int ownedSlotEnd(InventoryMenu menu) {
+        // ViaFabricPlus omits the offhand slot on older protocols.
+        return Math.min(menu.slots.size(), InventoryMenu.SHIELD_SLOT + 1);
+    }
+
     private static InventoryPlan inventoryPlan(LocalPlayer player, InventorySlots<Type> layout, boolean dropDuplicates, ItemStack carried) {
         var menu = player.inventoryMenu;
+        int slotEnd = ownedSlotEnd(menu);
         var moves = new ArrayList<InventoryMove>();
         var drops = new ArrayList<Integer>();
         var correct = new HashSet<Integer>();
         var occupied = new HashSet<Integer>();
         var best = new EnumMap<Type, Integer>(Type.class);
         if (dropDuplicates) {
-            for (int i = InventoryMenu.ARMOR_SLOT_START; i <= InventoryMenu.SHIELD_SLOT; i++) {
+            for (int i = InventoryMenu.ARMOR_SLOT_START; i < slotEnd; i++) {
                 if (ruleAt(layout, i) == Type.IGNORE) continue;
                 var stack = menu.getSlot(i).getItem();
                 Type type = classify(stack);
@@ -422,7 +520,7 @@ public final class InventoryAutomationModules {
                     best.put(carriedType, CURSOR_SLOT);
             }
         }
-        for (int i = InventoryMenu.ARMOR_SLOT_START; i <= InventoryMenu.SHIELD_SLOT; i++) {
+        for (int i = InventoryMenu.ARMOR_SLOT_START; i < slotEnd; i++) {
             Type rule = ruleAt(layout, i);
             if (rule == Type.IGNORE) occupied.add(i);
             else if (rule != Type.BLOCK && matchesSlot(layout, menu.getSlot(i).getItem(), rule)
@@ -434,7 +532,7 @@ public final class InventoryAutomationModules {
 
         // Keep equipment and hotbar priority, but allocate specific block categories before generic blocks.
         var targets = new ArrayList<Integer>();
-        targets.add(InventoryMenu.SHIELD_SLOT);
+        if (InventoryMenu.SHIELD_SLOT < slotEnd) targets.add(InventoryMenu.SHIELD_SLOT);
         for (int i = InventoryMenu.ARMOR_SLOT_START; i < InventoryMenu.ARMOR_SLOT_END; i++)
             targets.add(i);
         for (int i = InventoryMenu.USE_ROW_SLOT_START; i < InventoryMenu.USE_ROW_SLOT_END; i++)
@@ -488,7 +586,7 @@ public final class InventoryAutomationModules {
             return;
         }
         int first = keepFree ? InventoryMenu.INV_SLOT_START : InventoryMenu.ARMOR_SLOT_START;
-        int end = keepFree ? InventoryMenu.USE_ROW_SLOT_END : InventoryMenu.SHIELD_SLOT + 1;
+        int end = keepFree ? InventoryMenu.USE_ROW_SLOT_END : ownedSlotEnd(menu);
         Slot chosen = null;
         for (int i = first; i < end; i++) {
             if (i == index || occupied.contains(i)) continue;
@@ -675,6 +773,11 @@ public final class InventoryAutomationModules {
             }
         }
         return classify(stack) == desired;
+    }
+
+    static boolean shouldKeep(ItemStack stack) {
+        return !stack.isEmpty() && (classify(stack) != null || stack.has(DataComponents.POTION_CONTENTS)
+                || stack.has(DataComponents.TOOL));
     }
 
     private static Type classify(ItemStack stack) {

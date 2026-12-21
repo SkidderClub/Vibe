@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.render.NanoGlow;
 import dev.vibe.fabric.render.WorldProjection;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -37,7 +38,10 @@ abstract class GameRendererMixin {
     }
 
     @Inject(method = "renderLevel", at = @At("HEAD"))
-    private void vibe$beginChunkFrame(CallbackInfo ci) { dev.vibe.fabric.render.ChunkMotion.frame(); }
+    private void vibe$beginChunkFrame(CallbackInfo ci) {
+        dev.vibe.fabric.render.ChunkMotion.frame();
+        NanoGlow.begin();
+    }
 
     @Inject(method = "extract", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/Gui;extractRenderState(Lnet/minecraft/client/DeltaTracker;ZZ)V"))
@@ -67,7 +71,10 @@ abstract class GameRendererMixin {
     @ModifyArg(method = "renderLevel", index = 4, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/LevelRenderer;render(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;ZLnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Z)V"))
     private boolean vibe$preserveSceneDepth(boolean postEffects) {
-        return postEffects || VibeFabric.MODULES.players.module.active() && VibeFabric.MODULES.players.modes.selected("Skeletal") || dev.vibe.fabric.render.DepthFog.active() || VibeFabric.VISUAL_FEEDBACK.hasHitMaterials();
+        return postEffects || VibeFabric.MODULES.players.module.active() && VibeFabric.MODULES.players.modes.selected("Skeletal")
+                || dev.vibe.fabric.render.DepthFog.active() || VibeFabric.VISUAL_FEEDBACK.hasHitMaterials()
+                || VibeFabric.DECORATIONS.hasGlow() || VibeFabric.DECORATIONS.hasFireflies()
+                || VibeFabric.MODULES.movement.targetStrafe.hasRadiusGlow();
     }
 
     // render3dHud may clear the main depth attachment for the first-person hand.
@@ -75,9 +82,13 @@ abstract class GameRendererMixin {
             target = "Lnet/minecraft/client/renderer/GameRenderer;render3dHud(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/OptionsRenderState;Z)V"))
     private void vibe$worldFog(CallbackInfo ci) {
         var renderer = (GameRenderer)(Object)this;
-        dev.vibe.fabric.render.SkeletalRenderer.render(renderer.mainRenderTarget(), renderer.gameRenderState().levelRenderState.cameraRenderState);
-        VibeFabric.VISUAL_FEEDBACK.hitMaterials(renderer.mainRenderTarget(), renderer.gameRenderState().levelRenderState.cameraRenderState);
-        vibe$depthFog.draw(renderer.mainRenderTarget(), renderer.gameRenderState().levelRenderState.cameraRenderState);
+        var target = renderer.mainRenderTarget();
+        var camera = renderer.gameRenderState().levelRenderState.cameraRenderState;
+        vibe$depthFog.draw(target, camera);
+        dev.vibe.fabric.render.SkeletalRenderer.render(target, camera);
+        VibeFabric.DECORATIONS.fireflies(target, camera);
+        VibeFabric.VISUAL_FEEDBACK.hitMaterials(target, camera);
+        NanoGlow.render(target, camera);
     }
 
     @Inject(method = "renderLevel", at = @At("RETURN"))
@@ -87,7 +98,13 @@ abstract class GameRendererMixin {
     }
 
     @Inject(method = "close", at = @At("HEAD"))
-    private void vibe$closeWorldEffects(CallbackInfo ci) { VibeFabric.VISUAL_FEEDBACK.closeHitMaterials(); vibe$depthFog.close(); dev.vibe.fabric.render.HeldGlow.close(); vibe$worldEffects.close(); }
+    private void vibe$closeWorldEffects(CallbackInfo ci) {
+        VibeFabric.VISUAL_FEEDBACK.closeHitMaterials();
+        NanoGlow.close();
+        vibe$depthFog.close();
+        dev.vibe.fabric.render.HeldGlow.close();
+        vibe$worldEffects.close();
+    }
 
     @ModifyArgs(method = "render3dHud", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/Projection;setupPerspective(FFFFF)V"))
@@ -108,6 +125,10 @@ abstract class GameRendererMixin {
     private void vibe$noBob(CameraRenderState camera, PoseStack pose, CallbackInfo callback) {
         if (VibeFabric.MODULES.noBob.active()) callback.cancel();
     }
+
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "bobView", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/state/level/CameraEntityRenderState;bob:F"))
+    private float vibe$rewoundBobbing(float original) { return VibeFabric.MODULES.movement.fly.rewound.bob(original); }
 
     @Inject(method = "bobHurt", at = @At("HEAD"), cancellable = true)
     private void vibe$noHurt(CameraRenderState camera, PoseStack pose, CallbackInfo callback) {

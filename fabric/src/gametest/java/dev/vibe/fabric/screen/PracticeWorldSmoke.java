@@ -19,10 +19,10 @@ public final class PracticeWorldSmoke {
     public static void verify(ClientGameTestContext context) {
         context.runOnClient(client -> click(client.gui.screen(), "Singleplayer"));
         context.waitForScreen(VibeWorlds.class);
-        context.waitTicks(5);
+        context.waitFor(client -> practiceEntry(client.gui.screen()) != null, 120);
         context.takeScreenshot("vibe-practice-entry");
         context.runOnClient(client -> {
-            click(client.gui.screen(), "Practice World");
+            practiceEntry(client.gui.screen()).joinWorld();
             if (!(client.gui.screen() instanceof PracticeScreen)) throw new AssertionError("Practice screen did not open");
             click(client.gui.screen(), "Accept EULA and start");
         });
@@ -66,6 +66,15 @@ public final class PracticeWorldSmoke {
                         && log.contains("Stopping server");
             } catch (IOException error) { throw new AssertionError(error); }
         }, 200);
+    }
+
+    static net.minecraft.client.gui.screens.worldselection.WorldSelectionList.WorldListEntry practiceEntry(Screen screen) {
+        return screen.children().stream().filter(net.minecraft.client.gui.screens.worldselection.WorldSelectionList.class::isInstance)
+                .map(net.minecraft.client.gui.screens.worldselection.WorldSelectionList.class::cast)
+                .flatMap(list -> list.children().stream())
+                .filter(net.minecraft.client.gui.screens.worldselection.WorldSelectionList.WorldListEntry.class::isInstance)
+                .map(net.minecraft.client.gui.screens.worldselection.WorldSelectionList.WorldListEntry.class::cast)
+                .filter(entry -> entry.getLevelSummary() instanceof PracticeLevelSummary).findFirst().orElse(null);
     }
 
     private static void click(Screen screen, String label) {

@@ -18,6 +18,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(PlayerTabOverlay.class)
 abstract class TabHudMixin {
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "getPlayerInfos", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;getListedOnlinePlayers()Ljava/util/Collection;"))
+    private java.util.Collection<net.minecraft.client.multiplayer.PlayerInfo> vibe$filterTab(
+            java.util.Collection<net.minecraft.client.multiplayer.PlayerInfo> players) {
+        return dev.vibe.fabric.module.QualityOfLife.tab(players);
+    }
+
     @Shadow @Final private Minecraft minecraft;
     @Shadow public abstract void setVisible(boolean visible);
     @Unique private boolean vibe$lastKey, vibe$locked;

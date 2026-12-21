@@ -91,7 +91,7 @@ public final class NesRuntime {
             worker.setDaemon(true);
             worker.setPriority(Thread.NORM_PRIORITY + 1);
             worker.start();
-            status = "Running " + rom.getName() + (pal ? " • PAL" : " • NTSC");
+            status = "Running " + rom.getName() + (pal ? " | PAL" : " | NTSC");
             return true;
         } catch (Throwable error) {
             failure = error;

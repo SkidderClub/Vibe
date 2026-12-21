@@ -44,6 +44,11 @@ abstract class LocalPlayerMixin {
         if (VibeFabric.MODULES.fastLadder.active()) vibe$fastLadder(player);
     }
 
+    @Inject(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/AbstractClientPlayer;aiStep()V"))
+    private void vibe$scaffoldSprint(CallbackInfo ci) {
+        VibeFabric.MODULES.world.scaffoldAndBlockIn.beforeTravel((LocalPlayer)(Object)this);
+    }
+
     @Unique
     private void vibe$fastLadder(LocalPlayer player) {
         var client = Minecraft.getInstance();
@@ -72,6 +77,8 @@ abstract class LocalPlayerMixin {
 
     @Inject(method = "sendPosition", at = @At("HEAD"))
     private void vibe$beforeSendPosition(CallbackInfo ci) {
+        VibeFabric.MODULES.combat.critAndReset.beforeWalking((LocalPlayer)(Object)this);
+        VibeFabric.MODULES.movement.fly.beforeWalking();
         VibeFabric.MODULES.movement.noFall.beforeSendPosition((LocalPlayer) (Object) this);
     }
 
@@ -84,25 +91,45 @@ abstract class LocalPlayerMixin {
 
     @Inject(method = "sendPosition", at = @At("TAIL"))
     private void vibe$afterSendPosition(CallbackInfo ci) {
+        VibeFabric.MODULES.combat.critAndReset.afterWalking();
+        VibeFabric.MODULES.movement.fly.afterWalking();
         VibeFabric.MODULES.movement.noFall.afterSendPosition();
+    }
+
+    @ModifyExpressionValue(method = "sendPosition", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;getY()D"))
+    private double vibe$rewoundCriticalY(double original) {
+        return VibeFabric.MODULES.combat.critAndReset.packetY(original);
+    }
+
+    @ModifyExpressionValue(method = "sendPosition", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;position()Lnet/minecraft/world/phys/Vec3;"))
+    private Vec3 vibe$rewoundCriticalPosition(Vec3 original) {
+        return new Vec3(original.x, VibeFabric.MODULES.combat.critAndReset.packetY(original.y), original.z);
     }
 
     @WrapMethod(method = "move")
     private void vibe$movementMove(MoverType type, Vec3 movement, Operation<Void> vanilla) {
         var player = (LocalPlayer) (Object) this;
         var move = VibeFabric.MODULES.movement;
-        Vec3 adjusted = type == MoverType.SELF ? move.jesus.move(player, movement) : movement;
-        if (type == MoverType.SELF) move.step.beforeMove(player);
+        Vec3 adjusted = type == MoverType.SELF ? move.fly.move(player,
+                move.speed.move(player, move.jesus.move(player, movement))) : movement;
+        double beforeY = player.getBoundingBox().minY;
+        if (type == MoverType.SELF) move.step.beforeMove(player, adjusted);
         try {
             vanilla.call(type, adjusted);
         } finally {
-            if (type == MoverType.SELF) move.step.afterMove(player);
+            if (type == MoverType.SELF) {
+                move.speed.afterMove(player, adjusted, beforeY);
+                move.step.afterMove(player);
+            }
         }
     }
 
     @Inject(method = "moveTowardsClosestSpace", at = @At("HEAD"), cancellable = true)
     private void vibe$cancelPhasePush(double x, double z, CallbackInfo ci) {
-        if (VibeFabric.MODULES.movement.phase.cancelPush((LocalPlayer) (Object) this)) ci.cancel();
+        if (VibeFabric.MODULES.movement.phase.cancelPush((LocalPlayer) (Object) this)
+                || VibeFabric.MODULES.client.chatterPhase.cancelPush(this)) ci.cancel();
     }
 
     @ModifyExpressionValue(method = "sendPosition", at = @At(value = "INVOKE",

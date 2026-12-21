@@ -111,6 +111,7 @@ public final class VibeFabric implements ClientModInitializer {
     }
 
     @Override public void onInitializeClient() {
+        MODULES.movement.fly.rewound.registerPayloads();
         dev.vibe.fabric.miniblox.FabricMiniblox.registerPayload();
         MODULES.waifu.load(FabricLoader.getInstance().getGameDir());
         EXTENSIONS.loadBuiltin("cosmetica", "Cosmetica", new dev.vibe.extension.cosmetica.CosmeticaExtension());
@@ -221,6 +222,8 @@ public final class VibeFabric implements ClientModInitializer {
         });
         ClientReceiveMessageEvents.CHAT.register((message, signed, sender, boundType, receptionTimestamp) ->
                 MODULES.boardGames.receive(message.getString(), sender == null ? null : sender.name()));
+        ClientReceiveMessageEvents.CHAT.register((message, signed, sender, boundType, receptionTimestamp) ->
+                MODULES.client.onChatMessage(Minecraft.getInstance(), message.getString()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             dev.vibe.fabric.screen.PracticeServer.disconnected(handler.getServerData());
             MODULES.boardGames.disconnect();
@@ -362,6 +365,7 @@ public final class VibeFabric implements ClientModInitializer {
     public static String activeProfile() { return CONFIG.activeName(); }
     public static Path configDirectory() { return CONFIG.directory(); }
     public static dev.vibe.config.OnlineConfigService onlineConfigs() { return ONLINE_CONFIGS; }
+    public static ClientSettings.ProfileInfo profileInfo(String name) { return CONFIG.profileInfo(name); }
     public static void saveProfile(String name) throws java.io.IOException { CONFIG.saveProfile(MODULES, name); }
     public static void loadProfile(String name) throws java.io.IOException { CONFIG.loadProfile(MODULES, name); }
     public static boolean loadProfile(String name, boolean withKeybinds, boolean withVisuals) throws java.io.IOException {

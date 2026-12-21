@@ -32,7 +32,7 @@ public final class EspLabels {
     private final Rect box;
     private final int team, override;
     private final boolean hurt;
-    private final float scale, blocks, health, maxHealth, armor;
+    private final float scale, blocks, health, maxHealth, armor, visibility;
     private final double time = System.nanoTime() / 1e9;
     private final String name, itemName;
     private final ItemStack held;
@@ -64,6 +64,7 @@ public final class EspLabels {
     private EspLabels(GuiGraphicsExtractor g, EspProfile profile, Player player, Rect box, float blocks, boolean hurt) {
         this.g = g;
         boolean preview = player == null;
+        visibility = dev.vibe.fabric.module.QualityOfLife.opacity(player);
         String group = preview ? profile.edit.value() : profile.kind(player);
         settings = profile.layout(group);
         override = profile.override(group);
@@ -205,7 +206,7 @@ public final class EspLabels {
             if (global && gradient == null) gradient = new EspGradient(settings.global, time, team, hurt);
             EspGradient stops = global ? gradient : new EspGradient(paint.gradient, time, team, hurt);
             if (override == 0) {
-                int alpha = HudPrimitives.alpha(paint.solid.resolve(team, hurt), opacity);
+                int alpha = HudPrimitives.alpha(paint.solid.resolve(team, hurt), opacity * visibility);
                 LegacyMenuPaint.espBox(g, r.x, r.y, r.w, r.h, radius, width, corner, alpha, stops, global);
                 return;
             }
@@ -230,7 +231,9 @@ public final class EspLabels {
         return tint(ClickThemeDesign.alpha(rgb, Math.round((base >>> 24) * (rgb == base ? 1 : (rgb >>> 24) / 255f))));
     }
 
-    private int tint(int c) { return override == 0 ? c : (c & 0xff000000) | (override & 0xffffff); }
+    private int tint(int c) {
+        return HudPrimitives.alpha(override == 0 ? c : (c & 0xff000000) | (override & 0xffffff), visibility);
+    }
 
     private String label(Element e) {
         if (e == settings.name) return name;

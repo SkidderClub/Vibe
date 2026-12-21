@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor"
+     stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <symbol id="combat" viewBox="0 0 24 24">
+    <path d="M 8 13 L 18 3 L 21 3 L 21 6 L 11 16 Z" fill="currentColor"/>
+    <path d="M 4 12 L 12 20 M 8 16 L 3 21 M 2 19 L 5 22"/>
+  </symbol>
+  <symbol id="movement" viewBox="0 0 24 24">
+    <path d="M 13 2 L 5 14 L 12 14 L 10 22 L 19 10 L 12 10 L 16 2 Z"/>
+  </symbol>
+  <symbol id="world" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9"/>
+    <ellipse cx="12" cy="12" rx="4" ry="9"/>
+    <path d="M 3 12 L 21 12"/>
+  </symbol>
+  <symbol id="visual" viewBox="0 0 24 24">
+    <path d="M 2 12 Q 12 -1 22 12 Q 12 25 2 12 Z"/>
+    <circle cx="12" cy="12" r="3.2"/>
+  </symbol>
+  <symbol id="meme" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9"/>
+    <path d="M 9 9 L 9 10 M 15 9 L 15 10 M 8 14 Q 12 19 16 14"/>
+  </symbol>
+  <symbol id="client" viewBox="0 0 24 24">
+    <path d="M 12 2 L 20 5 L 20 12 L 12 22 L 4 12 L 4 5 Z"/>
+  </symbol>
+  <symbol id="down" viewBox="0 0 24 24">
+    <path d="M 4 9 L 12 15 L 20 9 L 20 11 L 12 17 L 4 11 Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="right" viewBox="0 0 24 24">
+    <path d="M 9 4 L 15 12 L 9 20 L 11 20 L 17 12 L 11 4 Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="cloud" viewBox="0 0 24 24">
+    <path d="M 6 18 C 0 18 1 10 6 10 C 6 2 18 2 18 10 C 24 10 23 18 18 18 Z"/>
+  </symbol>
+  <symbol id="search" viewBox="0 0 24 24">
+    <circle cx="10" cy="10" r="7"/>
+    <path d="M 15 15 L 21 21"/>
+  </symbol>
+  <symbol id="check" viewBox="0 0 24 24">
+    <path d="M 4 12 L 10 18 L 20 6"/>
+  </symbol>
+  <symbol id="palette" viewBox="0 0 24 24">
+    <path d="M 12 2 C 3 2 0 14 5 19 C 8 22 14 23 13 18 Q 12 14 17 14 C 25 14 22 2 12 2 Z"/>
+    <circle cx="7" cy="12" r="0.8"/><circle cx="10" cy="7" r="0.8"/><circle cx="16" cy="8" r="0.8"/>
+  </symbol>
+</svg>

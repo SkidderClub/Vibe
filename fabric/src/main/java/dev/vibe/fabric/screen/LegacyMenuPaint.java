@@ -32,6 +32,8 @@ public final class LegacyMenuPaint {
     private static final Identifier SHADER = Identifier.fromNamespaceAndPath("vibe", "menu/glass");
     static final GuiPipeline GLYPH = GuiPipeline.of(() -> pipeline("glyph", null,
             Identifier.fromNamespaceAndPath("vibe", "menu/glyph")));
+    static final GuiPipeline OUTLINED_GLYPH = GuiPipeline.of(() -> pipeline("outlined_glyph", "OUTLINE",
+            Identifier.fromNamespaceAndPath("vibe", "menu/glyph")));
     private static final GuiPipeline GLASS = GuiPipeline.of(() -> pipeline("glass", null));
     private static final GuiPipeline FROSTED = GuiPipeline.of(() -> pipeline("glass_frosted", "FROSTED"));
     private static final GuiPipeline HUD_LAVA = GuiPipeline.of(() -> pipeline("hud_lava", "HUD_LAVA"));
@@ -41,20 +43,32 @@ public final class LegacyMenuPaint {
     private static final GuiPipeline WAX = GuiPipeline.of(() -> pipeline("hud_wax", "HUD_WAX"));
     private static final GuiPipeline ARC = GuiPipeline.of(() -> pipeline("progress_arc", null,
             Identifier.fromNamespaceAndPath("vibe", "menu/progress_arc")));
+    private static final GuiPipeline ARC_HALO = GuiPipeline.of(() -> pipeline("progress_arc_halo", "SOFT_HALO",
+            Identifier.fromNamespaceAndPath("vibe", "menu/progress_arc")));
 
     private static final int GLOW_LAYERS = 5;
 
     public static void progressArc(GuiGraphicsExtractor g, float x, float y, float radius, float width,
                                    float fraction, boolean reverse, int color) {
+        drawArc(g, ARC, x, y, radius, width, fraction, reverse, 0, color);
+    }
+
+    static void softArcGlow(GuiGraphicsExtractor g, float x, float y, float radius, float width,
+                            float fraction, float spread, int color) {
+        drawArc(g, ARC_HALO, x, y, radius, width, fraction, false, Math.clamp(Math.round(spread * 4), 1, 24), color);
+    }
+
+    private static void drawArc(GuiGraphicsExtractor g, GuiPipeline pipeline, float x, float y, float radius,
+                                float width, float fraction, boolean reverse, int spread, int color) {
         if (fraction <= 0 || color >>> 24 == 0) return;
         int stroke = Math.round(width * 16);
         int ringRadius = Math.round(radius);
-        float outer = ringRadius + stroke / 32f + 1;
+        float outer = ringRadius + stroke / 32f + spread / 4f + 1;
         // The integer UV tiles carry sweep and stroke, leaving the fractional UVs for the quad.
-        float u = Math.round(fraction * 1024) + (reverse ? 2048 : 0) + .25f;
+        float u = Math.round(fraction * 1024) + (reverse ? 2048 : 0) + spread * 4096 + .25f;
         float v = stroke + 512 * ringRadius + .25f;
         g.pose().pushMatrix().translate(x - outer, y - outer).scale(2 * outer);
-        g.blit(ARC, QUAD, 0, 0, 2 * u, 2 * v, 1, 1, 1, 1, 2, 2, color);
+        g.blit(pipeline, QUAD, 0, 0, 2 * u, 2 * v, 1, 1, 1, 1, 2, 2, color);
         g.pose().popMatrix();
     }
 
@@ -91,6 +105,18 @@ public final class LegacyMenuPaint {
 
     private static final GuiPipeline BOX = GuiPipeline.of(() -> pipeline("esp_box", null,
             Identifier.fromNamespaceAndPath("vibe", "menu/esp_box")));
+    private static final GuiPipeline PHANTOM = GuiPipeline.of(() -> pipeline("phantom", null,
+            Identifier.fromNamespaceAndPath("vibe", "menu/phantom")));
+    private static final GuiPipeline WHEEL = GuiPipeline.of(() -> pipeline("phantom_wheel", "WHEEL",
+            Identifier.fromNamespaceAndPath("vibe", "menu/phantom")));
+
+    static void phantom(GuiGraphicsExtractor g, float x, float y, float w, float h, int color, double speed, boolean wheel) {
+        float phase = (float)(((System.nanoTime() - START) * 1e-9 * speed) % (2 * Math.PI));
+        float u = Math.round(phase * 256) + .25f, v = Math.floorMod(Math.round(y * 4), 1024) + .25f;
+        g.pose().pushMatrix().translate(x, y).scale(w, h);
+        g.blit(wheel ? WHEEL : PHANTOM, QUAD, 0, 0, 2 * u, 2 * v, 1, 1, 1, 1, 2, 2, color);
+        g.pose().popMatrix();
+    }
     private static final GuiPipeline ROTATED_BOX = GuiPipeline.of(() -> pipeline("rotated_box", "ROTATED_HUD",
             Identifier.fromNamespaceAndPath("vibe", "menu/esp_box")));
     private static final GuiPipeline GRADIENT_BOX = GuiPipeline.of(() -> pipeline("esp_gradient_box", "COLOR_STOPS",

@@ -2,6 +2,7 @@ package dev.vibe.fabric.screen;
 
 import dev.vibe.fabric.VibeFabric;
 import java.awt.Color;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
@@ -14,12 +15,29 @@ public final class VibeChat {
     private VibeChat() {}
 
     public static MutableComponent tag() {
-        var tag = Component.empty();
-        for (int i = 0; i < "Vibe".length(); i++) {
-            tag.append(Component.literal("Vibe".substring(i, i + 1))
-                    .setStyle(aliasGlyph(Style.EMPTY.withColor(0x71dce9), PREFIX, i)));
+        return rainbow("Vibe");
+    }
+
+    public static MutableComponent prefix() {
+        return Component.empty()
+                .append(Component.literal("[").withStyle(ChatFormatting.DARK_GRAY))
+                .append(tag())
+                .append(Component.literal("] ").withStyle(ChatFormatting.DARK_GRAY))
+                .withStyle(ChatFormatting.GRAY);
+    }
+
+    private static MutableComponent rainbow(String text) {
+        var result = Component.empty();
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < text.length(); i++) {
+            result.append(Component.literal(text.substring(i, i + 1))
+                    .setStyle(aliasGlyph(Style.EMPTY.withColor(rainbowColor(now, i)), PREFIX, i)));
         }
-        return tag;
+        return result;
+    }
+
+    private static int rainbowColor(long now, int offset) {
+        return Color.HSBtoRGB((now % 6000L) / 6000f + offset * .075f, .8f, 1) & 0xffffff;
     }
 
     private static Style aliasGlyph(Style style, int marker, int index) {
@@ -35,6 +53,11 @@ public final class VibeChat {
         return marker != null && ((marker & ~255) == ALIAS || (marker & ~255) == PREFIX);
     }
 
+    public static boolean prefixGlyph(Style style) {
+        Integer marker = style.getShadowColor();
+        return marker != null && (marker & ~255) == PREFIX;
+    }
+
     public static FormattedCharSequence animate(FormattedCharSequence text) {
         long now = System.currentTimeMillis();
         var name = VibeFabric.MODULES.nameProtect;
@@ -44,8 +67,7 @@ public final class VibeChat {
                 int offset = marker & 255;
                 if ((marker & ~255) == ALIAS) style = style.withColor(name.style.colorAt(now, offset) & 0xffffff).withShadowColor(0);
                 if ((marker & ~255) == PREFIX) {
-                    float hue = (now % 6000L) / 6000f + offset * .075f;
-                    style = style.withColor(Color.HSBtoRGB(hue, .65f, 1) & 0xffffff).withShadowColor(0);
+                    style = style.withColor(rainbowColor(now, offset)).withShadowColor(0);
                 }
             }
             return sink.accept(index, style, codepoint);

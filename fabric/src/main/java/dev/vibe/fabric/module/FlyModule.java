@@ -37,11 +37,43 @@ public final class FlyModule {
             .when(() -> mode.value().equals("Rewound") && rewoundTimer.on());
     public final Option rewoundTimerTime = Option.number("Rewound Timer Time", 500, 5, 2000, 5)
             .when(() -> mode.value().equals("Rewound") && rewoundTimer.on());
+    public final Option rewoundDrop = Option.toggle("Rewound Drop", true).when(this::rewoundMode);
+    public final Option rewoundDropSpeed = Option.decimal("Rewound Drop Speed", 4, .5, 10, .1)
+            .when(() -> rewoundMode() && rewoundDrop.on());
+    public final Option rewoundDisabler = Option.toggle("Rewound Disabler", true).when(this::rewoundMode);
+    public final Option rewoundPearl = Option.toggle("Rewound Ender Pearl", true).when(() -> rewoundMode() && rewoundDisabler.on());
+    public final Option rewoundFireball = Option.toggle("Rewound Fireball", true).when(() -> rewoundMode() && rewoundDisabler.on());
+    public final Option rewoundPacket = Option.toggle("Rewound Packet", true).when(() -> rewoundMode() && rewoundDisabler.on());
+    public final Option rewoundHorizontal = Option.decimal("Rewound Horizontal Speed", 4, .5, 10, .1).when(() -> rewoundMode() && rewoundDisabler.on());
+    public final Option rewoundVertical = Option.decimal("Rewound Vertical Speed", 2, .5, 10, .1).when(() -> rewoundMode() && rewoundDisabler.on());
+    public final Option rewoundProgress = Option.toggle("Rewound Progress", true).when(this::rewoundMode);
+    public final Option rewoundBobbing = Option.choice("Rewound Bobbing", "None", "None", "Normal only", "Always").when(this::rewoundMode);
+    public final dev.vibe.inventory.ItemSwitching rewoundSwitching;
 
-    public final Module module = Modules.toggle("Fly", "Movement", "Simple client flight", false,
-            mode, horizontalSpeed, verticalSpeed, creativeSpeed, creativeSprint, creativeSprintSpeed, creativeMaxVelocity, creativeBypass,
-            aacSpeed, aacFast, aacMotion, aacMotion2,
-            rewoundSpeed, rewoundDamage, rewoundTimer, rewoundTimerSpeed, rewoundTimerTime);
+    public final Module module;
+    public final RewoundFlight rewound = new RewoundFlight(this);
+    private String previousMode = "";
+
+    public FlyModule() {
+        var options = new java.util.ArrayList<>(java.util.List.of(mode, horizontalSpeed, verticalSpeed,
+                creativeSpeed, creativeSprint, creativeSprintSpeed, creativeMaxVelocity, creativeBypass,
+                aacSpeed, aacFast, aacMotion, aacMotion2, rewoundSpeed, rewoundDamage, rewoundTimer,
+                rewoundTimerSpeed, rewoundTimerTime, rewoundDrop, rewoundDropSpeed, rewoundDisabler,
+                rewoundPearl, rewoundFireball, rewoundPacket, rewoundHorizontal, rewoundVertical, rewoundProgress, rewoundBobbing));
+        rewoundSwitching = new dev.vibe.inventory.ItemSwitching(setting -> options.add(Option.legacy(setting)),
+                "Silent", () -> rewoundMode() && rewoundDisabler.on());
+        module = Modules.toggle("Fly", "Movement", "Legacy flight modes and creative flight", false, options.toArray(Option[]::new));
+    }
+
+    private boolean rewoundMode() { return mode.value().equals("Rewound"); }
+
+    public Vec3 move(LocalPlayer player, Vec3 movement) {
+        return module.active() && rewoundMode() ? rewound.move(movement) : movement;
+    }
+
+    public void beforeWalking() { if (module.active() && rewoundMode()) rewound.beforeWalking(); }
+    public void afterWalking() { if (module.active() && rewoundMode()) rewound.afterWalking(); }
+    public boolean allowOutgoing(Packet<?> packet) { return rewound.allowOutgoing(packet); }
 
     private boolean wasEnabled;
     private boolean wasFlying;
@@ -51,7 +83,6 @@ public final class FlyModule {
     private int glideTick;
     private boolean aacNoFlag;
     private boolean aacWasDead;
-    private long rewoundStartMs;
     private LocalPlayer owner;
     private LocalPlayer creativeOwner;
     private boolean originalMayFly, originalFlying;
@@ -108,13 +139,12 @@ public final class FlyModule {
     }
 
     public float rewoundTimerProgress(LocalPlayer player) {
-        if (!module.active() || player == null || owner != player || !mode.value().equals("Rewound") || !rewoundTimer.on()) return -1;
-        long elapsed = System.nanoTime() / 1_000_000L - rewoundStartMs;
-        return elapsed >= 0 && elapsed < rewoundTimerTime.number() ? elapsed / (float) rewoundTimerTime.number() : -1;
+        return rewound.progress();
     }
 
     public void tick(Minecraft client) {
         LocalPlayer p = client.player;
+        rewound.tick();
         beforeInput(p);
         if (module.active() && creative()) {
             if (p == null || !p.isAlive() || !p.getAbilities().flying) return;
@@ -128,6 +158,7 @@ public final class FlyModule {
             if (wasEnabled) onDisable(p);
             return;
         }
+        if (wasEnabled && (!previousMode.equals(mode.value()) || owner != p)) onDisable(owner);
         if (!wasEnabled || owner != p) {
             onEnable(p);
         }
@@ -138,7 +169,6 @@ public final class FlyModule {
             return;
         }
         if ("Rewound".equals(m)) {
-            tickRewound(client, p);
             return;
         }
         p.getAbilities().flying = true;
@@ -148,20 +178,6 @@ public final class FlyModule {
         else if (client.options.keyShift.isDown()) vy = -verticalSpeed.decimal();
         setHorizontal(p, horizontalSpeed.decimal(), vy);
         if ("GroundSpoof".equals(m)) p.setOnGround(true);
-    }
-
-    private void tickRewound(Minecraft client, LocalPlayer p) {
-        long elapsed = (System.nanoTime() / 1_000_000L) - rewoundStartMs;
-        if (rewoundTimer.on() && elapsed < rewoundTimerTime.number()) {
-            VibeFabric.MODULES.world.setTimerOverride("fly", rewoundTimerSpeed.decimal());
-        } else {
-            VibeFabric.MODULES.world.clearTimerOverride("fly");
-        }
-        double vy = 0.0;
-        if (client.options.keyJump.isDown()) vy = verticalSpeed.decimal();
-        else if (client.options.keyShift.isDown()) vy = -verticalSpeed.decimal();
-        setHorizontal(p, rewoundSpeed.decimal() * 0.45, vy);
-        p.setOnGround(true);
     }
 
     private void tickAac(Minecraft client, LocalPlayer p, String m) {
@@ -235,13 +251,13 @@ public final class FlyModule {
         VibeFabric.MODULES.world.setTimerOverride("fly", InputConstants.isKeyDown(InputConstants.KEY_LCONTROL) ? 0.2 : 1.0);
     }
 
-    private void setHorizontal(LocalPlayer p, double speed, double vy) {
+    void setHorizontal(LocalPlayer p, double speed, double vy) {
         double[] orbit = VibeFabric.MODULES.movement.targetStrafe.speedDirection();
         if (orbit != null) {
             p.setDeltaMovement(orbit[0] * speed, vy, orbit[1] * speed);
             return;
         }
-        var move = p.input.getMoveVector();
+        var move = MoveFix.cameraInput(p, p.input.getMoveVector());
         double forward = move.y, strafe = move.x;
         double len = Math.hypot(forward, strafe);
         if (len < 0.001) {
@@ -250,7 +266,7 @@ public final class FlyModule {
         }
         forward /= len;
         strafe /= len;
-        double yaw = Math.toRadians(MoveFix.angles(p).yaw());
+        double yaw = Math.toRadians(p.getYRot());
         p.setDeltaMovement((-Math.sin(yaw) * forward + Math.cos(yaw) * strafe) * speed,
                 vy, (Math.cos(yaw) * forward + Math.sin(yaw) * strafe) * speed);
     }
@@ -265,16 +281,19 @@ public final class FlyModule {
         glideTick = 0;
         aacNoFlag = false;
         aacWasDead = false;
-        rewoundStartMs = System.nanoTime() / 1_000_000L;
+        previousMode = mode.value();
+        if (rewoundMode()) rewound.enable(p);
     }
 
     public void onDisable(LocalPlayer p) {
+        boolean legacyFlight = previousMode.equals("Rewound");
+        rewound.disable(p == owner);
         restoreCreative();
         wasEnabled = false;
         VibeFabric.MODULES.world.clearTimerOverride("fly");
         LocalPlayer target = p != null ? p : owner;
         owner = null;
-        if (target != null) {
+        if (target != null && !legacyFlight) {
             target.getAbilities().flying = wasFlying;
             target.setDeltaMovement(0.0, 0.0, 0.0);
         }

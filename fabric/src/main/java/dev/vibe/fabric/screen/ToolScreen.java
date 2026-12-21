@@ -22,7 +22,7 @@ import net.minecraft.resources.Identifier;
 
 /** Vibe's shared tool panels and their native settings. */
 public abstract class ToolScreen extends Screen {
-    public static Screen profilesScreen(Screen parent) { return new Profiles(parent, false); }
+    public static Screen profilesScreen(Screen parent) { return new ConfigEditorScreen(parent); }
     public static Screen hudProfilesScreen(Screen parent) { return new Profiles(parent, true); }
     public static Screen statisticsScreen(Screen parent) { return new Activity(parent, false); }
     static final Glass.Theme THEME = Glass.Theme.LAVALAMP;
@@ -483,6 +483,12 @@ public abstract class ToolScreen extends Screen {
         }
 
         private void changeTab(boolean online, boolean hud) {
+            if (!hud) {
+                ConfigEditorScreen screen = parent instanceof ConfigEditorScreen editor ? editor : new ConfigEditorScreen(parent);
+                minecraft.gui.setScreen(screen);
+                screen.showTab(online);
+                return;
+            }
             onlineTab = online;
             hudTab = hud;
             defaultsTab = false;

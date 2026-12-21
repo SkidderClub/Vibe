@@ -37,12 +37,16 @@ public final class EspImage {
     }
 
     public static void draw(GuiGraphicsExtractor graphics, Image settings, float x, float y, float scale) {
+        draw(graphics, settings, x, y, scale, 1f);
+    }
+
+    static void draw(GuiGraphicsExtractor graphics, Image settings, float x, float y, float scale, float visibility) {
         var sprite = CACHE[settings.profile];
         sprite.update(settings.file.value().trim());
         float ratio = sprite.ready ? sprite.aspect : 1;
         float size = scale * (float)settings.size.decimal();
         float width = size * Math.min(1, ratio), height = size / Math.max(1, ratio);
-        int color = 0xffffff | Math.round(255 * settings.opacity.number() / 100f) << 24;
+        int color = 0xffffff | Math.round(255 * visibility * settings.opacity.number() / 100f) << 24;
         graphics.pose().pushMatrix().translate(x - width / 2, y - height - scale * (float)settings.offset.decimal())
                 .scale(width, height);
         graphics.blit(GuiPipeline.TEXTURED, sprite.ready ? sprite.texture : GHOST, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, color);

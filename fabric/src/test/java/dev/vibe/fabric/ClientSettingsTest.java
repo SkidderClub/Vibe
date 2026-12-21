@@ -22,6 +22,24 @@ public class ClientSettingsTest {
 
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
+    @Test public void oldScaffoldProfilesResolveRenamedRotationsAndRanges() throws Exception {
+        var modules = new Modules();
+        var store = new ClientSettings(temporary.getRoot().toPath(), new dev.vibe.fabric.screen.HudLayout(modules.client));
+        var options = modules.world.scaffoldAndBlockIn.scaffold.options();
+        var rotations = options.stream().filter(o -> o.label().equals("Rotations")).findFirst().orElseThrow();
+        var keep = options.stream().filter(o -> o.label().equals("Keep Blocks")).findFirst().orElseThrow();
+        Files.createDirectories(store.directory());
+        for (String name : java.util.List.of("Intave", "Polar", "God Bridge", "Normal")) {
+            rotations.set("Hypixel");
+            Files.writeString(store.directory().resolve("Bridge.json"), """
+                {"modules":[{"id":"scaffold","settings":{"Rotations":"%s","Keep Blocks":{"min":1,"max":4}}}]}
+                """.formatted(name));
+            assertTrue(store.loadProfile(modules, "Bridge"));
+            assertEquals(name.equals("Intave") || name.equals("Normal") ? "Normal" : "GodBridge", rotations.value());
+            assertEquals("1;4", keep.value());
+        }
+    }
+
     @Test public void hudProfileRestoresOnlyHudAndArrayVisibility() throws Exception {
         var directory = temporary.getRoot().toPath();
         var modules = new Modules();
@@ -123,15 +141,28 @@ public class ClientSettingsTest {
         assertTrue(visual.flight.rigData.getValue().contains("\"seconds\":4"));
         assertEquals(40, visual.navigation.range.getInt());
         assertTrue(visual.animation.blockingStyle.is("Orbit"));
+        assertTrue(visual.animation.itemStyles.get("Swords").is("Orbit"));
         assertEquals(.3, visual.animation.offsetX.getDouble(), .0001);
         assertEquals(18, visual.debris.particles.count.getInt());
         visual.animation.offsetX.setValue(.65);
+        visual.animation.itemTypes.toggle("Food");
+        visual.animation.itemStyles.get("Swords").setValue("Swing");
+        visual.animation.itemStyles.get("Food").setValue("Reverse");
         visual.models.swordScale.setValue(2d);
         store.save(modules);
         var restored = new Modules();
         store.load(restored);
         assertEquals(.65, restored.visuals.animation.offsetX.getDouble(), .0001);
+        assertTrue(restored.visuals.animation.itemTypes.isSelected("Food"));
+        assertTrue(restored.visuals.animation.itemStyles.get("Swords").is("Swing"));
+        assertTrue(restored.visuals.animation.itemStyles.get("Food").is("Reverse"));
         assertEquals(2, restored.visuals.models.swordScale.getDouble(), .0001);
+        Files.delete(directory.resolve("session.json"));
+        var properties = new Modules();
+        store.load(properties);
+        assertTrue(properties.visuals.animation.itemStyles.get("Swords").is("Swing"));
+        assertTrue(properties.visuals.animation.itemStyles.get("Food").is("Reverse"));
+        assertEquals(.65, properties.visuals.animation.offsetX.getDouble(), .0001);
     }
 
     @Test public void keepsFabricVisualPreferencesAcrossLegacyPortAndResave() throws Exception {

@@ -26,7 +26,10 @@ public final class ShaderEsp {
         if (!entity.isAlive() || entity.isSpectator()
                 || entity != client.player && entity == client.getCameraEntity()) return 0;
         Esp settings;
-        if (entity instanceof Player) settings = VibeFabric.MODULES.players;
+        if (entity instanceof Player player) {
+            settings = VibeFabric.MODULES.players;
+            if (!enabled(settings) || !dev.vibe.fabric.module.QualityOfLife.showEsp(player)) return 0;
+        }
         else if (entity instanceof ItemEntity) settings = VibeFabric.MODULES.items;
         else return 0;
         if (entity instanceof ItemEntity item && !settings.item.visible(item.getItem())) return 0;

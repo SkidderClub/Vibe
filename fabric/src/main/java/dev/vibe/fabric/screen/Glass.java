@@ -28,6 +28,8 @@ final class Glass {
         ADJUST(0xf4191d27, 0xf530394d, 0xff879fff, 5),
         FAN(0xf31c2031, 0xfa30344a, 0xff798be7, 6),
         CODEX(0xff1a1b29, 0xff252639, 0xffb5c3ff, 6),
+        NANO(0xe41b1b22, 0xff303038, 0xff0cf4f7, 6),
+        PHANTOM(0xff020203, 0xff141217, 0xff5522b7, 2),
         LIQUIDGLASS(0xb11e3747, 0xb4223e50, 0xff8ad9f8, 8),
         MINIMALISTIC(0xde171d26, 0xea27313c, 0xffc7d7e4, 4);
 
@@ -39,7 +41,9 @@ final class Glass {
             this.radius = radius;
         }
 
-        static Theme from(String value) { return valueOf(value.toUpperCase(java.util.Locale.ROOT)); }
+        static Theme from(String value) {
+            return "N an o".equals(value) ? NANO : valueOf(value.toUpperCase(java.util.Locale.ROOT));
+        }
     }
 
     static final int TEXT = 0xffedf6fa;

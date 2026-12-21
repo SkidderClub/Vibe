@@ -7,6 +7,13 @@ public final class EspGradient {
     public final float[] positions;
     public final int[] colors;
     public final float dx, dy, phase;
+    /** Static horizontal gradient for rounded UI surfaces. */
+    public EspGradient(int start, int end) {
+        positions = new float[] {0, 1};
+        colors = new int[] {start, end};
+        dx = 1;
+        dy = phase = 0;
+    }
     public EspGradient(Gradient gradient, double seconds) {
         this(gradient,seconds,0,false);
     }

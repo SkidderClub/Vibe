@@ -1,6 +1,7 @@
 package dev.vibe.fabric.render;
 
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.module.QualityOfLife;
 import dev.vibe.fabric.module.EspEffects.SkeletalSettings;
 import java.awt.Color;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -135,6 +136,7 @@ public final class SkeletalRenderer {
         var style = esp.effects.skeletal(kind);
         if (style.getOnlyTargets().isEnabled() && !modules.targets.canTarget(player)) return;
         int color = color(style,esp.profiles.override(kind),player.getId(),modules.targets.teamColor(player),player.hurtTime > 0);
+        color = QualityOfLife.tint(color, QualityOfLife.opacity(player));
         if (!(player instanceof AbstractClientPlayer avatar)) return;
         AvatarPose pose = pose(avatar, partial);
         if (pose == null) return;

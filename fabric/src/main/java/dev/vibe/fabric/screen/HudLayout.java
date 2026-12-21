@@ -113,8 +113,44 @@ public final class HudLayout {
             if (!element.enabled() || element == chat || element == hotbar || element == health || element == tab
                     || element == extras.scoreboard || element == containers.element) continue;
             if (element == extras.target && island.target() || element == extras.notifications && island.notifications()) continue;
+            if (element == instruments.bar && instruments.progressOnChest(client)) continue;
             element.draw(graphics, element.x(graphics.guiWidth()), element.y(graphics.guiHeight()), false, 1);
         }
+    }
+
+    /** The chest UI is above the world HUD. Render its active progress stack at the configured HUD position. */
+    public void drawChestProgress(GuiGraphicsExtractor graphics, Minecraft client) {
+        if (!instruments.progressOnChest(client)) return;
+        instruments.measureProgress(client);
+        var bar = instruments.bar;
+        graphics.nextStratum();
+        bar.draw(graphics, bar.x(graphics.guiWidth()), bar.y(graphics.guiHeight()), false, 1);
+    }
+
+    /** Legacy's separate crosshair counter is replaced by the configurable HUD counter when enabled. */
+    public void drawScaffoldCount(GuiGraphicsExtractor graphics, net.minecraft.world.item.ItemStack stack, int count, int filled) {
+        if (blockCounter.element.enabled() || Minecraft.getInstance().gui.screen() instanceof HudEditor) return;
+        var client = Minecraft.getInstance();
+        int x = graphics.guiWidth() / 2 - 77, y = graphics.guiHeight() / 2 + 13;
+        Glass.round(graphics, x, y, 154, 30, 8, 0xb4141414);
+        int base = -1;
+        if (stack.getItem() instanceof net.minecraft.world.item.BlockItem item) {
+            graphics.item(stack, x + 8, y + 7);
+            int color = item.getBlock().defaultBlockState().getMapColor(client.level, client.player.blockPosition()).col;
+            base = new java.awt.Color(color).brighter().getRGB();
+        }
+        HudPrimitives.roundedGradient(graphics, x + 35, y + 14, 85, 3, 1, 0x961e1e1e, 0x961e1e1e);
+        if (filled > 0) {
+            int half = Math.max(1, filled / 2);
+            graphics.fill(x + 35, y + 14, x + 35 + half, y + 17, ClickThemeDesign.mix(0xff000000, base, .573f));
+            graphics.fill(x + 35 + half, y + 14, x + 35 + filled, y + 17, base);
+        }
+        String amount = Integer.toString(count);
+        String label = dev.vibe.language.LanguageManager.translate(count == 1 ? "Block" : "Blocks");
+        graphics.text(client.font, amount, x + 146 - client.font.width(amount), y + 5, -1, true);
+        graphics.pose().pushMatrix().translate(x + 146, y + 18).scale(.75f);
+        try { graphics.text(client.font, label, -client.font.width(label), 0, 0xff9a9a9a, true); }
+        finally { graphics.pose().popMatrix(); }
     }
 
     public void load(Properties data) {

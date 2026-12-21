@@ -1,6 +1,7 @@
 package dev.vibe.fabric.mixin;
 
 import dev.vibe.fabric.VibeFabric;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -17,6 +18,27 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 final class MovementCollisionMixin {
+    @Mixin(net.minecraft.world.entity.player.Player.class)
+    abstract static class ScaffoldSafeWalk {
+        @ModifyExpressionValue(method = "maybeBackOffFromEdge", at = @At(value = "INVOKE",
+                target = "Lnet/minecraft/world/entity/player/Player;isStayingOnGroundSurface()Z"))
+        private boolean vibe$safeWalk(boolean vanilla) {
+            return vanilla || (Object)this instanceof LocalPlayer player
+                    && VibeFabric.MODULES.world.scaffoldAndBlockIn.shouldSafeWalk(player);
+        }
+    }
+
+    @Mixin(BlockBehaviour.BlockStateBase.class)
+    abstract static class ChatterShape {
+        @Inject(method = "getCollisionShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
+                at = @At("RETURN"), cancellable = true)
+        private void vibe$chatterCollision(BlockGetter level, BlockPos pos, CollisionContext context,
+                                           CallbackInfoReturnable<VoxelShape> callback) {
+            if (context instanceof net.minecraft.world.phys.shapes.EntityCollisionContext entity
+                    && VibeFabric.MODULES.client.chatterPhase.removes(((BlockBehaviour.BlockStateBase)(Object)this).getBlock(), entity.getEntity()))
+                callback.setReturnValue(net.minecraft.world.phys.shapes.Shapes.empty());
+        }
+    }
     @Mixin(LivingEntity.class)
     abstract static class StepHeight {
         @Inject(method = "maxUpStep", at = @At("RETURN"), cancellable = true)

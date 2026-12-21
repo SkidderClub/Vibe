@@ -27,7 +27,7 @@ public final class CosmeticsEditorScreen extends CosmeticScreen {
     private int scroll;
 
     public CosmeticsEditorScreen(Screen parent, CosmeticPresetManager presets, CosmeticaCatalogService catalog, OutfitRenderer renderer) {
-        super(parent, presets, catalog, renderer, 900, 490, "Cosmetics editor", "presets • local and friend looks");
+        super(parent, presets, catalog, renderer, 900, 490, "Cosmetics editor", "presets | local and friend looks");
     }
 
     @Override protected void controls() {
@@ -124,7 +124,7 @@ public final class CosmeticsEditorScreen extends CosmeticScreen {
 
         PresetEditor(CosmeticsEditorScreen parent, CosmeticPreset preset) {
             super(parent, parent.presets, parent.catalog, parent.renderer, 1010, 575,
-                    "Edit cosmetic preset", "Cosmetica public catalog • authored JSON models and textures");
+                    "Edit cosmetic preset", "Cosmetica public catalog | authored JSON models and textures");
             this.preset = preset;
             results = catalog.items();
         }
@@ -172,7 +172,7 @@ public final class CosmeticsEditorScreen extends CosmeticScreen {
             panel(g, 474, 30, 522, 531, "Cosmetica catalog");
             input(g, 480, 47, 251, 22);
             button(g, "SEARCH", 738, 47, 69, 22);
-            label(g, results.size() + " accessories  •  scroll to browse", 482, 79, SkeetToolPaint.MUTED);
+            label(g, results.size() + " accessories  |  scroll to browse", 482, 79, SkeetToolPaint.MUTED);
             g.enableScissor(480, 98, 989, 558);
             int first = Math.max(0, catalogScroll / 57);
             for (int i = first; i < results.size(); i++) {
@@ -184,7 +184,7 @@ public final class CosmeticsEditorScreen extends CosmeticScreen {
                 var texture = catalog.texture(item, true, -1);
                 if (texture != null) g.blit(GuiPipeline.TEXTURED, texture, 484, y + 5, 0, 0, 34, 34, 34, 34);
                 fitted(g, item.getName(), 523, y + 7, 412, SkeetToolPaint.TEXT);
-                fitted(g, item.getAttachment() + " • " + item.getDescription(), 523, y + 21, 408, SkeetToolPaint.MUTED);
+                fitted(g, item.getAttachment() + " | " + item.getDescription(), 523, y + 21, 408, SkeetToolPaint.MUTED);
                 label(g, worn ? "EQUIPPED" : "EQUIP", 926, y + 35, worn ? GREEN : SkeetToolPaint.accent(.35f));
             }
             g.disableScissor();
@@ -260,7 +260,7 @@ public final class CosmeticsEditorScreen extends CosmeticScreen {
 
         AccessorySettings(PresetEditor parent, CosmeticPreset preset, CosmeticaAccessory accessory) {
             super(parent, parent.presets, parent.catalog, parent.renderer, 680, 430, "Accessory settings",
-                    accessory.getName() + " • " + accessory.getAttachment());
+                    accessory.getName() + " | " + accessory.getAttachment());
             this.preset = preset;
             this.accessory = accessory;
         }

@@ -78,7 +78,7 @@ public final class BoardGameScreen extends Screen {
         var pose = graphics.pose();
         pose.pushMatrix().scale(uiScale);
         try {
-            String detail = module.hasActiveGame() ? opponentDetail() : "Chat invitations • local robot • saved match";
+            String detail = module.hasActiveGame() ? opponentDetail() : "Chat invitations | local robot | saved match";
             SkeetToolPaint.window(graphics, font, left, top, panelWidth, panelHeight, module.getType().getDisplayName(), detail);
             if (module.hasActiveGame()) drawGame(graphics, mouseX, mouseY);
             else {
@@ -464,7 +464,7 @@ public final class BoardGameScreen extends Screen {
     private boolean isChessDestination(ChessGameState chess, int row, int col) { return chess.notationFor(selectedRow, selectedColumn, row, col, promotion) != null; }
     private boolean hasPromotionSelection() { return module.getType() == GameType.CHESS && selectedRow >= 0; }
     private String exampleMove() { return module.getType() == GameType.CHESS ? "e4" : module.getType() == GameType.TIC_TAC_TOE ? "b2" : "4"; }
-    private String opponentDetail() { return (module.isRobotGame() ? "Robot • strength " + module.getPreferences().getRobotStrength() : "vs " + module.getOpponent()) + " • " + (module.isMyTurn() ? "your move" : "their move"); }
+    private String opponentDetail() { return (module.isRobotGame() ? "Robot | strength " + module.getPreferences().getRobotStrength() : "vs " + module.getOpponent()) + " | " + (module.isMyTurn() ? "your move" : "their move"); }
 
     private void drawText(GuiGraphicsExtractor graphics, String text, int x, int y, int color) {
         graphics.text(font, text, x, y, color, true);

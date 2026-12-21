@@ -28,6 +28,8 @@ abstract class HotbarHealthMixin {
     @Inject(method = "extractItemHotbar", at = @At("RETURN"))
     private void vibe$slotHighlight(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         if (HudHotbar.active()) return;
+        VibeFabric.MODULES.client.dropConfirmation.drawHotbar(graphics, graphics.guiWidth() / 2 - 90,
+                graphics.guiHeight() - 21, 20, 20);
         var highlight = HotbarSwitches.highlight(net.minecraft.client.Minecraft.getInstance());
         if (highlight == null) return;
         int x = graphics.guiWidth() / 2 - 90 + highlight.slot() * 20, y = graphics.guiHeight() - 21;

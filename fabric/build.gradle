@@ -228,6 +228,24 @@ tasks.named('processGametestResources') {
 }
 
 // Run the focused single-player and GUI regression checks on their own.
+if (project.hasProperty('foregroundEffectsSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.foregroundEffectsSmoke=true') }
+}
+if (project.hasProperty('onlineConfigChatSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.onlineConfigChatSmoke=true') }
+}
+if (project.hasProperty('legacyVisualsSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.legacyVisualsSmoke=true') }
+}
+if (project.hasProperty('mouseScrollSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.mouseScrollSmoke=true') }
+}
+if (project.hasProperty('phantomSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.phantomSmoke=true') }
+}
+if (project.hasProperty('nanoThemeSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.nanoThemeSmoke=true') }
+}
 if (project.hasProperty('nanoEspSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.nanoEspSmoke=true') }
 }
@@ -241,6 +259,8 @@ if (project.hasProperty('legacyServerJar') && project.hasProperty('legacyJava'))
     tasks.named('runClientGameTest') {
         systemProperty 'vibe.legacyServerJar', project.property('legacyServerJar')
         systemProperty 'vibe.legacyJava', project.property('legacyJava')
+        systemProperty 'vibe.legacySwordSmoke', project.hasProperty('legacySwordSmoke').toString()
+        systemProperty 'vibe.legacyScaffoldSmoke', project.hasProperty('legacyScaffoldSmoke').toString()
     }
 }
 if (project.hasProperty('flagMenusSmoke')) {

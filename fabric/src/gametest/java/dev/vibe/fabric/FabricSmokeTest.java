@@ -49,6 +49,30 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitForScreen(VibeHome.class);
         context.waitTicks(6);
         context.takeScreenshot("vibe-home");
+        if (Boolean.getBoolean("vibe.foregroundEffectsSmoke")) {
+            dev.vibe.fabric.screen.ForegroundEffectsSmoke.verify(context);
+            if (!Boolean.getBoolean("vibe.onlineConfigChatSmoke")) return;
+        }
+        if (Boolean.getBoolean("vibe.onlineConfigChatSmoke")) {
+            dev.vibe.fabric.command.OnlineConfigChatSmoke.verify(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.legacyVisualsSmoke")) {
+            dev.vibe.fabric.screen.LegacyVisualsSmoke.verify(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.mouseScrollSmoke")) {
+            dev.vibe.fabric.screen.MouseScrollSmoke.verify(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.phantomSmoke")) {
+            dev.vibe.fabric.screen.PhantomSmoke.verify(context);
+            return;
+        }
+        if (Boolean.getBoolean("vibe.nanoThemeSmoke")) {
+            dev.vibe.fabric.screen.NanoThemeSmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.nanoEspSmoke")) {
             nanoEsp(context);
             return;
@@ -463,7 +487,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                     .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
             input.setValue("Smoke profile");
         });
-        click(context, "Save current");
+        click(context, "New");
         click(context, "Load");
         click(context, "Back");
         click(context, "Friend Editor");
@@ -1566,6 +1590,92 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                         || plan.moves().stream().noneMatch(move -> move.source() == 10 && move.destination() == 36 && !move.reverse()))
                     throw new AssertionError("Generic block assignment ignored the sand drop-bin rule: " + plan);
             });
+            inventoryWithoutOffhand(context, server);
+            inventoryCursorRecovery(context, server);
+        }
+    }
+
+    private static void inventoryCursorRecovery(ClientGameTestContext context,
+                                                net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext server) {
+        // Let the server finish closing the previous chest before replacing inventory slots.
+        context.waitTicks(6);
+        server.runCommand("tp @p 30.5 -60 24.5 0 0");
+        context.waitFor(c -> c.player.getZ() == 24.5, 100);
+        server.runCommand("clear @p");
+        server.runCommand("item replace entity @p inventory.0 with minecraft:iron_ingot 3");
+        server.runCommand("item replace entity @p inventory.1 with minecraft:gold_ingot");
+        for (int i = 0; i < 9; i++) server.runCommand("item replace entity @p hotbar." + i + " with minecraft:cobblestone");
+        context.waitFor(c -> c.player.inventoryMenu.getSlot(9).getItem().is(Items.IRON_INGOT)
+                && c.player.inventoryMenu.getSlot(10).getItem().is(Items.GOLD_INGOT)
+                && c.player.inventoryMenu.getSlot(44).getItem().is(Items.COBBLESTONE), 100);
+        context.runOnClient(c -> {
+            var layout = new InventorySlots<>(Type::repeatable);
+            layout.set(0, Type.SWORD);
+            for (int i = 1; i < 36; i++) if (i != 9 && i != 10) layout.set(i, Type.IGNORE);
+            layout.set(11, Type.BARRIER);
+            VibeFabric.MODULES.inventoryEditor.save(layout);
+            c.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(c.player));
+        });
+        hoverInventorySlot(context, 9);
+        context.runOnClient(FabricSmokeTest::pressInventoryMouse);
+        context.waitFor(c -> c.player.inventoryMenu.getCarried().is(Items.IRON_INGOT), 60);
+        server.runCommand("summon minecraft:item 30.5 -59.8 24.5 {Item:{id:\"minecraft:diamond_sword\",count:1}}");
+        context.waitFor(c -> c.player.inventoryMenu.getSlot(9).getItem().is(Items.DIAMOND_SWORD), 100);
+        context.runOnClient(c -> VibeFabric.MODULES.world.inventory.inventoryManager.enabled().set("On"));
+        context.waitTicks(8);
+        context.runOnClient(c -> {
+            var menu = c.player.inventoryMenu;
+            if (!menu.getCarried().is(Items.IRON_INGOT) || menu.getCarried().getCount() != 3 || menu.getSlot(11).hasItem())
+                throw new AssertionError("Cursor recovery overwrote a slot or lost the held stack");
+        });
+        server.runCommand("item replace entity @p inventory.1 with minecraft:iron_ingot 4");
+        context.waitFor(c -> c.player.inventoryMenu.getCarried().isEmpty()
+                && c.player.inventoryMenu.getSlot(10).getItem().is(Items.IRON_INGOT)
+                && c.player.inventoryMenu.getSlot(10).getItem().getCount() == 7
+                && c.player.inventoryMenu.getSlot(36).getItem().is(Items.DIAMOND_SWORD), 120);
+        context.runOnClient(c -> {
+            VibeFabric.MODULES.world.inventory.inventoryManager.enabled().set("Off");
+            c.gui.screen().onClose();
+        });
+    }
+
+    private static void inventoryWithoutOffhand(ClientGameTestContext context,
+                                                net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext server) {
+        var chest = new net.minecraft.core.BlockPos(30, -60, 32);
+        server.runCommand("tp @p 30.5 -60 30.5 0 0");
+        server.runCommand("setblock 30 -60 32 minecraft:chest");
+        server.runCommand("item replace block 30 -60 32 container.0 with minecraft:diamond");
+        context.waitFor(c -> c.level.getBlockEntity(chest) instanceof ChestBlockEntity, 100);
+        context.runOnClient(c -> {
+            var hit = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(chest),
+                    net.minecraft.core.Direction.NORTH, chest, false);
+            c.gameMode.useItemOn(c.player, net.minecraft.world.InteractionHand.MAIN_HAND, hit);
+        });
+        context.waitForScreen(net.minecraft.client.gui.screens.inventory.ContainerScreen.class);
+        var offhand = context.computeOnClient(c -> c.player.inventoryMenu.slots.removeLast());
+        try {
+            // A 1.8 player inventory has no offhand slot, even while a chest is open.
+            context.waitTicks(4);
+            context.runOnClient(c -> {
+                var inventory = VibeFabric.MODULES.world.inventory;
+                var plan = inventory.inventoryPlan(c.player);
+                if (!plan.correct().contains(8) || plan.moves().stream().noneMatch(move -> move.destination() == 36)
+                        || plan.correct().contains(offhand.index)
+                        || plan.moves().stream().anyMatch(move -> move.source() == offhand.index || move.destination() == offhand.index))
+                    throw new AssertionError("Inventory plan without an offhand slot was incorrect: " + plan);
+                inventory.csStartDelay.set("0;0");
+                inventory.csStealDelay.set("0;0");
+                inventory.csAutoClose.set("Off");
+                inventory.csSmart.set("On");
+                inventory.chestStealer.enabled().set("On");
+            });
+            context.waitFor(c -> c.player.getInventory().countItem(Items.DIAMOND) == 1, 100);
+        } finally {
+            context.runOnClient(c -> {
+                c.player.inventoryMenu.slots.add(offhand);
+                VibeFabric.MODULES.world.inventory.chestStealer.enabled().set("Off");
+                c.gui.screen().onClose();
+            });
         }
     }
 
@@ -1991,6 +2101,8 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             context.waitTicks(10);
             context.runOnClient(FabricSmokeTest::verifyMoveFix);
             dev.vibe.fabric.rotation.MoveFixInputSmoke.verify(context, session);
+            dev.vibe.fabric.module.ScaffoldSmoke.verify(context, session);
+            dev.vibe.fabric.screen.ChestProgressSmoke.verify(context, session);
         }
     }
 
@@ -2976,7 +3088,110 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             var wall = context.takeScreenshot("nano-wall");
             assertNanoRim(wall, -.10, .10, 0xffa9d8);
             assertNanoRim(wall, -.10, .10, 0x99f3ff);
+            server.runCommand("setblock 31 -58 34 minecraft:air");
+            nanoEffects(context);
         }
+    }
+
+    private static void nanoEffects(ClientGameTestContext context) {
+        var modules = VibeFabric.MODULES;
+        var visual = modules.visuals;
+        var effects = visual.effects;
+        context.runOnClient(c -> {
+            var settings = new java.util.Properties();
+            settings.setProperty("hud.notifications.shown", "Off");
+            VibeFabric.HUD.load(settings);
+            modules.items.module.enabled().set("Off");
+            modules.chests.module.enabled().set("Off");
+            modules.players.effects.shaders("Players").get(ShaderEffect.NANO).color.setValue(0xff76adff);
+            visual.hitmarker.enabled().set("On");
+            visual.hit.modes.setValue(java.util.Set.of("Torus"));
+            visual.hit.torusLifetime.setValue(3500d);
+            visual.hit.torusDepth.setEnabled(true);
+            var dummy = (RemotePlayer)c.level.getEntity(264000);
+            c.hitResult = new net.minecraft.world.phys.EntityHitResult(dummy, dummy.getBoundingBox().getCenter());
+            VibeFabric.VISUAL_FEEDBACK.attack(dummy);
+            dummy.hurtTime = 10;
+            VibeFabric.VISUAL_FEEDBACK.tick(c);
+        });
+        context.waitTicks(4);
+        context.takeScreenshot("shizoid-torus");
+        context.runOnClient(c -> visual.hit.torusMode.setValue("N an o"));
+        context.waitTicks(7);
+        context.takeScreenshot("nano-torus-depth");
+        context.runOnClient(c -> visual.hit.torusDepth.setEnabled(false));
+        context.waitTicks(4);
+        var ring = context.takeScreenshot("nano-torus");
+        context.runOnClient(c -> {
+            visual.hitmarker.enabled().set("Off");
+            modules.players.module.enabled().set("Off");
+            c.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+            c.player.setXRot(28);
+            effects.effects.setValue(java.util.Set.of("China Hat", "Trail"));
+            effects.trailLength.setValue(6d);
+            effects.followHeadPitch.setEnabled(false);
+            visual.cosmetics.enabled().set("On");
+            c.options.keyRight.setDown(true);
+        });
+        context.waitTicks(13);
+        context.runOnClient(c -> c.options.keyRight.setDown(false));
+        context.waitTicks(5);
+        var plain = context.takeScreenshot("plain-hat-trail");
+        context.runOnClient(c -> {
+            effects.trailGlow.setEnabled(true);
+            effects.hatGlow.setEnabled(true);
+        });
+        context.waitTicks(5);
+        var cosmetics = context.takeScreenshot("nano-hat-trail");
+        context.runOnClient(c -> {
+            c.player.setXRot(85);
+            effects.hatSegments.setValue(256d);
+            effects.hatRadius.setValue(1.5d);
+            effects.opacity.setValue(1d);
+        });
+        context.waitTicks(5);
+        var top = context.takeScreenshot("nano-hat-top");
+        context.runOnClient(c -> {
+            effects.followHeadPitch.setEnabled(true);
+            effects.hatRadius.resetToDefault();
+            effects.opacity.resetToDefault();
+            c.player.setXRot(10);
+            effects.trailMode.setValue("Dots");
+            effects.trailWidth.setValue(4d);
+        });
+        context.waitTicks(5);
+        context.takeScreenshot("nano-hat-pitch");
+        context.runOnClient(c -> {
+            visual.cosmetics.enabled().set("Off");
+            c.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+        });
+        assertNanoRim(ring, -.50, .50, 0x8cf8fb);
+        try {
+            var glowing = javax.imageio.ImageIO.read(cosmetics.toFile());
+            var original = javax.imageio.ImageIO.read(plain.toFile());
+            for (var frame : java.util.List.of(javax.imageio.ImageIO.read(ring.toFile()), glowing)) {
+                if ((frame.getRGB(frame.getWidth() / 8, frame.getHeight() / 2) & 0xffffff) == 0)
+                    throw new AssertionError("Nano glow replaced the scene");
+            }
+            // Same stationary camera. Check the halo outside the brim and behind the moving player.
+            int height = glowing.getHeight(), center = glowing.getWidth() / 2;
+            int brim = 0, trail = 0;
+            for (int y = height / 3; y < 4 * height / 5; y++) {
+                for (int x = Math.max(0, center - height / 2); x < center; x++) {
+                    if ((glowing.getRGB(x, y) & 255) - (original.getRGB(x, y) & 255) < 20) continue;
+                    if (y < height * .54 && x > center - height * .18) brim++;
+                    if (y > height * .63 && x < center - height * .10) trail++;
+                }
+            }
+            if (brim < 30 || trail < 30) throw new AssertionError("Missing hat or trail glow: " + brim + ", " + trail);
+            // From overhead the opaque pink/purple cone must cover every pixel around the apex.
+            var hat = javax.imageio.ImageIO.read(top.toFile());
+            for (int y = height * 2 / 5; y < height * 3 / 5; y++) {
+                for (int x = center - height / 10; x < center + height / 10; x++) {
+                    if ((hat.getRGB(x, y) & 255) < 140) throw new AssertionError("Hole in hat at " + x + ", " + y);
+                }
+            }
+        } catch (java.io.IOException error) { throw new AssertionError(error); }
     }
 
     private static void assertNanoRim(java.nio.file.Path shot, double from, double to, int rgb) {

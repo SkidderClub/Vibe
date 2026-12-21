@@ -90,7 +90,7 @@ public final class BoardGameMatch {
 
     public final void startRobot(boolean playerStarts) {
         requestedOpponent = pendingOpponent = null; opponent = "Robot"; robot = true; localSide = playerStarts ? 0 : 1; history.reset(); lastMoveRequest = 0;
-        notice = "Playing Robot • strength " + preferences.getRobotStrength() + " • you are " + sideName(localSide);
+        notice = "Playing Robot | strength " + preferences.getRobotStrength() + " | you are " + sideName(localSide);
         if (!playerStarts) robotMoveAt = System.currentTimeMillis() + robotThinkingDelay();
     }
 
@@ -121,7 +121,7 @@ public final class BoardGameMatch {
             String move = game.chooseRobotMove(preferences.getRobotStrength(), random);
             if (move != null && history.move(move)) {
                 playOpponentMoveSound();
-                notice = "Robot played " + move + " • " + game.getStatus();
+                notice = "Robot played " + move + " | " + game.getStatus();
                 finishCompletedMatch();
             }
         }
@@ -137,7 +137,7 @@ public final class BoardGameMatch {
         if (raw == null || self == null) return;
         ChatLine line = sender == null ? ChatLine.parse(raw) : new ChatLine(sender, raw);
         String content = line.content;
-        if (pendingEcho != null && self.equalsIgnoreCase(line.sender) && content.contains(pendingEcho)) { pendingEcho = null; notice = "Message sent • " + game.getStatus(); return; }
+        if (pendingEcho != null && self.equalsIgnoreCase(line.sender) && content.contains(pendingEcho)) { pendingEcho = null; notice = "Message sent | " + game.getStatus(); return; }
         if (line.sender != null && line.sender.equalsIgnoreCase(self)) return;
         Matcher reminder = Pattern.compile("@" + Pattern.quote(self) + "\\s+please\\s+make\\s+your\\s+next\\s+move(?:\\s|$)", Pattern.CASE_INSENSITIVE).matcher(content);
         if (!robot && matchesOpponent(line.sender) && reminder.find()) {
@@ -171,7 +171,7 @@ public final class BoardGameMatch {
                     clear("Illegal move received — match cancelled");
                 } else {
                     playOpponentMoveSound();
-                    notice = opponent + " played " + value + " • " + game.getStatus();
+                    notice = opponent + " played " + value + " | " + game.getStatus();
                     finishCompletedMatch();
                 }
             }

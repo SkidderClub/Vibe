@@ -11,9 +11,7 @@ void main() {
     int face = gl_VertexIndex / 6;
     ivec2 grid = ivec2(face / 30, face % 30) + corners[gl_VertexIndex % 6];
     vec2 angle = vec2(grid) * 6.28318530718 / vec2(10., 30.);
-    float age = Ring.x, t = 1. - age;
-    float outerRadius = (.6 + 2. * (1. - t*t*t)) * Ring.y;
-    float tubeRadius = (.4 - .4 * age*age*age) * Ring.y;
+    float outerRadius = Ring.x, tubeRadius = Ring.y;
     vec2 radial = vec2(cos(angle.y), sin(angle.y));
     vec3 n = vec3(cos(angle.x) * radial, sin(angle.x));
     vec3 point = vec3(outerRadius * radial, 0.) + tubeRadius * n;

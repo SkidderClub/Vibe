@@ -31,6 +31,11 @@ final class CraftingController {
 
     CraftingController(InventoryAutomationModules settings) { this.settings = settings; }
 
+    boolean ownsCursor(AbstractContainerMenu current) {
+        return settings.crafter.active() && menu == current && plan != null && source >= 0
+                && !current.getCarried().isEmpty() && ItemStack.matches(current.getCarried(), carried);
+    }
+
     private record Plan(Item output, Item[] cells) {}
     private static Item item(String id) { return BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(id)); }
     private static Item gear(int tier, String piece) {

@@ -53,7 +53,7 @@ public final class NesScreen extends Screen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
         g.pose().pushMatrix().scale(scale);
-        SkeetToolPaint.window(g,font,left,top,panelWidth,panelHeight,"Retro emulator","local ROMs • built-in NES or installed RetroArch");
+        SkeetToolPaint.window(g,font,left,top,panelWidth,panelHeight,"Retro emulator","local ROMs | built-in NES or installed RetroArch");
         int w = displayScale()*256, h = displayScale()*240;
         int x = left+18, y = top+54, side = x+w+25, right = left+panelWidth-17;
         SkeetToolPaint.panel(g,font,x-5,y-5,w+10,h+10,null);

@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
@@ -42,9 +43,11 @@ public final class SpeedModule {
     private ClientLevel waterWorld;
     private boolean wasLiquid;
     private int resumeAfterWater = Integer.MIN_VALUE;
-    private double rewoundSpeed;
     private int rewoundStage;
-    private int airTicks;
+    private boolean rewoundCollided, rewoundLessSlow, rewoundShouldSlow;
+    private double rewoundLess, rewoundStair;
+    private long rewoundSetback = System.nanoTime() / 1_000_000L;
+    private String previousMode = "";
 
     public void tick(Minecraft client) {
         if (!module.active()) {
@@ -54,6 +57,10 @@ public final class SpeedModule {
         if (!wasEnabled) {
             wasEnabled = true;
             onEnable(client);
+        }
+        if (!previousMode.equals(mode.value())) {
+            previousMode = mode.value();
+            resetRewound(client.player);
         }
         if (waterPause(client) || VibeFabric.MODULES.movement.fly.module.active()
                 || client.player == null || client.gui.screen() != null || !client.player.isAlive()) {
@@ -65,7 +72,6 @@ public final class SpeedModule {
         LocalPlayer p = client.player;
         String m = mode.value();
         if ("Rewound".equals(m)) {
-            tickRewound(p);
             return;
         }
         if ("Custom".equals(m)) {
@@ -95,9 +101,7 @@ public final class SpeedModule {
     private void onEnable(Minecraft client) {
         aacYSpoofStage = 0;
         aacYSpoofReset = false;
-        rewoundStage = 0;
-        rewoundSpeed = 0.2873;
-        airTicks = 0;
+        resetRewound(client.player);
         LocalPlayer p = client.player;
         if (p == null || waterPause(client) || VibeFabric.MODULES.movement.fly.module.active()) return;
         if (mode.value().equals("Custom")) {
@@ -108,40 +112,93 @@ public final class SpeedModule {
         }
     }
 
-    private void tickRewound(LocalPlayer p) {
-        if (!MovementSupport.moving(p) || MovementSupport.inLiquid(p) || p.onClimbable() || p.isPassenger()) {
-            releaseTimer();
-            rewoundStage = 0;
-            airTicks = 0;
-            return;
-        }
-        double base = 0.2873 * MovementSupport.speedPotionMultiplier(p);
-        if (p.onGround()) {
-            p.jumpFromGround();
-            rewoundSpeed = base * 1.65;
-            rewoundStage = 1;
-            airTicks = 0;
-            if (rewoundTimer.on()) VibeFabric.MODULES.world.setTimerOverride("speed", 1.08);
-            else releaseTimer();
-        } else {
-            airTicks++;
-            if (rewoundStage == 1) {
-                rewoundSpeed = base * 1.18;
-                rewoundStage = 2;
-            } else {
-                rewoundSpeed = Math.max(base, rewoundSpeed * 0.985);
+    public Vec3 move(LocalPlayer p, Vec3 original) {
+        var client = Minecraft.getInstance();
+        if (!module.active() || !mode.value().equals("Rewound") || !wasEnabled || p != client.player
+                || client.gui.screen() != null || VibeFabric.MODULES.movement.fly.module.active()
+                || waterPause(client) || p.onClimbable() || p.isPassenger()) return original;
+        if (rewoundTimer.on()) VibeFabric.MODULES.world.setTimerOverride("speed", 1.2);
+        else releaseTimer();
+        if (p.horizontalCollision) rewoundCollided = true;
+        if (rewoundCollided) VibeFabric.MODULES.world.setTimerOverride("speed", 1.0);
+        if (rewoundCollided) rewoundStage = -1;
+        rewoundStair = Math.max(0, rewoundStair - .25);
+        rewoundLess = Math.max(0, rewoundLess - (rewoundLess > 1 ? .12 : .11));
+        double y = original.y;
+        boolean moving = MovementSupport.moving(p);
+        boolean support = !p.level().noBlockCollision(p, p.getBoundingBox().move(0, -.01, 0));
+        if (support && moving) {
+            rewoundCollided = p.horizontalCollision;
+            if (rewoundStage >= 0 || rewoundCollided) {
+                rewoundStage = 0;
+                if (rewoundStair == 0) {
+                    p.jumpFromGround();
+                    y = .407 + p.getJumpBoostPower();
+                    Vec3 velocity = p.getDeltaMovement();
+                    p.setDeltaMovement(velocity.x, y, velocity.z);
+                }
+                rewoundLess += 1;
+                rewoundLessSlow = rewoundLess > 1 && !rewoundLessSlow;
+                rewoundLess = Math.min(rewoundLess, 1.12);
             }
-            if ("Snap".equals(rewoundFastFall.value()) && airTicks == 5) {
-                Vec3 v = p.getDeltaMovement();
-                p.setDeltaMovement(v.x, -0.2, v.z);
-            } else if ("Push".equals(rewoundFastFall.value()) && airTicks >= 4 && p.getDeltaMovement().y < 0.0) {
-                Vec3 v = p.getDeltaMovement();
-                p.setDeltaMovement(v.x, v.y - 0.03, v.z);
-            }
-            if (rewoundTimer.on()) VibeFabric.MODULES.world.setTimerOverride("speed", airTicks <= 4 ? 1.05 : 1.0);
-            else releaseTimer();
         }
-        MovementSupport.strafe(p, rewoundSpeed);
+        if (rewoundStage == 5 && !p.onGround()) {
+            if (rewoundFastFall.value().equals("Snap")) y = -.18517061160392762;
+            else if (rewoundFastFall.value().equals("Push")) y -= .18999;
+            Vec3 velocity = p.getDeltaMovement();
+            p.setDeltaMovement(velocity.x, y, velocity.z);
+        }
+        int boost = p.hasEffect(MobEffects.SPEED) ? p.getEffect(MobEffects.SPEED).getAmplifier() + 1 : 0;
+        double base = .2873 * (1 + .2 * boost);
+        double speed = (stageSpeed(boost, base) + .0331) * .91;
+        if (rewoundStair > 0) speed *= .7 - boost * .1;
+        if (rewoundStage < 0) speed = base;
+        if (rewoundLessSlow) speed *= .95;
+        double x = original.x, z = original.z;
+        if (moving) {
+            double[] orbit = VibeFabric.MODULES.movement.targetStrafe.speedDirection();
+            if (orbit != null) { x = orbit[0] * speed; z = orbit[1] * speed; }
+            else {
+                double yaw = Math.toRadians(MovementSupport.directionYaw(p));
+                x = -Math.sin(yaw) * speed;
+                z = Math.cos(yaw) * speed;
+            }
+            rewoundStage++;
+        }
+        return new Vec3(x, y, z);
+    }
+
+    private double stageSpeed(int boost, double base) {
+        long since = System.nanoTime() / 1_000_000L - rewoundSetback;
+        double value = base + .028 * boost + boost / 15.0;
+        if (rewoundStage == 0) {
+            rewoundShouldSlow = since < 500;
+            value = .64 + (boost + .028 * boost) * .134;
+        } else if (rewoundStage == 1) value = .4145 + boost / 12.5;
+        else if (rewoundStage >= 2) value = .4145 + boost / 12.5 - rewoundStage / 250.0;
+        if (rewoundShouldSlow || since < 500 || rewoundCollided) value = rewoundStage == 0 ? 0 : .2;
+        return Math.max(value, rewoundShouldSlow ? value : base + .028 * boost);
+    }
+
+    public void afterMove(LocalPlayer p, Vec3 requested, double beforeY) {
+        if (!module.active() || !mode.value().equals("Rewound") || p.noPhysics) return;
+        double rise = p.getBoundingBox().minY - beforeY;
+        if (p.verticalCollision && rise > Math.max(0, requested.y) + 1e-7) {
+            if (rise > .7) rewoundLess = 0;
+            if (Math.abs(rise - .5) < 1e-5) rewoundStair = .75;
+        }
+    }
+
+    public void correction() {
+        rewoundStage = -4;
+        rewoundSetback = System.nanoTime() / 1_000_000L;
+    }
+
+    private void resetRewound(LocalPlayer p) {
+        rewoundStage = 2;
+        rewoundLess = rewoundStair = 0;
+        rewoundCollided = p != null && p.horizontalCollision;
+        rewoundLessSlow = rewoundShouldSlow = false;
     }
 
     private void tickAac3313(LocalPlayer p) {
@@ -282,8 +339,7 @@ public final class SpeedModule {
         wasEnabled = false;
         aacYSpoofStage = 0;
         aacYSpoofReset = false;
-        rewoundStage = 0;
-        airTicks = 0;
+        resetRewound(Minecraft.getInstance().player);
         releaseTimer();
     }
 }

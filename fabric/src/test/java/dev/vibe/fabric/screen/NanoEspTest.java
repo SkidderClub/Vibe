@@ -16,6 +16,45 @@ import static org.junit.Assert.*;
 public class NanoEspTest {
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
+    @Test public void torusAndCosmeticsKeepTheirOwnGlowSettings() {
+        var settings = new ClientSettings(temporary.getRoot().toPath(), new HudLayout());
+        var modules = new Modules();
+        var hit = modules.visuals.hit;
+        var effects = modules.visuals.effects;
+        assertFalse(hit.torusMode.isVisible());
+        assertFalse(hit.torusColor.isVisible());
+        hit.modes.setValue(Set.of("Torus"));
+        assertTrue(hit.torusMode.is("Shizoid"));
+        assertTrue(hit.torusMode.isVisible());
+        assertTrue(hit.torusNoise.isVisible());
+        hit.torusMode.setValue("N an o");
+        assertTrue(hit.torusColor.isVisible());
+        assertFalse(hit.torusNoise.isVisible());
+        hit.torusColor.setValue(0xaaee3862);
+        hit.torusWidth.setValue(2.75);
+        hit.torusGlowRadius.setValue(24d);
+        hit.torusGlowStrength.setValue(.65);
+        assertFalse(effects.hatGlow.isEnabled());
+        assertFalse(effects.trailGlow.isEnabled());
+        assertFalse(effects.trailGlow.isVisible());
+        effects.effects.setValue(Set.of("China Hat", "Trail"));
+        effects.hatGlow.setEnabled(true);
+        assertTrue(effects.trailGlow.isVisible());
+        assertFalse(effects.trailGlow.isEnabled());
+        effects.trailGlow.setEnabled(true);
+        settings.save(modules);
+        var restored = new Modules();
+        settings.load(restored);
+        var saved = restored.visuals.hit;
+        assertTrue(saved.nanoTorus());
+        assertEquals(0xaaee3862, saved.torusColor.getArgb());
+        assertEquals(2.75, saved.torusWidth.getDouble(), .0001);
+        assertEquals(24, saved.torusGlowRadius.getInt());
+        assertEquals(.65, saved.torusGlowStrength.getDouble(), .0001);
+        assertTrue(restored.visuals.effects.hatGlow.isEnabled());
+        assertTrue(restored.visuals.effects.trailGlow.isEnabled());
+    }
+
     @Test public void independentFromChamsArmorAndOtherShaders() {
         var players = new Modules().players;
         var nano = (NanoSettings)players.effects.shaders("Players").get(ShaderEffect.NANO);

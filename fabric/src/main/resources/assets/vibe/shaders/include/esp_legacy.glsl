@@ -1,5 +1,6 @@
 // Adapted from Vibe 1.8.9 ShaderFire, ShaderGlass and ShaderAura.
 // Each effect reads its own appearance from the same five-row material texture.
+#include <vibe:nano_glow.glsl>
 vec4 param(int row, int slot) {
     return texelFetch(MaterialSampler, ivec2(slot,row), 0);
 }
@@ -57,11 +58,7 @@ vec4 nanoLayer(ivec3 code, vec2 uv, vec2 size, bool inside, float distancePx) {
         if (extra.r * strength > 0.0) inner = nanoInner(uv, size, radius) * extra.r * strength;
         return vec4(paint.rgb, paint.a * mix(extra.g, 1.0, min(inner, 1.0)));
     }
-    float rim = 1.0 - smoothstep(width - .65, width + .65, distancePx);
-    float t = max(0.0, distancePx - width) / radius;
-    float bloom = strength * exp(-4.5*t*t) * (1.0 - smoothstep(.65, 1.0, t));
-    vec3 core = mix(paint.rgb, vec3(1.0), controls.a);
-    return vec4(mix(paint.rgb, core, rim), paint.a * mix(min(1.0, bloom), 1.0, rim));
+    return nanoGlow(paint, distancePx, width, radius, strength, controls.a);
 }
 
 vec4 auraLayer(vec4 color, float distance, int Waves, vec4 controls, float time) {

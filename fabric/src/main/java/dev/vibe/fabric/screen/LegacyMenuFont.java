@@ -39,7 +39,8 @@ final class LegacyMenuFont {
     static final LegacyMenuFont SERVER_BOLD_ITALIC = new LegacyMenuFont(SERVER.font.deriveFont(Font.BOLD | Font.ITALIC), 10);
     private static final FontRenderContext CONTEXT = new FontRenderContext(null, true, true);
     private final Font font;
-    private final int size;
+    private final float size;
+    private final boolean pixelAligned;
     private final LinkedHashMap<String, Label> labels = new LinkedHashMap<>(64, .75f, true);
     private static long nextTexture;
 
@@ -48,8 +49,17 @@ final class LegacyMenuFont {
     }
 
     private LegacyMenuFont(Font font, int size) {
+        this(font, size, false);
+    }
+
+    private LegacyMenuFont(Font font, float size, boolean pixelAligned) {
         this.font = font;
         this.size = size;
+        this.pixelAligned = pixelAligned;
+    }
+
+    LegacyMenuFont pixelAligned(float size) {
+        return new LegacyMenuFont(font, size, true);
     }
 
     static LegacyMenuFont arrayFace(int style) {
@@ -120,6 +130,14 @@ final class LegacyMenuFont {
     }
 
     void draw(GuiGraphicsExtractor graphics, String value, float x, float y, int color, String baselineSample) {
+        draw(graphics, value, x, y, color, baselineSample, false);
+    }
+
+    void outlined(GuiGraphicsExtractor graphics, String value, float x, float centerY, int color) {
+        draw(graphics, value, x, centerY - height(value) * .5f, color, null, true);
+    }
+
+    private void draw(GuiGraphicsExtractor graphics, String value, float x, float y, int color, String baselineSample, boolean outline) {
         if (value.isBlank()) return;
         int guiScale = scale();
         float projectedScale = (float)Math.hypot(graphics.pose().m00(), graphics.pose().m01());
@@ -127,10 +145,15 @@ final class LegacyMenuFont {
         Label label = label(value, rasterScale);
         // Match the reference line's baseline even for separate gradient glyphs and suffixes.
         if (baselineSample != null) y += (label.ink.y - label(baselineSample, rasterScale).ink.y) / (float)rasterScale;
+        if (pixelAligned) {
+            x = Math.round(x * rasterScale) / (float)rasterScale;
+            y = Math.round(y * rasterScale) / (float)rasterScale;
+        }
         if (label.texture == null) label.upload();
         var pose = graphics.pose().pushMatrix();
         pose.translate(x + label.bearing - 2f / rasterScale, y - 2f / rasterScale).scale(1f / rasterScale);
-        graphics.blit(LegacyMenuPaint.GLYPH, label.texture, 0, 0, 0, 0, label.pixelWidth, label.pixelHeight,
+        graphics.blit(outline ? LegacyMenuPaint.OUTLINED_GLYPH : LegacyMenuPaint.GLYPH,
+                label.texture, 0, 0, 0, 0, label.pixelWidth, label.pixelHeight,
                 label.pixelWidth, label.pixelHeight, color);
         pose.popMatrix();
     }
@@ -157,8 +180,8 @@ final class LegacyMenuFont {
         String key = scale + ":" + clean;
         Label label = labels.get(key);
         if (label == null) {
-            Font derived = font.deriveFont((float)size * scale);
-            if (derived.canDisplayUpTo(clean) >= 0) derived = new Font(Font.DIALOG, font.getStyle(), size * scale);
+            Font derived = font.deriveFont(size * scale);
+            if (derived.canDisplayUpTo(clean) >= 0) derived = new Font(Font.DIALOG, font.getStyle(), Math.round(size * scale));
             label = new Label(clean, derived, scale);
             labels.put(key, label);
         }

@@ -69,7 +69,7 @@ public final class BlackjackTable {
     }
     public String result() {
         if (!complete) return "Blackjack in progress";
-        return "Dealer " + dealerValue() + " • player " + current().value();
+        return "Dealer " + dealerValue() + " | player " + current().value();
     }
 
     private Hand current() { return hands.get(activeHand); }

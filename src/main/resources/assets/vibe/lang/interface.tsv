@@ -510,7 +510,7 @@ Z	Z	Z	Z	Z
 ms	毫秒	мс	ms	ms
 # Editor, HUD, and status text not assembled from setting labels.
 VIBE HUD LAYOUT	VIBE 界面布局	РАСКЛАДКА HUD VIBE	VIBE HUD レイアウト	VIBE-ANZEIGE LAYOUT
-Drag elements • ESC to save and return	拖动元素 • 按 ESC 保存并返回	Перетаскивайте элементы • ESC — сохранить и вернуться	要素をドラッグ • ESC で保存して戻る	Elemente ziang • ESC zum Speichern und Zruckgeh
+Drag elements | ESC to save and return	拖动元素 | 按 ESC 保存并返回	Перетаскивайте элементы | ESC — сохранить и вернуться	要素をドラッグ | ESC で保存して戻る	Elemente ziang | ESC zum Speichern und Zruckgeh
 MOTION GRAPH	移动图表	ГРАФИК ДВИЖЕНИЯ	移動グラフ	BEWEGUNGSGRAPH
 CPS GRAPH	点击速度图表	ГРАФИК CPS	CPS グラフ	KLICK-GRAPH
 WATERMARK	水印	ВОДЯНОЙ ЗНАК	透かし	WOSSAZEICHN
@@ -534,7 +534,7 @@ EQUIPPED	已装备	НАДЕТО	装備中	OGLENGT
 EQUIP	装备	НАДЕТЬ	装備	OLEGN
 Preset: %s	预设：%s	Пресет: %s	プリセット: %s	Vorlag: %s
 Release a component on a side of the box to reposition it	在框体一侧松开组件以重新定位	Отпустите компонент у стороны рамки, чтобы изменить его положение	枠の側面でコンポーネントを離すと位置を変更できます	Lass a Teil an da Kastenseitn los zum Verschiebn
-Click-drag model to rotate • %s	点击并拖动模型以旋转 • %s	Нажмите и тяните модель для поворота • %s	モデルをクリックしてドラッグすると回転 • %s	Modell zum Drehn ziang • %s
+Click-drag model to rotate | %s	点击并拖动模型以旋转 | %s	Нажмите и тяните модель для поворота | %s	モデルをクリックしてドラッグすると回転 | %s	Modell zum Drehn ziang | %s
 Drag labels on the preview to change their side.	拖动预览中的标签以改变其侧边。	Перетаскивайте метки на превью, чтобы сменить сторону.	プレビューのラベルをドラッグして表示側を変更します。	Zieh d Beschriftunga in da Vorschau auf d andere Seitn.
 Click a swatch to open the color picker.	点击色块以打开颜色选择器。	Нажмите образец, чтобы открыть выбор цвета.	色見本をクリックしてカラーピッカーを開きます。	Klick auf a Farbprob zum Farbwahln.
 Active shader: §b%s	当前着色器：§b%s	Активный шейдер: §b%s	有効なシェーダー：§b%s	Aktiver Shader: §b%s

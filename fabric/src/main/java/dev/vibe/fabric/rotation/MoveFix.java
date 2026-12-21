@@ -14,10 +14,10 @@ import net.minecraft.world.phys.Vec2;
 /** Shared rotation ownership with native movement and camera state kept independent. */
 public final class MoveFix {
     public record Angles(float yaw, float pitch) { }
-    private record Request(String owner, int priority, long expires, Angles angles) { }
-    private record Return(String owner, Angles angles) { }
+    private record Request(String owner, int priority, long expires, Angles angles, String correction) { }
+    private record Return(String owner, Angles angles, String correction) { }
     private record ForcedMove(String owner, float forward, float strafe, boolean jump, long expires) { }
-    private record MovementFrame(Vec2 vector, float yaw) { }
+    private record MovementFrame(Vec2 vector, float yaw, Vec2 cameraInput) { }
 
     public static final int FALLBACK_PRIORITY = Integer.MIN_VALUE + 1;
 
@@ -34,13 +34,18 @@ public final class MoveFix {
 
     /** Rotation producers refresh their request each tick and release it when they stop. */
     public static boolean request(LocalPlayer source, String owner, int priority, float yaw, float pitch) {
+        return request(source, owner, priority, yaw, pitch, null);
+    }
+
+    /** A module can pin correction for its own turn and the matching return, without editing global settings. */
+    public static boolean request(LocalPlayer source, String owner, int priority, float yaw, float pitch, String correction) {
         if (source == null || source != player || owner == null
                 || !Float.isFinite(yaw) || !Float.isFinite(pitch) || source.isPassenger()
                 || !VibeFabric.MODULES.guiMove.permitsRotation(Minecraft.getInstance().gui.screen())) return false;
         if (request != null && !request.owner().equals(owner) && request.priority() >= priority) return false;
         Angles current = angles(source);
         request = new Request(owner, priority, tick + 1, new Angles(
-                RotationMath.nearest(yaw, current.yaw()), RotationMath.clamp(pitch, -90, 90)));
+                RotationMath.nearest(yaw, current.yaw()), RotationMath.clamp(pitch, -90, 90)), correction);
         returning = null;
         backTicks = 0;
         return true;
@@ -70,7 +75,7 @@ public final class MoveFix {
 
     public static void release(String owner) {
         if (request != null && request.owner().equals(owner)) {
-            returning = VibeFabric.MODULES.smoothReturn.on() ? new Return(owner, request.angles()) : null;
+            returning = VibeFabric.MODULES.smoothReturn.on() ? new Return(owner, request.angles(), request.correction()) : null;
             request = null;
             backTicks = 0;
         }
@@ -109,9 +114,11 @@ public final class MoveFix {
         float yaw = requestedMovementYaw(source, camera);
         Input keys = source.input.keyPresses;
         Vec2 vector;
+        Vec2 cameraInput = source.input.getMoveVector();
         Vec2 forced = forcedVector();
         if (forced != null) {
             vector = forced;
+            cameraInput = rebase(forced, yaw, camera);
             keys = new Input(forced.y > .2f, forced.y < -.2f, forced.x > .2f, forced.x < -.2f,
                     keys.jump() || forcedJump(), keys.shift(), keys.sprint());
         } else {
@@ -122,7 +129,7 @@ public final class MoveFix {
                     ? source.input.getMoveVector() : corrected.normalized();
         }
         source.input.keyPresses = keys;
-        movementFrame = new MovementFrame(vector, yaw);
+        movementFrame = new MovementFrame(vector, yaw, cameraInput);
     }
 
     public static void tick(Minecraft client) {
@@ -153,7 +160,7 @@ public final class MoveFix {
         float yaw = MouseMath.angle(from.yaw(), backCounts(RotationMath.difference(player.getYRot(), from.yaw()), limit, step), sensitivity);
         float pitch = MouseMath.pitch(from.pitch(), backCounts(player.getXRot() - from.pitch(), limit, step), sensitivity);
         if (Math.abs(RotationMath.difference(player.getYRot(), yaw)) + Math.abs(player.getXRot() - pitch) >= 1) {
-            returning = new Return(returning.owner(), new Angles(yaw, pitch));
+            returning = new Return(returning.owner(), new Angles(yaw, pitch), returning.correction());
         } else {
             float turn = Math.round((yaw - player.getYRot()) / 360F) * 360F;
             if (turn != 0) {
@@ -198,7 +205,7 @@ public final class MoveFix {
     }
 
     public static boolean permitsSprint(LocalPlayer source) {
-        if (source != player || !VibeFabric.MODULES.correction.value().equals("Prevent Backwards Sprinting")) return true;
+        if (source != player || !correction().equals("Prevent Backwards Sprinting")) return true;
         Angles angles = active();
         Vec2 input = source.input.getMoveVector();
         if (angles == null || input.equals(Vec2.ZERO)) return true;
@@ -210,12 +217,17 @@ public final class MoveFix {
         return source == player && !source.isPassenger() && !VibeFabric.CAMERA.flying();
     }
 
+    private static String correction() {
+        String override = request != null ? request.correction() : returning != null ? returning.correction() : null;
+        return override == null ? VibeFabric.MODULES.correction.value() : override;
+    }
+
     private static boolean silent() {
-        return "Silent".equals(VibeFabric.MODULES.correction.value());
+        return "Silent".equals(correction());
     }
 
     private static float requestedMovementYaw(LocalPlayer source, float camera) {
-        if (hasForcedMovement() || silent() || "Strict".equals(VibeFabric.MODULES.correction.value()))
+        if (hasForcedMovement() || silent() || "Strict".equals(correction()))
             return angles(source).yaw();
         return camera;
     }
@@ -227,6 +239,11 @@ public final class MoveFix {
 
     public static Vec2 resolvedVector(LocalPlayer source, Vec2 original) {
         return canCorrect(source) && movementFrame != null ? movementFrame.vector() : original;
+    }
+
+    /** Input captured before rotation correction, for modules that set world velocity themselves. */
+    public static Vec2 cameraInput(LocalPlayer source, Vec2 original) {
+        return canCorrect(source) && movementFrame != null ? movementFrame.cameraInput() : original;
     }
 
     public static boolean forwardImpulse(LocalPlayer source, boolean original) {

@@ -29,6 +29,7 @@ public final class CosmeticSettings extends VisualSettings {
             () -> active("China Hat")));
     public final BooleanSetting hatFill = addSetting(new BooleanSetting("Hat Fill", true, () -> active("China Hat")));
     public final BooleanSetting hatOutline = addSetting(new BooleanSetting("Hat Outline", true, () -> active("China Hat")));
+    public final BooleanSetting hatGlow = addSetting(new BooleanSetting("Hat Glow", false, () -> active("China Hat")));
     public final BooleanSetting trailOnlyThirdPerson = addSetting(new BooleanSetting("Trail Only Third Person", true,
             () -> active("Trail")));
     public final ModeSetting trailMode = addSetting(new ModeSetting("Trail Mode", "Line", () -> active("Trail"),
@@ -38,6 +39,7 @@ public final class CosmeticSettings extends VisualSettings {
     public final NumberSetting trailWidth = addSetting(new NumberSetting("Trail Width", 0.9D, 0.25D, 8.0D, 0.05D,
             () -> active("Trail")));
     public final BooleanSetting trailFade = addSetting(new BooleanSetting("Trail Fade", true, () -> active("Trail")));
+    public final BooleanSetting trailGlow = addSetting(new BooleanSetting("Trail Glow", false, () -> active("Trail")));
     public final BooleanSetting jumpOnlyThirdPerson = addSetting(new BooleanSetting("Jump Circle Only Third Person", true,
             () -> active("Jump Circle")));
     public final ModeSetting jumpMode = addSetting(new ModeSetting("Jump Circle Mode", "Pulse", () -> active("Jump Circle"),

@@ -27,6 +27,10 @@ public final class VisualFeedback {
     private static final VisualModules OPTIONS = VibeFabric.MODULES.visuals;
     private static final UUID DUMMY = UUID.fromString("6a7ef32a-86bf-4aba-8ca0-c05d8806132d");
     private static final int DUMMY_ID = -731864;
+
+    public static boolean isDummy(Entity entity) {
+        return DUMMY.equals(entity.getUUID());
+    }
     private final Map<Integer, Observation> samples = new LinkedHashMap<>();
     private final Map<Integer, Long> attacks = new HashMap<>();
     private final Map<UUID, String> drinks = new HashMap<>();
@@ -156,10 +160,9 @@ public final class VisualFeedback {
     public void closeHitMaterials() { hitmarker.close(); }
 
     public void submit(LevelSubmitContext context) {
-        if (world == null || hitmarker.isEmpty() && numbers.isEmpty() && deaths.isEmpty()) return;
+        if (world == null || numbers.isEmpty() && deaths.isEmpty()) return;
         long time = now();
         try (var collector = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
-            if (OPTIONS.hitmarker.active()) hitmarker.draw(time);
             for (Damage damage : numbers) {
                 float t = (time - damage.time) / (float)OPTIONS.damageLife.number();
                 if (t >= 1f) continue;

@@ -32,6 +32,8 @@ final class DisablerMixin {
         @WrapMethod(method = "send")
         private void vibe$outgoing(Packet<?> packet, Operation<Void> vanilla) {
             var client = Minecraft.getInstance();
+            if (!VibeFabric.MODULES.client.chatterPhase.allowOutgoing(packet)) return;
+            if (!VibeFabric.MODULES.movement.fly.allowOutgoing(packet)) return;
             if (VibeFabric.MODULES.client.disablerLogic.outgoing(client, this, packet))
                 vanilla.call(VibeFabric.MODULES.movement.fly.outgoing(client, packet));
         }
@@ -39,6 +41,18 @@ final class DisablerMixin {
 
     @Mixin(ClientPacketListener.class)
     abstract static class Game {
+        @Inject(method = {"handleLogin", "handleRespawn", "handleMovePlayer", "handleAddEntity",
+                "handleExplosion", "handlePlayerAbilities", "handleHurtAnimation", "handleDamageEvent", "handleEntityEvent",
+                "handleSetEntityMotion"}, at = @At("HEAD"))
+        private void vibe$rewoundFlight(@org.spongepowered.asm.mixin.injection.Coerce Packet<?> packet, CallbackInfo ci) {
+            VibeFabric.MODULES.movement.fly.rewound.incoming(packet);
+            if (Minecraft.getInstance().isSameThread() && (packet instanceof ClientboundPlayerPositionPacket
+                    || packet instanceof net.minecraft.network.protocol.game.ClientboundLoginPacket
+                    || packet instanceof net.minecraft.network.protocol.game.ClientboundRespawnPacket))
+                VibeFabric.MODULES.client.chatterPhase.stop(false);
+            if (Minecraft.getInstance().isSameThread() && packet instanceof ClientboundPlayerPositionPacket)
+                VibeFabric.MODULES.movement.speed.correction();
+        }
         @Inject(method = "handlePlayerAbilities", at = @At("RETURN"))
         private void vibe$flightAbilities(ClientboundPlayerAbilitiesPacket packet, CallbackInfo ci) {
             VibeFabric.MODULES.movement.fly.serverAbilities(Minecraft.getInstance().player, packet);

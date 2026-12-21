@@ -44,6 +44,12 @@ public final class GuiMove {
         return !(screen instanceof ChatScreen) || module.active() && allowCombatInChat.on();
     }
 
+    public boolean ownsJump(Minecraft client, net.minecraft.client.input.KeyEvent event) {
+        var screen = client.gui.screen();
+        return module.active() && jump.on() && client.player != null && client.isWindowActive()
+                && client.options.keyJump.matches(event) && allows(screen) && !screen.isInputCaptured();
+    }
+
     public boolean permitsAura(Screen screen) {
         return screen == null || module.active()
                 && (screen instanceof ChatScreen ? allowCombatInChat.on() : allowKillaura.on() && allows(screen));

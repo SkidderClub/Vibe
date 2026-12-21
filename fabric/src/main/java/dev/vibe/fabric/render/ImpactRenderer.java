@@ -115,14 +115,22 @@ final class ImpactRenderer {
     }
 
     private static RenderPipeline pipeline(String name, boolean blend) {
+        return pipeline(name, blend ? new ColorTargetState(BlendFunction.TRANSLUCENT) : ColorTargetState.DEFAULT);
+    }
+
+    static RenderPipeline pipeline(String name, ColorTargetState target) {
         var id = Identifier.fromNamespaceAndPath("vibe", "world/" + name);
-        return RenderPipeline.builder().withLocation(id).withVertexShader(id).withFragmentShader(id)
+        return pipeline(id, id, target);
+    }
+
+    static RenderPipeline pipeline(Identifier location, Identifier shader, ColorTargetState target) {
+        return RenderPipeline.builder().withLocation(location).withVertexShader(shader).withFragmentShader(shader)
                 .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1).withBindGroupLayout(PARAMS)
-                .withColorTargetState(blend ? new ColorTargetState(BlendFunction.TRANSLUCENT) : ColorTargetState.DEFAULT)
+                .withColorTargetState(target)
                 .withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
     }
 
-    private static TextureTarget target(TextureTarget old, RenderTarget main) {
+    static TextureTarget target(TextureTarget old, RenderTarget main) {
         var format = main.getColorTexture().getFormat();
         if (old != null && old.width == main.width && old.height == main.height && old.getColorTexture().getFormat() == format) return old;
         if (old != null) old.destroyBuffers();
@@ -130,7 +138,7 @@ final class ImpactRenderer {
     }
 
     void begin(RenderTarget main, boolean rings, boolean glow) {
-        if (rings) {
+        if (rings && !S.nanoTorus()) {
             scene = target(scene, main);
             scene.copyColorFrom(main);
         } else if (scene != null) { scene.destroyBuffers(); scene = null; }
@@ -157,9 +165,18 @@ final class ImpactRenderer {
     void torus(RenderTarget main, CameraRenderState camera, Vec3 point, Vec3 look, float age) {
         var view = view(camera, point).rotateY((float)Math.atan2(look.x, look.z))
                 .rotateX((float)-Math.atan2(look.y, Math.hypot(look.x, look.z)));
+        // Both styles use the centerline of the original expanding torus.
+        float remaining = 1 - age;
+        float radius = (.6f + 2 * (1 - remaining * remaining * remaining)) * S.torusScale.getFloat();
+        if (S.nanoTorus()) {
+            NanoGlow.ring(view.scale(radius), VisualWorld.alpha(S.torusColor.getArgb(), 1 - age * age * age),
+                    S.torusWidth.getFloat(), S.torusGlowRadius.getFloat(), S.torusGlowStrength.getFloat(), S.torusDepth.isEnabled());
+            return;
+        }
         try (var stack = MemoryStack.stackPush()) {
             var params = Std140Builder.onStack(stack, 144).putMat4f(WorldProjection.projection(camera)).putMat4f(view)
-                    .putVec4(age, S.torusScale.getFloat(), S.torusNoise.getFloat() / 100, S.torusDepth.isEnabled() ? 1 : 0);
+                    .putVec4(radius, .4f * (1 - age * age * age) * S.torusScale.getFloat(),
+                            S.torusNoise.getFloat() / 100, S.torusDepth.isEnabled() ? 1 : 0);
             draw(main, TORUS, scene.getColorTextureView(), main.getDepthTextureView(), params, 10 * 30 * 6);
         }
     }
@@ -191,7 +208,7 @@ final class ImpactRenderer {
         if (mask != null) draw(main, GLOW, mask.getColorTextureView(), null, null, 3);
     }
 
-    private static void draw(RenderTarget dest, RenderPipeline pipeline, GpuTextureView color, GpuTextureView depth,
+    static void draw(RenderTarget dest, RenderPipeline pipeline, GpuTextureView color, GpuTextureView depth,
                              Std140Builder data, int count) {
         var device = RenderSystem.getDevice();
         var encoder = device.createCommandEncoder();
@@ -202,7 +219,7 @@ final class ImpactRenderer {
             pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline, pass.activeSubpass()));
             if (uniform != null) pass.setUniform("Impact", uniform);
             pass.setUniform("Sampler0", color, RenderSystem.getSamplerCache().getClampToEdge(
-                    pipeline == GHOST ? FilterMode.NEAREST : FilterMode.LINEAR));
+                    pipeline == GHOST || color == depth ? FilterMode.NEAREST : FilterMode.LINEAR));
             if (depth != null) pass.setUniform("Sampler1", depth, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
             pass.draw(count, 1, 0, 0);
         }

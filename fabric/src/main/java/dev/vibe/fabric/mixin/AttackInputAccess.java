@@ -9,6 +9,9 @@ public interface AttackInputAccess {
     @Invoker("startAttack")
     boolean vibe$startAttack();
 
+    @Invoker("startUseItem")
+    void vibe$startUseItem();
+
     @Invoker("pick")
     void vibe$pick(float partialTick);
 }

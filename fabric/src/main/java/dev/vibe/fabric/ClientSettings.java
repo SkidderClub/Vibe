@@ -277,6 +277,21 @@ public final class ClientSettings {
         return hudProfilesDir.resolve(safe + ".json");
     }
 
+    public record ProfileInfo(String creator, String authors, String created, String saved) {}
+
+    public ProfileInfo profileInfo(String name) {
+        JsonObject root = readObject(jsonProfilePath(requireValidName(name)));
+        var authors = new java.util.ArrayList<String>();
+        if (root.has("authors") && root.get("authors").isJsonArray()) {
+            for (JsonElement value : root.getAsJsonArray("authors")) {
+                if (value.isJsonPrimitive()) authors.add(value.getAsString());
+            }
+        }
+        return new ProfileInfo(getString(root, "creator", "Unknown"),
+                authors.isEmpty() ? "Unknown" : String.join(", ", authors),
+                getString(root, "createdAt", "Unknown"), getString(root, "savedAt", "Unknown"));
+    }
+
     public void saveProfile(Modules modules, String name) throws IOException {
         String safe = requireValidName(name);
         Path output = jsonProfilePath(safe);
@@ -511,6 +526,15 @@ public final class ClientSettings {
                             settings = adaptEsp(settings, esp);
                         for (Option option : module.options()) {
                             JsonElement saved = settings.get(option.label());
+                            if (module == modules.world.scaffoldAndBlockIn.scaffold && option.label().equals("Rotations")
+                                    && saved instanceof JsonPrimitive rotation && rotation.isString()) {
+                                // Names accepted by 1.8.9's ScaffoldConfigMigration.
+                                saved = switch (rotation.getAsString().toLowerCase(Locale.ROOT)) {
+                                    case "intave" -> new JsonPrimitive("Normal");
+                                    case "polar", "god bridge" -> new JsonPrimitive("GodBridge");
+                                    default -> saved;
+                                };
+                            }
                             if (saved == null && option == modules.combat.killAura.reach && settings.has("Reach")) {
                                 migrateAuraReach(option, settings.get("Reach"));
                                 continue;
@@ -627,11 +651,32 @@ public final class ClientSettings {
             settings.add("Particle Count", old.get("Count"));
             return settings;
         }
-        if (module == visuals.animations && old.has("Blocking style") && !old.has("Items")) {
+        if (module == visuals.animations) {
             var settings = old.deepCopy();
-            settings.add("Blocking Style", old.get("Blocking style"));
-            for (String axis : List.of("X", "Y", "Z"))
-                settings.addProperty(axis + " Offset", getInt(old, axis + " offset", 0) / 100.0);
+            if (old.has("Blocking style") && !old.has("Blocking Style")) {
+                settings.add("Blocking Style", old.get("Blocking style"));
+                if (!old.has("Items")) {
+                    for (String axis : List.of("X", "Y", "Z"))
+                        settings.addProperty(axis + " Offset", getInt(old, axis + " offset", 0) / 100.0);
+                }
+            }
+            boolean legacyStyle = settings.has("Blocking Style") && visuals.animation.itemStyles.values().stream()
+                    .noneMatch(style -> settings.has(style.getRawName()));
+            if (legacyStyle) {
+                for (var style : visuals.animation.itemStyles.values())
+                    settings.addProperty(style.getRawName(), getString(settings, "Blocking Style", "Vanilla"));
+                JsonElement items = settings.get("Items");
+                var categories = new java.util.LinkedHashSet<String>();
+                if (items instanceof JsonArray array) {
+                    for (JsonElement value : array) if (value.isJsonPrimitive()) categories.add(value.getAsString());
+                } else if (items instanceof JsonPrimitive primitive) categories.addAll(List.of(primitive.getAsString().split(",")));
+                if (categories.contains("Other")) {
+                    categories.addAll(List.of("Crossbow", "Shield", "Trident", "Tools", "Blocks"));
+                    var expanded = new JsonArray();
+                    categories.forEach(expanded::add);
+                    settings.add("Items", expanded);
+                }
+            }
             return settings;
         }
         if (module == visuals.path && old.has("Range") && !old.has("Max Range")) {
@@ -966,7 +1011,9 @@ public final class ClientSettings {
             if (former != null) data.putIfAbsent("breakprogress." + key, former);
         }
         var visuals = modules.visuals;
-        migrateVisualProperties(visuals, visuals.animations, data, "Blocking style", "Items", "X offset", "Y offset", "Z offset");
+        var animationProperties = new java.util.ArrayList<>(List.of("Blocking style", "Items", "X offset", "Y offset", "Z offset"));
+        visuals.animation.itemStyles.values().forEach(style -> animationProperties.add(style.getRawName()));
+        migrateVisualProperties(visuals, visuals.animations, data, animationProperties.toArray(String[]::new));
         migrateVisualProperties(visuals, visuals.blockDebris, data, "Count", "Particle Count");
         migrateVisualProperties(visuals, visuals.path, data, "Range", "Max Range", "Through walls", "Show partial path", "Color mode", "Color", "Line width");
         migrateVisualProperties(visuals, visuals.freecam, data, "Flight Mode", "Camera path", "Speed", "Camera collision",

@@ -21,7 +21,16 @@ public final class Modules {
     public final List<Option> menu = List.of(menuBackground, menuStyle, menuColor, menuColorMode);
 
     public final Option theme = Option.choice("Theme", "Skeet", "Skeet", "Futuristic", "NeverLose", "Augustus",
-            "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Lavalamp", "Wurst", "Diablo", "Adjust", "Fan", "Codex");
+            "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Lavalamp", "Wurst", "Diablo", "Adjust", "Fan", "Codex", "N an o", "Phantom");
+    public final Option phantomPanel = Option.color("Phantom Primary Color", "#020203").when(() -> theme.value().equals("Phantom"));
+    public final Option phantomAccent = Option.color("Phantom Secondary Color", "#5522B7").when(phantomPanel::visible);
+    public final Option phantomText = Option.color("Phantom Font Color", "#FFFFFF").when(phantomPanel::visible);
+    public final Option phantomSpeed = Option.decimal("Animation Speed", 1, .1, 3, .1).when(phantomPanel::visible);
+    public final Option phantomGlow = Option.decimal("Glow Speed", 1.5, 0, 3, .1).when(phantomPanel::visible);
+    public final Option phantomBend = Option.toggle("Bend Effect", true).when(phantomPanel::visible);
+    public final Option phantomSearch = Option.toggle("Direct Search", true).when(phantomPanel::visible);
+    public final Option nanoAccent = Option.choice("N an o Accent", "Cyan", "Cyan", "Violet", "Custom")
+            .when(() -> theme.value().equals("N an o"));
     public final Option moduleSorting = Option.choice("Module Sorting", "Normal", "Normal", "Alphabetic");
     public final Option breezePalette = Option.choice("Breeze Theme", "Default", "Default", "Fancy", "Silence",
             "Flarial", "Leaf", "Pink", "Quantum", "Hello Kitty").when(() -> theme.value().equals("Breeze"));
@@ -45,12 +54,14 @@ public final class Modules {
     public final Module language = new Module("Language", "Client", "Choose Vibe's interface language", null,
             List.of(interfaceLanguage));
     public final Module clickGui = new Module("ClickGUI", "Client", "Open the Vibe module manager", null,
-            List.of(theme, moduleSorting, breezePalette, primaryColor, secondaryColor, augustusRounded, augustusAlpha,
+            List.of(theme, moduleSorting, breezePalette, nanoAccent, phantomPanel, phantomAccent, phantomText,
+                    phantomSpeed, phantomGlow, phantomBend, phantomSearch, primaryColor, secondaryColor, augustusRounded, augustusAlpha,
                     packetMode, packetColor, packetFade, packetSpeed, novolineColor, novolineGlow, suizideDark, suizideColor, suizideFade, hiddenArray));
 
     private boolean customClickGuiAccent() {
         return switch (theme.value()) {
             case "Skeet", "Futuristic", "NeverLose", "Augustus", "Xanax", "Adjust" -> true;
+            case "N an o" -> nanoAccent.value().equals("Custom");
             default -> false;
         };
     }

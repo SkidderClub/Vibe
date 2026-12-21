@@ -1,51 +1,35 @@
 package dev.vibe.fabric.render;
 
+import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import dev.vibe.ambience.AmbienceSettings;
 import dev.vibe.ambience.FireflySwarm;
 import java.util.ArrayList;
 import java.util.List;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
-import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Vector3f;
+import org.lwjgl.system.MemoryStack;
 
 /** Legacy's swept-collision swarm and additive sprite and ribbon shader. */
 final class LegacyFireflies {
-    private static final RenderType SPRITE = glowType(false), TRAIL = glowType(true);
+    private static final int CAPACITY = 128;
+    private static final RenderPipeline GLOW = ImpactRenderer.pipeline("ambience_glow",
+            new ColorTargetState(new BlendFunction(BlendFactor.SRC_ALPHA, BlendFactor.ONE, BlendFactor.ZERO, BlendFactor.ONE)));
     private final FireflySwarm swarm = new FireflySwarm();
 
-    private static RenderType glowType(boolean trail) {
-        String name = trail ? "firefly_trail" : "firefly";
-        var blend = new BlendFunction(BlendFactor.SRC_ALPHA, BlendFactor.ONE, BlendFactor.ZERO, BlendFactor.ONE);
-        var builder = RenderPipeline.builder().withLocation(Identifier.fromNamespaceAndPath("vibe", "world/" + name))
-                .withVertexShader("core/position_tex_color")
-                .withFragmentShader(Identifier.fromNamespaceAndPath("vibe", "world/ambience_glow"))
-                .withBindGroupLayout(BindGroupLayouts.PROJECTION).withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-                .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR).withPrimitiveTopology(PrimitiveTopology.QUADS)
-                .withDepthStencilState(new DepthStencilState(DepthStencilState.DEFAULT.depthTest(), false))
-                .withCull(false).withColorTargetState(new ColorTargetState(blend));
-        if (trail) builder.withShaderDefine("TRAIL");
-        return RenderType.create("vibe_" + name, RenderSetup.nonOitBuilder(builder.build()).createRenderSetup());
-    }
-
     void clear() { swarm.clear(); }
+    boolean visible() { return !swarm.flies().isEmpty(); }
 
     void tick(Minecraft client, AmbienceSettings.Fireflies settings) {
         if (settings.nightOnly.isEnabled() && client.gameRenderer.gameRenderState().levelRenderState.skyRenderState.starBrightness <= .0075f) {
@@ -58,15 +42,14 @@ final class LegacyFireflies {
         swarm.tick(center.x, center.y - view.getEyeHeight() * .5, center.z, settings, new BlockSpace(client.level, view));
     }
 
-    void submit(LevelSubmitContext context, AmbienceSettings.Fireflies settings) {
-        var camera = context.levelState().cameraRenderState;
-        if (swarm.flies().isEmpty() || camera.isPanoramicMode) return;
+    void render(RenderTarget main, CameraRenderState camera, AmbienceSettings.Fireflies settings) {
+        if (swarm.flies().isEmpty() || camera.isPanoramicMode || !main.hasDepth()) return;
         float partial = camera.cameraEntityPartialTicks;
         Vec3 right = new Vec3(new Vector3f(1, 0, 0).rotate(camera.orientation));
         Vec3 up = new Vec3(new Vector3f(0, 1, 0).rotate(camera.orientation));
         var trails = new ArrayList<Quad>();
         var sprites = new ArrayList<Quad>();
-        float glow = Math.round(settings.glow.getFloat() * 64) * 2;
+        float glow = settings.glow.getFloat();
         int length = Math.min(FireflySwarm.HISTORY - 1, Math.round(settings.trail.getFloat() * 20));
         for (FireflySwarm.Fly fly : swarm.flies()) {
             float opacity = fly.visibility(partial);
@@ -95,20 +78,35 @@ final class LegacyFireflies {
             sprites.add(new Quad(point.subtract(x).subtract(y), point.add(x).subtract(y),
                     point.add(x).add(y), point.subtract(x).add(y), color, color));
         }
-        draw(context, trails, TRAIL, glow);
-        draw(context, sprites, SPRITE, glow);
+        draw(main, camera, trails, true, glow);
+        draw(main, camera, sprites, false, glow);
     }
 
-    private static void draw(LevelSubmitContext context, List<Quad> quads, RenderType type, float glow) {
-        if (quads.isEmpty()) return;
-        context.submitNodeCollector().submitCustomGeometry(new PoseStack(), type, (matrix, out) -> {
-            for (Quad quad : quads) {
-                out.addVertex(matrix, (float)quad.a.x, (float)quad.a.y, (float)quad.a.z).setUv(0, glow).setColor(quad.first);
-                out.addVertex(matrix, (float)quad.b.x, (float)quad.b.y, (float)quad.b.z).setUv(1, glow).setColor(quad.first);
-                out.addVertex(matrix, (float)quad.c.x, (float)quad.c.y, (float)quad.c.z).setUv(1, glow + 1).setColor(quad.last);
-                out.addVertex(matrix, (float)quad.d.x, (float)quad.d.y, (float)quad.d.z).setUv(0, glow + 1).setColor(quad.last);
+    private static void draw(RenderTarget main, CameraRenderState camera, List<Quad> quads, boolean trail, float glow) {
+        var transform = WorldProjection.view(camera);
+        var depth = main.getDepthTextureView();
+        for (int start = 0; start < quads.size(); start += CAPACITY) {
+            int count = Math.min(CAPACITY, quads.size() - start);
+            try (var stack = MemoryStack.stackPush()) {
+                var data = Std140Builder.onStack(stack, 80 + CAPACITY * 96)
+                        .putMat4f(transform).putVec4(glow, trail ? 1 : 0, 0, 0);
+                for (int i = 0; i < count; i++) {
+                    var q = quads.get(start + i);
+                    point(data, q.a); point(data, q.b); point(data, q.c); point(data, q.d);
+                    color(data, q.first); color(data, q.last);
+                }
+                for (int i = count * 6; i < CAPACITY * 6; i++) data.putVec4(0, 0, 0, 0);
+                ImpactRenderer.draw(main, GLOW, depth, depth, data, count * 6);
             }
-        });
+        }
+    }
+
+    private static void point(Std140Builder data, Vec3 point) {
+        data.putVec4((float)point.x, (float)point.y, (float)point.z, 1);
+    }
+
+    private static void color(Std140Builder data, int color) {
+        data.putVec4((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, (color >>> 24) / 255f);
     }
 
     private static int alpha(int color, float opacity) {

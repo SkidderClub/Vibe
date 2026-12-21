@@ -128,7 +128,8 @@ public final class HudTab {
         if (connection == session && time < nextRefresh) return;
         nextRefresh = time + 250_000_000L;
         session = connection;
-        players = connection == null ? List.of() : connection.getListedOnlinePlayers().stream().sorted(ORDER).toList();
+        players = connection == null ? List.of() : dev.vibe.fabric.module.QualityOfLife.tab(
+                connection.getListedOnlinePlayers()).stream().sorted(ORDER).toList();
     }
 
     private static List<FormattedCharSequence> split(Font font, Component text, int width, boolean enabled) {

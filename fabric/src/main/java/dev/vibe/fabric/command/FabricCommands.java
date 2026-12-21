@@ -383,32 +383,37 @@ public final class FabricCommands {
         OnlineConfigService online = VibeFabric.onlineConfigs();
         if (parts.length == 1 || (parts.length == 2 && "list".equalsIgnoreCase(parts[1]))) {
             say("Fetching online configs...");
-            online.refresh(true).whenComplete((entries, error) -> client.execute(() -> {
+            online.refreshWithDates(true).whenComplete((entries, error) -> client.execute(() -> {
                 if (error != null) {
                     say("§c" + OnlineConfigService.errorMessage(error));
                     return;
                 }
-                List<String> names = entries.stream().map(OnlineConfigService.Entry::getName).toList();
-                say("Online configs: §b" + (names.isEmpty() ? "none" : joinStyled(names)));
+                say("Online configs: §b" + (entries.isEmpty() ? "none" : entries.size()));
+                int width = dev.vibe.fabric.screen.ChatActions.lineWidth(client);
+                for (var entry : entries) sendComponent(OnlineConfigChat.row(client.font, width, entry));
             }));
         } else if (parts.length >= 3 && "load".equalsIgnoreCase(parts[1])) {
             String name = joinParts(parts, 2, parts.length);
-            say("Loading online config §b" + name + "§7...");
-            online.fetch(name).whenComplete((root, error) -> client.execute(() -> {
-                if (error != null) {
-                    say("§c" + OnlineConfigService.errorMessage(error));
-                    return;
-                }
-                var result = VibeFabric.loadOnlineProfileWithReport(name, root, false, true);
-                say(result.loaded() ? "Loaded online config §b" + name + "§7. Use .config save <name> to save a local copy."
-                        : "§cCould not apply online config.");
-                if (!result.skippedModules().isEmpty()) {
-                    say("§eSkipped unavailable modes in " + String.join(", ", result.skippedModules()) + ".");
-                }
-            }));
+            loadOnline(client, name, false, true);
         } else {
             say("Usage: §b.onlineconfig <list|load <name>>");
         }
+    }
+
+    static void loadOnline(Minecraft client, String name, boolean keybinds, boolean visuals) {
+        say("Loading online config §b" + name + "§7...");
+        VibeFabric.onlineConfigs().fetch(name).whenComplete((root, error) -> client.execute(() -> {
+            if (error != null) {
+                say("§c" + OnlineConfigService.errorMessage(error));
+                return;
+            }
+            var result = VibeFabric.loadOnlineProfileWithReport(name, root, keybinds, visuals);
+            say(result.loaded() ? "Loaded online config §b" + name + "§7. Use .config save <name> to save a local copy."
+                    : "§cCould not apply online config.");
+            if (!result.skippedModules().isEmpty()) {
+                say("§eSkipped unavailable modes in " + String.join(", ", result.skippedModules()) + ".");
+            }
+        }));
     }
 
     private void walkPosition(Minecraft client, String[] parts) {
@@ -717,11 +722,7 @@ public final class FabricCommands {
     }
 
     private static MutableComponent prefix() {
-        return Component.empty()
-                .append(Component.literal("[").withStyle(ChatFormatting.DARK_GRAY))
-                .append(dev.vibe.fabric.screen.VibeChat.tag())
-                .append(Component.literal("] ").withStyle(ChatFormatting.DARK_GRAY))
-                .withStyle(ChatFormatting.GRAY);
+        return dev.vibe.fabric.screen.VibeChat.prefix();
     }
 
     private static void sendComponent(Component component) {

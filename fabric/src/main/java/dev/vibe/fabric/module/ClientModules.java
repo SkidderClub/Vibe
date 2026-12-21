@@ -79,13 +79,18 @@ public final class ClientModules {
             List.of("Hide Black Background", "AntiInvisibility", "RealRewoundPlayers", "Visible Barriers",
                     "AntiCrash", "Portal Screens", "Drop Confirm"),
             List.of("Hide Black Background", "AntiCrash"));
+    public final Option qolViews = Option.multi("RealRewoundPlayers Views", List.of("ESP", "Tab"), List.of("ESP", "Tab"))
+            .when(() -> qolFeatures.selected("RealRewoundPlayers"));
+    public final Option qolModes = Option.multi("RealRewoundPlayers Hide In",
+            List.of("Skywars", "Bedwars", "Survivalgames", "Pit"), List.of("Pit")).when(qolViews::visible);
     public final Option qolGuiTargets = Option.multi("Hide In",
             List.of("Inventory", "ESC", "Other Vanilla GUIs"),
             List.of("Inventory", "ESC", "Other Vanilla GUIs")).when(() -> qolFeatures.selected("Hide Black Background"));
     public final Option qolInvisibleAlpha = Option.number("Invisible Alpha", 125, 0, 255, 1)
             .when(() -> qolFeatures.selected("AntiInvisibility"));
     public final Module qol = Modules.toggle("QOL", "Client",
-            "Client-side quality-of-life presentation", false, qolFeatures, qolGuiTargets, qolInvisibleAlpha);
+            "Client-side quality-of-life presentation", false, qolFeatures, qolViews, qolModes, qolGuiTargets, qolInvisibleAlpha);
+    public final DropConfirmation dropConfirmation = new DropConfirmation();
 
     // Shop Saver
     public final Module shopSaver = Modules.toggle("Shop Saver", "Client",
@@ -122,6 +127,10 @@ public final class ClientModules {
     // Chatter
     public final ItemSwitching chatterSwitching;
     public final Module chatter;
+    public final Option chatterMenu = Option.toggle("Open Message Menu", false);
+    public final ChatterBlinkPhase chatterPhase = new ChatterBlinkPhase();
+    private LocalPlayer chatterPlayer;
+    private ClientLevel chatterWorld;
 
     private static final String[] SHOP_TITLES = {"Quick Buy", "Blocks", "Melee", "Armor", "Tools", "Ranged", "Potions", "Utility"};
     private static final String SERVER_ID = randomServerId();
@@ -143,10 +152,17 @@ public final class ClientModules {
 
     public ClientModules() {
         List<Option> chatterOpts = new ArrayList<>();
+        chatterOpts.add(chatterMenu);
         chatterSwitching = new ItemSwitching(s -> chatterOpts.add(Option.legacy(s)), "Basic");
         chatter = Modules.toggle("Chatter", "Client",
                 "React to messages with chat, interactions, BlinkPhase or leaving the server", false,
                 chatterOpts.toArray(Option[]::new));
+        chatter.enabled().onChange(value -> {
+            if ("Off".equals(value)) {
+                chatterPhase.stop(true);
+                if (chatterEngine != null) chatterEngine.cancel();
+            }
+        });
     }
 
     public boolean blurEnabled(String surface) {
@@ -176,6 +192,19 @@ public final class ClientModules {
     }
 
     public void tick(Minecraft client) {
+        dropConfirmation.tick(client);
+        chatterPhase.tick(System.nanoTime() / 1_000_000);
+        if (chatterWorld != client.level || chatterPlayer != client.player) {
+            chatterWorld = client.level;
+            chatterPlayer = client.player;
+            chatterPhase.stop(false);
+            if (chatterEngine != null) chatterEngine.cancel();
+        }
+        if (chatterMenu.on()) {
+            chatterMenu.set("Off");
+            client.gui.setScreen(new dev.vibe.fabric.screen.ChatterScreen(
+                    client.gui.screen() instanceof net.minecraft.client.gui.screens.ChatScreen ? null : client.gui.screen()));
+        }
         disablerLogic.tick(client);
         // Flag Detector world settle tracking
         if (flagWorld != client.level) {
@@ -259,6 +288,16 @@ public final class ClientModules {
         chatterEngine().receive(text, ChatterData.Source.TITLE, chatterConnection(client), System.nanoTime() / 1_000_000L);
     }
 
+    public void onSubtitleMessage(Minecraft client, String text) {
+        if (chatter.active() && text != null && client.player != null && client.getConnection() != null)
+            chatterEngine().receive(text, ChatterData.Source.SUBTITLE, chatterConnection(client), System.nanoTime() / 1_000_000);
+    }
+
+    public void chatterHotkey(Minecraft client, int key) {
+        if (chatter.active() && client.gui.screen() == null && client.isWindowActive() && client.player != null)
+            chatterEngine().key(key, chatterConnection(client), System.nanoTime() / 1_000_000);
+    }
+
     public boolean tryHideShop(Minecraft client, Screen screen) {
         if (!shopSaver.active() || client.player == null || !(screen instanceof ContainerScreen cs)) return false;
         if (!(cs.getMenu() instanceof ChestMenu chest) || chest.getRowCount() != 6) return false;
@@ -302,6 +341,10 @@ public final class ClientModules {
     private ChatterEngine.Connection chatterConnection(Minecraft client) {
         return new ChatterEngine.Connection() {
             @Override public Object identity() { return client.getConnection(); }
+            @Override public void matched(ChatterData.Source source, ChatterData.Action action) {
+                dev.vibe.fabric.command.FabricCommands.say("Chatter: " + source.name().toLowerCase(Locale.ROOT)
+                        + " matched, " + action.name().toLowerCase(Locale.ROOT).replace('_', ' ') + " queued.");
+            }
             @Override public String name() { return client.player == null ? "" : client.player.getGameProfile().name(); }
             @Override public String server() {
                 var data = client.getCurrentServer();
@@ -314,13 +357,23 @@ public final class ClientModules {
                 else conn.sendChat(value);
             }
             @Override public void leave() {
-                if (client.level != null) client.level.disconnect(Component.literal("Chatter disconnect"));
+                if (client.level != null) client.disconnect(new dev.vibe.fabric.screen.VibeMultiplayer(
+                        new dev.vibe.fabric.screen.VibeHome()), false);
+            }
+            @Override public boolean blinkPhase(List<String> blocks, int duration) {
+                return chatter.active() && chatterPhase.start(blocks, duration, System.nanoTime() / 1_000_000);
             }
             @Override public boolean interact(int hotbarSlot) {
-                if (client.player == null || client.gameMode == null || hotbarSlot < 0 || hotbarSlot > 8) return false;
+                if (client.player == null || client.gameMode == null || hotbarSlot < 0 || hotbarSlot > 8
+                        || client.gui.screen() != null || !client.isWindowActive() || client.player.isUsingItem()
+                        || VibeFabric.CAMERA.flying() || VibeFabric.MODULES.world.scaffoldAndBlockIn.scaffold.active()
+                        || VibeFabric.MODULES.combat.shieldBreaker.busy()) return false;
                 try (var lease = HotbarSwitches.acquire(client, chatterSwitching, hotbarSlot)) {
                     if (lease == null || !lease.valid()) return false;
-                    lease.perform(() -> client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND));
+                    lease.perform(() -> {
+                        ((dev.vibe.fabric.mixin.AttackInputAccess)client).vibe$startUseItem();
+                        return true;
+                    });
                     return true;
                 }
             }

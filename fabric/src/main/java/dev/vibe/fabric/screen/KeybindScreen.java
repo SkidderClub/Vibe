@@ -101,12 +101,12 @@ public final class KeybindScreen extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
-        SkeetToolPaint.window(graphics, font, x, y, w, h, "Keybind editor", "select a key • click modules to add or remove");
+        SkeetToolPaint.window(graphics, font, x, y, w, h, "Keybind editor", "select a key | click modules to add or remove");
         SkeetToolPaint.panel(graphics, font, x + 12, y + 43, sidebar, h - 56, "Modules");
         SkeetToolPaint.panel(graphics, font, keyLeft - 3, y + 42, keyWidth + 6, h - 55, "Keyboard");
         var bound = selected.equals(UNKNOWN) ? List.<String>of() : boundNames(selected);
         String summary = selected.equals(UNKNOWN) ? LanguageManager.translate("Choose a key")
-                : label(selected) + "  •  " + bound.size() + " module(s)";
+                : label(selected) + "  |  " + bound.size() + " module(s)";
         graphics.text(font, summary, keyLeft, y + 63, selected.equals(UNKNOWN) ? SkeetToolPaint.MUTED : SkeetToolPaint.accent(.1F), true);
         if (!selected.equals(UNKNOWN)) {
             String text = bound.isEmpty() ? LanguageManager.translate("No modules bound") : String.join(", ", bound);

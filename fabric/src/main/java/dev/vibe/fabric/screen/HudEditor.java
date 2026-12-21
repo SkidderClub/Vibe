@@ -397,7 +397,7 @@ public final class HudEditor extends Screen {
         int success = 0xff70edab;
         Glass.round(graphics, footer.x + 9, footer.y + footer.h / 2 - 2, 4, 4, 2, saved ? success : accent);
         int statusWidth = saved ? (int)Math.ceil(SMALL.width("Changed")) + 16 : 0;
-        left(graphics, SMALL, "Drag elements • ESC to save and return", footer.x + 20, footer.y, footer.w - 30 - statusWidth, footer.h, Glass.MUTED);
+        left(graphics, SMALL, "Drag elements | ESC to save and return", footer.x + 20, footer.y, footer.w - 30 - statusWidth, footer.h, Glass.MUTED);
         if (saved) left(graphics, SMALL, "Changed", footer.right() - statusWidth + 4, footer.y, statusWidth - 8, footer.h, success);
         scrollbar(graphics, elements, listScroll, listLimit, 12);
         scrollbar(graphics, settingsViewport, settingsScroll, settingsLimit, 12);

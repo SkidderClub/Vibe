@@ -23,6 +23,10 @@ public final class ChatActions {
         boolean vibe$remove(GuiMessage.Line line, boolean single);
     }
 
+    public interface Access extends History {
+        int vibe$lineWidth();
+    }
+
     private record Row(GuiMessage.Line line, float left, int top, int bottom, int actionsX, int size) { }
     private static final String[] ICONS = {"copy", "delete", "translate"};
     private static final int[] ICON_SIZES = {9, 9, 32};
@@ -37,6 +41,10 @@ public final class ChatActions {
     private static Object screen;
 
     private ChatActions() { }
+
+    public static int lineWidth(Minecraft client) {
+        return ((Access)client.gui.hud.getChat()).vibe$lineWidth();
+    }
 
     public static void begin(GuiGraphicsExtractor extractor, int width) {
         graphics = extractor;
@@ -95,7 +103,7 @@ public final class ChatActions {
         switch (offset / (row.size + 1)) {
             case 0 -> client.keyboardHandler.setClipboard(copy(client, row.line, single, event.hasAltDown()));
             case 1 -> {
-                if (((History)client.gui.hud.getChat()).vibe$remove(row.line, single)) ROWS.clear();
+                if (((Access)client.gui.hud.getChat()).vibe$remove(row.line, single)) ROWS.clear();
             }
             case 2 -> translate(client, row.line);
             default -> { return false; }

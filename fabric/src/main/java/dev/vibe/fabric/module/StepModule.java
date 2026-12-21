@@ -11,11 +11,11 @@ import net.minecraft.world.phys.AABB;
 
 /** Port of Legacy's StepModule: Vanilla, Jump, Rewound, RewoundNovoline, RewoundAdjust. */
 public final class StepModule {
-    public final Option mode = Option.choice("Mode", "Vanilla", "Vanilla", "Jump", "Rewound", "RewoundNovoline", "RewoundAdjust");
+    public final Option mode = Option.choice("Mode", "Vanilla", "Vanilla", "Jump", "Rewound", "RewoundNovoline", "AdjustRewound", "RewoundAdjust");
     public final Option height = Option.decimal("Height", 1.0, 0.6, 2.5, 0.1)
             .when(() -> mode.value().equals("Vanilla") || mode.value().equals("Jump"));
     public final Option adjustHeight = Option.decimal("Adjust Height", 2.5, 1.0, 2.5, 0.5)
-            .when(() -> mode.value().equals("RewoundAdjust"));
+            .when(this::adjustMode);
     public final Option timer = Option.toggle("Timer", false).when(() -> mode.value().equals("Rewound"));
     public final Option delay = Option.number("Delay", 150, 0, 500, 50).when(() -> mode.value().equals("Rewound"));
     public final Option speedCheck = Option.toggle("Speed check", false).when(() -> mode.value().equals("Rewound"));
@@ -27,6 +27,9 @@ public final class StepModule {
     private double preStepY;
     private boolean stepped;
     private int timerResetTicks;
+    private final AdjustStep adjust = new AdjustStep();
+
+    private boolean adjustMode() { return mode.value().equals("AdjustRewound") || mode.value().equals("RewoundAdjust"); }
 
     public void tick(Minecraft client) {
         if (timerResetTicks > 0 && --timerResetTicks == 0) {
@@ -34,7 +37,8 @@ public final class StepModule {
         }
         if (!module.active() || !MovementSupport.playing(client)) {
             reset();
-        }
+        } else if (adjustMode()) adjust.tick(client.player);
+        else adjust.reset();
     }
 
     public void input(LocalPlayer player, boolean controlling) {
@@ -77,12 +81,13 @@ public final class StepModule {
             return 1.0f;
         }
         if ("RewoundNovoline".equals(m)) return 1.0f;
-        if ("RewoundAdjust".equals(m)) return (float) adjustHeight.decimal();
+        if (adjustMode()) return adjust.height();
         return vanilla;
     }
 
-    public void beforeMove(LocalPlayer player) {
+    public void beforeMove(LocalPlayer player, net.minecraft.world.phys.Vec3 movement) {
         stepped = false;
+        if (module.active() && adjustMode()) adjust.prepare(player, movement, (float)adjustHeight.decimal());
         if (module.active() && player != null && player.onGround()) {
             preStepY = player.getY();
             stepped = true;
@@ -90,6 +95,11 @@ public final class StepModule {
     }
 
     public void afterMove(LocalPlayer player) {
+        if (module.active() && adjustMode()) {
+            adjust.confirm(player);
+            stepped = false;
+            return;
+        }
         if (!stepped || !module.active() || player == null || player.connection == null) {
             stepped = false;
             return;
@@ -108,8 +118,11 @@ public final class StepModule {
     }
 
     public void reset() {
+        adjust.reset();
         stepped = false;
         timerResetTicks = 0;
         VibeFabric.MODULES.world.clearTimerOverride("step");
     }
+
+    public void correction() { adjust.reset(); }
 }

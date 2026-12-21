@@ -97,6 +97,7 @@ public final class HudHotbar {
             }
         }
         if (!preview) {
+            VibeFabric.MODULES.client.dropConfirmation.drawHotbar(g, pad, y + pad, layout.size, stride);
             var highlight = HotbarSwitches.highlight(client);
             if (highlight != null) select(g, pad + highlight.slot() * stride, y + pad, layout, highlight.color(), true);
             drawOffhand(g, player, layout);

@@ -136,7 +136,10 @@ final class HudRadar {
         float cx = w / 2f, cy = h / 2f;
         float pixels = (float)(Math.min(w, h) / (2 * distance()));
         boolean map = settings.mode.is("Map");
-        float angle = settings.rotate.isEnabled() && client.player != null ? (float)Math.toRadians(180 - client.player.getYRot()) : 0;
+        float partial = g.deltaTracker().getGameTimeDeltaPartialTick(false);
+        var center = client.player == null ? null : client.player.getPosition(partial);
+        float yaw = client.player == null ? 180 : client.player.getViewYRot(partial);
+        float angle = settings.rotate.isEnabled() ? (float)Math.toRadians(180 - yaw) : 0;
         if (!map) HudOverlays.panel(g, element, settings, 0, 0, w, h, 1);
         else if (settings.border.isEnabled() && !element.theme().equals("Transparent"))
             Glass.roundOutline(g, 0, 0, w, h, Math.round(Math.min(w, h) * settings.mapCorners.getFloat() / 200),
@@ -144,7 +147,7 @@ final class HudRadar {
         g.enableScissor(INSET, INSET, w - INSET, h - INSET);
         try {
             if (!map) grid(g, w, h);
-            else if (ready && client.player != null && client.level == world) drawTerrain(g, client.player, w, h, pixels, angle);
+            else if (ready && center != null && client.level == world) drawTerrain(g, center, w, h, pixels, angle);
             else g.text(client.font, "Loading terrain…", 9, (int)cy - 4, 0xff9ca9bb, settings.shadow.isEnabled());
             if (client.player != null && client.level != null) {
                 int drawn = 0;
@@ -154,8 +157,9 @@ final class HudRadar {
                     if (entity == client.player || entity.isRemoved()) continue;
                     boolean player = entity instanceof Player && settings.players.isEnabled();
                     if (!player && !(entity instanceof ItemEntity && settings.items.isEnabled())) continue;
-                    double dx = (entity.getX() - client.player.getX()) * pixels;
-                    double dz = (entity.getZ() - client.player.getZ()) * pixels;
+                    var position = entity.getPosition(partial);
+                    double dx = (position.x - center.x) * pixels;
+                    double dz = (position.z - center.z) * pixels;
                     if (dx * dx + dz * dz > cutoff * cutoff) continue;
                     if (++drawn > 128) break;
                     int color = settings.accent.getArgb();
@@ -165,26 +169,28 @@ final class HudRadar {
                                 : VibeFabric.TARGETS.isPriority(name) ? settings.targets.getArgb() : settings.hostile.getArgb();
                     }
                     marker(g, cx + (float)(dx * cos - dz * sin), cy + (float)(dx * sin + dz * cos), color,
-                            entity instanceof AbstractClientPlayer p ? p : null, angle + (float)Math.toRadians(entity.getYRot()));
+                            entity instanceof AbstractClientPlayer p ? p : null, angle + (float)Math.toRadians(entity.getViewYRot(partial)));
                 }
             } else if (preview) {
                 marker(g, cx - 22, cy - 31, settings.friends.getArgb(), null, (float)Math.toRadians(45));
                 marker(g, cx + 36, cy + 12, settings.targets.getArgb(), null, (float)Math.toRadians(210));
             }
-            float heading = settings.rotate.isEnabled() || client.player == null ? 180 : client.player.getYRot();
+            float heading = settings.rotate.isEnabled() ? 180 : yaw;
             marker(g, cx, cy, settings.accent.getArgb(), null, (float)Math.toRadians(heading));
         } finally { g.disableScissor(); }
     }
 
-    private void drawTerrain(GuiGraphicsExtractor g, Player player, int w, int h, float pixels, float angle) {
+    private void drawTerrain(GuiGraphicsExtractor g, net.minecraft.world.phys.Vec3 center, int w, int h, float pixels, float angle) {
         int width = w - 2 * INSET, height = h - 2 * INSET;
         float span = GRID * mapStep;
-        int offsetX = Math.clamp((int)Math.round(128 + (player.getX() - mapX) * 512 / span), 0, 255);
-        int offsetZ = Math.clamp((int)Math.round(128 + (player.getZ() - mapZ) * 512 / span), 0, 255);
+        // Pack four extra fractional bits per axis alongside the corner radius so
+        // terrain and heads track the same sub-tick movement, even at high zoom.
+        int offsetX = Math.clamp((int)Math.round(2048 + (center.x - mapX) * 8192 / span), 0, 4095);
+        int offsetZ = Math.clamp((int)Math.round(2048 + (center.z - mapZ) * 8192 / span), 0, 4095);
         int scale = Math.clamp(Math.round(4096 * Math.min(width, height) / (span * pixels)), 1, 65279);
-        int state = ((scale >>> 8) + 1) << 24 | offsetX << 16 | offsetZ << 8 | scale & 255;
-        float u = Math.floorMod(Math.round((float)Math.toDegrees(angle) * 4), 1440) + .25f;
-        float v = settings.mapCorners.getInt() + .25f;
+        int state = ((scale >>> 8) + 1) << 24 | (offsetX >>> 4) << 16 | (offsetZ >>> 4) << 8 | scale & 255;
+        float u = Math.floorMod(Math.round((float)Math.toDegrees(angle) * 32), 11520) + .25f;
+        float v = (settings.mapCorners.getInt() | (offsetX & 15) << 7 | (offsetZ & 15) << 11) + .25f;
         ((GuiBlitAccess)g).vibe$blit(TERRAIN, terrain.textureView(), terrain.sampler(),
                 INSET, INSET, INSET + width, INSET + height, u, u + .5f, v, v + .5f, state);
     }

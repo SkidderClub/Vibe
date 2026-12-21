@@ -58,7 +58,7 @@ final class ClickThemeDesign {
             case AUGUSTUS -> alpha(0x181818, VibeFabric.MODULES.augustusAlpha.number());
             case XANAX -> 0xff141414;
             case BREEZE -> alpha(breeze.background, 229);
-            case CODEX -> theme.canvas;
+            case CODEX, NANO, PHANTOM -> theme.canvas;
             default -> 0xff161616;
         };
         raised = switch (theme) {
@@ -67,7 +67,7 @@ final class ClickThemeDesign {
             case AUGUSTUS -> 0xff222222;
             case XANAX -> 0xff202020;
             case ADJUST -> 0xff18181c;
-            case CODEX -> theme.control;
+            case CODEX, NANO, PHANTOM -> theme.control;
             default -> 0xff1b1b1e;
         };
         border = switch (theme) {
@@ -94,6 +94,8 @@ final class ClickThemeDesign {
             case ADJUST -> VisualModules.tint(VibeFabric.MODULES.primaryColor.value());
             case LAVALAMP -> MenuBackdrops.accent();
             case CODEX -> theme.accent;
+            case NANO -> NanoStyle.primary();
+            case PHANTOM -> VibeFabric.MODULES.phantomAccent.argb();
             default -> 0xffa2bd68;
         };
     }
@@ -677,7 +679,7 @@ final class ClickThemeDesign {
                 fill(g, cx - 3, cy - 3, 6, 6, 0xff161616);
                 fill(g, cx - 3, cy, 6, 1, color);
             }
-            default -> centered(g, BOLD, group.isEmpty() ? "•" : group.substring(0, 1), cx - 6, cy - 6, 12, 12, color);
+            default -> centered(g, BOLD, group.isEmpty() ? "?" : group.substring(0, 1), cx - 6, cy - 6, 12, 12, color);
         }
     }
 

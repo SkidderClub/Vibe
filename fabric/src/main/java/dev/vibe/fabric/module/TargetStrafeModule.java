@@ -3,6 +3,7 @@ package dev.vibe.fabric.module;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
+import dev.vibe.fabric.render.NanoGlow;
 import dev.vibe.fabric.rotation.MoveFix;
 import dev.vibe.movement.OrbitSteering;
 import java.awt.Color;
@@ -33,6 +34,7 @@ public final class TargetStrafeModule {
     public final Option autoJump = Option.toggle("Auto Jump", true);
     public final Option voidCheck = Option.toggle("Void Check", true);
     public final Option preview = Option.toggle("Draw Radius", true);
+    public final Option glow = Option.toggle("Radius Glow", false).when(preview::on);
     public final Option radiusColorMode = Option.choice("Radius Color Mode", "Static", "Static", "Rainbow", "Fade")
             .when(preview::on);
     public final Option color = Option.color("Radius Color", "#7ACFFF").when(preview::on);
@@ -54,7 +56,7 @@ public final class TargetStrafeModule {
     public final Module module = Modules.toggle("Targetstrafe", "Movement",
             "Circle a filtered target using shared MoveFix movement ownership", false,
             targetMode, radius, range, direction, aggressive, onlyKillaura, onlySpeed, onlyFly,
-            holdJump, autoJump, voidCheck, preview, radiusColorMode, color, radiusFadeColor,
+            holdJump, autoJump, voidCheck, preview, glow, radiusColorMode, color, radiusFadeColor,
             radiusRotateSpeed, lineStyle, lineWidth, dotSize, marks, dashLength);
 
     private LivingEntity target;
@@ -97,21 +99,21 @@ public final class TargetStrafeModule {
         target = selected;
         if (direction.value().equals("Left")) side = 1;
         else if (direction.value().equals("Right")) side = -1;
+        boolean automatic = direction.value().equals("Automatic");
         int manual = (int) Math.signum(player.input.getMoveVector().x);
-        if (direction.value().equals("Automatic") && manual != 0 && manual != lastManualSide) side = manual;
+        if (automatic && manual != 0 && manual != lastManualSide) side = manual;
         lastManualSide = manual;
         int preferred = side;
         boolean contact = player.horizontalCollision;
-        if (!approaching && direction.value().equals("Automatic") && contact && !wallContact) preferred = -side;
+        if (!approaching && automatic && contact && !wallContact) preferred = -side;
         wallContact = contact;
 
         double[] vec = directionVector(player, selected, preferred);
-        if (!safeStep(player, vec, flying) && !approaching && direction.value().equals("Automatic")) {
-            double[] alt = directionVector(player, selected, -preferred);
-            if (safeStep(player, alt, flying)) {
-                preferred = -preferred;
-                vec = alt;
-            }
+        if (!safeStep(player, vec, flying)) {
+            if (approaching || !automatic) return;
+            preferred = -preferred;
+            vec = directionVector(player, selected, preferred);
+            if (!safeStep(player, vec, flying)) return;
         }
         side = preferred;
         steering = vec;
@@ -137,9 +139,9 @@ public final class TargetStrafeModule {
             lastRadiusFrame = 0;
             return;
         }
-        double x = target.getX();
-        double y = target.getBoundingBox().minY + 0.03;
-        double z = target.getZ();
+        float partial = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.cameraEntityPartialTicks;
+        Vec3 center = target.getPosition(partial);
+        double x = center.x, y = center.y + target.getBoundingBox().minY - target.getY() + .03, z = center.z;
         boolean dots = lineStyle.value().equals("Dots");
         boolean dashed = lineStyle.value().equals("Dotted Line");
         boolean hexagon = lineStyle.value().equals("Hexagon");
@@ -166,6 +168,17 @@ public final class TargetStrafeModule {
             ring.add(new Vec3(x + Math.cos(angle) * dist, y, z + Math.sin(angle) * dist));
         }
         float width = (float) (dots ? dotSize.decimal() : lineWidth.decimal());
+        if (glow.on()) {
+            Vec3[] points = ring.toArray(Vec3[]::new);
+            int[] colors = new int[vertices];
+            for (int i = 0; i < vertices; i++) {
+                double turn = dashed ? (i / 2 + (i % 2) * dash) / count : (double)i / count;
+                colors[i] = radiusColor(turn - radiusPhase);
+            }
+            if (dashed) NanoGlow.dashed(points, colors, width);
+            else NanoGlow.path(points, colors, !dots, dots, width);
+            return;
+        }
         if (dots) {
             for (int i = 0; i < ring.size(); i++) {
                 Gizmos.point(ring.get(i), radiusColor((double) i / count - radiusPhase), width);
@@ -181,6 +194,10 @@ public final class TargetStrafeModule {
                 Gizmos.line(a, b, radiusColor((double) i / count - radiusPhase), width);
             }
         }
+    }
+
+    public boolean hasRadiusGlow() {
+        return module.active() && target != null && target.isAlive() && preview.on() && glow.on();
     }
 
     private int radiusColor(double turn) {

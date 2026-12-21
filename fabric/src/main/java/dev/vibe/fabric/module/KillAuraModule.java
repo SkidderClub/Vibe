@@ -8,6 +8,7 @@ import dev.vibe.fabric.mixin.AttackInputAccess;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.rotation.MoveFix;
+import dev.vibe.fabric.screen.ViaFabricProtocols;
 import dev.vibe.input.ClickStats;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -15,10 +16,16 @@ import java.util.List;
 import java.util.Random;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
+import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -75,6 +82,11 @@ public final class KillAuraModule {
     private LivingEntity target;
     private boolean initialized;
     private boolean blocking;
+    private LocalPlayer blockPlayer;
+    private ItemStack blockStack;
+    private boolean useInputOwned;
+    private boolean rewoundOwned;
+    private int rewoundSlot = -1;
     private LivingEntity cooldownTarget;
     private double cooldownThreshold = Double.NaN;
 
@@ -133,6 +145,7 @@ public final class KillAuraModule {
             ((AttackInputAccess)client).vibe$pick(1);
         } else if (!MoveFix.request(p, OWNER, 20, rotation.getYaw(), rotation.getPitch())) {
             resetCooldown();
+            releaseBlock(true);
             blocking = false;
             return;
         }
@@ -142,8 +155,25 @@ public final class KillAuraModule {
         double dist = CombatSupport.distanceToBox(p, target);
         long now = System.nanoTime() / 1_000_000L;
 
+        boolean legacy = ViaFabricProtocols.isLegacyJavaConnection(p.connection.getConnection());
+        boolean rewoundBlock = legacy && autoblock.value().equals("Rewound");
+        InteractionHand guardHand = blockHand(p, legacy);
         blocking = playing && !autoblock.value().equals("None") && dist <= blockingRange.decimal()
-                && (!onlyRightClick.on() || client.options.keyUse.isDown());
+                && guardHand != null && (!onlyRightClick.on() || GuiMove.isPhysicallyDown(client.options.keyUse));
+        boolean realBlock = blocking && !autoblock.value().equals("Fake");
+        if (!realBlock || blockPlayer != p || rewoundOwned != rewoundBlock
+                || rewoundBlock && rewoundSlot != p.getInventory().getSelectedSlot()
+                || !rewoundBlock && blockStack != null && blockStack != p.getUseItem())
+            releaseBlock(true);
+        if (!rewoundBlock && blockPlayer == p && p.isUsingItem()) {
+            boolean clickDue = dist <= clickDist && (cooldownMode()
+                    ? CombatSupport.attackChargeReady(p, Double.isNaN(cooldownThreshold) ? cooldown.lower() : cooldownThreshold)
+                    : scheduler.isDue(now));
+            if (clickDue && !VibeFabric.MODULES.targets.waitForShield(target)
+                    && !VibeFabric.MODULES.combat.shieldBreaker.busy()
+                    && (!legacy || canReachWhileBlocking(client, p))) releaseBlock(false);
+            return;
+        }
 
         if (!cooldownMode()) resetCooldown();
         if (playing && dist <= clickDist && !VibeFabric.MODULES.combat.shieldBreaker.busy()) {
@@ -153,7 +183,7 @@ public final class KillAuraModule {
                 default -> normalCps;
             };
             if (cooldownMode() || client.hasSingleplayerServer()) {
-                clickNative(client, p, now, cpsRange);
+                clickNative(client, p, now, cpsRange, attackReach);
             } else {
                 int clicks = scheduler.poll(now, clickingMode.value(), cpsRange.lower(), cpsRange.upper(),
                         dragDuration.lower(), dragDuration.upper(), dragPause.lower(), dragPause.upper());
@@ -168,23 +198,86 @@ public final class KillAuraModule {
                                 && !CombatSupport.rayHitsEntity(p, candidate, rotation.getYaw(), rotation.getPitch(), attackReach + 0.35)) {
                             continue;
                         }
-                        if (p.isUsingItem() || p.isHandsBusy() || p.cannotAttackWithItem(p.getMainHandItem(), 0)) continue;
+                        if ((!rewoundBlock && p.isUsingItem()) || p.isHandsBusy() || p.cannotAttackWithItem(p.getMainHandItem(), 0)) continue;
                         client.gameMode.attack(p, candidate);
                         finishClick(p);
+                        if (rewoundBlock && blocking) sendRewoundBlock(p);
                         swung = true;
                     }
-                    if (swung || dist <= clickingRange.decimal() && !VibeFabric.MODULES.targets.waitForShield(targets.getFirst())) {
+                    if (swung || !rewoundBlock && dist <= clickingRange.decimal()
+                            && !VibeFabric.MODULES.targets.waitForShield(targets.getFirst())) {
                         if (!swung) finishClick(p);
                         ClickStats.recordLeft();
                     }
                 }
             }
         } else resetCooldown();
-        if (blocking && !autoblock.value().equals("Fake") && !p.isUsingItem()
-                && (p.getOffhandItem().is(Items.SHIELD) || p.getMainHandItem().is(Items.SHIELD))) {
-            InteractionHand hand = p.getOffhandItem().is(Items.SHIELD) ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-            client.gameMode.useItem(p, hand);
+        if (realBlock && rewoundBlock && blockPlayer != p) {
+            client.options.keyUse.setDown(true);
+            useInputOwned = true;
+            client.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+            if (!p.isUsingItem()) sendRewoundBlock(p);
+            blockPlayer = p;
+            blockStack = p.getMainHandItem();
+            rewoundOwned = true;
+            rewoundSlot = p.getInventory().getSelectedSlot();
+        } else if (realBlock && rewoundBlock) {
+            client.options.keyUse.setDown(true);
+            useInputOwned = true;
+        } else if (realBlock && !rewoundBlock && !p.isUsingItem()) {
+            client.options.keyUse.setDown(true);
+            useInputOwned = true;
+            client.gameMode.useItem(p, guardHand);
+            if (p.isUsingItem()) {
+                blockPlayer = p;
+                blockStack = p.getUseItem();
+            }
         }
+    }
+
+    private static InteractionHand blockHand(LocalPlayer player, boolean legacy) {
+        if (legacy)
+            return player.getMainHandItem().is(ItemTags.SWORDS) ? InteractionHand.MAIN_HAND : null;
+        if (player.getOffhandItem().is(Items.SHIELD)) return InteractionHand.OFF_HAND;
+        return player.getMainHandItem().is(Items.SHIELD) ? InteractionHand.MAIN_HAND : null;
+    }
+
+    private boolean canReachWhileBlocking(Minecraft client, LocalPlayer player) {
+        // A scheduled swing can miss when the target is beyond vanilla reach or the view is
+        // still turning. Keep the sword held until a vanilla raycast can actually hit.
+        if (lockView.on()) return CombatSupport.hasCurrentAttackTarget(client, target);
+        float yaw = player.getYRot(), pitch = player.getXRot();
+        try {
+            player.setYRot(rotation.getYaw());
+            player.setXRot(rotation.getPitch());
+            return CombatSupport.hasCurrentAttackTarget(client, target);
+        } finally {
+            player.setYRot(yaw);
+            player.setXRot(pitch);
+        }
+    }
+
+    private void releaseBlock(boolean restoreInput) {
+        var client = Minecraft.getInstance();
+        if (useInputOwned) client.options.keyUse.setDown(restoreInput && GuiMove.isPhysicallyDown(client.options.keyUse));
+        if (rewoundOwned && client.player == blockPlayer && blockPlayer != null) {
+            if (blockPlayer.isUsingItem() && client.gameMode != null) client.gameMode.releaseUsingItem(blockPlayer);
+            else blockPlayer.connection.send(new ServerboundPlayerActionPacket(
+                    ServerboundPlayerActionPacket.Action.RELEASE_USE_ITEM, BlockPos.ZERO, Direction.DOWN));
+        }
+        else if (client.player == blockPlayer && blockPlayer != null && blockPlayer.isUsingItem()
+                && blockPlayer.getUseItem() == blockStack && client.gameMode != null)
+            client.gameMode.releaseUsingItem(blockPlayer);
+        blockPlayer = null;
+        blockStack = null;
+        rewoundOwned = false;
+        rewoundSlot = -1;
+        if (restoreInput) useInputOwned = false;
+    }
+
+    private static void sendRewoundBlock(LocalPlayer player) {
+        player.connection.send(new ServerboundUseItemPacket(InteractionHand.MAIN_HAND, 0,
+                player.getYRot(), player.getXRot()));
     }
 
     private boolean cooldownMode() { return clickingMode.value().equals("Cooldown"); }
@@ -200,7 +293,7 @@ public final class KillAuraModule {
         cooldownTarget = null;
     }
 
-    private void clickNative(Minecraft client, LocalPlayer player, long now, Option cpsRange) {
+    private void clickNative(Minecraft client, LocalPlayer player, long now, Option cpsRange, double attackReach) {
         boolean restoreView = !lockView.on();
         float yaw = player.getYRot(), pitch = player.getXRot();
         var previousHit = client.hitResult;
@@ -211,11 +304,17 @@ public final class KillAuraModule {
                 player.setXRot(rotation.getPitch());
                 ((AttackInputAccess)client).vibe$pick(1);
             }
-            if (!client.isWindowActive() || client.missTime > 0 || player.isUsingItem() || player.isHandsBusy()
+            boolean extendedHit = CombatSupport.distanceToBox(player, target) <= attackReach
+                    && CombatSupport.rayHitsEntity(player, target, rotation.getYaw(), rotation.getPitch(), attackReach + .35)
+                    && (aimThroughWalls.on() || CombatSupport.hasLineOfSight(client.level, player,
+                            CombatSupport.aimPoint(player, target, yawAimpoint.value().equals("Closest"),
+                                    pitchAimpoint.value().equals("Closest"))));
+            boolean nativeHit = client.hitResult instanceof EntityHitResult hit && hit.getEntity() == target
+                    && CombatSupport.hasCurrentAttackTarget(client, target);
+            if (!client.isWindowActive() || client.missTime > 0 || player.isUsingItem() && !rewoundOwned || player.isHandsBusy()
                     || VibeFabric.MODULES.targets.waitForShield(target)
                     || player.cannotAttackWithItem(player.getMainHandItem(), 0)
-                    || !(client.hitResult instanceof EntityHitResult hit) || hit.getEntity() != target
-                    || !CombatSupport.hasCurrentAttackTarget(client, target)) {
+                    || !(nativeHit || extendedHit)) {
                 cooldownTarget = null;
                 return;
             }
@@ -228,7 +327,12 @@ public final class KillAuraModule {
                 cooldownThreshold = Double.NaN;
             } else if (scheduler.poll(now, clickingMode.value(), cpsRange.lower(), cpsRange.upper(),
                     dragDuration.lower(), dragDuration.upper(), dragPause.lower(), dragPause.upper()) == 0) return;
-            ((AttackInputAccess)client).vibe$startAttack();
+            if (nativeHit) ((AttackInputAccess)client).vibe$startAttack();
+            else {
+                client.gameMode.attack(player, target);
+                finishClick(player);
+            }
+            if (rewoundOwned) sendRewoundBlock(player);
             ClickStats.recordLeft();
         } finally {
             if (restoreView) {
@@ -247,7 +351,11 @@ public final class KillAuraModule {
     }
 
     private List<LivingEntity> collectTargets(Minecraft client, LocalPlayer p, double base) {
-        double maxDist = Math.max(base + reach.upper(), clickingRange.decimal()) + 0.5;
+        double selectionRange = Math.max(base + reach.upper(), clickingRange.decimal());
+        if (!autoblock.value().equals("None") && !autoblock.value().equals("Hypixel")
+                && ViaFabricProtocols.isLegacyJavaConnection(p.connection.getConnection()) && p.getMainHandItem().is(ItemTags.SWORDS))
+            selectionRange = Math.max(selectionRange, blockingRange.decimal());
+        double maxDist = selectionRange + 0.5;
         List<LivingEntity> list = new ArrayList<>();
         for (Entity e : client.level.entitiesForRendering()) {
             if (!(e instanceof LivingEntity living) || !VibeFabric.MODULES.targets.canTarget(living)) continue;
@@ -270,6 +378,7 @@ public final class KillAuraModule {
     }
 
     public void clear() {
+        releaseBlock(true);
         target = null;
         initialized = false;
         blocking = false;

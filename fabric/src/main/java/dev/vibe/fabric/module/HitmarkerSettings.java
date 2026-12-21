@@ -38,9 +38,16 @@ public final class HitmarkerSettings extends VisualSettings {
     public final NumberSetting hologramSkinOpacity=addSetting(new NumberSetting("Hologram Skin Opacity",65,0,100,1,()->modes.isSelected("Hologram")&&hologramSkin.isEnabled()));
     public final BooleanSetting hologramBrightness=addSetting(new BooleanSetting("Hologram Skin Brightness Only",false,()->modes.isSelected("Hologram")&&hologramSkin.isEnabled()));
     public final BooleanSetting hologramThroughWalls=addSetting(new BooleanSetting("Hologram Through Walls",false,()->modes.isSelected("Hologram")));
+    public final ModeSetting torusMode = addSetting(new ModeSetting("Torus Mode", "Shizoid",
+            () -> modes.isSelected("Torus"), "Shizoid", "N an o"));
     public final NumberSetting torusLifetime = addSetting(new NumberSetting("Torus Lifetime", 1000, 100, 5000, 50, () -> modes.isSelected("Torus")));
     public final NumberSetting torusDelay = addSetting(new NumberSetting("Torus Delay (ms)", 100, 0, 1000, 1, () -> modes.isSelected("Torus")));
-    public final NumberSetting torusNoise = addSetting(new NumberSetting("Torus Noise", 50, 0, 100, 1, () -> modes.isSelected("Torus")));
+    public final NumberSetting torusNoise = addSetting(new NumberSetting("Torus Noise", 50, 0, 100, 1,
+            () -> modes.isSelected("Torus") && torusMode.is("Shizoid")));
+    public final ColorSetting torusColor = addSetting(new ColorSetting("Torus Color", 0xFF00EFF5, this::nanoTorus));
+    public final NumberSetting torusWidth = addSetting(new NumberSetting("Torus Line Width", 3, .5, 8, .25, this::nanoTorus));
+    public final NumberSetting torusGlowRadius = addSetting(new NumberSetting("Torus Glow Radius", 19, 1, 36, 1, this::nanoTorus));
+    public final NumberSetting torusGlowStrength = addSetting(new NumberSetting("Torus Glow Strength", .75, 0, 2, .05, this::nanoTorus));
     public final NumberSetting torusScale = addSetting(new NumberSetting("Torus Scale", 1, .1, 3, .05, () -> modes.isSelected("Torus")));
     public final BooleanSetting torusDepth = addSetting(new BooleanSetting("Torus Depth", false, () -> modes.isSelected("Torus")));
     public final ColorSetting color = addSetting(new ColorSetting("Color", 0xFFFFFFFF));
@@ -66,4 +73,6 @@ public final class HitmarkerSettings extends VisualSettings {
             () -> modes.isSelected("3D (World)") && outline3d.isEnabled()));
     public final BooleanSetting throughWalls = addSetting(new BooleanSetting("3D Through Walls", true,
             () -> modes.isSelected("3D (World)")));
+
+    public boolean nanoTorus() { return modes.isSelected("Torus") && torusMode.is("N an o"); }
 }

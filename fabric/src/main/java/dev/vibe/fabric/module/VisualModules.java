@@ -112,9 +112,9 @@ public final class VisualModules {
     public final Module glint = visual("Enchantment Glint", "Recolor and retime the native enchantment glint.", glintColor, glintOpacity, glintSpeed);
     public final ItemGlowSettings glow = new ItemGlowSettings();
     public final Module itemGlow = glow.module;
-    public final Option chunkMode = Option.choice("Animation", "Rise", "Rise", "Drop", "Slide");
+    public final Option chunkMode = Option.choice("Animation", "Rise", "Rise", "Drop", "Slide", "Grow");
     public final Option chunkDuration = Option.number("Duration (ms)", 600, 150, 2000, 25);
-    public final Option chunkDistance = Option.number("Distance", 16, 2, 48, 1);
+    public final Option chunkDistance = Option.number("Distance", 16, 2, 48, 1).when(() -> !chunkMode.value().equals("Grow"));
     public final Module chunkAnimation = visual("ChunkAnimation", "Smooth animations for newly loaded chunks",
             chunkMode, chunkDuration, chunkDistance);
     public final AnimationSettings animation = new AnimationSettings();

@@ -27,12 +27,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ChatComponent.class)
-abstract class ChatHudMixin implements ChatActions.History {
+abstract class ChatHudMixin implements ChatActions.Access {
     @Shadow @Final private List<GuiMessage> allMessages;
     @Shadow @Final private List<GuiMessage.Line> trimmedMessages;
     @Shadow public abstract void scrollChat(int distance);
     @Shadow protected abstract int getWidth();
     @Shadow protected abstract double getScale();
+
+    @Override public int vibe$lineWidth() {
+        return (int)Math.floor(getWidth() / getScale());
+    }
 
     @WrapOperation(method = "addMessageToDisplayQueue", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/multiplayer/chat/GuiMessage;splitLines(Lnet/minecraft/client/gui/Font;I)Ljava/util/List;"))

@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.platform.Window;
 import dev.vibe.fabric.easter.FabricEasterEggs;
+import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.screen.AprilColorQuiz;
 import dev.vibe.fabric.screen.VibeHome;
 import dev.vibe.launcher.LauncherBridge;
@@ -42,7 +43,8 @@ abstract class GuiMixin {
         if (next != this.screen && next instanceof ContainerScreen container && container.getMenu() instanceof ChestMenu) {
             FabricEasterEggs.INSTANCE.chestOpened(minecraft);
         }
-        return next;
+        return VibeFabric.MODULES == null ? next
+                : VibeFabric.MODULES.world.inventory.onScreenOpening(minecraft, next, this.screen);
     }
 
     @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",

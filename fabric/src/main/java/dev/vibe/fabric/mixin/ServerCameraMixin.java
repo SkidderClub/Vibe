@@ -29,6 +29,7 @@ abstract class ServerCameraMixin {
     }
     @Inject(method = "setTitleText", at = @At("HEAD"))
     private void vibe$phaseTitle(ClientboundSetTitleTextPacket packet, CallbackInfo ci) {
+        if (!Minecraft.getInstance().isSameThread()) return;
         if (packet.text() != null) {
             String plain = packet.text().getString();
             VibeFabric.MODULES.movement.phase.onTitleText(plain);
@@ -36,8 +37,15 @@ abstract class ServerCameraMixin {
         }
     }
 
+    @Inject(method = "setSubtitleText", at = @At("HEAD"))
+    private void vibe$chatterSubtitle(net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket packet, CallbackInfo ci) {
+        if (Minecraft.getInstance().isSameThread())
+            VibeFabric.MODULES.client.onSubtitleMessage(Minecraft.getInstance(), packet.text().getString());
+    }
+
     @Inject(method = "handleSystemChat", at = @At("HEAD"))
     private void vibe$phaseChat(ClientboundSystemChatPacket packet, CallbackInfo ci) {
+        if (!Minecraft.getInstance().isSameThread()) return;
         if (!packet.overlay() && packet.content() != null) {
             String plain = packet.content().getString();
             VibeFabric.MODULES.movement.phase.onSystemChat(plain);
@@ -50,6 +58,7 @@ abstract class ServerCameraMixin {
         var client = Minecraft.getInstance();
         if (client.isSameThread()) {
             VibeFabric.MODULES.movement.phase.onServerCorrection();
+            VibeFabric.MODULES.movement.step.correction();
             VibeFabric.MODULES.world.scaffoldAndBlockIn.onCorrection();
             VibeFabric.MODULES.client.observePositionCorrection(client, packet);
         }

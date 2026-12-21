@@ -5,7 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /** Maps Legacy's LWJGL 2 scan codes to their matching Minecraft key names. */
-final class LegacyKeys {
+public final class LegacyKeys {
     private static final Map<Integer, String> NAMES = new HashMap<>();
     static {
         add(1, "escape 1 2 3 4 5 6 7 8 9 0 minus equal backspace tab");
@@ -41,5 +41,18 @@ final class LegacyKeys {
         if (value >= -100 && value <= -93) return InputConstants.Type.MOUSE.getOrCreate(value + 100);
         String name = NAMES.get(value);
         return name == null ? null : InputConstants.getKey("key.keyboard." + name);
+    }
+
+    public static int code(int key) {
+        for (int legacy : NAMES.keySet()) {
+            InputConstants.Key mapped = key(legacy);
+            if (mapped != null && mapped.getValue() == key) return legacy;
+        }
+        return 0;
+    }
+
+    public static String label(int legacy) {
+        InputConstants.Key mapped = key(legacy);
+        return mapped == null || legacy == 0 ? "Unbound" : mapped.getDisplayName().getString();
     }
 }

@@ -2,7 +2,6 @@ package dev.vibe.fabric.screen;
 
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.command.FabricSettingCommands;
-import dev.vibe.fabric.mixin.EditBoxAccess;
 import dev.vibe.fabric.module.ModuleNames;
 import dev.vibe.fabric.module.Modules;
 import dev.vibe.fabric.module.Modules.Module;
@@ -76,7 +75,7 @@ final class CodexClickView {
             search.setMaxLength(64);
             search.setResponder(value -> {
                 navScroll = 0;
-                host.refreshCodex();
+                host.refreshWorkspace();
                 host.setFocused(search);
             });
         }
@@ -133,7 +132,7 @@ final class CodexClickView {
     private void relayout() {
         boolean atEnd = !conversation().messages.isEmpty() && conversation().scroll == feedLimit;
         var focused = host.getFocused();
-        host.refreshCodex();
+        host.refreshWorkspace();
         if (focused == search || focused == composer) host.setFocused(focused);
         if (atEnd && !conversation().followReply) conversation().scroll = feedLimit;
     }
@@ -186,7 +185,7 @@ final class CodexClickView {
 
     private void addInput(Input box, Box area, int left, int right) {
         box.setRectangle(Math.max(1, area.w - left - right), area.h, area.x + left, area.y);
-        host.addCodexWidget(box);
+        host.addWorkspaceWidget(box);
     }
 
     private void buildSidebar() {
@@ -210,7 +209,7 @@ final class CodexClickView {
                     search.setValue("");
                 } else {
                     if (!expanded.remove(category)) expanded.add(category);
-                    host.refreshCodex();
+                    host.refreshWorkspace();
                 }
             }));
             if (open) for (Module module : entries)
@@ -224,14 +223,14 @@ final class CodexClickView {
             NavRow row = rows.get(i);
             int inset = row.indent ? 9 : 0;
             int x = sidebar.x + inset;
-            host.addCodexWidget(new Button(row.label, row.icon, new Box(x, y, sidebar.w - inset - 4, ROW - 1),
+            host.addWorkspaceWidget(new Button(row.label, row.icon, new Box(x, y, sidebar.w - inset - 4, ROW - 1),
                     row.selected, row.action, sidebar, row.disclosure, ButtonStyle.LINK));
         }
     }
 
     private void select(Module module) {
         selected = module;
-        host.refreshCodex();
+        host.refreshWorkspace();
     }
 
     private Conversation conversation() { return conversations.computeIfAbsent(selected, ignored -> new Conversation()); }
@@ -336,7 +335,7 @@ final class CodexClickView {
         chat.followReply = true;
         followReply(chat);
         host.setFocused(composer);
-        if (!modules.theme.value().equals("Codex")) host.refreshCodex();
+        if (!modules.theme.value().equals("Codex")) host.refreshWorkspace();
     }
 
     private String apply(String prompt) {
@@ -401,7 +400,7 @@ final class CodexClickView {
         if (sidebar.has(x, y)) {
             navScroll = Math.clamp(navScroll - delta, 0, navLimit);
             var focused = host.getFocused();
-            host.refreshCodex();
+            host.refreshWorkspace();
             if (focused == search) host.setFocused(search);
             else if (focused instanceof EditBox && selected != null) host.setFocused(composer);
             return true;
@@ -541,72 +540,12 @@ final class CodexClickView {
     private void addButton(String label, String icon, Box a, ButtonStyle style, Runnable press) {
         var button = new Button(label, icon, a, false, press, null, "", style);
         if (style != ButtonStyle.LINK) button.setTooltip(Tooltip.create(Component.literal(label.equals("×") ? "Close" : label)));
-        host.addCodexWidget(button);
+        host.addWorkspaceWidget(button);
     }
 
-    private static final class Input extends EditBox {
-        private final String hint;
-
+    private static final class Input extends ClickInput {
         Input(Minecraft client, String label, String hint) {
-            super(client.font, Component.literal(label));
-            this.hint = hint;
-            setBordered(false);
-        }
-
-        @Override public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
-            String value = getValue();
-            int cursor = getCursorPosition();
-            float caret = COPY.width(value.substring(0, cursor));
-            float left = getX() - offset(caret);
-            int middle = getY() + getHeight() / 2;
-            graphics.enableScissor(getX(), getY(), getX() + getWidth(), getY() + getHeight());
-            try {
-                int anchor = ((EditBoxAccess)(Object)this).vibe$highlight();
-                if (isFocused() && anchor != cursor) {
-                    float edge = left + COPY.width(value.substring(0, anchor));
-                    graphics.fill((int)Math.min(edge, left + caret), middle - 5,
-                            (int)Math.ceil(Math.max(edge, left + caret)), middle + 5, 0xff404e7b);
-                }
-                COPY.aligned(graphics, value.isEmpty() ? hint : value, left, middle, value.isEmpty() ? QUIET : TEXT);
-                if (isFocused() && System.currentTimeMillis() / 500 % 2 == 0) {
-                    int x = Math.round(left + caret);
-                    graphics.fill(x, middle - 5, x + 1, middle + 5, ACCENT);
-                }
-            } finally { graphics.disableScissor(); }
-        }
-
-        private float offset(float caret) { return Math.max(0, caret - getWidth() + 2); }
-
-        private int indexAt(double x) {
-            String value = getValue();
-            double target = x - getX() + offset(COPY.width(value.substring(0, getCursorPosition())));
-            int low = 0, high = value.codePointCount(0, value.length());
-            while (low < high) {
-                int middle = (low + high) / 2;
-                int start = value.offsetByCodePoints(0, middle);
-                int end = value.offsetByCodePoints(start, 1);
-                float split = (COPY.width(value.substring(0, start)) + COPY.width(value.substring(0, end))) / 2;
-                if (target < split) high = middle;
-                else low = middle + 1;
-            }
-            return value.offsetByCodePoints(0, low);
-        }
-
-        @Override public void onClick(MouseButtonEvent event, boolean twice) {
-            int index = indexAt(event.x());
-            moveCursorTo(index, event.hasShiftDown());
-            if (twice) {
-                String value = getValue();
-                int start = index, end = index;
-                while (start > 0 && !Character.isWhitespace(value.charAt(start - 1))) start--;
-                while (end < value.length() && !Character.isWhitespace(value.charAt(end))) end++;
-                moveCursorTo(start, false);
-                moveCursorTo(end, true);
-            }
-        }
-
-        @Override protected void onDrag(MouseButtonEvent event, double dx, double dy) {
-            moveCursorTo(indexAt(event.x()), true);
+            super(client, label, hint, COPY, TEXT, QUIET, ACCENT);
         }
     }
 

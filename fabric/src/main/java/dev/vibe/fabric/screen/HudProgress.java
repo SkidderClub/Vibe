@@ -44,6 +44,12 @@ final class HudProgress {
     }
 
     private boolean visible(int index) { return samples[index] >= 0 && Float.isFinite(samples[index]); }
+
+    boolean onChestScreen(Minecraft client) {
+        return element.enabled() && settings.sources.isSelected(ProgressBarSettings.CHEST)
+                && client.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen
+                && VibeFabric.MODULES.world.inventory.lootProgress(client) >= 0;
+    }
     private boolean hasLabel(int i) { return settings.labels.isEnabled() || percent(i); }
     private boolean percent(int i) {
         return i == 1 && settings.bedPercentage.isEnabled() || i == 4 && settings.chestPercentage.isEnabled();
@@ -58,7 +64,7 @@ final class HudProgress {
             drawBar(g, y, w, h, fraction, time);
             y += h;
             if (hasLabel(i)) {
-                String value = percent(i) ? (int)(fraction * 100) + "%" : "";
+                String value = percent(i) ? Math.round(fraction * 100) + "%" : "";
                 String label = settings.labels.isEnabled() ? SOURCES[i] + (value.isEmpty() ? "" : "  " + value) : value;
                 if (!value.isEmpty() && client.font.width(label) > w) label = value;
                 label = client.font.plainSubstrByWidth(label, w);

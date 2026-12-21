@@ -6,6 +6,7 @@ import dev.vibe.fabric.module.ChestAppearance;
 import dev.vibe.ui.render.esp.EspGradient;
 import dev.vibe.ui.render.esp.EspLayout;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.module.QualityOfLife;
 import dev.vibe.fabric.module.Modules.Esp;
 import dev.vibe.fabric.module.EspProfile.Appearance;
 import java.util.ArrayList;
@@ -75,6 +76,9 @@ public final class EspRenderer {
                     if (!players.modes.selected("3D")) continue;
                     Vec3 offset = player.getPosition(partial).subtract(player.position());
                     var appearance = players.profiles.resolve(player);
+                    float alpha = QualityOfLife.opacity(player);
+                    if (alpha < 1) appearance = new Appearance(QualityOfLife.tint(appearance.outline(), alpha),
+                            QualityOfLife.tint(appearance.fill(), alpha), appearance.width(), appearance.throughWalls());
                     draw(player.getBoundingBox().move(offset), appearance);
                 }
             }
@@ -145,7 +149,8 @@ public final class EspRenderer {
     private static boolean has2D(Esp settings) { return settings.module.active() && settings.modes.selected("2D"); }
 
     private static boolean showsPlayer(Minecraft client, Player player) {
-        return player.isAlive() && !player.isSpectator()
+        return player.isAlive() && !player.isSpectator() && QualityOfLife.showEsp(player)
+                && QualityOfLife.opacity(player) > 0
                 && (player != client.getCameraEntity() || !client.options.getCameraType().isFirstPerson()
                     || VibeFabric.CAMERA.flying());
     }
@@ -175,7 +180,7 @@ public final class EspRenderer {
                     net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, client.getCameraEntity());
             if (client.level.clip(context).getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) return;
         }
-        EspImage.draw(g, image, x, y, scale);
+        EspImage.draw(g, image, x, y, scale, QualityOfLife.opacity(player));
     }
 
     private AABB chestBounds(BlockPos pos, int type) {

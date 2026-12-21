@@ -70,9 +70,14 @@ public final class ModuleNames {
         return d[a.length()][b.length()];
     }
 
-    public static int score(Modules.Module module, String query) {
+    public static int nameScore(Modules.Module module, String query) {
         int score = match(module.name(), query);
         for (String alias : module.aliases()) score = Math.min(score, match(alias, query));
+        return score;
+    }
+
+    public static int score(Modules.Module module, String query) {
+        int score = nameScore(module, query);
         if (score != Integer.MAX_VALUE) return score;
         int setting = Integer.MAX_VALUE;
         for (var option : module.options()) {

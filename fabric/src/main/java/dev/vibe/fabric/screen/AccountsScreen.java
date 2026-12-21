@@ -507,8 +507,8 @@ public final class AccountsScreen extends Screen {
         LegacyMenuFont.SMALL.centered(graphics, "Minecraft access token or Microsoft refresh token",
                 left, body, inner, 16, Glass.MUTED);
         Glass.field(graphics, theme, left, body + 20, inner, 26, false);
-        String preview = accessToken != null ? "Access token • " + accessToken.preview()
-                : refreshToken != null ? "Microsoft refresh token • ready" : "Press Ctrl+V or Paste";
+        String preview = accessToken != null ? "Access token | " + accessToken.preview()
+                : refreshToken != null ? "Microsoft refresh token | ready" : "Press Ctrl+V or Paste";
         LegacyMenuFont.SMALL.centered(graphics, LegacyMenuFont.SMALL.fit(preview, inner - 16), left, body + 20, inner, 26, Glass.TEXT);
         long now = System.currentTimeMillis();
         String detail = refreshToken != null ? "Renews the saved sign-in after the access token expires."

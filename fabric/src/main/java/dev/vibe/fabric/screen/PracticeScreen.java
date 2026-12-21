@@ -18,6 +18,7 @@ final class PracticeScreen extends Screen {
     private PracticeServer launch;
     private Glass.Control start;
     private boolean handedOff;
+    private boolean autoStarted;
     private String error = "";
     private int x, y, panelWidth, panelHeight;
 
@@ -45,6 +46,10 @@ final class PracticeScreen extends Screen {
         addRenderableWidget(new Glass.Control(Glass.Theme.LAVALAMP, x + panelWidth - 67, bottom, 55, 22,
                 "Back", false, this::onClose).font(LegacyMenuFont.SMALL));
         start.active = launch == null;
+        if (accepted && !autoStarted) {
+            autoStarted = true;
+            start();
+        }
     }
 
     private void start() {

@@ -1,45 +1,49 @@
 package dev.vibe.fabric.render;
 
 import dev.vibe.fabric.VibeFabric;
-import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.core.SectionPos;
+import net.minecraft.util.Util;
 
+/** Snapshot Legacy's terrain settings once per frame for every render layer. */
 public final class ChunkMotion {
-    private static final Long2LongOpenHashMap STARTS = new Long2LongOpenHashMap();
     private static ClientLevel world;
     private static long now, enabledAt;
-    private static boolean active;
-    private ChunkMotion() { }
+    private static int mode;
+    private static float inverseDuration = 1f / 600, distance = 16;
+    private ChunkMotion() {}
 
     public static void frame() {
         var client = Minecraft.getInstance();
-        boolean running = client.level != null && VibeFabric.MODULES.visuals.chunkAnimation.active();
-        now = System.nanoTime();
-        if (world != client.level || active != running) {
-            STARTS.clear();
+        var visuals = VibeFabric.MODULES.visuals;
+        boolean running = client.level != null && visuals.chunkAnimation.active();
+        now = Util.getMillis();
+        if (world != client.level || running != (mode != 0)) {
             enabledAt = now;
             world = client.level;
-            active = running;
         }
+        mode = running ? switch (visuals.chunkMode.value()) {
+            case "Drop" -> 2;
+            case "Slide" -> 3;
+            case "Grow" -> 4;
+            default -> 1;
+        } : 0;
+        inverseDuration = 1f / visuals.chunkDuration.number();
+        distance = visuals.chunkDistance.number();
     }
 
-    public static float progress(int x, int y, int z) {
-        if (!active) return 1f;
-        long key = SectionPos.asLong(x >> 4, y >> 4, z >> 4);
-        long began = STARTS.get(key);
-        if (began == -1) return 1f;
-        long duration = VibeFabric.MODULES.visuals.chunkDuration.number() * 1_000_000L;
-        if (began == 0) {
-            if (STARTS.size() >= 49152) return 1f;
-            if (now - enabledAt < 120_000_000L) { STARTS.put(key, -1); return 1f; }
-            STARTS.put(key, now);
-            return 0f;
-        }
-        float t = (now - began) / (float)duration;
-        if (t >= 1f) { STARTS.put(key, -1); return 1f; }
-        float remaining = 1 - Math.clamp(t, 0, 1);
-        return 1 - remaining * remaining * remaining;
+    public static int mode() { return mode; }
+    public static float inverseDuration() { return inverseDuration; }
+    public static float distance() { return distance; }
+    public static float enabledMillis() { return Math.max(0, now - enabledAt); }
+
+    public static float visibility(float original, long uploadedAt) {
+        if (mode == 0) return original;
+        if (uploadedAt <= 0 || uploadedAt < enabledAt) return 1f;
+        float remaining = 1 - Math.clamp((now - uploadedAt) * inverseDuration, 0, 1);
+        remaining = remaining * remaining * remaining;
+        if (remaining <= 0) return 1f;
+        // Encode into the terrain shader's visibility slot, which is otherwise 0..1.
+        return -(mode * 64 + distance + remaining * .5f);
     }
 }

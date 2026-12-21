@@ -32,11 +32,12 @@ abstract class HandAnimationMixin {
             pose.translate(0, .45, .7);
         }
         try {
+            String animation = style.styleFor(stack);
             boolean sword = stack.is(ItemTags.SWORDS);
             boolean using = local != null && (local.isUsingItem() && local.getUsedItemHand() == hand
-                    || sword && client.options.keyUse.isDown());
-            if (!visual.animations.active() || style.blockingStyle.is("Vanilla") || !using || hands.isScoping
-                    || !selected(style.itemTypes, stack) || !sword && !style.simpleStyle() && !style.blockingStyle.is("Slide")) {
+                    || sword && client.options.keyUse.isDown()
+                    || !sword && swing > 0);
+            if (!visual.animations.active() || animation.equals("Vanilla") || !using || hands.isScoping) {
                 draw.call(player, hands, partial, bodyPitch, hand, swing, stack, equip, pose, submits, light);
                 return;
             }
@@ -44,8 +45,8 @@ abstract class HandAnimationMixin {
             float side = main == (local.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT) ? 1 : -1;
             pose.pushPose();
             try {
-                var poses = new dev.vibe.fabric.render.HandPoses(style, pose, side, swing, local.isShiftKeyDown());
-                if (style.simpleStyle() || !sword) {
+                var poses = new dev.vibe.fabric.render.HandPoses(style, animation, pose, side, swing, local.isShiftKeyDown());
+                if (dev.vibe.fabric.module.AnimationSettings.simpleStyle(animation) || !sword && animation.equals("Slide")) {
                     poses.simple();
                     draw.call(player, hands, partial, bodyPitch, hand, swing, stack, equip, pose, submits, light);
                 } else {
@@ -57,11 +58,4 @@ abstract class HandAnimationMixin {
         } finally { if (scaled) pose.popPose(); }
     }
 
-    private static boolean selected(dev.vibe.setting.MultiSelectSetting items, ItemStack stack) {
-        if (stack.is(ItemTags.SWORDS)) return items.isSelected("Swords");
-        if (stack.is(net.minecraft.world.item.Items.BOW)) return items.isSelected("Bow");
-        if (stack.is(net.minecraft.world.item.Items.POTION)) return items.isSelected("Potions") || items.isSelected("Consumables");
-        if (stack.has(net.minecraft.core.component.DataComponents.FOOD)) return items.isSelected("Food") || items.isSelected("Consumables");
-        return items.isSelected("Other");
-    }
 }

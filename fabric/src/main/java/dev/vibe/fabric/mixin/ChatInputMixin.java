@@ -16,6 +16,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.PreeditEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Shadow;
@@ -50,6 +51,11 @@ abstract class ChatInputMixin extends Screen {
     private void vibe$chatClick(MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> cir) {
         if (vibe$translation != null && vibe$translation.click(event, doubleClick) || ChatActions.click(minecraft, event))
             cir.setReturnValue(true);
+    }
+
+    @Inject(method = "handleComponentClicked", at = @At("HEAD"), cancellable = true)
+    private void vibe$onlineConfigClick(Style style, boolean insertion, CallbackInfoReturnable<Boolean> cir) {
+        if (!insertion && dev.vibe.fabric.command.OnlineConfigChat.click(minecraft, style)) cir.setReturnValue(true);
     }
 
     @Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)

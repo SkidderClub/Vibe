@@ -1,6 +1,7 @@
 package dev.vibe.fabric.mixin;
 
 import dev.vibe.fabric.screen.ThemedContainers;
+import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.screen.InventoryOverlay;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -24,11 +25,20 @@ abstract class SlotWidgetMixin {
         if (!widget.slot().isActive()) return;
         if (!InventoryOverlay.hasBackgrounds(graphics)) ThemedContainers.slot(graphics, widget.getX(), widget.getY());
         InventoryOverlay.slot(graphics, widget);
+        VibeFabric.MODULES.client.dropConfirmation.drawSlot(graphics, widget.slot(), widget.getX(), widget.getY());
     }
 }
 
 @Mixin(AbstractContainerScreen.class)
 abstract class InventoryPlanSlotsMixin {
+    @Inject(method = "slotClicked", at = @At("HEAD"), cancellable = true)
+    private void vibe$confirmDrop(SlotWidget widget, int slot, int button,
+                                  net.minecraft.world.inventory.ContainerInput action, CallbackInfo ci) {
+        if (action != net.minecraft.world.inventory.ContainerInput.THROW || widget == null) return;
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        if (player != null && !VibeFabric.MODULES.client.dropConfirmation.allow(player, widget.slot(), button == 1)) ci.cancel();
+    }
+
     @Shadow @Final private List<SlotGroup> slotGroups;
 
     @WrapMethod(method = "extractSlots")

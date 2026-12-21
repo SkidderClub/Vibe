@@ -114,6 +114,8 @@ public final class NameProtect {
         while (matcher.find()) {
             String username = matcher.group();
             if (username.length() > 16) continue;
+            if (parts.stream().anyMatch(part -> part.start < matcher.end() && part.end > matcher.start()
+                    && dev.vibe.fabric.screen.VibeChat.prefixGlyph(part.style))) continue;
             String alias = alias(client, username, false);
             if (alias != null) replacements.add(new Replacement(matcher.start(), matcher.end(), alias,
                     isSelf(client, username)));

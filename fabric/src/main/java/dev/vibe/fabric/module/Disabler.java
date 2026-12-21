@@ -12,7 +12,6 @@ import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
-import net.minecraft.network.chat.Component;
 
 public final class Disabler {
     public static final String CUBECRAFT = "CubeCraft-2026-06-13";
@@ -43,7 +42,7 @@ public final class Disabler {
     public void tick(Minecraft client) {
         if (selected(CUBECRAFT) && client.hasSingleplayerServer()) {
             modes.set(String.join(",", modes.choices().stream().filter(mode -> modes.selected(mode) && !mode.equals(CUBECRAFT)).toList()));
-            if (client.player != null) client.player.sendSystemMessage(Component.literal("§7[Vibe] §f" + CUBECRAFT + " requires a multiplayer connection."));
+            if (client.player != null) dev.vibe.fabric.command.FabricCommands.say("§f" + CUBECRAFT + " requires a multiplayer connection.");
         }
         if (!selected(CUBECRAFT_GUI)) {
             clickConnection = null;

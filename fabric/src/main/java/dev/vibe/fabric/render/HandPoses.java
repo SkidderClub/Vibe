@@ -7,12 +7,14 @@ import org.joml.Quaternionf;
 /** Legacy blocking transforms in hand-local coordinates, mirrored for left-handed players. */
 public final class HandPoses {
     private final AnimationSettings module;
+    private final String style;
     private final PoseStack pose;
     private final float side, swingProgress;
     private final boolean sneaking;
 
-    public HandPoses(AnimationSettings module, PoseStack pose, float side, float swingProgress, boolean sneaking) {
+    public HandPoses(AnimationSettings module, String style, PoseStack pose, float side, float swingProgress, boolean sneaking) {
         this.module = module;
+        this.style = style;
         this.pose = pose;
         this.side = side;
         this.swingProgress = Math.clamp(swingProgress, 0, 1);
@@ -29,8 +31,7 @@ public final class HandPoses {
     private static float sqrt(double n) { return (float)Math.sqrt(Math.max(0, n)); }
 
     public void apply(float equip) {
-        String style = module.blockingStyle.getValue();
-        if (module.simpleStyle()) { simple(); return; }
+        if (AnimationSettings.simpleStyle(style)) { simple(); return; }
         if (style.startsWith("Adjust ")) { adjust(equip); return; }
         if (style.endsWith("Diablo")) { diablo(); return; }
         int i = (int)(System.nanoTime() / 16_666_667L % 360);
@@ -39,7 +40,7 @@ public final class HandPoses {
         float f1=swingProgress;
         float var9=sin(sqrt(f1)*(float)Math.PI);
         translate(module.offsetX.getFloat(),module.offsetY.getFloat(),module.offsetZ.getFloat());
-        switch (module.blockingStyle.getValue()) {
+        switch (style) {
             case "Punch":
                 transformFirstPersonItem(f, 0.0f);
                 blockPose(0.2F);
@@ -173,7 +174,7 @@ public final class HandPoses {
 
 
     private void adjust(float equip) {
-        String mode=module.blockingStyle.getValue().substring(7);
+        String mode=style.substring(7);
         float f1=swingProgress,s=sin(sqrt(f1)*(float)Math.PI),e=equip*module.adjustEquip.getFloat();
         translate(module.offsetX.getFloat(),module.offsetY.getFloat(),module.offsetZ.getFloat());
         if(mode.equals("None")){transformFirstPersonItem(e,0);block();return;}
@@ -266,7 +267,7 @@ public final class HandPoses {
     private void diablo() {
         float swing=swingProgress;
         translate(module.offsetX.getFloat(),module.offsetY.getFloat(),module.offsetZ.getFloat());
-        if(module.blockingStyle.is("Diablo")){
+        if(style.equals("Diablo")){
             translate(-.1,.4,0);transformFirstPersonItem(0,0);
             float v=sin(sqrt(swing)*1.9415927F);
             translate(.35F,-.15F,.15F);
@@ -283,22 +284,22 @@ public final class HandPoses {
         float time = (System.currentTimeMillis() % 12000L) / 1000.0F * module.animationSpeed.getFloat();
         float amount = module.rotation.getFloat();
         translate(module.offsetX.getFloat(), module.offsetY.getFloat(), module.offsetZ.getFloat());
-        if (module.blockingStyle.is("Slide")) {
+        if (style.equals("Slide")) {
             translate(-0.24F, 0.10F + (float) Math.sin(time * 4.0F) * 0.035F, -0.14F);
             rotate(-amount, 0.0F, 1.0F, 0.0F);
-        } else if (module.blockingStyle.is("Reverse")) {
+        } else if (style.equals("Reverse")) {
             translate(0.20F, -0.12F, 0.04F);
             rotate(amount * 1.45F, 0.0F, 0.0F, 1.0F);
             rotate(amount * 0.50F, 0.0F, 1.0F, 0.0F);
-        } else if (module.blockingStyle.is("Reverse Spin")) {
+        } else if (style.equals("Reverse Spin")) {
             translate(-0.04F, 0.04F, -0.18F);
             rotate((time * 190.0F) % 360.0F, 0.0F, 0.0F, 1.0F);
             rotate(amount, 0.0F, 1.0F, 0.0F);
-        } else if (module.blockingStyle.is("Spin")) {
+        } else if (style.equals("Spin")) {
             translate(-0.04F, 0.04F, -0.18F);
             rotate((-time * 190.0F) % 360.0F, 0.0F, 0.0F, 1.0F);
             rotate(amount, 0.0F, 1.0F, 0.0F);
-        } else if (module.blockingStyle.is("Orbit")) {
+        } else if (style.equals("Orbit")) {
             // Shift the sword toward the screen centre before rotation; this
             // makes its tip orbit around the crosshair rather than its hilt.
             translate(-0.38F, 0.31F, -0.58F);

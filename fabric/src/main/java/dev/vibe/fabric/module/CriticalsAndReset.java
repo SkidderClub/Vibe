@@ -3,6 +3,7 @@ package dev.vibe.fabric.module;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.combat.SprintResetCycle;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.mixin.LocalMovementAccess;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import java.util.Random;
@@ -13,6 +14,7 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.entity.player.Player;
 
@@ -51,6 +53,8 @@ public final class CriticalsAndReset {
     private boolean critPrime = true;
     private int critAttackTicks;
     private boolean critSpoofNoGround;
+    private boolean rewoundWalking, rewoundGround = true, reportedGround = true, rewoundOffsetApplied;
+    private double rewoundOffset, serverFallDistance, lastServerY;
 
     private long wtapReleaseAt = -1;
     private long wtapRepressAt = -1;
@@ -64,12 +68,14 @@ public final class CriticalsAndReset {
             previousCritMode = critMode.value();
             critPrime = critMode.value().equals("NoGround");
             critAttackTicks = 0;
+            resetRewound();
         }
         if (critAttackTicks > 0) critAttackTicks--;
         critSpoofNoGround = criticals.active() && critMode.value().equals("NoGround") && critAllowed(client);
         if (!MovementSupport.playing(client)) {
             critAttackTicks = 0;
             critPrime = critMode.value().equals("NoGround");
+            resetRewound();
         }
 
         // W-Tab timer
@@ -109,13 +115,10 @@ public final class CriticalsAndReset {
 
         // Criticals
         if (criticals.active() && critAllowed(client)) {
-            if (critMode.value().equals("Jump")) {
+            if (critMode.value().equals("Jump") && jumpAllowed(client, p)) {
                 critAttackTicks = 4;
-            } else if (critMode.value().equals("Rewound") && p.onGround()) {
-                // Keep within 26.4's one-position-packet-per-tick rule using a small vertical hop.
-                var v = p.getDeltaMovement();
-                p.setDeltaMovement(v.x, 0.12, v.z);
-                p.setOnGround(false);
+            } else if (critMode.value().equals("Rewound") && !reportedGround && serverFallDistance > 0) {
+                p.crit(living);
             }
         }
 
@@ -142,9 +145,12 @@ public final class CriticalsAndReset {
         if (criticals.active() && !critMode.value().equals("Rewound") && critAllowed(client)
                 && !shift && p.onGround()) {
             LivingEntity combatTarget = VibeFabric.MODULES.combat.currentTarget();
-            boolean wants = critMode.value().equals("NoGround") ? critPrime
-                    : critAttackTicks > 0 || combatTarget != null && CombatSupport.distanceToBox(p, combatTarget) <= 3.0;
-            if (wants && p.level().noBlockCollision(p, p.getBoundingBox().move(0, 0.42, 0))) {
+            boolean normalJump = critMode.value().equals("Jump");
+            boolean wants = normalJump ? jumpAllowed(client, p) && (critAttackTicks > 0
+                    || combatTarget != null && combatTarget.isAlive() && combatTarget.level() == p.level()
+                    && CombatSupport.distanceToBox(p, combatTarget) <= 3.0) : critPrime;
+            double rise = normalJump ? p.getAttributeValue(Attributes.JUMP_STRENGTH) + p.getJumpBoostPower() : .42;
+            if (wants && rise > 0 && p.level().noBlockCollision(p, p.getBoundingBox().expandTowards(0, rise, 0))) {
                 jump = true;
                 critPrime = false;
             }
@@ -170,7 +176,41 @@ public final class CriticalsAndReset {
     }
 
     public boolean overridePacketOnGround(boolean vanilla) {
-        return critSpoofNoGround ? false : vanilla;
+        return rewoundWalking ? rewoundGround : critSpoofNoGround ? false : vanilla;
+    }
+
+    public void beforeWalking(LocalPlayer p) {
+        rewoundWalking = false;
+        if (p == null || !criticals.active() || !critMode.value().equals("Rewound") || !critAllowed(Minecraft.getInstance())) return;
+        double serverY = ((LocalMovementAccess)p).vibe$lastReportedY();
+        if (reportedGround || MovementSupport.inLiquid(p) || p.onClimbable() || MovementSupport.inWeb(p))
+            serverFallDistance = 0;
+        else if (lastServerY > serverY) serverFallDistance += lastServerY - serverY;
+        lastServerY = serverY;
+        rewoundOffset = 0;
+        rewoundGround = p.onGround();
+        boolean breaking = Minecraft.getInstance().gameMode != null && Minecraft.getInstance().gameMode.isDestroying();
+        if (p.getDeltaMovement().y > 0 || breaking) {
+            rewoundOffsetApplied = false;
+        } else {
+            rewoundGround = serverY - p.getBoundingBox().minY + serverFallDistance >= 3.0;
+            boolean apply = p.onGround() && !rewoundOffsetApplied && (serverFallDistance <= 0 || rewoundGround);
+            if (apply) rewoundOffset = .0301;
+            rewoundOffsetApplied = apply;
+        }
+        rewoundWalking = true;
+    }
+
+    public double packetY(double vanilla) { return rewoundWalking ? vanilla + rewoundOffset : vanilla; }
+    public void afterWalking() {
+        if (rewoundWalking) reportedGround = rewoundGround;
+        rewoundWalking = false;
+    }
+    private void resetRewound() {
+        rewoundWalking = false;
+        rewoundGround = reportedGround = true;
+        rewoundOffsetApplied = false;
+        rewoundOffset = serverFallDistance = lastServerY = 0;
     }
 
     private boolean critAllowed(Minecraft client) {
@@ -178,7 +218,14 @@ public final class CriticalsAndReset {
         return MovementSupport.controlling(client) && !p.getAbilities().flying
                 && !VibeFabric.MODULES.movement.fly.module.active()
                 && !MovementSupport.inLiquid(p) && !p.onClimbable() && !MovementSupport.inWeb(p)
-                && !p.hasEffect(MobEffects.BLINDNESS) && !p.isUsingItem();
+                && !p.hasEffect(MobEffects.BLINDNESS) && !p.isUsingItem()
+                && !VibeFabric.MODULES.world.scaffoldAndBlockIn.scaffoldActive();
+    }
+
+    private static boolean jumpAllowed(Minecraft client, LocalPlayer player) {
+        return !player.isSpectator() && ClickerCriticals.eligible(player)
+                && !VibeFabric.MODULES.world.scaffoldAndBlockIn.scaffoldActive()
+                && MovementSupport.loaded(client.level, player.getBoundingBox());
     }
 
     private static boolean isPhysicalDown(KeyMapping mapping) {

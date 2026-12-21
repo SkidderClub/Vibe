@@ -13,7 +13,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gizmos.Gizmos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -47,8 +46,6 @@ final class HitmarkerEffects {
         particles.clear();
         crosshair = lastTorus = lastGhost = lastParticle = 0;
     }
-
-    boolean isEmpty() { return markers.isEmpty() && rings.isEmpty() && ghosts.isEmpty() && words.isEmpty() && particles.isEmpty(); }
 
     void attack(LivingEntity target, long now) {
         var client = Minecraft.getInstance();
@@ -153,7 +150,7 @@ final class HitmarkerEffects {
 
     void close() { materials.close(); }
 
-    boolean hasMaterials() { return !rings.isEmpty() || !ghosts.isEmpty() || !words.isEmpty() || !particles.isEmpty(); }
+    boolean hasMaterials() { return !markers.isEmpty() || !rings.isEmpty() || !ghosts.isEmpty() || !words.isEmpty() || !particles.isEmpty(); }
 
     void materials(com.mojang.blaze3d.pipeline.RenderTarget main,
                    net.minecraft.client.renderer.state.level.CameraRenderState camera, long now) {
@@ -169,6 +166,7 @@ final class HitmarkerEffects {
         }
         materials.finish(main);
         sprites(main, camera, now);
+        worldMarkers(now);
     }
 
     private static int hologramColor(float age) {
@@ -181,7 +179,7 @@ final class HitmarkerEffects {
                 * (1 - S.hologramTransparency.getFloat() / 100) * (hologramColor(age) >>> 24) / 255f;
     }
 
-    void draw(long now) {
+    private void worldMarkers(long now) {
         for (Marker hit : markers) {
             float age = progress(now, hit.time, S.duration.getInt());
             if (age >= 1) continue;
@@ -191,17 +189,22 @@ final class HitmarkerEffects {
             double size = S.size3d.getDouble() * (S.worldAnimation.is("Expand") ? .62 + (1 - amount) * 1.35 : 1);
             Vec3 right = right(hit.look);
             Vec3 up = right.cross(hit.look).normalize();
-            var g = Gizmos.addGizmo((out, alpha) -> {
-                for (int side : new int[]{-1, 1}) for (int vertical : new int[]{-1, 1}) {
-                    Vec3 axis = right.scale(side).add(up.scale(vertical));
-                    double gap = Math.min(size * .86, Math.max(.005, S.gap3d.getDouble()));
-                    Vec3 a = hit.at.add(axis.scale(gap)), b = hit.at.add(axis.scale(size));
-                    if (S.outline3d.isEnabled()) out.addLine(a, b, VisualWorld.alpha(S.outlineColor3d.getArgb(), opacity), S.width3d.getFloat() + 1.5f);
-                    out.addLine(a, b, VisualWorld.alpha(S.color.getArgb(), opacity), S.width3d.getFloat());
-                }
-            });
-            if (S.throughWalls.isEnabled()) g.setAlwaysOnTop();
+            var points = new Vec3[8];
+            double gap = Math.min(size * .86, Math.max(.005, S.gap3d.getDouble()));
+            for (int i = 0; i < 4; i++) {
+                Vec3 axis = right.scale(i < 2 ? -1 : 1).add(up.scale(i % 2 == 0 ? -1 : 1));
+                points[i * 2] = hit.at.add(axis.scale(gap));
+                points[i * 2 + 1] = hit.at.add(axis.scale(size));
+            }
+            if (S.outline3d.isEnabled()) markerLines(points, S.outlineColor3d.getArgb(), opacity, S.width3d.getFloat() + 1.5f);
+            markerLines(points, S.color.getArgb(), opacity, S.width3d.getFloat());
         }
+    }
+
+    private static void markerLines(Vec3[] points, int color, float opacity, float width) {
+        int[] colors = new int[points.length];
+        java.util.Arrays.fill(colors, VisualWorld.alpha(color, opacity));
+        NanoGlow.lines(points, colors, width, !S.throughWalls.isEnabled());
     }
 
     private void sprites(com.mojang.blaze3d.pipeline.RenderTarget main,

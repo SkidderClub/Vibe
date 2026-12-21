@@ -2,11 +2,9 @@ package dev.vibe.fabric.module;
 
 import dev.vibe.combat.RotationMath;
 import dev.vibe.fabric.VibeFabric;
-import dev.vibe.fabric.mixin.AttackInputAccess;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.rotation.MoveFix;
-import dev.vibe.fabric.screen.ViaFabricProtocols;
 import dev.vibe.inventory.ItemSwitching;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -30,21 +28,29 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /** Port of Legacy's ScaffoldModule and BlockInModule using MoveFix and HotbarSwitches. */
 public final class ScaffoldAndBlockIn {
     private static final String OWNER_SCAFFOLD = "scaffold";
     private static final String OWNER_BLOCK_IN = "blockin";
+    private static final double TOWER_WINDOW = .00153598;
+    private static final double TOWER_LIFT = .41998;
 
     // Scaffold
     private final ScaffoldSettings s = new ScaffoldSettings();
-    private int airTicks, tellyDelay, reserve, selected = -1;
-    private long releaseSneak, towerBlockedUntil, nextClick;
-    private boolean starting = true, failed, atEdge;
-    private float turn;
+    private final ScaffoldBlocks blocks = new ScaffoldBlocks();
+    private ScaffoldBridge bridge;
+    private ScaffoldBridge towerBridge;
+    private HotbarSwitches.Lease basicLease;
     private LocalPlayer owner;
+    private ClientLevel world;
+    private int selected = -1, airTicks;
+    private long releaseSneak, towerBlockedUntil, nextClick, cornerSince;
+    private int cornerX, cornerZ;
+    private float countBar;
+    private boolean starting = true, atEdge, cornerHold;
+    private boolean towerJump;
     public final Module scaffold;
 
     // Block In
@@ -87,49 +93,93 @@ public final class ScaffoldAndBlockIn {
     }
 
     public void input(LocalPlayer player) {
-        if (!scaffold.active()) return;
+        if (!scaffold.active() || player != owner) return;
         Input keys = player.input.keyPresses;
         boolean moving = MovementSupport.moving(player);
-        boolean sprint = s.sprint.is("Always") ? moving : !s.sprint.is("Off") && keys.sprint();
-        if (s.sprint.is("Off")) player.setSprinting(false);
+        boolean sprint = s.sprint.is("Always") ? moving : s.sprint.is("Legit") && moving && keys.forward()
+                && Math.abs(RotationMath.difference(player.getYRot(), MoveFix.angles(player).yaw())) < 66.5f;
         boolean autoJump = s.mode.is("Telly") || (s.hypixelRotations() ? s.hypixelTelly.is("Long")
                 && !s.hypixelTellyOnJump.isEnabled() : s.jump.isEnabled());
         boolean jump = keys.jump() || autoJump && player.onGround() && moving;
-        boolean sneak = keys.shift() || starting && s.startOptions.isSelected("Sneak")
-                || failed && !s.sneak.isEnabled() && s.sneakOnFail.isEnabled();
-        if (s.mode.is("Normal") && s.sneak.isEnabled() && player.onGround()) {
-            double d = s.blockEndDistance.getDouble();
-            Vec3 check = player.position().add(player.getDeltaMovement().multiply(1, 0, 1).normalize().scale(d));
-            boolean edge = player.level().getBlockState(BlockPos.containing(check.add(0, -.1, 0))).canBeReplaced();
-            if (atEdge && !edge && (!s.preventDoubleSneak.isEnabled() || now() >= releaseSneak))
-                releaseSneak = now() + (s.randomizeUnsneak.isEnabled() ? sample(s.unsneakRange) : s.unsneakDelay.getInt());
-            atEdge = edge;
-            sneak |= edge || now() < releaseSneak;
+        boolean sneak = keys.shift() || starting && s.startOptions.isSelected("Sneak");
+        boolean walking = moving && player.onGround() && !jump;
+        float travel = player.getYRot() - (float)Math.toDegrees(Math.atan2(player.input.getMoveVector().x, player.input.getMoveVector().y));
+        if (walking && s.mode.is("Normal") && s.sneak.isEnabled()) sneak |= edgeSneak(player, travel);
+        else clearEdge();
+        if (walking && !s.sneak.isEnabled() && s.sneakOnFail.isEnabled()) {
+            double distance = Math.max(.12, MovementSupport.horizontalSpeed(player));
+            double radians = Math.toRadians(travel);
+            var feet = player.getBoundingBox().deflate(.05, 0, .05)
+                    .move(-Math.sin(radians) * distance, -.08, Math.cos(radians) * distance);
+            sneak |= !player.level().getBlockCollisions(player, feet).iterator().hasNext();
         }
         player.input.keyPresses = new Input(keys.forward(), keys.backward(), keys.left(), keys.right(), jump, sneak, sprint);
     }
 
     public boolean shouldSafeWalk(LocalPlayer player) {
-        return scaffold.active() && s.mode.is("Normal") && s.safeWalk.isEnabled()
-                && player.onGround() && !player.input.keyPresses.jump();
+        return scaffold.active() && player == owner && s.mode.is("Normal") && s.safeWalk.isEnabled()
+                && player.onGround() && !player.input.keyPresses.jump()
+                && MovementSupport.controlling(Minecraft.getInstance());
+    }
+
+    /** Vanilla can cancel sprint between input sampling and travel, especially after a turn. */
+    public void beforeTravel(LocalPlayer player) {
+        if (!scaffold.active() || player != owner) return;
+        Input input = player.input.keyPresses;
+        boolean allowed = input.sprint() && !input.shift() && !player.isUsingItem()
+                && (player.getAbilities().mayfly || player.getFoodData().getFoodLevel() > 6);
+        if (!allowed || s.sprint.is("Always")) player.setSprinting(allowed);
+    }
+
+    private boolean edgeSneak(LocalPlayer player, float travel) {
+        long time = now();
+        var motion = player.getDeltaMovement();
+        double angle = Math.toRadians(travel);
+        double x = player.getX() + motion.x - Math.sin(angle) * s.blockEndDistance.getDouble();
+        double z = player.getZ() + motion.z + Math.cos(angle) * s.blockEndDistance.getDouble();
+        boolean diagonal = ScaffoldBridge.diagonal(travel, 10);
+        if (!ScaffoldBridge.supports(player, x, (int)Math.floor(player.getY() - .01), z)) {
+            if (!atEdge && s.preventDoubleSneak.isEnabled() && diagonal) {
+                cornerHold = true;
+                cornerX = player.getBlockX();
+                cornerZ = player.getBlockZ();
+                cornerSince = time;
+            }
+            atEdge = true;
+            releaseSneak = 0;
+            return true;
+        }
+        if (!atEdge) return false;
+        if (cornerHold && (player.getBlockX() == cornerX || player.getBlockZ() == cornerZ)
+                && diagonal && s.preventDoubleSneak.isEnabled() && time - cornerSince < 1500) return true;
+        cornerHold = false;
+        if (releaseSneak == 0) releaseSneak = time + (s.randomizeUnsneak.isEnabled()
+                ? sample(s.unsneakRange) : s.unsneakDelay.getInt());
+        if (time < releaseSneak) return true;
+        clearEdge();
+        return false;
+    }
+
+    private void clearEdge() {
+        atEdge = cornerHold = false;
+        releaseSneak = 0;
     }
 
     public void hud(GuiGraphicsExtractor graphics) {
-        if (!scaffold.active() || !s.renderCount.isEnabled()) return;
         var client = Minecraft.getInstance();
-        if (client.player == null) return;
+        if (!scaffold.active() || !s.renderCount.isEnabled() || client.player == null) {
+            countBar = 0;
+            return;
+        }
         int total = 0;
         ItemStack icon = ItemStack.EMPTY;
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < 36; i++) {
             var stack = client.player.getInventory().getItem(i);
-            if (!isSolidBlock(stack)) continue;
-            total += stack.getCount();
-            if (icon.isEmpty() || selected == i) icon = stack;
+            total += ScaffoldBlocks.count(stack);
+            if (i < 9 && (icon.isEmpty() || selected == i) && blockCount(stack) > 0) icon = stack;
         }
-        String text = Integer.toString(total);
-        int x = (graphics.guiWidth() - client.font.width(text) - 18) / 2, y = graphics.guiHeight() / 2 + 13;
-        if (!icon.isEmpty()) graphics.item(icon, x, y);
-        graphics.text(client.font, text, x + 18, y + 4, total == 0 ? 0xffff5555 : -1, true);
+        countBar += (Math.min(1, total / 64f) * 85 - countBar) * .2f;
+        VibeFabric.HUD.drawScaffoldCount(graphics, icon, total, Math.round(countBar));
     }
 
     public void render() {
@@ -148,15 +198,27 @@ public final class ScaffoldAndBlockIn {
         }
     }
 
+    private void releaseBasic() {
+        if (basicLease != null) {
+            basicLease.close();
+            basicLease = null;
+        }
+    }
+
     private void reset() {
+        releaseBasic();
+        blocks.reset();
+        bridge = null;
+        towerBridge = null;
         startY = Integer.MIN_VALUE;
         owner = null;
+        world = null;
         starting = true;
         selected = -1;
-        airTicks = reserve = 0;
-        turn = 0;
-        nextClick = releaseSneak = towerBlockedUntil = 0;
-        failed = atEdge = false;
+        airTicks = 0;
+        nextClick = towerBlockedUntil = 0;
+        towerJump = false;
+        clearEdge();
         placedLine.clear();
         MoveFix.release(OWNER_SCAFFOLD);
         VibeFabric.MODULES.world.clearTimerOverride("scaffold_tower");
@@ -164,150 +226,135 @@ public final class ScaffoldAndBlockIn {
 
     private void tickScaffold(Minecraft client) {
         LocalPlayer p = client.player;
-        if (!scaffold.active() || !MovementSupport.controlling(client) || client.gameMode == null) {
+        if (!scaffold.active() || !MovementSupport.controlling(client) || client.gameMode == null || p.isSpectator()) {
             if (owner != null) reset();
             return;
         }
-        if (owner != p) {
+        boolean useBridge = !s.hypixelRotations();
+        if (owner != p || world != client.level || useBridge != (bridge != null)) {
             reset();
             owner = p;
-            reserve = sample(s.keepBlocks);
+            world = client.level;
+            if (useBridge) bridge = new ScaffoldBridge(s, p);
+            else towerBridge = new ScaffoldBridge(s, p);
         }
-        boolean hyp = s.hypixelRotations(), jumping = client.options.keyJump.isDown();
-        boolean telly = s.mode.is("Telly") || hyp && s.hypixelTelly.is("Long")
-                && (!s.hypixelTellyOnJump.isEnabled() || jumping);
-        boolean keep = hyp ? s.hypixelKeepMode.is("Telly B")
-                && (!s.hypixelKeepRmb.isEnabled() || client.options.keyUse.isDown())
-                && !(s.hypixelDisableJumpPotion.isEnabled() && p.hasEffect(net.minecraft.world.effect.MobEffects.JUMP_BOOST))
-                : s.keepY.isEnabled();
-        if (p.onGround() || startY == Integer.MIN_VALUE || !keep || jumping && !telly || p.getY() < startY)
-            startY = (int)Math.floor(p.getY()) - 1;
-        if (s.tower.is("Vanilla") || s.tower.is("None") && s.mode.is("Normal") && s.rotations.is("Normal")
-                && ViaFabricProtocols.isLegacyJavaConnection(p.connection.getConnection())) {
-            tickVanillaPlacement(client, p, jumping);
-            return;
-        }
-        if (p.onGround()) airTicks = 0;
-        else if (++airTicks == 1) tellyDelay = hyp ? 3 : sample(s.tellyTicks);
-        if (selected < 0 || !isSolidBlock(p.getInventory().getItem(selected))
-                || p.getInventory().getItem(selected).getCount() <= reserve) {
-            if (selected >= 0) reserve = sample(s.keepBlocks);
-            selected = selectBlockSlot(p);
-        }
-        handleTower(client, p);
-        if (selected < 0 || telly && airTicks > 0 && airTicks <= tellyDelay) {
-            failed = selected < 0;
+        if (!s.line.isEnabled()) placedLine.clear();
+        selected = blocks.select(s, slot -> blockCount(p.getInventory().getItem(slot)));
+        boolean towerActive = selected >= 0 && !p.isUsingItem() && !client.gameMode.isDestroying()
+                && !s.tower.is("None") && client.options.keyJump.isDown()
+                && !p.isInWater() && !p.isInLava() && !p.onClimbable() && !p.getAbilities().flying;
+        handleTower(p, towerActive);
+        if (basicLease != null && (!basicLease.valid() || selected != basicLease.slot())) releaseBasic();
+        if (selected < 0 || p.isUsingItem() || client.gameMode.isDestroying()) {
+            releaseBasic();
             MoveFix.release(OWNER_SCAFFOLD);
             return;
         }
-        if (hyp && (now() < nextClick || s.hypixelClickSpeed.getDouble() <= 0
+        var keys = client.options;
+        var controller = bridge == null ? towerBridge : bridge;
+        boolean verticalTower = towerActive && ((!keys.keyUp.isDown() && !keys.keyDown.isDown()
+                && !keys.keyLeft.isDown() && !keys.keyRight.isDown()) || controller.canTower(p));
+        if (bridge == null && !verticalTower) {
+            tickHypixelProfile(client, p);
+            return;
+        }
+        if (!s.switching.silent() && basicLease == null) basicLease = HotbarSwitches.acquire(client, s.switching, selected);
+        var hit = controller.update(client, p, OWNER_SCAFFOLD, verticalTower);
+        starting = controller.starting();
+        if (hit == null) return;
+        if (place(client, p, hit, false)) {
+            if (verticalTower) continueTower(p, hit.getBlockPos().above());
+        } else if (s.dragClick.isEnabled() && s.mode.is("Normal")
+                && p.onGround() && !client.options.keyShift.isDown() && ThreadLocalRandom.current().nextBoolean())
+            place(client, p, hit, true);
+    }
+
+    private int blockCount(ItemStack stack) {
+        return s.hypixelRotations() ? (isSolidBlock(stack) ? stack.getCount() : 0) : ScaffoldBlocks.count(stack);
+    }
+
+    private void tickHypixelProfile(Minecraft client, LocalPlayer p) {
+        boolean jumping = client.options.keyJump.isDown();
+        boolean telly = s.hypixelTelly.is("Long") && (!s.hypixelTellyOnJump.isEnabled() || jumping);
+        boolean keep = s.hypixelKeepMode.is("Telly B") && (!s.hypixelKeepRmb.isEnabled() || client.options.keyUse.isDown())
+                && !(s.hypixelDisableJumpPotion.isEnabled() && p.hasEffect(net.minecraft.world.effect.MobEffects.JUMP_BOOST));
+        if (p.onGround() || startY == Integer.MIN_VALUE || !keep || jumping && !telly || p.getY() < startY)
+            startY = p.getBlockY() - 1;
+        if (p.onGround()) airTicks = 0;
+        else airTicks++;
+        if (telly && airTicks > 0 && airTicks <= 3) {
+            MoveFix.release(OWNER_SCAFFOLD);
+            return;
+        }
+        if (now() < nextClick || s.hypixelClickSpeed.getDouble() <= 0
                 || s.hypixelIceThreshold.getDouble() > -.595 && !p.onGround()
-                && p.getDeltaMovement().y >= s.hypixelIceThreshold.getDouble())) return;
-        int count = hyp && !s.hypixelMultiPlace.is("Disabled") ? Integer.parseInt(s.hypixelMultiPlace.getValue()) : 1;
+                && p.getDeltaMovement().y >= s.hypixelIceThreshold.getDouble()) return;
+        int count = s.hypixelMultiPlace.is("Disabled") ? 1 : Integer.parseInt(s.hypixelMultiPlace.getValue());
         var velocity = p.getDeltaMovement().multiply(1, 0, 1).normalize();
         BlockPos target = BlockPos.containing(p.getX(), startY, p.getZ());
-        failed = false;
         for (int i = 0; i < count; i++) {
-            if (!p.level().getBlockState(target).canBeReplaced()) break;
             var hit = findSupport(client.level, p, target);
-            if (hit == null || !place(client, p, hit)) {
-                failed = true;
-                if (hit != null && s.dragClick.isEnabled() && p.onGround() && !telly)
+            if (hit == null) break;
+            float[] wanted = CombatSupport.rotationsTo(p.getEyePosition(), hit.getLocation());
+            var cur = MoveFix.angles(p);
+            if (s.lessMicro.isEnabled() && Math.abs(RotationMath.difference(wanted[0], cur.yaw())) < 2
+                    && Math.abs(wanted[1] - cur.pitch()) < 2) {
+                wanted[0] = cur.yaw();
+                wanted[1] = cur.pitch();
+            }
+            if (!MoveFix.request(p, OWNER_SCAFFOLD, 35, wanted[0], wanted[1]) || !place(client, p, hit, false)) {
+                if (s.dragClick.isEnabled() && p.onGround() && !telly)
                     p.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
                 break;
             }
             starting = false;
-            if (hyp) nextClick = now() + Math.round(1000 / s.hypixelClickSpeed.getDouble());
-            rememberPlacement(target);
-            if (p.getInventory().getItem(selected).getCount() <= reserve || velocity.lengthSqr() == 0) break;
+            nextClick = now() + Math.round(1000 / s.hypixelClickSpeed.getDouble());
+            if (!blocks.canSpend(blockCount(p.getInventory().getItem(selected))) || velocity.lengthSqr() == 0) break;
             target = BlockPos.containing(Vec3.atCenterOf(target).add(velocity));
         }
     }
 
-    private void tickVanillaPlacement(Minecraft client, LocalPlayer player, boolean jumping) {
-        MoveFix.release(OWNER_SCAFFOLD);
-        VibeFabric.MODULES.world.clearTimerOverride("scaffold_tower");
-        selected = player.getInventory().getSelectedSlot();
-        var held = player.getMainHandItem();
-        failed = false;
-        if (!isSolidBlock(held) || held.getCount() <= reserve || player.isUsingItem() || client.gameMode.isDestroying()) return;
-
-        boolean tower = s.tower.is("Vanilla") && jumping && !MovementSupport.moving(player);
-        if (tower && (player.onGround() || player.isInWater() || player.isInLava() || player.onClimbable())) return;
-        int y = tower ? (int)Math.floor(player.getBoundingBox().minY) - 1 : startY;
-        var target = BlockPos.containing(player.getX(), y, player.getZ());
-        if (!player.level().getBlockState(target).canBeReplaced() || player.getBoundingBox().intersects(new AABB(target))) return;
-
-        ((AttackInputAccess)client).vibe$pick(1);
-        if (!(client.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK
-                || !hit.getBlockPos().relative(hit.getDirection()).equals(target)
-                || tower && (hit.getDirection() != Direction.UP || !hit.getBlockPos().equals(target.below()))) {
-            failed = true;
-            return;
-        }
-        var result = client.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, hit);
-        if (!result.consumesAction()) {
-            failed = true;
-            return;
-        }
-        if (s.swing.isEnabled()) player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
-        starting = false;
-        rememberPlacement(target);
-    }
-
-    private void rememberPlacement(BlockPos target) {
-        if (!s.line.isEnabled()) return;
-        placedLine.add(target);
-        while (placedLine.size() > 64) placedLine.remove(placedLine.iterator().next());
-    }
-
-    private boolean place(Minecraft client, LocalPlayer p, BlockHitResult hit) {
-        float[] wanted = CombatSupport.rotationsTo(p.getEyePosition(), hit.getLocation());
-        MoveFix.Angles cur = MoveFix.angles(p);
-        boolean normal = s.mode.is("Normal") && !s.hypixelRotations();
-        if (normal && s.rotations.is("GodBridge")) wanted[0] = 45 + 90 * Math.round((wanted[0] - 45) / 90);
-        else if (normal && s.sideways.isEnabled()) wanted[0] = 45 * Math.round(wanted[0] / 45);
-        var speed = s.rotationMode.is("Acceleration") ? s.rotationAcceleration : s.rotationSpeed;
-        float delta = (float)(speed.getMin() + ThreadLocalRandom.current().nextDouble() * (speed.getMax() - speed.getMin()));
-        turn = !normal ? 180 : s.rotationMode.is("Acceleration") ? Math.min(180, turn + delta) : delta;
-        float limit = turn * (starting && s.startOptions.isSelected("Faster Rotate") ? s.startRotateSpeed.getFloat() : 1);
-        float dy = RotationMath.difference(wanted[0], cur.yaw()), dx = wanted[1] - cur.pitch();
-        float yaw = cur.yaw() + RotationMath.clamp(dy, -limit, limit);
-        float pitch = cur.pitch() + RotationMath.clamp(dx, -limit, limit);
-        if (s.lessMicro.isEnabled() && Math.abs(dy) < 2 && Math.abs(dx) < 2) {
-            yaw = cur.yaw();
-            pitch = cur.pitch();
-        }
-        if (!normal || s.movementFix.isEnabled()) MoveFix.request(p, OWNER_SCAFFOLD, 35, yaw, pitch);
-        else {
-            MoveFix.release(OWNER_SCAFFOLD);
-            p.setYRot(yaw);
-            p.setXRot(pitch);
-        }
-        if (Math.abs(dy) > limit + 4 || Math.abs(dx) > limit + 4) return false;
-        try (var lease = HotbarSwitches.acquire(client, s.switching, selected)) {
+    private boolean place(Minecraft client, LocalPlayer p, BlockHitResult hit, boolean drag) {
+        if (!blocks.canSpend(blockCount(p.getInventory().getItem(selected)))) return false;
+        try (var temporary = basicLease == null ? HotbarSwitches.acquire(client, s.switching, selected) : null) {
+            var lease = basicLease == null ? temporary : basicLease;
             if (lease == null || !lease.valid()) return false;
             var result = lease.perform(() -> client.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, hit));
             if (!result.consumesAction()) return false;
-            if (s.swing.isEnabled()) p.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
+            if (s.swing.isEnabled() || drag) p.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
+            if (s.line.isEnabled()) placedLine.add(hit.getBlockPos().relative(hit.getDirection()));
             return true;
         }
     }
 
-    private void handleTower(Minecraft client, LocalPlayer p) {
+    private void continueTower(LocalPlayer p, BlockPos placed) {
+        if (!s.tower.is("NCP") || MovementSupport.moving(p) || now() < towerBlockedUntil) return;
+        // Restart only on a successfully placed floor. Without snapping, the small
+        // overshoot accumulates and the second jump misses Legacy's restart window.
+        double floor = placed.getY() + 1;
+        var velocity = p.getDeltaMovement();
+        if (velocity.y <= 0 || p.getY() < floor || p.getY() - floor > TOWER_WINDOW
+                || !p.level().getBlockState(placed).isCollisionShapeFullBlock(p.level(), placed)) return;
+        p.setPos(p.getX(), floor, p.getZ());
+        p.setDeltaMovement(velocity.x, TOWER_LIFT, velocity.z);
+    }
+
+    public float jumpPower(LocalPlayer player, float vanilla) {
+        return towerJump && owner == player && scaffold.active() && s.tower.is("Intave") ? .41f : vanilla;
+    }
+
+    private void handleTower(LocalPlayer p, boolean active) {
+        towerJump = active;
         var world = VibeFabric.MODULES.world;
-        boolean active = selected >= 0 && client.options.keyJump.isDown() && !p.isInWater() && !p.isInLava() && !p.onClimbable();
-        if (active && s.tower.is("Timer")) world.setTimerOverride("scaffold_tower", 1.35);
+        if (active && s.tower.is("Timer")) world.setTimerOverride("scaffold_tower", 1.25);
         else world.clearTimerOverride("scaffold_tower");
         if (!active) return;
         var v = p.getDeltaMovement();
         switch (s.tower.getValue()) {
             case "NCP" -> {
-                if (!MovementSupport.moving(p) && now() >= towerBlockedUntil && (p.onGround() || v.y > 0)
-                        && p.getY() - Math.floor(p.getY()) <= .00153598) p.setDeltaMovement(v.x, .41998, v.z);
+                if (!MovementSupport.moving(p) && now() >= towerBlockedUntil && p.onGround()
+                        && p.getY() - Math.floor(p.getY()) <= TOWER_WINDOW) p.setDeltaMovement(v.x, TOWER_LIFT, v.z);
             }
-            case "Timer" -> { if (p.onGround()) p.jumpFromGround(); }
-            case "Intave" -> { if (p.onGround()) p.setDeltaMovement(v.x, .41, v.z); }
             case "RewoundNovoline" -> {
                 if (p.onGround()) p.setDeltaMovement(v.x * .9, .41999998688698, v.z * .9);
                 else if (v.y > .23 && v.y < .25 && !p.level().noCollision(p, p.getBoundingBox().move(0, -.76, 0))
@@ -391,11 +438,10 @@ public final class ScaffoldAndBlockIn {
     }
 
     public int selectBlockSlot(LocalPlayer p) {
-        int minKeep = scaffold.active() ? reserve : 0;
         List<Integer> valid = new ArrayList<>();
         for (int i = 0; i < 9; i++) {
             ItemStack stack = p.getInventory().getItem(i);
-            if (isSolidBlock(stack) && stack.getCount() > minKeep) valid.add(i);
+            if (isSolidBlock(stack)) valid.add(i);
         }
         if (valid.isEmpty()) return -1;
         return switch (s.blockSelection.getValue()) {

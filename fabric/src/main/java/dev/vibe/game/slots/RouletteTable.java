@@ -27,7 +27,7 @@ public final class RouletteTable {
         private final int number; private final long wager, payout;
         Result(int number, long wager, long payout) { this.number = number; this.wager = wager; this.payout = payout; }
         public int getNumber() { return number; } public long getWager() { return wager; } public long getPayout() { return payout; }
-        public String label() { return "European roulette landed " + number + (payout > 0 ? " • winning table" : " • no winning bets"); }
+        public String label() { return "European roulette landed " + number + (payout > 0 ? " | winning table" : " | no winning bets"); }
     }
     private RouletteTable() { }
     public static Result spin(List<Bet> bets, SecureRandom random) {

@@ -1,5 +1,13 @@
 package dev.vibe.fabric.render;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Ambience;
 import dev.vibe.fabric.module.CosmeticSettings;
@@ -9,11 +17,15 @@ import java.util.ArrayDeque;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.BindGroupLayouts;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gizmos.GizmoPrimitives;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -157,6 +169,29 @@ public final class WorldDecorations {
                 && !(after.getBlock() instanceof BedBlock)) cute.broken(pos, millis());
     }
 
+    public boolean hasGlow() {
+        if (!OPTIONS.cosmetics.active()) return false;
+        boolean third = !Minecraft.getInstance().options.getCameraType().isFirstPerson() || VibeFabric.CAMERA.flying();
+        return EFFECTS.hatGlow.isEnabled() && showHat(third) || EFFECTS.trailGlow.isEnabled() && showTrail(third);
+    }
+
+    public boolean hasFireflies() {
+        return OPTIONS.ambience.active() && ATMOSPHERE.has(Ambience.FIREFLIES) && flies.visible();
+    }
+
+    public void fireflies(com.mojang.blaze3d.pipeline.RenderTarget main,
+                          net.minecraft.client.renderer.state.level.CameraRenderState camera) {
+        if (hasFireflies()) flies.render(main, camera, ATMOSPHERE.fireflies);
+    }
+
+    private static boolean showHat(boolean third) {
+        return EFFECTS.active("China Hat") && (third || !EFFECTS.hatOnlyThirdPerson.isEnabled());
+    }
+
+    private boolean showTrail(boolean third) {
+        return EFFECTS.active("Trail") && (third || !EFFECTS.trailOnlyThirdPerson.isEnabled()) && trail.size() >= 2;
+    }
+
     public void submit(LevelSubmitContext context) {
         var client = Minecraft.getInstance();
         if (client.level != world || client.player == null || !(OPTIONS.cosmetics.active() || OPTIONS.cute.active() || OPTIONS.ambience.active())) return;
@@ -172,10 +207,9 @@ public final class WorldDecorations {
         float partial = context.levelState().cameraRenderState.cameraEntityPartialTicks;
         boolean third = !client.options.getCameraType().isFirstPerson() || VibeFabric.CAMERA.flying();
         Vec3 player = client.player.getPosition(partial);
+        if (showHat(third)) hat(context, client, player, partial, now);
         Gizmos.addGizmo((out, opacity) -> {
-            if (EFFECTS.active("China Hat") && (third || !EFFECTS.hatOnlyThirdPerson.isEnabled()))
-                hat(out, client, player, partial, now);
-            if (third || !EFFECTS.trailOnlyThirdPerson.isEnabled()) drawTrail(out, now);
+            if (showTrail(third)) drawTrail(out, now);
             if (third || !EFFECTS.jumpOnlyThirdPerson.isEnabled())
                 for (Mark mark : jumps) jump(out, mark, now);
             var aura = VibeFabric.MODULES.combat.killAura;
@@ -216,22 +250,27 @@ public final class WorldDecorations {
     }
 
     private void drawTrail(GizmoPrimitives out, long now) {
-        if (trail.size() < 2) return;
         Mark previous = null;
         int index = 0;
         float width = EFFECTS.trailWidth.getFloat();
         Vec3 offset = new Vec3(width * .012, 0, width * .012);
+        boolean dots = EFFECTS.trailMode.is("Dots"), glow = EFFECTS.trailGlow.isEnabled();
+        Vec3[] points = glow ? new Vec3[trail.size()] : null;
+        int[] colors = glow ? new int[trail.size()] : null;
         for (Mark mark : trail) {
             float alpha = EFFECTS.trailFade.isEnabled() ? (index + 1f) / trail.size() : 1;
-            int color = color(index++ / (float)trail.size(), alpha, now);
-            if (EFFECTS.trailMode.is("Dots")) out.addPoint(mark.pos, color, Math.max(1, width));
-            else if (previous != null) {
-                out.addLine(previous.pos, mark.pos, color, Math.max(.5f, width));
-                if (EFFECTS.trailMode.is("Ribbon"))
-                    out.addQuad(previous.pos.subtract(offset), previous.pos.add(offset), mark.pos.add(offset), mark.pos.subtract(offset), color);
-            }
+            int color = color(index / (float)trail.size(), alpha, now);
+            if (glow) {
+                points[index] = mark.pos;
+                colors[index] = color;
+            } else if (dots) out.addPoint(mark.pos, color, Math.max(1, width));
+            else if (previous != null) out.addLine(previous.pos, mark.pos, color, Math.max(.5f, width));
+            if (previous != null && EFFECTS.trailMode.is("Ribbon"))
+                out.addQuad(previous.pos.subtract(offset), previous.pos.add(offset), mark.pos.add(offset), mark.pos.subtract(offset), color);
             previous = mark;
+            index++;
         }
+        if (glow) NanoGlow.path(points, colors, false, dots, Math.max(.5f, width));
     }
 
     private static void jump(GizmoPrimitives out, Mark mark, long now) {
@@ -275,7 +314,20 @@ public final class WorldDecorations {
         return center.add(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
     }
 
-    private static void hat(GizmoPrimitives out, Minecraft client, Vec3 player, float partial, long now) {
+    // Unlike debug quads, the cone must occlude the trail and block selection below it.
+    private static final RenderType HAT = RenderType.create("vibe_china_hat", RenderSetup.nonOitBuilder(
+            RenderPipeline.builder().withLocation(Identifier.fromNamespaceAndPath("vibe", "world/china_hat"))
+                    .withVertexShader("core/position_color").withFragmentShader("core/position_color")
+                    .withBindGroupLayout(BindGroupLayouts.PROJECTION).withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR).withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+                    .withCull(false).withDepthStencilState(DepthStencilState.DEFAULT)
+                    .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT)).build()).createRenderSetup());
+
+    private static void hatVertex(VertexConsumer out, PoseStack.Pose pose, Vec3 camera, Vec3 point, int tint) {
+        out.addVertex(pose, (float)(point.x - camera.x), (float)(point.y - camera.y), (float)(point.z - camera.z)).setColor(tint);
+    }
+
+    private static void hat(LevelSubmitContext context, Minecraft client, Vec3 player, float partial, long now) {
         float pitch = EFFECTS.followHeadPitch.isEnabled() ? client.player.getViewXRot(partial) : 0;
         float yaw = client.player.getViewYRot(partial);
         Vec3 front = Vec3.directionFromRotation(pitch, yaw), flat = Vec3.directionFromRotation(0, yaw);
@@ -287,16 +339,31 @@ public final class WorldDecorations {
         Vec3 rim = head.add(up.scale(9.1 / 16 * .9375)), peak = rim.add(up.scale(EFFECTS.hatHeight.getDouble() * .9375));
         double radius = EFFECTS.hatRadius.getDouble() * .9375;
         int detail = EFFECTS.hatSegments.getInt();
-        Vec3 previous = right.scale(radius);
-        for (int i = 1; i <= detail; i++) {
+        var points = new Vec3[detail];
+        var colors = new int[detail];
+        for (int i = 0; i < detail; i++) {
             double angle = i * Math.TAU / detail;
-            Vec3 next = right.scale(Math.cos(angle) * radius).add(front.scale(Math.sin(angle) * radius));
-            int shade = color(i / (float)detail, 1, now);
-            if (EFFECTS.hatFill.isEnabled()) out.addQuad(peak.add(previous.scale(.012)), rim.add(previous),
-                    rim.add(next), peak.add(next.scale(.012)), shade);
-            if (EFFECTS.hatOutline.isEnabled()) out.addLine(rim.add(previous), rim.add(next), shade, 1.4f);
-            previous = next;
+            points[i] = rim.add(right.scale(Math.cos(angle) * radius)).add(front.scale(Math.sin(angle) * radius));
+            colors[i] = color(i / (float)detail, 1, now);
         }
+        if (EFFECTS.hatFill.isEnabled()) {
+            Vec3 camera = context.levelState().cameraRenderState.pos;
+            context.submitNodeCollector().submitCustomGeometry(new PoseStack(), HAT, (pose, out) -> {
+                for (int i = 0; i < detail; i++) {
+                    int previous = (i + detail - 1) % detail;
+                    hatVertex(out, pose, camera, peak, colors[i]);
+                    hatVertex(out, pose, camera, points[i], colors[i]);
+                    hatVertex(out, pose, camera, points[previous], colors[previous]);
+                }
+            });
+        }
+        if (EFFECTS.hatGlow.isEnabled()) {
+            NanoGlow.path(points, colors, true, false, 1.4f);
+            NanoGlow.cone(points, colors, peak, context.levelState().cameraRenderState, 1.4f);
+        }
+        else if (EFFECTS.hatOutline.isEnabled()) Gizmos.addGizmo((out, opacity) -> {
+            for (int i = 0; i < detail; i++) out.addLine(points[(i + detail - 1) % detail], points[i], colors[i], 1.4f);
+        });
     }
 
     private static int color(float phase, float opacity, long now) {
@@ -310,7 +377,6 @@ public final class WorldDecorations {
     private void sky(LevelSubmitContext context, Minecraft client, long now) {
         if (!OPTIONS.ambience.active()) return;
         boolean night = context.levelState().skyRenderState.starBrightness > .12;
-        if (ATMOSPHERE.has(Ambience.FIREFLIES)) flies.submit(context, ATMOSPHERE.fireflies);
         var stars = ATMOSPHERE.stars;
         if (ATMOSPHERE.has(Ambience.STARS) && meteor != null && (night || !stars.nightOnly.isEnabled())) {
             float t = (now - meteor.time) * stars.speed.getFloat() / 1550f;

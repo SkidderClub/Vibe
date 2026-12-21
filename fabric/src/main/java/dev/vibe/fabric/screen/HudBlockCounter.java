@@ -100,17 +100,18 @@ final class HudBlockCounter {
         int barColor = HudPrimitives.alpha(warn ? textColor : settings.barColor.getArgb(), data.opacity);
         int empty = HudPrimitives.alpha(settings.barEmpty.getArgb(), data.opacity);
         String theme = element.theme();
-        float glow = settings.barGlow.isEnabled() && (theme.equals("Lavalamp") || theme.equals("LiquidGlass"))
+        float glow = settings.barGlow.isEnabled() && (data.circle || theme.equals("Lavalamp") || theme.equals("LiquidGlass"))
                 ? settings.barGlowStrength.getFloat() : 0;
         float thickness = settings.barThickness.getFloat();
         if (data.circle) {
             float cx = w - data.pad - settings.ringSize.getFloat() / 2, cy = h / 2f, radius = (settings.ringSize.getFloat() - thickness) / 2;
-            arc(graphics, cx, cy, radius, thickness, 1, empty);
-            if (glow > 0) arc(graphics, cx, cy, radius, thickness + 4, data.fill, HudPrimitives.alpha(barColor, .22f * glow));
-            arc(graphics, cx, cy, radius, thickness, data.fill, barColor);
+            LegacyMenuPaint.progressArc(graphics, cx, cy, radius, thickness, 1, false, empty);
+            if (glow > 0) LegacyMenuPaint.softArcGlow(graphics, cx, cy, radius, thickness, data.fill,
+                    Math.min(5, 2.5f + glow), HudPrimitives.alpha(barColor, .4f * glow));
+            LegacyMenuPaint.progressArc(graphics, cx, cy, radius, thickness, data.fill, false, barColor);
             if (settings.percentage.isEnabled()) {
                 int textWidth = client.font.width(data.percent);
-                float scale = Math.min(.75f, (settings.ringSize.getFloat() - 5) / textWidth);
+                float scale = Math.min(.75f, (radius * 2 - thickness - 2) / textWidth);
                 graphics.pose().pushMatrix().translate(cx - textWidth * scale / 2, cy - 4 * scale).scale(scale);
                 try { graphics.text(client.font, data.percent, 0, 0, HudPrimitives.alpha(textColor, data.opacity), false); }
                 finally { graphics.pose().popMatrix(); }
@@ -126,19 +127,6 @@ final class HudBlockCounter {
         if (settings.percentage.isEnabled())
             graphics.text(client.font, data.percent, w - data.pad - client.font.width(data.percent), textY,
                     HudPrimitives.alpha(textColor, data.opacity), settings.shadow.isEnabled());
-    }
-
-    private static void arc(GuiGraphicsExtractor graphics, float x, float y, float radius, float width, float part, int color) {
-        if (part <= 0) return;
-        int steps = Math.max(2, (int)Math.ceil(48 * part));
-        float px = x, py = y - radius;
-        for (int i = 1; i <= steps; i++) {
-            double angle = -Math.PI / 2 + Math.PI * 2 * part * i / steps;
-            float nx = x + (float)Math.cos(angle) * radius, ny = y + (float)Math.sin(angle) * radius;
-            HudPrimitives.line(graphics, px, py, nx, ny, width, color);
-            px = nx;
-            py = ny;
-        }
     }
 
     private record Frame(String text, String percent, int count, int pad, int icon, float fill,

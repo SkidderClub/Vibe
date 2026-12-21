@@ -10,11 +10,16 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -25,6 +30,7 @@ import java.util.concurrent.Executors;
 public final class OnlineConfigService implements AutoCloseable {
     public static final String REPOSITORY = "https://github.com/SkidderClub/VibeConfig";
     private static final String TREE = "https://api.github.com/repos/SkidderClub/VibeConfig/git/trees/main?recursive=1";
+    private static final String COMMITS = "https://api.github.com/repos/SkidderClub/VibeConfig/commits";
     private static final int MAX_BYTES = 4 * 1024 * 1024;
     private static final long CACHE_MILLIS = 60_000;
     interface Transport { String get(String url) throws IOException; }
@@ -35,6 +41,8 @@ public final class OnlineConfigService implements AutoCloseable {
     private volatile List<Entry> entries = Collections.emptyList();
     private long refreshedAt;
     private CompletableFuture<List<Entry>> pending;
+    // Accessed only by the catalogue worker, keyed by the exact repository revision and path.
+    private final Map<String, LocalDate> uploadDates = new HashMap<>();
 
     public OnlineConfigService() { this(OnlineConfigService::download); }
     OnlineConfigService(Transport transport) { this.transport = transport; }
@@ -67,6 +75,37 @@ public final class OnlineConfigService implements AutoCloseable {
         }, worker);
     }
 
+    public CompletableFuture<List<DatedEntry>> refreshWithDates(boolean force) {
+        return refresh(force).thenApplyAsync(catalogue -> {
+            uploadDates.keySet().retainAll(catalogue.stream().map(entry -> entry.dateUrl).toList());
+            List<DatedEntry> dated = new ArrayList<>();
+            boolean rateLimited = false;
+            for (Entry entry : catalogue) {
+                LocalDate date = uploadDates.get(entry.dateUrl);
+                if (date == null && !rateLimited) {
+                    try {
+                        date = parseUploadDate(transport.get(entry.dateUrl));
+                        if (date != null) uploadDates.put(entry.dateUrl, date);
+                    } catch (IOException unavailable) {
+                        rateLimited = errorMessage(unavailable).contains("rate limit");
+                    }
+                }
+                dated.add(new DatedEntry(entry.name, date));
+            }
+            return List.copyOf(dated);
+        }, worker);
+    }
+
+    private static LocalDate parseUploadDate(String response) throws IOException {
+        try {
+            var commits = JsonParser.parseString(response).getAsJsonArray();
+            if (commits.isEmpty()) return null;
+            String timestamp = commits.get(0).getAsJsonObject().getAsJsonObject("commit")
+                    .getAsJsonObject("committer").get("date").getAsString();
+            return Instant.parse(timestamp).atOffset(ZoneOffset.UTC).toLocalDate();
+        } catch (RuntimeException error) { throw new IOException("GitHub returned an invalid upload date.", error); }
+    }
+
     static List<Entry> parseCatalogue(String text) throws IOException {
         try {
             JsonObject root = new JsonParser().parse(text).getAsJsonObject();
@@ -92,7 +131,8 @@ public final class OnlineConfigService implements AutoCloseable {
                     if (encoded.length() > 0) encoded.append('/');
                     encoded.append(URLEncoder.encode(segment, "UTF-8").replace("+", "%20"));
                 }
-                result.add(new Entry(name, "https://raw.githubusercontent.com/SkidderClub/VibeConfig/" + revision + "/" + encoded));
+                String dateUrl = COMMITS + "?sha=" + revision + "&path=" + URLEncoder.encode(path, StandardCharsets.UTF_8) + "&per_page=1";
+                result.add(new Entry(name, "https://raw.githubusercontent.com/SkidderClub/VibeConfig/" + revision + "/" + encoded, dateUrl));
             }
             result.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
             return Collections.unmodifiableList(result);
@@ -148,8 +188,11 @@ public final class OnlineConfigService implements AutoCloseable {
     @Override public void close() { worker.shutdownNow(); }
 
     public static final class Entry {
-        private final String name, downloadUrl;
-        Entry(String name, String downloadUrl) { this.name = name; this.downloadUrl = downloadUrl; }
+        private final String name, downloadUrl, dateUrl;
+        Entry(String name, String downloadUrl, String dateUrl) { this.name = name; this.downloadUrl = downloadUrl; this.dateUrl = dateUrl; }
         public String getName() { return name; }
     }
+
+    /** Date of the latest repository commit affecting the uploaded config, in UTC. */
+    public record DatedEntry(String name, LocalDate uploadedAt) {}
 }

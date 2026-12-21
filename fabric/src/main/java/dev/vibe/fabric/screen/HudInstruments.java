@@ -23,6 +23,9 @@ final class HudInstruments {
 
     private final HudProgress progress = new HudProgress();
     final HudLayout.Element bar = progress.element;
+
+    boolean progressOnChest(Minecraft client) { return progress.onChestScreen(client); }
+    void measureProgress(Minecraft client) { progress.measure(client, false); }
     final HudLayout.Element candle = new HudLayout.Element("Candle", 12, 190, 60, 88, false,
             "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Transparent");
     final HudLayout.Element bindList = new HudLayout.Element("Keybind List", 12, 290, 210, 45, false,
