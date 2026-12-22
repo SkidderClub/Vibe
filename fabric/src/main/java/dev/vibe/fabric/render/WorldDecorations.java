@@ -172,7 +172,8 @@ public final class WorldDecorations {
     public boolean hasGlow() {
         if (!OPTIONS.cosmetics.active()) return false;
         boolean third = !Minecraft.getInstance().options.getCameraType().isFirstPerson() || VibeFabric.CAMERA.flying();
-        return EFFECTS.hatGlow.isEnabled() && showHat(third) || EFFECTS.trailGlow.isEnabled() && showTrail(third);
+        return EFFECTS.hatGlow.isEnabled() && showHat(third) || EFFECTS.trailGlow.isEnabled() && showTrail(third)
+                || EFFECTS.jumpGlow.isEnabled() && showJumps(third);
     }
 
     public boolean hasFireflies() {
@@ -190,6 +191,10 @@ public final class WorldDecorations {
 
     private boolean showTrail(boolean third) {
         return EFFECTS.active("Trail") && (third || !EFFECTS.trailOnlyThirdPerson.isEnabled()) && trail.size() >= 2;
+    }
+
+    private boolean showJumps(boolean third) {
+        return EFFECTS.active("Jump Circle") && (third || !EFFECTS.jumpOnlyThirdPerson.isEnabled()) && !jumps.isEmpty();
     }
 
     public void submit(LevelSubmitContext context) {
@@ -210,8 +215,7 @@ public final class WorldDecorations {
         if (showHat(third)) hat(context, client, player, partial, now);
         Gizmos.addGizmo((out, opacity) -> {
             if (showTrail(third)) drawTrail(out, now);
-            if (third || !EFFECTS.jumpOnlyThirdPerson.isEnabled())
-                for (Mark mark : jumps) jump(out, mark, now);
+            if (showJumps(third)) for (Mark mark : jumps) jump(out, mark, now);
             var aura = VibeFabric.MODULES.combat.killAura;
             if (EFFECTS.active("Killaura Circle") && aura.module.active() && (third || !EFFECTS.auraOnlyThirdPerson.isEnabled())) {
                 double radius = client.player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ENTITY_INTERACTION_RANGE)
@@ -284,8 +288,7 @@ public final class WorldDecorations {
         double rise = mode.equals("Pulse") || spiral ? smooth * .38 : 0;
         Vec3 center = mark.pos.add(0, rise, 0);
         int detail = EFFECTS.jumpDetail.getInt();
-        var points = new Vec3[detail + 2];
-        points[0] = center;
+        var points = new Vec3[detail + 1];
         for (int i = 0; i <= detail; i++) {
             double angle = Math.TAU * i / detail;
             double r = switch (mode) {
@@ -294,19 +297,36 @@ public final class WorldDecorations {
                 case "Spiral" -> radius * i / detail;
                 default -> radius;
             };
-            points[i + 1] = polar(center, r, angle + (spiral ? rise * 7 : 0));
-            if (i > 0) out.addLine(points[i], points[i + 1], color(i / (float)detail, alpha, now), EFFECTS.jumpLineWidth.getFloat());
+            points[i] = polar(center, r, angle + (spiral ? rise * 7 : 0));
         }
-        if (EFFECTS.jumpFill.isEnabled() && !spiral && !mode.equals("Star"))
-            out.addTriangleFan(points, color(.25f, alpha * .17f, now));
+        jumpPath(out, points, detail, alpha, now);
+        if (EFFECTS.jumpFill.isEnabled() && !spiral && !mode.equals("Star")) {
+            var fan = new Vec3[points.length + 1];
+            fan[0] = center;
+            System.arraycopy(points, 0, fan, 1, points.length);
+            out.addTriangleFan(fan, color(.25f, alpha * .17f, now));
+        }
         if (mode.equals("Flower")) for (int petal = 0; petal < 4; petal++) {
-            Vec3 previous = center;
+            var curve = new Vec3[detail / 2 + 1];
+            curve[0] = center;
             for (int i = 1; i <= detail / 2; i++) {
                 double angle = Math.TAU * i / detail;
-                Vec3 next = polar(center, radius * Math.sin(angle), angle + petal * Math.PI / 2);
-                out.addLine(previous, next, color(i / (float)detail, alpha, now), EFFECTS.jumpLineWidth.getFloat());
-                previous = next;
+                curve[i] = polar(center, radius * Math.sin(angle), angle + petal * Math.PI / 2);
             }
+            jumpPath(out, curve, detail, alpha, now);
+        }
+    }
+
+    private static void jumpPath(GizmoPrimitives out, Vec3[] points, int detail, float alpha, long now) {
+        float width = EFFECTS.jumpLineWidth.getFloat();
+        if (EFFECTS.jumpGlow.isEnabled()) {
+            var colors = new int[points.length];
+            for (int i = 0; i < points.length; i++) colors[i] = color(i / (float)detail, alpha, now);
+            // Closed shapes already repeat their first point. Keep the spiral open.
+            NanoGlow.path(points, colors, false, false, width);
+        } else {
+            for (int i = 1; i < points.length; i++)
+                out.addLine(points[i - 1], points[i], color(i / (float)detail, alpha, now), width);
         }
     }
 

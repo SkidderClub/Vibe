@@ -54,6 +54,7 @@ public final class CosmeticSettings extends VisualSettings {
             () -> active("Jump Circle")));
     public final BooleanSetting jumpFill = addSetting(new BooleanSetting("Jump Fill", true, () -> active("Jump Circle")));
     public final BooleanSetting jumpFade = addSetting(new BooleanSetting("Jump Fade", true, () -> active("Jump Circle")));
+    public final BooleanSetting jumpGlow = addSetting(new BooleanSetting("Jump Glow", false, () -> active("Jump Circle")));
     public final BooleanSetting auraOnlyThirdPerson = addSetting(new BooleanSetting("Killaura Circle Only Third Person", true,
             () -> active("Killaura Circle")));
     public final NumberSetting auraHeight = addSetting(new NumberSetting("Killaura Circle Height", 0.03D, -1.0D, 2.0D, 0.01D,

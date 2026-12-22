@@ -93,7 +93,7 @@ final class WorldGlowSmoke {
             throw new AssertionError("Break circle did not grow with the dynamic crosshair: " + stationaryRadius + " -> " + movingRadius);
     }
 
-    private static void assertChanged(Path before, Path after, IntPredicate glow) {
+    static void assertChanged(Path before, Path after, IntPredicate glow) {
         BufferedImage previous = read(before), current = read(after);
         int changed = 0;
         for (int y = current.getHeight() / 4; y < current.getHeight() * 3 / 4; y++) {

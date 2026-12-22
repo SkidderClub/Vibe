@@ -37,11 +37,15 @@ public class NanoEspTest {
         assertFalse(effects.hatGlow.isEnabled());
         assertFalse(effects.trailGlow.isEnabled());
         assertFalse(effects.trailGlow.isVisible());
-        effects.effects.setValue(Set.of("China Hat", "Trail"));
+        assertFalse(effects.jumpGlow.isVisible());
+        effects.effects.setValue(Set.of("China Hat", "Trail", "Jump Circle"));
         effects.hatGlow.setEnabled(true);
         assertTrue(effects.trailGlow.isVisible());
         assertFalse(effects.trailGlow.isEnabled());
         effects.trailGlow.setEnabled(true);
+        assertTrue(effects.jumpGlow.isVisible());
+        assertFalse(effects.jumpGlow.isEnabled());
+        effects.jumpGlow.setEnabled(true);
         settings.save(modules);
         var restored = new Modules();
         settings.load(restored);
@@ -53,6 +57,8 @@ public class NanoEspTest {
         assertEquals(.65, saved.torusGlowStrength.getDouble(), .0001);
         assertTrue(restored.visuals.effects.hatGlow.isEnabled());
         assertTrue(restored.visuals.effects.trailGlow.isEnabled());
+        assertTrue(restored.visuals.effects.jumpGlow.isVisible());
+        assertTrue(restored.visuals.effects.jumpGlow.isEnabled());
     }
 
     @Test public void independentFromChamsArmorAndOtherShaders() {

@@ -112,7 +112,54 @@ public final class ForegroundEffectsSmoke {
             });
             context.waitTicks(12);
             context.takeScreenshot("china-hat-and-block-counter");
+            verifyJumpGlow(context);
         }
+    }
+
+    private static void verifyJumpGlow(ClientGameTestContext context) {
+        var effects = VibeFabric.MODULES.visuals.effects;
+        context.runOnClient(c -> {
+            var hud = new Properties();
+            hud.setProperty("hud.block_counter.shown", "Off");
+            VibeFabric.HUD.load(hud);
+            c.level.getEntity(264000).discard();
+            c.player.setXRot(47);
+            effects.effects.setValue(Set.of("Jump Circle"));
+            effects.jumpMode.setValue("Ring");
+            effects.jumpDuration.setValue(4000d);
+            effects.jumpDetail.setValue(192d);
+            effects.jumpRadius.setValue(1.7);
+            effects.jumpFade.setEnabled(false);
+            effects.primaryColor.setValue(0xff00f6ff);
+            effects.secondaryColor.setValue(0xff3865ff);
+            c.options.keyJump.setDown(true);
+        });
+        context.waitFor(c -> !c.player.onGround(), 30);
+        context.runOnClient(c -> c.options.keyJump.setDown(false));
+        context.waitFor(c -> c.player.onGround(), 40);
+        context.waitTicks(4);
+        var plain = context.takeScreenshot("jump-circle-plain");
+        context.runOnClient(c -> {
+            if (VibeFabric.DECORATIONS.hasGlow()) throw new AssertionError("Jump glow enabled by another effect");
+            effects.jumpGlow.setEnabled(true);
+        });
+        for (String mode : effects.jumpMode.getModes()) {
+            context.runOnClient(c -> effects.jumpMode.setValue(mode));
+            context.waitTicks(3);
+            var frame = context.takeScreenshot("jump-circle-nano-" + mode);
+            assertColor(frame, rgb -> (rgb >> 16 & 255) > 95 && (rgb >> 16 & 255) < 190
+                    && (rgb >> 8 & 255) > 190 && (rgb & 255) > 215, "jump glow " + mode);
+            if (mode.equals("Ring")) WorldGlowSmoke.assertChanged(plain, frame,
+                    rgb -> (rgb >> 16 & 255) < 100 && (rgb >> 8 & 255) > 130 && (rgb & 255) > 170);
+        }
+        context.runOnClient(c -> {
+            c.options.setCameraType(CameraType.FIRST_PERSON);
+            if (VibeFabric.DECORATIONS.hasGlow()) throw new AssertionError("Third-person jump glow leaked");
+            effects.jumpOnlyThirdPerson.setEnabled(false);
+            if (!VibeFabric.DECORATIONS.hasGlow()) throw new AssertionError("First-person jump glow missing");
+            effects.jumpDuration.setValue(250d);
+        });
+        context.waitFor(c -> !VibeFabric.DECORATIONS.hasGlow(), 20);
     }
 
     private static void assertColor(Path path, IntPredicate matches, String label) {
