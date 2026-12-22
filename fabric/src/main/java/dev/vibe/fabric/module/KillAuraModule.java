@@ -52,6 +52,7 @@ public final class KillAuraModule {
     public final Option clickingRange = Option.decimal("Clicking Range", 3.0, 2.5, 7.0, 0.1);
     public final Option clickingMode = Option.choice("Clicking Mode", "Normal", "Normal", "Drag Clicking", "Butterfly", "Cooldown");
     public final Option cooldown = Option.range("Cooldown Min/Max", 1, 1, .6, 1.2, .01).when(this::cooldownMode);
+    public final Option critical = Option.choice("Wait For Critical", "Smart", "Smart", "None", "Always").when(this::cooldownMode);
     public final Option cooldownFirstHit = Option.toggle("Force First Hit In Cooldown Mode", false).when(this::cooldownMode);
     public final Option normalCps = Option.range("Normal CPS", 8.0, 12.0, 1.0, 20.0, 0.1)
             .when(() -> clickingMode.value().equals("Normal"));
@@ -73,7 +74,7 @@ public final class KillAuraModule {
             "Automatically aims and clicks using CPS or attack cooldown timing.", false,
             reach, targetAmount, autoblock, onlyRightClick, blockingRange, yawAimpoint, pitchAimpoint,
             rotationMode, lockView, rotationSpeed, rotationAcceleration, clickingRange, clickingMode,
-            normalCps, dragCps, dragDuration, dragPause, butterflyCps, cooldown, cooldownFirstHit, notBlockBreaking,
+            normalCps, dragCps, dragDuration, dragPause, butterflyCps, cooldown, critical, cooldownFirstHit, notBlockBreaking,
             aimThroughWalls, piercing, targetMode, maxAngle);
 
     private final Random random = new Random();
@@ -89,6 +90,8 @@ public final class KillAuraModule {
     private int rewoundSlot = -1;
     private LivingEntity cooldownTarget;
     private double cooldownThreshold = Double.NaN;
+    private LocalPlayer lastAttacker;
+    private int lastAttackTick = Integer.MIN_VALUE;
 
     public LivingEntity target() { return target; }
     public boolean blocking() { return blocking; }
@@ -158,6 +161,19 @@ public final class KillAuraModule {
         boolean legacy = ViaFabricProtocols.isLegacyJavaConnection(p.connection.getConnection());
         boolean rewoundBlock = legacy && autoblock.value().equals("Rewound");
         InteractionHand guardHand = blockHand(p, legacy);
+        // The user's held shield takes priority. Let ordinary item use handle its start and release.
+        // In particular, never clear the physical right-click or issue an attack during a manual block.
+        boolean manualShield = !legacy && guardHand != null && (GuiMove.isPhysicallyDown(client.options.keyUse)
+                || !useInputOwned && client.options.keyUse.isDown());
+        if (manualShield) {
+            if (blockPlayer == p && !rewoundOwned) {
+                blockPlayer = null;
+                blockStack = null;
+                useInputOwned = false;
+            }
+            blocking = p.isUsingItem() && p.getUseItem().is(Items.SHIELD);
+            return;
+        }
         blocking = playing && !autoblock.value().equals("None") && dist <= blockingRange.decimal()
                 && guardHand != null && (!onlyRightClick.on() || GuiMove.isPhysicallyDown(client.options.keyUse));
         boolean realBlock = blocking && !autoblock.value().equals("Fake");
@@ -167,7 +183,7 @@ public final class KillAuraModule {
             releaseBlock(true);
         if (!rewoundBlock && blockPlayer == p && p.isUsingItem()) {
             boolean clickDue = dist <= clickDist && (cooldownMode()
-                    ? CombatSupport.attackChargeReady(p, Double.isNaN(cooldownThreshold) ? cooldown.lower() : cooldownThreshold)
+                    ? cooldownReady(client, p)
                     : scheduler.isDue(now));
             if (clickDue && !VibeFabric.MODULES.targets.waitForShield(target)
                     && !VibeFabric.MODULES.combat.shieldBreaker.busy()
@@ -176,7 +192,8 @@ public final class KillAuraModule {
         }
 
         if (!cooldownMode()) resetCooldown();
-        if (playing && dist <= clickDist && !VibeFabric.MODULES.combat.shieldBreaker.busy()) {
+        if (playing && dist <= clickDist && (rewoundBlock || !p.isUsingItem())
+                && !VibeFabric.MODULES.combat.shieldBreaker.busy()) {
             Option cpsRange = switch (clickingMode.value()) {
                 case "Drag Clicking" -> dragCps;
                 case "Butterfly" -> butterflyCps;
@@ -200,6 +217,7 @@ public final class KillAuraModule {
                         }
                         if ((!rewoundBlock && p.isUsingItem()) || p.isHandsBusy() || p.cannotAttackWithItem(p.getMainHandItem(), 0)) continue;
                         client.gameMode.attack(p, candidate);
+                        markAttack(p);
                         finishClick(p);
                         if (rewoundBlock && blocking) sendRewoundBlock(p);
                         swung = true;
@@ -224,7 +242,7 @@ public final class KillAuraModule {
         } else if (realBlock && rewoundBlock) {
             client.options.keyUse.setDown(true);
             useInputOwned = true;
-        } else if (realBlock && !rewoundBlock && !p.isUsingItem()) {
+        } else if (realBlock && !rewoundBlock && !p.isUsingItem() && !attackedThisTick(p)) {
             client.options.keyUse.setDown(true);
             useInputOwned = true;
             client.gameMode.useItem(p, guardHand);
@@ -293,6 +311,24 @@ public final class KillAuraModule {
         cooldownTarget = null;
     }
 
+    private boolean cooldownReady(Minecraft client, LocalPlayer player) {
+        if (Double.isNaN(cooldownThreshold))
+            cooldownThreshold = cooldown.lower() + random.nextDouble() * (cooldown.upper() - cooldown.lower());
+        boolean first = target != cooldownTarget && cooldownFirstHit.on();
+        if (!CombatSupport.attackChargeReady(player, cooldownThreshold) && !first) return false;
+        double charge = player.getAttackStrengthScale(.5f);
+        return !ClickerCriticals.waiting(client, critical.value(), charge, 0);
+    }
+
+    private boolean attackedThisTick(LocalPlayer player) {
+        return lastAttacker == player && lastAttackTick == player.tickCount;
+    }
+
+    private void markAttack(LocalPlayer player) {
+        lastAttacker = player;
+        lastAttackTick = player.tickCount;
+    }
+
     private void clickNative(Minecraft client, LocalPlayer player, long now, Option cpsRange, double attackReach) {
         boolean restoreView = !lockView.on();
         float yaw = player.getYRot(), pitch = player.getXRot();
@@ -319,11 +355,8 @@ public final class KillAuraModule {
                 return;
             }
             if (cooldownMode()) {
-                if (Double.isNaN(cooldownThreshold))
-                    cooldownThreshold = cooldown.lower() + random.nextDouble() * (cooldown.upper() - cooldown.lower());
-                boolean entered = target != cooldownTarget;
+                if (attackedThisTick(player) || !cooldownReady(client, player)) return;
                 cooldownTarget = target;
-                if (!CombatSupport.attackChargeReady(player, cooldownThreshold) && !(entered && cooldownFirstHit.on())) return;
                 cooldownThreshold = Double.NaN;
             } else if (scheduler.poll(now, clickingMode.value(), cpsRange.lower(), cpsRange.upper(),
                     dragDuration.lower(), dragDuration.upper(), dragPause.lower(), dragPause.upper()) == 0) return;
@@ -332,6 +365,7 @@ public final class KillAuraModule {
                 client.gameMode.attack(player, target);
                 finishClick(player);
             }
+            markAttack(player);
             if (rewoundOwned) sendRewoundBlock(player);
             ClickStats.recordLeft();
         } finally {

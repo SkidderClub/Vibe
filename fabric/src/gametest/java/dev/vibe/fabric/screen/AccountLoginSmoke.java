@@ -38,6 +38,16 @@ public final class AccountLoginSmoke {
 
     public static void verify(ClientGameTestContext context) {
         context.runOnClient(c -> c.gui.setScreen(new AccountsScreen(c.gui.screen())));
+        verifySkycon(context, "compact");
+        context.runOnClient(c -> {
+            c.getWindow().setWindowed(1760, 960);
+            c.options.guiScale().set(2);
+            c.resizeGui();
+        });
+        context.waitFor(c -> c.getWindow().getWidth() >= 1600, 100);
+        settle();
+        context.takeScreenshot("vibe-accounts-skycon-wide");
+        verifySkycon(context, "wide");
         click(context, "Cookie folder");
         context.waitTicks(5);
         click(context, "Back");
@@ -62,6 +72,44 @@ public final class AccountLoginSmoke {
         click(context, "Back");
         click(context, "Back");
         context.waitForScreen(VibeHome.class);
+    }
+
+    private static void verifySkycon(ClientGameTestContext context, String size) {
+        click(context, "Skycon Gen");
+        context.waitForScreen(SkyconGenScreen.class);
+        context.runOnClient(c -> {
+            var screen = (SkyconGenScreen)c.gui.screen();
+            var widgets = screen.children().stream().filter(net.minecraft.client.gui.components.AbstractWidget.class::isInstance)
+                    .map(net.minecraft.client.gui.components.AbstractWidget.class::cast).toList();
+            for (var widget : widgets) {
+                if (widget.getX() < 0 || widget.getY() < 0 || widget.getRight() > screen.width || widget.getBottom() > screen.height)
+                    throw new AssertionError("Skycon control outside the window");
+            }
+            var input = widgets.stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                    .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
+            input.setValue("sk_live_synthetic_preview_key");
+            var button = widgets.stream().filter(net.minecraft.client.gui.components.AbstractButton.class::isInstance)
+                    .map(net.minecraft.client.gui.components.AbstractButton.class::cast)
+                    .filter(b -> b.getMessage().getString().equals("Cookie")).findFirst().orElseThrow();
+            button.mouseClicked(new MouseButtonEvent(button.getX() + 2, button.getY() + 2, new MouseButtonInfo(1, 0)), false);
+            var hypixel = screen.children().stream().filter(net.minecraft.client.gui.components.AbstractButton.class::isInstance)
+                    .map(net.minecraft.client.gui.components.AbstractButton.class::cast)
+                    .filter(b -> b.getMessage().getString().equals("Hypixel")).findFirst().orElseThrow();
+            hypixel.mouseClicked(new MouseButtonEvent(hypixel.getX() + 2, hypixel.getY() + 2, new MouseButtonInfo(1, 0)), false);
+        });
+        context.waitTicks(4);
+        settle();
+        context.takeScreenshot("vibe-skycon-cookie-" + size);
+        context.runOnClient(c -> c.gui.screen().onClose());
+        context.waitForScreen(AccountsScreen.class);
+    }
+
+    private static void settle() {
+        try { Thread.sleep(350); }
+        catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(interrupted);
+        }
     }
 
     private static String jwt(long expiry) {

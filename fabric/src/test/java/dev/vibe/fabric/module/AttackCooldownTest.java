@@ -13,12 +13,14 @@ public class AttackCooldownTest {
         assertTrue(clock.ready(2_200, 10, 12.5, 1));
     }
 
-    @Test public void resetInvalidatesExistingChargeAndLowThresholdsCannotBypassIt() {
+    @Test public void resetInvalidatesExistingChargeAndPartialChargeHasAMinimum() {
         var clock = new AttackCooldown();
         assertTrue(clock.ready(2_000, 20, 12.5, 1));
         clock.reset(2_000);
+        assertFalse(clock.ready(2_400, 20, 12.5, .75));
+        assertTrue(clock.ready(2_450, 20, 12.5, .75));
         assertFalse(clock.ready(2_400, 20, 12.5, .6));
-        assertTrue(clock.ready(2_600, 20, 12.5, .6));
+        assertEquals(50, clock.millisUntilReady(2_400, 20, 12.5, .75), .01);
         assertFalse(clock.ready(2_600, 20, 12.5, 1.2));
     }
 }

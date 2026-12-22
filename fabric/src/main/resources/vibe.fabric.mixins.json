@@ -141,6 +141,7 @@
     "LocalMovementAccess",
     "DisablerMixin$Common",
     "DisablerMixin$Game",
+    "ClientBrandMixin",
     "MoveFixJumpMixin",
     "MoveFixTravelMixin",
     "MainMixin",

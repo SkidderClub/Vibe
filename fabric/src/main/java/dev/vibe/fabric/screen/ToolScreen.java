@@ -80,12 +80,13 @@ public abstract class ToolScreen extends Screen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
         Glass.panel(graphics, THEME, x, y, w, h);
-        LegacyMenuFont.TITLE.draw(graphics, getTitle().getString(), x + 12, y + 9, Glass.TEXT);
+        titleFont().draw(graphics, getTitle().getString(), x + 12, y + 9, Glass.TEXT);
         decorate(graphics);
         super.extractRenderState(graphics);
     }
 
     protected void decorate(GuiGraphicsExtractor graphics) { }
+    protected LegacyMenuFont titleFont() { return LegacyMenuFont.TITLE; }
     @Override public void onClose() { minecraft.gui.setScreen(parent); }
     @Override public boolean isPauseScreen() { return false; }
 

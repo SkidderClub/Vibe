@@ -79,6 +79,9 @@ public final class GrimModuleSmoke {
             }
             if (selectedModules.contains("LeftClicker"))
                 for (String mode : List.of("CPS", "Cooldown Basic", "Cooldown Advanced")) attack("LeftClicker", mode, "Silent");
+            if (selectedModules.contains("Killaura Shield")) {
+                for (String block : List.of("None", "Vanilla")) manualShield(block);
+            }
             for (String correction : List.of("Silent", "Strict")) {
                 if (selectedModules.contains("Killaura"))
                     for (String mode : List.of("Cooldown", "Normal")) attack("Killaura", mode, correction);
@@ -487,6 +490,60 @@ public final class GrimModuleSmoke {
         context.waitTicks(35);
         double end = health();
         result(label + " wall", end == shielded, "occluded health " + shielded + " -> " + end);
+        context.runOnClient(GrimModuleSmoke::reset);
+    }
+
+    private void manualShield(String autoblock) {
+        String label = "Killaura manual shield " + autoblock;
+        prepare(label, 40.5, 101, 40.5, 0);
+        command("item replace entity " + user + " hotbar.0 with iron_sword");
+        command("item replace entity " + user + " weapon.offhand with shield");
+        command("summon pig 40.5 101 42.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:[\"vibe_target\"]}");
+        command("attribute @e[tag=vibe_target,limit=1] minecraft:max_health base set 1024");
+        command("attribute @e[tag=vibe_target,limit=1] minecraft:knockback_resistance base set 1");
+        command("data merge entity @e[tag=vibe_target,limit=1] {Health:1024f}");
+        context.waitFor(c -> c.player.getOffhandItem().is(Items.SHIELD)
+                && c.player.getMainHandItem().is(Items.IRON_SWORD), 120);
+        context.runOnClient(c -> {
+            var m = VibeFabric.MODULES;
+            m.targets.animals.set("On");
+            m.correction.set("Off");
+            var aura = m.combat.killAura;
+            aura.autoblock.set(autoblock);
+            aura.onlyRightClick.set("Off");
+            aura.lockView.set("On");
+            aura.reach.set("0;0");
+            aura.clickingRange.set("3");
+            aura.cooldown.set("1;1");
+            aura.clickingMode.set("Cooldown");
+            aura.critical.set("Smart");
+            c.mouseHandler.onButton(c.getWindow().handle(), new net.minecraft.client.input.MouseButtonInfo(
+                    com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT, 0), com.mojang.blaze3d.platform.InputConstants.PRESS);
+        });
+        context.waitFor(c -> c.player.isUsingItem() && c.player.getUseItem().is(Items.SHIELD), 100);
+        double before = health();
+        context.runOnClient(c -> VibeFabric.MODULES.combat.killAura.module.enabled().set("On"));
+        context.waitTicks(45);
+        double blockedHealth = health();
+        boolean held = context.computeOnClient(c -> c.player.isUsingItem() && c.player.getUseItem().is(Items.SHIELD)
+                && c.options.keyUse.isDown());
+        result(label + " held", blockedHealth == before && held, "health " + before + " -> " + blockedHealth + ", shield held " + held);
+        context.runOnClient(c -> c.mouseHandler.onButton(c.getWindow().handle(), new net.minecraft.client.input.MouseButtonInfo(
+                com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT, 0), com.mojang.blaze3d.platform.InputConstants.RELEASE));
+        context.waitTicks(65);
+        double releasedHealth = health();
+        result(label + " released", releasedHealth < blockedHealth, "health " + blockedHealth + " -> " + releasedHealth);
+        if (autoblock.equals("None")) {
+            context.runOnClient(c -> VibeFabric.MODULES.combat.killAura.critical.set("Always"));
+            context.waitTicks(35);
+            double grounded = health();
+            result(label + " Always grounded", grounded == releasedHealth, "health " + releasedHealth + " -> " + grounded);
+            context.runOnClient(c -> c.options.keyJump.setDown(true));
+            context.waitTicks(45);
+            context.runOnClient(c -> c.options.keyJump.setDown(false));
+            double jumping = health();
+            result(label + " Always jumping", jumping < grounded, "health " + grounded + " -> " + jumping);
+        }
         context.runOnClient(GrimModuleSmoke::reset);
     }
 

@@ -43,6 +43,13 @@ public final class MicrosoftLogin {
         }
     }
 
+    public Result fromCookieText(String text, Consumer<String> progress) throws IOException {
+        checkCancelled();
+        try (MicrosoftCookies cookies = MicrosoftCookies.parse(text, System.currentTimeMillis() / 1000)) {
+            return fromCookies(cookies, progress);
+        }
+    }
+
     Result fromCookies(MicrosoftCookies cookies, Consumer<String> progress) throws IOException {
         checkCancelled();
         progress.accept("Signing in with Microsoft session cookies...");

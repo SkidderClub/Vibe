@@ -147,6 +147,21 @@ public final class OutfitRenderer implements AvatarLayer, PlayerSkinProvider {
                                     .setLight(light).setNormal(matrix, normal.x, normal.y, normal.z);
                     }
                 });
+                // CustomGeometry does not automatically inherit the avatar's outline pass.
+                // Submit its textured silhouette to the same outline target as the body.
+                int outline = state.outlineColor;
+                if (!(state instanceof Preview) && outline != 0) {
+                    submits.submitCustomGeometry(pose, RenderTypes.outline(id), (matrix, out) -> {
+                        for (int face = 0; face < vertices.length; face += 20) {
+                            for (int vertex = 0; vertex < 4; vertex++) {
+                                // The negative X scale reverses the winding of mirrored attachments.
+                                int i = face + (mirror ? 3 - vertex : vertex) * 5;
+                                out.addVertex(matrix, vertices[i], vertices[i + 1], vertices[i + 2])
+                                        .setColor(outline).setUv(vertices[i + 3], vertices[i + 4]);
+                            }
+                        }
+                    });
+                }
             } finally { pose.popPose(); }
         }
     }

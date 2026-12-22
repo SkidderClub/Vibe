@@ -185,7 +185,7 @@ public final class Modules {
             movement.speed.module, movement.fly.module, visuals.freecam, movement.longJump.module, movement.noFall.module,
             client.blur, waifu.module, meme.dab, meme.wheel, nes.module, boardGames.chess, boardGames.ticTacToe, boardGames.fourWins,
             client.statistics, client.flagDetector, guiParticles.module, client.debug, debugInfo.module, language, discord.module,
-            client.qol, client.shopSaver, client.joinClaim,
+            client.qol, client.clientBrand.module, client.shopSaver, client.joinClaim,
             movement.antiAim.module, noRotateSet, client.rawMouseInput, noJumpDelay, movement.eagle.module, world.fastPlace,
             world.scaffoldAndBlockIn.scaffold, world.scaffoldAndBlockIn.blockIn, world.bed.bedDefender,
             world.inventory.inventoryManager, combat.buffAndPicken.autoBuff, world.autoRespawn,

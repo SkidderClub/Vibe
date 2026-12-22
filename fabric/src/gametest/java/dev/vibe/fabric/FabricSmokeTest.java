@@ -49,6 +49,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         context.waitForScreen(VibeHome.class);
         context.waitTicks(6);
         context.takeScreenshot("vibe-home");
+        if (Boolean.getBoolean("vibe.clientBrandSmoke")) {
+            dev.vibe.fabric.module.ClientBrandSmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.foregroundEffectsSmoke")) {
             dev.vibe.fabric.screen.ForegroundEffectsSmoke.verify(context);
             if (!Boolean.getBoolean("vibe.onlineConfigChatSmoke")) return;
@@ -75,6 +79,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         }
         if (Boolean.getBoolean("vibe.nanoEspSmoke")) {
             nanoEsp(context);
+            if (Boolean.getBoolean("vibe.tokenLoginSmoke")) {
+                context.runOnClient(c -> c.gui.setScreen(new VibeHome()));
+                dev.vibe.fabric.screen.AccountLoginSmoke.verify(context);
+            }
             return;
         }
         if (Boolean.getBoolean("vibe.flightTargetsSmoke")) {
@@ -3055,6 +3063,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             assertNanoRim(world, -.10, .10, 0xffa9d8);
             assertNanoRim(world, .17, .29, 0xffa9d8);
             assertNanoRim(world, .31, .60, 0xffa9d8);
+            verifyCosmeticOutline(context);
             context.runOnClient(c -> {
                 for (var esp : groups) {
                     if (!esp.module.active() || esp.mask() != ShaderEffect.NANO.mask) throw new AssertionError(esp.module.name());
@@ -3192,6 +3201,61 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 }
             }
         } catch (java.io.IOException error) { throw new AssertionError(error); }
+    }
+
+    private static void verifyCosmeticOutline(ClientGameTestContext context) {
+        var modules = VibeFabric.MODULES;
+        context.runOnClient(c -> {
+            modules.items.module.enabled().set("Off");
+            modules.chests.module.enabled().set("Off");
+            var settings = new java.util.Properties();
+            settings.setProperty("hud.notifications.shown", "Off");
+            VibeFabric.HUD.load(settings);
+            var presets = VibeFabric.EXTENSIONS.getService(dev.vibe.cosmetic.CosmeticPresetManager.class);
+            try {
+                VibeFabric.FRIENDS.add("Preview", "");
+                VibeFabric.FRIENDS.setCosmeticPreset("Preview", presets.getSelected().getId());
+            } catch (java.io.IOException error) { throw new java.io.UncheckedIOException(error); }
+            modules.players.profiles.options().stream().filter(o -> o.label().equals("Friends/Teams Override Colors"))
+                    .findFirst().orElseThrow().set("Off");
+            modules.all.stream().filter(m -> m.name().equals("Cosmetics")).findFirst().orElseThrow().enabled().set("On");
+        });
+        context.waitTicks(6);
+        var before = context.takeScreenshot("nano-cosmetica-before");
+        context.runOnClient(c -> {
+            var presets = VibeFabric.EXTENSIONS.getService(dev.vibe.cosmetic.CosmeticPresetManager.class);
+            var catalog = VibeFabric.EXTENSIONS.getService(dev.vibe.cosmetic.CosmeticaCatalogService.class);
+            var outfit = presets.getSelected();
+            for (String accessory : java.util.List.of("Icarus Wings", "Top Hat")) {
+                outfit.equip(catalog.items().stream().filter(item -> item.getName().equals(accessory)).findFirst().orElseThrow());
+            }
+        });
+        context.waitTicks(12);
+        var after = context.takeScreenshot("nano-cosmetica-outline");
+        if (cosmeticRimPixels(after) <= cosmeticRimPixels(before) + 20)
+            throw new AssertionError("Cosmetics did not add pixels to the Nano silhouette");
+        context.runOnClient(c -> {
+            VibeFabric.MODULES.all.stream().filter(m -> m.name().equals("Cosmetics")).findFirst().orElseThrow().enabled().set("Off");
+            try { VibeFabric.FRIENDS.remove(VibeFabric.FRIENDS.find("Preview")); }
+            catch (java.io.IOException error) { throw new java.io.UncheckedIOException(error); }
+            modules.items.module.enabled().set("On");
+            modules.chests.module.enabled().set("On");
+        });
+    }
+
+    private static int cosmeticRimPixels(java.nio.file.Path shot) {
+        try {
+            var image = javax.imageio.ImageIO.read(shot.toFile());
+            int height = image.getHeight(), center = image.getWidth() / 2, count = 0;
+            for (int y = height / 5; y < height * 3 / 4; y++) {
+                for (int x = Math.max(0, center - height / 4); x < Math.min(image.getWidth(), center + height / 4); x++) {
+                    int pixel = image.getRGB(x, y);
+                    if ((pixel >> 16 & 255) > 237 && Math.abs((pixel >> 8 & 255) - 169) < 18
+                            && Math.abs((pixel & 255) - 216) < 18) count++;
+                }
+            }
+            return count;
+        } catch (java.io.IOException error) { throw new java.io.UncheckedIOException(error); }
     }
 
     private static void assertNanoRim(java.nio.file.Path shot, double from, double to, int rgb) {

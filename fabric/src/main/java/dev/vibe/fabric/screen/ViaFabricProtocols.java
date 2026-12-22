@@ -64,6 +64,7 @@ public final class ViaFabricProtocols {
     }
 
     static boolean configurePracticeWorld(ServerData server) {
+        if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("viafabricplus")) return true;
         return forceServerVersion(server, "practice world", protocol -> protocol.getMethod("getProtocol", int.class)
                 .invoke(null, net.minecraft.SharedConstants.getProtocolVersion()));
     }
@@ -107,7 +108,7 @@ public final class ViaFabricProtocols {
 
     static ViaFabricProtocols read() {
         if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("viafabricplus"))
-            return unavailable("ViaFabricPlus is unavailable.");
+            return unavailable("Using the native Minecraft protocol. ViaFabricPlus is unloaded.");
         try {
             Class<?> protocol = Class.forName(PROTOCOL);
             Class<?> translationApi = Class.forName(VFP + "api.protocoltranslator.ProtocolTranslation");

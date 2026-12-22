@@ -55,36 +55,24 @@ public final class AccountStore {
 
     public List<Account> read(Path source) throws IOException {
         try {
-            byte[] data = readBounded(source, MAX_BYTES);
-            if (data.length < MAGIC.length + 12 + 16
-                    || !Arrays.equals(MAGIC, Arrays.copyOf(data, MAGIC.length))) {
-                throw new IOException("This is not a Vibe account backup.");
+            JsonObject root = readPrivate(source);
+            int version = root.get("version").getAsInt();
+            if (version < 1 || version > 3) throw new IOException("Unsupported account file version.");
+            JsonArray entries = root.getAsJsonArray("accounts");
+            if (entries.size() > 1000) throw new IOException("Account file is too large.");
+            List<Account> result = new ArrayList<>();
+            for (JsonElement entry : entries) {
+                JsonObject value = entry.getAsJsonObject();
+                String name = value.get("name").getAsString();
+                UUID uuid = UUID.fromString(value.get("uuid").getAsString());
+                Account account = version >= 3 && value.has("accessToken")
+                        ? Account.token(name, uuid, value.get("accessToken").getAsString())
+                        : new Account(name, uuid, value.get("refreshToken").getAsString(),
+                        version == 1 ? MicrosoftApplication.IAS : MicrosoftApplication.valueOf(value.get("application").getAsString()));
+                if (result.stream().noneMatch(account::sameIdentity)) result.add(account);
             }
-            byte[] iv = Arrays.copyOfRange(data, MAGIC.length, MAGIC.length + 12);
-            Cipher cipher = cipher(Cipher.DECRYPT_MODE, key(false), iv);
-            byte[] plain = cipher.doFinal(data, MAGIC.length + 12, data.length - MAGIC.length - 12);
-            try {
-                JsonObject root = new JsonParser().parse(new String(plain, StandardCharsets.UTF_8)).getAsJsonObject();
-                int version = root.get("version").getAsInt();
-                if (version < 1 || version > 3) throw new IOException("Unsupported account file version.");
-                JsonArray entries = root.getAsJsonArray("accounts");
-                if (entries.size() > 1000) throw new IOException("Account file is too large.");
-                List<Account> result = new ArrayList<>();
-                for (JsonElement entry : entries) {
-                    JsonObject value = entry.getAsJsonObject();
-                    String name = value.get("name").getAsString();
-                    UUID uuid = UUID.fromString(value.get("uuid").getAsString());
-                    Account account = version >= 3 && value.has("accessToken")
-                            ? Account.token(name, uuid, value.get("accessToken").getAsString())
-                            : new Account(name, uuid, value.get("refreshToken").getAsString(),
-                            version == 1 ? MicrosoftApplication.IAS : MicrosoftApplication.valueOf(value.get("application").getAsString()));
-                    if (result.stream().noneMatch(account::sameIdentity)) result.add(account);
-                }
-                return result;
-            } finally {
-                Arrays.fill(plain, (byte) 0);
-            }
-        } catch (GeneralSecurityException | RuntimeException e) {
+            return result;
+        } catch (RuntimeException e) {
             // Never attach parser errors: they can contain plaintext credentials.
             throw new IOException("Account file is damaged or belongs to another Vibe installation.");
         }
@@ -109,6 +97,30 @@ public final class AccountStore {
             entries.add(entry);
         }
         root.add("accounts", entries);
+        writePrivate(target, root);
+    }
+
+    JsonObject readPrivate(Path source) throws IOException {
+        byte[] plain = null;
+        try {
+            byte[] data = readBounded(source, MAX_BYTES);
+            if (data.length < MAGIC.length + 12 + 16
+                    || !Arrays.equals(MAGIC, Arrays.copyOf(data, MAGIC.length))) {
+                throw new IOException("This is not a Vibe account backup.");
+            }
+            byte[] iv = Arrays.copyOfRange(data, MAGIC.length, MAGIC.length + 12);
+            plain = cipher(Cipher.DECRYPT_MODE, key(false), iv)
+                    .doFinal(data, MAGIC.length + 12, data.length - MAGIC.length - 12);
+            return new JsonParser().parse(new String(plain, StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (GeneralSecurityException | RuntimeException error) {
+            throw new IOException("Account file is damaged or belongs to another Vibe installation.");
+        } finally {
+            if (plain != null) Arrays.fill(plain, (byte) 0);
+        }
+    }
+
+    void writePrivate(Path target, JsonObject root) throws IOException {
+        if (Files.exists(target) && !Files.exists(keyFile)) throw new IOException("The local account key is missing.");
         byte[] plain = root.toString().getBytes(StandardCharsets.UTF_8);
         try {
             if (plain.length > MAX_BYTES - 64) throw new IOException("Account file is too large.");

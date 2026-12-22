@@ -37,12 +37,12 @@ public final class LeftClickerModule {
     public final Option critical = Option.choice("Wait For Critical", "None", "None", "Always", "Smart").when(() -> !cpsMode());
     public final Option reachMedian = Option.decimal("HitReach Median", 3, 0, 6, .01).when(this::advanced);
     public final Option reachVariance = Option.decimal("HitReach Variance", .01, 0, 2, .001).when(this::advanced);
-    public final Option cooldownMedian = Option.decimal("Cooldown Median", 1, 1, 1.2, .01).when(this::advanced);
+    public final Option cooldownMedian = Option.decimal("Cooldown Median", 1, .75, 1.2, .01).when(this::advanced);
     public final Option cooldownVariance = Option.decimal("Cooldown Variance", .001, 0, .1, .001).when(this::advanced);
     public final Option delayMedian = Option.number("Delay Median (ms)", 30, 0, 1500, 1).when(this::advanced);
     public final Option delayVariance = Option.number("Delay Variance (ms²)", 100, 0, 40000, 1).when(this::advanced);
     public final Option smartFail = Option.toggle("SmartFail", false).when(this::advanced);
-    public final Option cooldown = Option.range("Cooldown Min/Max", 1, 1, 1, 1.2, .01).when(() -> !cpsMode() && !advanced());
+    public final Option cooldown = Option.range("Cooldown Min/Max", 1, 1, .75, 1.2, .01).when(() -> !cpsMode() && !advanced());
     public final Option cooldownFirstHit = Option.toggle("Force First Hit In Cooldown Mode", false).when(() -> !cpsMode());
     public final Option requireHold = Option.toggle("Hold To Click", true);
     public final Option triggerMode = Option.toggle("Trigger Mode", false);
@@ -103,7 +103,7 @@ public final class LeftClickerModule {
     private void sampleClick(long now) {
         sampledAdvanced = advanced();
         if (sampledAdvanced) sampleReach(now);
-        threshold = sampledAdvanced ? normal(cooldownMedian.decimal(), cooldownVariance.decimal(), 1, 1.2)
+        threshold = sampledAdvanced ? normal(cooldownMedian.decimal(), cooldownVariance.decimal(), .75, 1.2)
                 : cooldown.lower() + random.nextDouble() * (cooldown.upper() - cooldown.lower());
     }
 
@@ -318,7 +318,8 @@ public final class LeftClickerModule {
             return;
         }
         if (!attackCooldown.ready(now, tps, delay, required)) return;
-        if (((AttackStrengthAccess)p).vibe$attackTicks() + .5 < delay) return;
+        double localCharge = (((AttackStrengthAccess)p).vibe$attackTicks() + .5) / delay;
+        if (localCharge < Math.max(.75, required)) return;
 
         if (pointed == null) {
             if (tryEarlySwing(client)) missed = true;
@@ -326,7 +327,7 @@ public final class LeftClickerModule {
         }
 
         if (pointed instanceof LivingEntity && !criticalMode.equals("None")) {
-            double charge = attackCooldown.progress(now, tps, delay);
+            double charge = Math.min(localCharge, attackCooldown.progress(now, tps, delay));
             if (ClickerCriticals.waiting(client, criticalMode, charge, wait)) return;
         } else if (criticalMode.equals("Always")) {
             return;

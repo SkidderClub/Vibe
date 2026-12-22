@@ -109,9 +109,9 @@ public class PortedModulesTest {
         assertEquals(Integer.valueOf(23), counts.get("Movement"));
         assertEquals(Integer.valueOf(18), counts.get("World"));
         assertEquals(Integer.valueOf(17), counts.get("Meme"));
-        assertEquals(Integer.valueOf(27), counts.get("Client"));
+        assertEquals(Integer.valueOf(28), counts.get("Client"));
         assertEquals(Integer.valueOf(5), counts.get("SMP"));
-        assertEquals(159, modules.all.size());
+        assertEquals(160, modules.all.size());
         assertEquals("SMP", modules.combat.autoTotem.module.category());
         assertEquals("SMP", modules.combat.crystalAura.module.category());
         assertEquals("SMP", modules.visuals.blocks.category());

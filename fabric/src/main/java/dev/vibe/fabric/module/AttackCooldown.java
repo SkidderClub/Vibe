@@ -15,11 +15,11 @@ final class AttackCooldown {
     }
 
     boolean ready(long now, double tps, double weaponDelay, double minimum) {
-        return progress(now, tps, weaponDelay) >= Math.max(1, minimum);
+        return progress(now, tps, weaponDelay) >= Math.max(.75, minimum);
     }
 
     double millisUntilReady(long now, double tps, double weaponDelay, double minimum) {
-        double remaining = Math.ceil(Math.max(1, minimum) * weaponDelay - .5) - ticks(now, tps);
+        double remaining = Math.ceil(Math.max(.75, minimum) * weaponDelay - .5) - ticks(now, tps);
         return Math.max(0, remaining) * 1000.0 / rate(tps);
     }
 

@@ -30,6 +30,7 @@ import net.minecraft.world.phys.Vec3;
 /** Port of Legacy's remaining Client category modules: Music, Disabler, Blur, Statistics,
  * Flag Detector, Debug, QOL, Shop Saver, Join Claim, RawMouseInput, HUD, Config Editor, Chatter. */
 public final class ClientModules {
+    public final ClientBrandModule clientBrand = new ClientBrandModule();
     public final dev.vibe.media.MusicSettings musicSettings = new dev.vibe.media.MusicSettings();
     public final Module music = Modules.toggle("Music", "Client",
             "Media cover and title, internet radio and audio-reactive waves", false,
