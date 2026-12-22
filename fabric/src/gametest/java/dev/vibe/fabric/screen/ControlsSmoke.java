@@ -19,10 +19,9 @@ public final class ControlsSmoke {
 
     public static void verify(ClientGameTestContext context) {
         context.runOnClient(c -> {
-            c.gui.setScreen(new HudEditor(c.gui.screen()));
-            c.gui.screen().children().stream().filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast)
-                    .filter(button -> button.getMessage().getString().equals("Elements")).findFirst().orElseThrow()
-                    .onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false));
+            c.gui.setScreen(HudEditor.create(c.gui.screen()));
+            click(c, "Zoom out");
+            click(c, "Elements");
         });
         context.waitTicks(4);
         context.takeScreenshot("vibe-hud-search");
@@ -105,6 +104,85 @@ public final class ControlsSmoke {
                 phone.module.enabled().set("Off");
             });
         }
+    }
+
+    public static void verifyHudEditor(ClientGameTestContext context) {
+        context.runOnClient(c -> {
+            var home = c.gui.screen();
+            c.gui.setScreen(HudEditor.create(home));
+            click(c, "Zoom out");
+            c.gui.screen().onClose();
+            if (c.gui.screen() != home) throw new AssertionError("Zoom changed the editor's parent");
+            c.gui.setScreen(HudEditor.create(home));
+            click(c, "Zoom in");
+            c.gui.screen().onClose();
+        });
+        try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
+            context.waitFor(c -> c.player != null && c.gui.screen() == null, 300);
+            context.runOnClient(c -> {
+                c.getWindow().setWindowed(1760, 960);
+                c.options.guiScale().set(2);
+                c.resizeGui();
+            });
+            context.waitFor(c -> c.getWindow().getWidth() >= 1600, 100);
+            context.waitTicks(10);
+            context.runOnClient(c -> c.gui.setScreen(HudEditor.create(null)));
+            context.waitTicks(12);
+            context.takeScreenshot("vibe-hud-preview");
+            context.runOnClient(c -> click(c, "Zoom out"));
+            context.waitTicks(12);
+            context.takeScreenshot("vibe-hud-full");
+            context.runOnClient(c -> {
+                click(c, "Elements");
+                search(c).setValue("water");
+                click(c, "Watermark");
+                click(c, "Zoom in");
+                var preview = (PreviewHudEditor)c.gui.screen();
+                var element = VibeFabric.HUD.watermark.element;
+                if (!search(c).getValue().equals("water") || preview.selected != element)
+                    throw new AssertionError("Zoom lost the search or selected HUD element");
+                int scale = element.scale.number();
+                click(c, "+");
+                click(c, "Zoom out");
+                var full = (FullHudEditor)c.gui.screen();
+                if (full.selected != element || element.scale.number() != scale + 5 || element.generalSize.on())
+                    throw new AssertionError("The full editor lost the preview's scale override");
+                int x = element.x(full.width), y = element.y(full.height);
+                var press = new MouseButtonEvent(x + 5, y + 5, new MouseButtonInfo(1, 0));
+                var drag = new MouseButtonEvent(x + 45, y + 45, press.buttonInfo());
+                if (!full.mouseClicked(press, false) || !full.mouseDragged(drag, 40, 40) || !full.mouseReleased(drag))
+                    throw new AssertionError("Full-size HUD drag failed");
+                click(c, "Zoom in");
+                if (element.x(full.width) == x || element.y(full.height) == y)
+                    throw new AssertionError("Preview lost the HUD drag");
+                search(c).setValue("");
+                c.getWindow().setWindowed(854, 480);
+            });
+            context.waitFor(c -> c.getWindow().getWidth() < 1000, 100);
+            context.waitTicks(12);
+            context.takeScreenshot("vibe-hud-compact");
+            context.runOnClient(c -> {
+                click(c, "Zoom out");
+                click(c, "Zoom in");
+                c.gui.screen().onClose();
+                if (c.gui.screen() != null) throw new AssertionError("Zoom left another screen open");
+            });
+        }
+    }
+
+    private static void click(Minecraft client, String label) {
+        var editor = (HudEditor)client.gui.screen();
+        var button = editor.children().stream().filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast)
+                .filter(b -> b.getMessage().getString().equals(label)).findFirst().orElseThrow(() -> new AssertionError(label));
+        if (label.startsWith("Zoom ")) {
+            int gapX = editor.canvas.right() - button.getX() - button.getWidth();
+            int gapY = editor.canvas.bottom() - button.getY() - button.getHeight();
+            if (gapX < 0 || gapX > 6 || gapY < 0 || gapY > 6) throw new AssertionError("Zoom outside canvas corner");
+        }
+        var event = new MouseButtonEvent(button.getX() + button.getWidth() / 2., button.getY() + button.getHeight() / 2.,
+                new MouseButtonInfo(1, 0));
+        if (!editor.mouseClicked(event, false)) throw new AssertionError("Click refused for " + label);
+        client.gui.screen().mouseReleased(event);
     }
 
     private static EditBox search(Minecraft client) {

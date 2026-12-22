@@ -966,7 +966,7 @@ public final class ClickGui extends Screen {
     void openModule(Module module) {
         Screen screen;
         if (module == modules.espEditor) screen = new EspEditorScreen(this);
-        else if (module == modules.hudEditor) screen = new HudEditor(this);
+        else if (module == modules.hudEditor) screen = HudEditor.create(this);
         else if (module == modules.keybindEditor) screen = new KeybindScreen(this);
         else if (module == modules.inventoryEditor.module) screen = new InventoryEditorScreen(this);
         else if (module == modules.friendEditor) screen = new FriendScreen(this);
@@ -990,7 +990,7 @@ public final class ClickGui extends Screen {
         int w = Math.min(width - 16, 219), x = (width - w) / 2, y = height - 19;
         int first = w * 40 / 100, second = w * 35 / 100;
         button(modules.theme.value(), x, y, first - 2, 16, this::showThemes);
-        button("HUD Editor", x + first, y, second - 2, 16, () -> minecraft.gui.setScreen(new HudEditor(this)));
+        button("HUD Editor", x + first, y, second - 2, 16, () -> minecraft.gui.setScreen(HudEditor.create(this)));
         button("Tools", x + first + second, y, w - first - second, 16, () -> minecraft.gui.setScreen(new ToolScreen.Index(this)));
     }
 

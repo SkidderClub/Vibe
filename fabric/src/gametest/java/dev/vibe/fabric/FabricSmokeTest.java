@@ -135,6 +135,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             dev.vibe.fabric.screen.InteractionUiSmoke.verify(context);
             return;
         }
+        if (Boolean.getBoolean("vibe.hudEditorSmoke")) {
+            dev.vibe.fabric.screen.ControlsSmoke.verifyHudEditor(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.controlsSmoke")) {
             dev.vibe.fabric.screen.ControlsSmoke.verify(context);
             dev.vibe.fabric.module.MultiplayerCooldownSmoke.verify(context);
@@ -517,6 +521,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         click(context, "Back");
         click(context, "HUD Editor");
         context.waitForScreen(HudEditor.class);
+        click(context, "Zoom out");
         // The editor previews music without starting a local media bridge or a radio stream.
         context.runOnClient(client -> VibeFabric.MODULES.client.music.options().stream()
                 .filter(o -> o.label().equals("System Media")).findFirst().orElseThrow().set("Off"));
@@ -629,7 +634,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             context.takeScreenshot("vibe-world-esp-editor-item");
             click(context, "Glass");
             click(context, "Back");
-            context.runOnClient(client -> client.gui.setScreen(new HudEditor(null)));
+            context.runOnClient(client -> client.gui.setScreen(HudEditor.create(null)));
             context.takeScreenshot("vibe-hud-editor-world");
             click(context, "Close");
             context.runOnClient(client -> {
@@ -2641,7 +2646,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             layout.setProperty("hud.custom_chat.shown", "On");
             layout.setProperty("hud.custom_chat.scale", "115");
             VibeFabric.HUD.load(layout);
-            c.gui.setScreen(new HudEditor(c.gui.screen()));
+            c.gui.setScreen(HudEditor.create(c.gui.screen()));
         });
         click(context, "HUD Profiles");
         setInput(context, "Mining");

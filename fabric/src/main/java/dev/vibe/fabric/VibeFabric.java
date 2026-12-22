@@ -304,7 +304,7 @@ public final class VibeFabric implements ClientModInitializer {
             while (bookmark.consumeClick()) HUD.bookmark();
             while (hudEditor.consumeClick()) {
                 if (client.gui.screen() instanceof HudEditor editor) editor.onClose();
-                else if (client.gui.screen() == null) client.gui.setScreen(new HudEditor(null));
+                else if (client.gui.screen() == null) client.gui.setScreen(HudEditor.create(null));
             }
             while (clickGui.consumeClick()) {
                 if (client.gui.screen() instanceof ClickGui screen) screen.onClose();

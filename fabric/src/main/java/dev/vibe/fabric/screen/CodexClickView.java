@@ -81,7 +81,7 @@ final class CodexClickView {
         }
         addInput(search, searchBox, 16, 4);
         addButton("HUD Editor", "hud", new Box(sidebar.x, frame.y + 41, sidebar.w, 13), ButtonStyle.LINK,
-                () -> client.gui.setScreen(new HudEditor(host)));
+                () -> client.gui.setScreen(HudEditor.create(host)));
         addButton("Tools", "tools", new Box(sidebar.x, frame.y + 54, sidebar.w, 13), ButtonStyle.LINK,
                 () -> client.gui.setScreen(new ToolScreen.Index(host)));
         int actionX = frame.right() - 57;

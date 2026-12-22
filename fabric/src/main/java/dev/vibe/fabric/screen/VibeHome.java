@@ -286,7 +286,7 @@ public final class VibeHome extends TitleScreen {
             return true;
         }
         if (event.key() == InputConstants.KEY_H) {
-            minecraft.gui.setScreen(new HudEditor(this));
+            minecraft.gui.setScreen(HudEditor.create(this));
             return true;
         }
         return super.keyPressed(event);

@@ -326,6 +326,9 @@ if (project.hasProperty('baseFinderSmoke')) {
 if (project.hasProperty('builderSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.builderSmoke=true') }
 }
+if (project.hasProperty('hudEditorSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.hudEditorSmoke=true') }
+}
 if (project.hasProperty('controlsSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.controlsSmoke=true') }
 }

@@ -47,8 +47,9 @@ public final class MenuCompositor {
             new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA));
     private static final Vector4f TRANSPARENT = new Vector4f(0, 0, 0, 0);
 
-    private static TextureTarget frostX, frostY, controls, previous;
+    private static TextureTarget frostX, frostY, controls, previous, hudScene;
     private static TextureTarget hudBackdrop;
+    private static Rectangle hudCanvas;
     private static boolean hudRequested, hudCaptured;
     private static Screen frameScreen, previousScreen;
     private static Rectangle frameWindow, previousWindow, from;
@@ -154,7 +155,14 @@ public final class MenuCompositor {
 
     public static void captureHud(RenderTarget main) {
         if (!hudRequested || hudCaptured || hudBackdrop == null) return;
-        copyFrame(main, hudBackdrop);
+        if (hudCanvas == null) copyFrame(main, hudBackdrop);
+        else {
+            // In the editor a full frame is scaled into the preview, so the refracted view
+            // must use exactly the same screen-to-canvas transform as the preview quad.
+            float sx = guiScale / (float)main.width, sy = guiScale / (float)main.height;
+            run(RenderSystem.getDevice().createCommandEncoder(), CANVAS, hudBackdrop, main.getColorTextureView(), null,
+                    hudCanvas.x * sx, 1 - (hudCanvas.y + hudCanvas.height) * sy, hudCanvas.width * sx, hudCanvas.height * sy);
+        }
         hudCaptured = true;
     }
 
@@ -165,6 +173,7 @@ public final class MenuCompositor {
     }
 
     public static void captureBackdrop(RenderTarget main) {
+        if (hudCanvas != null) copyFrame(main, hudScene);
         if (capturePrevious) {
             previous.copyColorFrom(controls);
             capturePrevious = false;
@@ -173,6 +182,16 @@ public final class MenuCompositor {
         float radius = 3f * guiScale;
         run(encoder, FROST, frostX, main.getColorTextureView(), null, radius / main.width, 0);
         run(encoder, FROST, frostY, frostX.getColorTextureView(), null, 0, radius / main.height);
+    }
+
+    static void hudPreview(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
+        if (frameScreen == null) return;
+        if (hudScene == null) {
+            hudScene = new TextureTarget("Vibe HUD preview", controls.width, controls.height, controls.getColorTexture().getFormat(), null);
+        }
+        hudCanvas = new Rectangle(x, y, w, h);
+        ((GuiBlitAccess)graphics).vibe$blit(GuiPipeline.TEXTURED, hudScene.getColorTextureView(), linear(),
+                x, y, x + w, y + h, 0, 1, 1, 0, 0xffffffff);
     }
 
     public static RenderTarget beginControls() {
@@ -200,6 +219,8 @@ public final class MenuCompositor {
 
     public static void finishFrame() {
         hudRequested = hudCaptured = false;
+        if (hudCanvas == null) releasePreview();
+        hudCanvas = null;
         previousScreen = rendered ? frameScreen : null;
         previousWindow = rendered ? frameWindow : null;
         if (!rendered) {
@@ -211,6 +232,12 @@ public final class MenuCompositor {
         frameWindow = null;
     }
 
+    private static void releasePreview() {
+        if (hudScene != null) hudScene.destroyBuffers();
+        hudScene = null;
+        hudCanvas = null;
+    }
+
     public static void close() {
         if (controls != null) {
             frostX.destroyBuffers();
@@ -219,6 +246,7 @@ public final class MenuCompositor {
             previous.destroyBuffers();
             frostX = frostY = controls = previous = null;
         }
+        releasePreview();
         from = previousWindow = frameWindow = null;
         previousScreen = frameScreen = null;
         capturePrevious = rendered = false;

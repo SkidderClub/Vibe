@@ -452,6 +452,16 @@ public final class HudLayout {
         return choices.stream().filter(Option::visible).toList();
     }
 
+    // The live preview has dedicated cards for scale and theme and edits individual values directly.
+    List<Option> previewOptions(Element element, dev.vibe.fabric.module.ClientModules client) {
+        var choices = new ArrayList<>(element == music.element ? music.options() : options(element));
+        if (element != instruments.bar && ("LiquidGlass".equals(element.theme()) || "Lavalamp".equals(element.theme()))) {
+            choices.addAll(List.of(client.glassBlur, client.glassBlurStrength, client.glassRefraction,
+                    client.glassOpacity, client.glassTint));
+        }
+        return choices.stream().filter(option -> option != element.style && option.visible()).toList();
+    }
+
     /** General switches first, each followed by the element's own values while it is off. */
     List<Option> inspectorOptions(Element element) {
         var choices = new ArrayList<Option>();

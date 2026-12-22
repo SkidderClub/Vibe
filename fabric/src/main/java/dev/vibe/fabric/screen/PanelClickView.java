@@ -152,7 +152,7 @@ final class PanelClickView {
         tool(4, "N an o Accent", "palette", () -> { modules.nanoAccent.adjust(1); host.saved(); });
         tool(3, "N an o", "themes", host::showThemes);
         tool(2, "Config Profiles", "cloud", () -> client.gui.setScreen(ToolScreen.profilesScreen(host)));
-        tool(1, "HUD Editor", "hud", () -> client.gui.setScreen(new HudEditor(host)));
+        tool(1, "HUD Editor", "hud", () -> client.gui.setScreen(HudEditor.create(host)));
         tool(0, "Tools", "tools", () -> client.gui.setScreen(new ToolScreen.Index(host)));
     }
 
