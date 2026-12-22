@@ -15,6 +15,15 @@ final class ScaffoldSettings {
 
     boolean hypixelRotations() { return mode.is("Normal") && rotations.is("Hypixel"); }
 
+    boolean autoJump() {
+        return mode.is("Telly") || (hypixelRotations() ? hypixelTelly.is("Long")
+                && !hypixelTellyOnJump.isEnabled() : jump.isEnabled());
+    }
+
+    boolean holdHeight(boolean jumping) {
+        return keepY.isEnabled() && (mode.is("Telly") || !jump.isEnabled()) && !jumping;
+    }
+
     final ModeSetting mode = addSetting(new ModeSetting("Mode", "Normal", "Normal", "Telly"));
     final ModeSetting rotations = addSetting(new ModeSetting("Rotations", "Normal",
             () -> mode.is("Normal"), "Normal", "GodBridge", "Hypixel"));
@@ -81,4 +90,13 @@ final class ScaffoldSettings {
 
     public final BooleanSetting line = addSetting(new BooleanSetting("Line", false));
     public final dev.vibe.setting.ColorSetting lineColor = addSetting(new dev.vibe.setting.ColorSetting("Line Color", 0xFF00AAFF, line::isEnabled));
+
+    private static final List<String> PATHS = List.of("Straight", "Diagonal", "Upward");
+    final BooleanSetting prediction = addSetting(new BooleanSetting("Prediction", true));
+    final MultiSelectSetting predictionPaths = addSetting(new MultiSelectSetting("Prediction Paths",
+            PATHS, PATHS, prediction::isEnabled));
+    final NumberSetting predictionLength = addSetting(new NumberSetting("Prediction Length", 20, 1, 64, 1, prediction::isEnabled));
+    final BooleanSetting predictionGlow = addSetting(new BooleanSetting("Prediction Glow", true, prediction::isEnabled));
+    final ColorSetting predictionColor = addSetting(new ColorSetting("Prediction Color", 0xFF00F6FC, prediction::isEnabled));
+    final NumberSetting predictionFill = addSetting(new NumberSetting("Prediction Fill (%)", 55, 0, 100, 1, prediction::isEnabled));
 }

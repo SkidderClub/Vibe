@@ -74,6 +74,7 @@ abstract class GameRendererMixin {
         var overlay = VibeFabric.MODULES.visuals.blockOverlay;
         return postEffects || VibeFabric.MODULES.players.module.active() && VibeFabric.MODULES.players.modes.selected("Skeletal")
                 || overlay.module.active() && overlay.glow.isEnabled() && !overlay.throughWalls.isEnabled()
+                || VibeFabric.MODULES.world.scaffoldAndBlockIn.preview() != null
                 || dev.vibe.fabric.render.DepthFog.active() || VibeFabric.VISUAL_FEEDBACK.hasHitMaterials()
                 || VibeFabric.DECORATIONS.hasGlow() || VibeFabric.DECORATIONS.hasFireflies()
                 || VibeFabric.MODULES.movement.targetStrafe.hasRadiusGlow();

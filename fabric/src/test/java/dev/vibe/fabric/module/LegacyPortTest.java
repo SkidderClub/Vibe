@@ -6,7 +6,7 @@ import static org.junit.Assert.*;
 public class LegacyPortTest {
     @Test public void scaffoldRangesShareTheirBackingSetting() {
         var settings = new ScaffoldSettings();
-        assertEquals(42, settings.options.size());
+        assertEquals(48, settings.options.size());
         var range = settings.options.stream().filter(o -> o.label().equals("Telly Ticks")).findFirst().orElseThrow();
         assertFalse(range.visible());
         settings.mode.setValue("Telly");

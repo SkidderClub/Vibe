@@ -128,12 +128,14 @@ public final class VisualWorld {
         var client = Minecraft.getInstance();
         if (client.player == null || client.level == null || world != client.level) return;
         var defender = VibeFabric.MODULES.world.bed;
-        if (!(OPTIONS.blockOverlay.module.active() || OPTIONS.bedEsp.module.active() || defender.bedDefender.active() || OPTIONS.blocks.active()
+        var scaffold = VibeFabric.MODULES.world.scaffoldAndBlockIn.preview();
+        if (!(scaffold != null || OPTIONS.blockOverlay.module.active() || OPTIONS.bedEsp.module.active() || defender.bedDefender.active() || OPTIONS.blocks.active()
                 || OPTIONS.collisions.active() || OPTIONS.blockChange.active() || OPTIONS.tntEsp.active()
                 || OPTIONS.targetEsp.active() || OPTIONS.trajectories.active() || OPTIONS.movementPredictor.active()
                 || OPTIONS.blockDebris.active() || OPTIONS.path.active() || OPTIONS.breakProgress.active()
                 || VibeFabric.MODULES.baseFinder.module.active() || VibeFabric.MODULES.builder.module.active())) return;
         try (var collector = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
+            if (scaffold != null) scaffold.draw(context.levelState().cameraRenderState.pos);
             if (OPTIONS.blockOverlay.module.active() && client.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK)
                 BlockOverlay.draw(client, hit.getBlockPos(), OPTIONS.blockOverlay);
             if (OPTIONS.bedEsp.module.active()) beds.draw(client);

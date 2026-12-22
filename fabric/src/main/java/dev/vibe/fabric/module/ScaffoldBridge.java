@@ -24,6 +24,7 @@ final class ScaffoldBridge {
     private float travelOffset;
     private boolean turned, rotating;
     private boolean starting = true;
+    private BlockPos support;
 
     ScaffoldBridge(ScaffoldSettings settings, LocalPlayer player) {
         this.settings = settings;
@@ -31,6 +32,8 @@ final class ScaffoldBridge {
     }
 
     boolean starting() { return starting; }
+    int height() { return height; }
+    BlockPos support() { return support; }
 
     private record Face(BlockPos pos, Direction dir, AABB box) {
         boolean visible(Vec3 eyes) {
@@ -127,9 +130,10 @@ final class ScaffoldBridge {
     BlockHitResult update(Minecraft client, LocalPlayer p, String owner, boolean tower) {
         boolean telly = settings.mode.is("Telly") && !tower;
         var keys = client.options;
-        boolean hold = !tower && settings.keepY.isEnabled() && (telly || !settings.jump.isEnabled()) && !keys.keyJump.isDown();
+        boolean hold = !tower && settings.holdHeight(keys.keyJump.isDown());
         if (!hold) height = p.getBlockY() - 1;
         var target = tower ? towerTarget(p) : target(p, hold);
+        support = target == null ? null : target.pos;
         var current = MoveFix.angles(p);
         if (!rotating || !MoveFix.ownsRotation(owner) || Math.abs(RotationMath.difference(rotation.getYaw(), current.yaw())) > .01f
                 || Math.abs(rotation.getPitch() - current.pitch()) > .01f) rotation.reset(current.yaw(), current.pitch());

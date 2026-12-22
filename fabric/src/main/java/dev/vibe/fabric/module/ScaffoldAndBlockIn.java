@@ -4,6 +4,7 @@ import dev.vibe.combat.RotationMath;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
+import dev.vibe.fabric.render.ScaffoldPreview;
 import dev.vibe.fabric.rotation.MoveFix;
 import dev.vibe.inventory.ItemSwitching;
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
@@ -51,6 +53,7 @@ public final class ScaffoldAndBlockIn {
     private float countBar;
     private boolean starting = true, atEdge, cornerHold;
     private boolean towerJump;
+    private ScaffoldPreview preview;
     public final Module scaffold;
 
     // Block In
@@ -77,6 +80,10 @@ public final class ScaffoldAndBlockIn {
 
     public boolean scaffoldActive() { return scaffold.active(); }
 
+    public ScaffoldPreview preview() {
+        return scaffold.active() && s.prediction.isEnabled() && Minecraft.getInstance().level == world ? preview : null;
+    }
+
     public void tick(Minecraft client) {
         tickScaffold(client);
         tickBlockIn(client);
@@ -98,9 +105,7 @@ public final class ScaffoldAndBlockIn {
         boolean moving = MovementSupport.moving(player);
         boolean sprint = s.sprint.is("Always") ? moving : s.sprint.is("Legit") && moving && keys.forward()
                 && Math.abs(RotationMath.difference(player.getYRot(), MoveFix.angles(player).yaw())) < 66.5f;
-        boolean autoJump = s.mode.is("Telly") || (s.hypixelRotations() ? s.hypixelTelly.is("Long")
-                && !s.hypixelTellyOnJump.isEnabled() : s.jump.isEnabled());
-        boolean jump = keys.jump() || autoJump && player.onGround() && moving;
+        boolean jump = keys.jump() || s.autoJump() && player.onGround() && moving;
         boolean sneak = keys.shift() || starting && s.startOptions.isSelected("Sneak");
         boolean walking = moving && player.onGround() && !jump;
         float travel = player.getYRot() - (float)Math.toDegrees(Math.atan2(player.input.getMoveVector().x, player.input.getMoveVector().y));
@@ -225,6 +230,7 @@ public final class ScaffoldAndBlockIn {
     }
 
     private void tickScaffold(Minecraft client) {
+        preview = null;
         LocalPlayer p = client.player;
         if (!scaffold.active() || !MovementSupport.controlling(client) || client.gameMode == null || p.isSpectator()) {
             if (owner != null) reset();
@@ -261,12 +267,26 @@ public final class ScaffoldAndBlockIn {
         if (!s.switching.silent() && basicLease == null) basicLease = HotbarSwitches.acquire(client, s.switching, selected);
         var hit = controller.update(client, p, OWNER_SCAFFOLD, verticalTower);
         starting = controller.starting();
-        if (hit == null) return;
-        if (place(client, p, hit, false)) {
-            if (verticalTower) continueTower(p, hit.getBlockPos().above());
-        } else if (s.dragClick.isEnabled() && s.mode.is("Normal")
-                && p.onGround() && !client.options.keyShift.isDown() && ThreadLocalRandom.current().nextBoolean())
-            place(client, p, hit, true);
+        if (hit != null) {
+            if (place(client, p, hit, false)) {
+                if (verticalTower) continueTower(p, hit.getBlockPos().above());
+            } else if (s.dragClick.isEnabled() && s.mode.is("Normal")
+                    && p.onGround() && !client.options.keyShift.isDown() && ThreadLocalRandom.current().nextBoolean())
+                place(client, p, hit, true);
+        }
+        predict(client, p, controller.height(), controller.support(), !verticalTower && s.holdHeight(keys.keyJump.isDown()));
+    }
+
+    private void predict(Minecraft client, LocalPlayer p, int floor, BlockPos support, boolean holdHeight) {
+        if (!s.prediction.isEnabled()) return;
+        // Count after the placement, including the partial stacks that selection eventually revisits.
+        int available = 0;
+        for (int i = 0; i < 9; i++) available += blockCount(p.getInventory().getItem(i));
+        if (available == 0) return;
+        float jump = jumpPower(p, (float)(p.getAttributeValue(Attributes.JUMP_STRENGTH) + p.getJumpBoostPower()));
+        var path = ScaffoldPrediction.predict(client, s, floor, support, holdHeight, jump, available);
+        if (!path.isEmpty()) preview = new ScaffoldPreview(path, s.predictionColor.getArgb(),
+                s.predictionFill.getFloat() / 100, s.predictionGlow.isEnabled());
     }
 
     private int blockCount(ItemStack stack) {
@@ -280,6 +300,11 @@ public final class ScaffoldAndBlockIn {
                 && !(s.hypixelDisableJumpPotion.isEnabled() && p.hasEffect(net.minecraft.world.effect.MobEffects.JUMP_BOOST));
         if (p.onGround() || startY == Integer.MIN_VALUE || !keep || jumping && !telly || p.getY() < startY)
             startY = p.getBlockY() - 1;
+        tickHypixelPlacement(client, p, telly);
+        if (s.hypixelClickSpeed.getDouble() > 0) predict(client, p, startY, null, keep && (!jumping || telly));
+    }
+
+    private void tickHypixelPlacement(Minecraft client, LocalPlayer p, boolean telly) {
         if (p.onGround()) airTicks = 0;
         else airTicks++;
         if (telly && airTicks > 0 && airTicks <= 3) {

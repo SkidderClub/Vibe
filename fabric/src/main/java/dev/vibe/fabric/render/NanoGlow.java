@@ -71,6 +71,16 @@ public final class NanoGlow {
         queue(points, colors, false, Pattern.PAIRS, width, 1, 0, 0, depth);
     }
 
+    static void segments(List<Vec3> points, int color, float width, boolean glow) {
+        for (int first = 0; first < points.size(); first += CAPACITY) {
+            var batch = points.subList(first, Math.min(points.size(), first + CAPACITY)).toArray(Vec3[]::new);
+            int[] colors = new int[batch.length];
+            Arrays.fill(colors, color);
+            if (glow) dashed(batch, colors, width);
+            else lines(batch, colors, width, true);
+        }
+    }
+
     static void outline(VoxelShape shape, BlockPos origin, int start, int end, float width, boolean depth) {
         var points = new ArrayList<Vec3>();
         var colors = new ArrayList<Integer>();
