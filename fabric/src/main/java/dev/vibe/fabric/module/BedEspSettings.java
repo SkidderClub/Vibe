@@ -36,6 +36,7 @@ public final class BedEspSettings extends VisualSettings {
     private final NumberSetting viewDistance = addSetting(new NumberSetting("View Distance", 256.0D, 8.0D, 256.0D, 1.0D));
     private final BooleanSetting fadeAlpha = addSetting(new BooleanSetting("Fade Alpha At Max", true, () -> !isUnlimited()));
     private final NumberSetting lineWidth = addSetting(new NumberSetting("Line Width", 1.5D, 1.0D, 5.0D, 0.5D));
+    public final BooleanSetting glow = addSetting(new BooleanSetting("Glow", false));
     public NumberSetting getViewDistance() { return viewDistance; }
     public BooleanSetting getFadeAlpha() { return fadeAlpha; }
     public boolean isUnlimited() { return viewDistance.getDouble() >= viewDistance.getMaximum(); }

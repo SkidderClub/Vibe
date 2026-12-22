@@ -104,7 +104,9 @@ public final class VisualWorld {
     }
 
     public void changed(ClientLevel level, BlockPos pos, BlockState before, BlockState after) {
-        if (world != level || before == after || before.getBlock() == after.getBlock()) return;
+        if (world != level || before == after) return;
+        beds.changed(pos, before, after);
+        if (before.getBlock() == after.getBlock()) return;
         baseFinder.changed(level, pos, before, after);
         var client = Minecraft.getInstance();
         if (client.player == null || pos.distSqr(client.player.blockPosition()) > 42 * 42) return;

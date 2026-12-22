@@ -30,9 +30,13 @@ final class BlockOverlay {
         long now = System.currentTimeMillis();
         var layer = Gizmos.addGizmo((out, opacity) -> {
             if (settings.fill.isEnabled()) for (var box : boxes) fill(out, box.move(pos).inflate(.001), settings, progress, now);
-            if (settings.outline.isEnabled()) outline(out, shape, pos, settings, now);
+            if (settings.outline.isEnabled() && !settings.glow.isEnabled()) outline(out, shape, pos, settings, now);
         });
         if (settings.throughWalls.isEnabled()) layer.setAlwaysOnTop();
+        if (settings.glow.isEnabled()) {
+            NanoGlow.outline(shape, pos, color(settings, true, 0, now), color(settings, true, 1, now),
+                    settings.outlineWidth.getFloat(), !settings.throughWalls.isEnabled());
+        }
     }
 
     private static void outline(GizmoPrimitives out, net.minecraft.world.phys.shapes.VoxelShape shape, BlockPos pos, BlockOverlaySettings s, long now) {

@@ -38,14 +38,16 @@ public final class CrosshairSettings extends VisualSettings {
     public final NumberSetting outlineSize = addSetting(new NumberSetting("Outline Size", 1.0D, 1.0D, 3.0D, 1.0D,
             () -> outline.isEnabled()));
     public final BooleanSetting breakCircle = addSetting(new BooleanSetting("Break Circle", true));
+    public final BooleanSetting breakCircleOutside = addSetting(new BooleanSetting("Keep Break Circle Outside Crosshair", false,
+            breakCircle::isEnabled));
     public final NumberSetting breakCircleRadius = addSetting(new NumberSetting("Break Circle Radius", 12.0D, 4.0D, 40.0D, 1.0D,
             () -> breakCircle.isEnabled()));
     public final NumberSetting breakCircleWidth = addSetting(new NumberSetting("Break Circle Width", 1.5D, 1.0D, 5.0D, 0.5D,
             () -> breakCircle.isEnabled()));
     public final ColorSetting breakCircleColor = addSetting(new ColorSetting("Break Circle Color", 0xFF2DE2C2,
             () -> breakCircle.isEnabled()));
-    public final NumberSetting breakX = offset("Break Circle X", breakCircle);
-    public final NumberSetting breakY = offset("Break Circle Y", breakCircle);
+    public final NumberSetting breakX = addSetting(new NumberSetting("Break Circle X", 0, -160, 160, 1, this::breakOffsetVisible));
+    public final NumberSetting breakY = addSetting(new NumberSetting("Break Circle Y", 0, -160, 160, 1, this::breakOffsetVisible));
     public final ColorSetting breakTrack = addSetting(new ColorSetting("Break Circle Track", 0x85070a11, breakCircle::isEnabled));
     public final BooleanSetting breakReverse = addSetting(new BooleanSetting("Break Counterclockwise", false, breakCircle::isEnabled));
     public final BooleanSetting cooldown = addSetting(new BooleanSetting("Cooldown Indicator", true));
@@ -80,4 +82,5 @@ public final class CrosshairSettings extends VisualSettings {
     }
 
     private boolean glowVisible() { return cooldown.isEnabled() && cooldownGlow.isEnabled(); }
+    private boolean breakOffsetVisible() { return breakCircle.isEnabled() && !breakCircleOutside.isEnabled(); }
 }

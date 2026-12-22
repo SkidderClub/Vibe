@@ -5,25 +5,41 @@ import dev.vibe.fabric.screen.LegacyMenuPaint;
 import dev.vibe.fabric.module.VisualModules;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.player.LocalPlayer;
 
 public final class VisualOverlay {
     private static final VisualModules OPTIONS = VibeFabric.MODULES.visuals;
+    private static LocalPlayer gapPlayer;
+    private static float movementSpread;
+    private static long lastCrosshairFrame;
     private VisualOverlay() { }
 
     public static boolean crosshair(GuiGraphicsExtractor graphics) {
         var client = Minecraft.getInstance();
-        if (!OPTIONS.crosshair.active() || client.player == null || client.player.isSpectator()) return false;
+        if (!OPTIONS.crosshair.active() || client.player == null || client.player.isSpectator()) {
+            gapPlayer = null;
+            return false;
+        }
         var settings = OPTIONS.hair;
         var window = client.getWindow();
         // The HUD projection divides the framebuffer dimensions by GUI scale without rounding.
         float halfScale = .5f / window.getGuiScale();
         float x = window.getWidth() * halfScale + settings.horizontalOffset.getInt();
         float y = window.getHeight() * halfScale + settings.verticalOffset.getInt();
-        int gap = settings.gap.getInt(), length = settings.length.getInt(), thickness = settings.thickness.getInt();
+        int length = settings.length.getInt(), thickness = settings.thickness.getInt();
+        float targetSpread = 0;
         if (settings.style.is("Dynamic") && settings.movementGap.isEnabled()) {
             double motion = client.player.getDeltaMovement().horizontalDistance() * 9;
-            gap += (int)Math.round(Math.min(1, motion) * settings.movementGapAmount.getDouble());
+            targetSpread = (float)(Math.min(1, motion) * settings.movementGapAmount.getDouble());
         }
+        long frame = System.nanoTime();
+        double elapsed = (frame - lastCrosshairFrame) / 1e9;
+        if (gapPlayer != client.player || elapsed > .25) movementSpread = targetSpread;
+        else movementSpread += (targetSpread - movementSpread) * -Math.expm1(-18 * elapsed);
+        if (targetSpread == 0 && movementSpread < .001f) movementSpread = 0;
+        lastCrosshairFrame = frame;
+        gapPlayer = client.player;
+        float gap = settings.gap.getFloat() + movementSpread;
         long now = System.currentTimeMillis();
         int color = fade(settings.color.getArgb(), settings.opacity.getFloat() / 255);
         if (settings.rainbow.isEnabled()) {
@@ -51,6 +67,13 @@ public final class VisualOverlay {
         if (mining >= 0) {
             float bx = x + settings.breakX.getInt(), by = y + settings.breakY.getInt();
             float radius = settings.breakCircleRadius.getFloat(), stroke = settings.breakCircleWidth.getFloat();
+            if (settings.breakCircleOutside.isEnabled()) {
+                bx = x;
+                by = y;
+                float extent = settings.style.is("Circle") ? settings.circleRadius.getFloat() + (thickness * .5f + border) / window.getGuiScale()
+                        : settings.style.is("Dot") ? .5f + border : armExtent(gap, length, thickness, border);
+                radius = Math.max(radius + movementSpread, extent + (stroke + 1) * .5f + 1.5f);
+            }
             LegacyMenuPaint.progressArc(graphics, bx, by, radius, stroke + 1, 1, false, settings.breakTrack.getArgb());
             if (mining > 0) LegacyMenuPaint.progressArc(graphics, bx, by, radius, stroke, mining,
                     settings.breakReverse.isEnabled(), settings.breakCircleColor.getArgb());
@@ -90,7 +113,11 @@ public final class VisualOverlay {
         return color & 0xffffff | Math.round((color >>> 24) * opacity) << 24;
     }
 
-    private static void reticle(GuiGraphicsExtractor g, boolean arms, boolean dot, int gap, int length, int thickness,
+    private static float armExtent(float gap, int length, int thickness, int border) {
+        return (float)Math.hypot(gap + .5f + length + border, thickness * .5f + border);
+    }
+
+    private static void reticle(GuiGraphicsExtractor g, boolean arms, boolean dot, float gap, int length, int thickness,
                                 int padding, int color) {
         if (arms) {
             float start = gap + .5f - padding, end = gap + .5f + length + padding;

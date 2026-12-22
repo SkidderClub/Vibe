@@ -61,9 +61,10 @@ public final class LegacyMenuPaint {
     private static void drawArc(GuiGraphicsExtractor g, GuiPipeline pipeline, float x, float y, float radius,
                                 float width, float fraction, boolean reverse, int spread, int color) {
         if (fraction <= 0 || color >>> 24 == 0) return;
-        int stroke = Math.round(width * 16);
-        int ringRadius = Math.round(radius);
-        float outer = ringRadius + stroke / 32f + spread / 4f + 1;
+        int ringRadius = Math.max(1, Math.round(radius));
+        float scale = radius / ringRadius;
+        int stroke = Math.round(width * 16 / scale);
+        float outer = (ringRadius + stroke / 32f + spread / 4f + 1) * scale;
         // The integer UV tiles carry sweep and stroke, leaving the fractional UVs for the quad.
         float u = Math.round(fraction * 1024) + (reverse ? 2048 : 0) + spread * 4096 + .25f;
         float v = stroke + 512 * ringRadius + .25f;

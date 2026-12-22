@@ -10,10 +10,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
 
 final class BedOverlay {
     private static final BedEspSettings S = VibeFabric.MODULES.visuals.bedEsp;
@@ -28,6 +30,16 @@ final class BedOverlay {
         defense.clear();
         pending.clear();
         refresh = 0;
+    }
+
+    void changed(BlockPos pos, BlockState before, BlockState after) {
+        if (!S.module.active()) return;
+        if (isFoot(after)) beds.putIfAbsent(pos.immutable(), 0);
+        else if (isFoot(before)) beds.remove(pos);
+    }
+
+    private static boolean isFoot(BlockState state) {
+        return state.getBlock() instanceof BedBlock && state.getValue(BedBlock.PART) == BedPart.FOOT;
     }
 
     void tick(Minecraft client) {
@@ -46,12 +58,12 @@ final class BedOverlay {
         for (int i = 0; i < 8 && !pending.isEmpty(); i++) {
             var c = pending.remove();
             var chunk = level.getChunkSource().getChunk(c.getX(), c.getZ(), ChunkStatus.FULL, false);
-            if (chunk != null) chunk.findBlocks(s -> s.getBlock() instanceof BedBlock && s.getValue(BedBlock.PART) == BedPart.FOOT,
+            if (chunk != null) chunk.findBlocks(BedOverlay::isFoot,
                     (p, state) -> beds.putIfAbsent(p.immutable(), 0));
         }
         if (--refresh > 0) return;
         refresh = 8;
-        beds.keySet().removeIf(p -> !level.hasChunkAt(p) || !(level.getBlockState(p).getBlock() instanceof BedBlock));
+        beds.keySet().removeIf(p -> !level.hasChunkAt(p) || !isFoot(level.getBlockState(p)));
         defense.clear();
         for (var entry : beds.entrySet()) {
             var foot = entry.getKey();
@@ -75,12 +87,27 @@ final class BedOverlay {
         beds.forEach((foot, wool) -> {
             if (!world.hasChunkAt(foot)) return;
             var state = world.getBlockState(foot);
-            if (!(state.getBlock() instanceof BedBlock)) return;
+            if (!isFoot(state)) return;
             var head = foot.relative(state.getValue(BedBlock.FACING));
             int rgb = wool == 0 ? 0xff4fa3ff : wool;
             boolean custom = S.getColorMode().is("Custom");
             int edge = custom ? S.getBedOutline().getArgb() : S.getWoolOutline().isEnabled() ? rgb : 0;
             int fill = custom ? S.getBedFill().getArgb() : (S.getWoolAlpha().getInt() << 24) | (rgb & 0xffffff);
+            if (S.glow.isEnabled()) {
+                float alpha = S.distanceAlpha(client.player.position().distanceTo(Vec3.atCenterOf(foot)));
+                if (alpha <= 0) return;
+                var shape = state.getShape(world, foot);
+                var headState = world.getBlockState(head);
+                if (headState.is(state.getBlock()) && headState.getValue(BedBlock.PART) == BedPart.HEAD
+                        && headState.getValue(BedBlock.FACING) == state.getValue(BedBlock.FACING)) {
+                    var headShape = headState.getShape(world, head).move(head.getX() - foot.getX(),
+                            head.getY() - foot.getY(), head.getZ() - foot.getZ());
+                    shape = Shapes.or(shape, headShape);
+                }
+                int glow = VisualWorld.alpha(custom ? edge : rgb, alpha);
+                NanoGlow.outline(shape, foot, glow, glow, S.getLineWidth().getFloat(), false);
+                edge = 0;
+            }
             box(client, foot, new AABB(foot).minmax(new AABB(head)).deflate(.02).contract(0, .4, 0), edge, fill);
         });
         defense.forEach((p, type) -> {

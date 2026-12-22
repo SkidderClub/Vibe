@@ -71,7 +71,9 @@ abstract class GameRendererMixin {
     @ModifyArg(method = "renderLevel", index = 4, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/LevelRenderer;render(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;ZLnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Z)V"))
     private boolean vibe$preserveSceneDepth(boolean postEffects) {
+        var overlay = VibeFabric.MODULES.visuals.blockOverlay;
         return postEffects || VibeFabric.MODULES.players.module.active() && VibeFabric.MODULES.players.modes.selected("Skeletal")
+                || overlay.module.active() && overlay.glow.isEnabled() && !overlay.throughWalls.isEnabled()
                 || dev.vibe.fabric.render.DepthFog.active() || VibeFabric.VISUAL_FEEDBACK.hasHitMaterials()
                 || VibeFabric.DECORATIONS.hasGlow() || VibeFabric.DECORATIONS.hasFireflies()
                 || VibeFabric.MODULES.movement.targetStrafe.hasRadiusGlow();

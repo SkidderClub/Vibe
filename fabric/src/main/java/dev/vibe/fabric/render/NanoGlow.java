@@ -13,8 +13,10 @@ import java.util.Arrays;
 import java.util.List;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.lwjgl.system.MemoryStack;
@@ -67,6 +69,25 @@ public final class NanoGlow {
 
     static void lines(Vec3[] points, int[] colors, float width, boolean depth) {
         queue(points, colors, false, Pattern.PAIRS, width, 1, 0, 0, depth);
+    }
+
+    static void outline(VoxelShape shape, BlockPos origin, int start, int end, float width, boolean depth) {
+        var points = new ArrayList<Vec3>();
+        var colors = new ArrayList<Integer>();
+        shape.forAllEdges((x, y, z, u, v, w) -> {
+            points.add(new Vec3(origin.getX() + x, origin.getY() + y, origin.getZ() + z));
+            points.add(new Vec3(origin.getX() + u, origin.getY() + v, origin.getZ() + w));
+            boolean reverse = ((x >= .5 ? 1 : 0) + (y >= .5 ? 1 : 0) + (z >= .5 ? 1 : 0)) % 2 == 1;
+            colors.add(reverse ? end : start);
+            colors.add(reverse ? start : end);
+        });
+        for (int first = 0; first < points.size(); first += CAPACITY) {
+            int last = Math.min(points.size(), first + CAPACITY);
+            Vec3[] batch = points.subList(first, last).toArray(Vec3[]::new);
+            int[] colorsBatch = new int[batch.length];
+            for (int i = 0; i < batch.length; i++) colorsBatch[i] = colors.get(first + i);
+            queue(batch, colorsBatch, false, Pattern.PAIRS, width, 14, .75f, .55f, depth);
+        }
     }
 
     private static void queue(Vec3[] points, int[] colors, boolean loop, Pattern pattern,

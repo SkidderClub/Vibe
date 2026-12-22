@@ -165,7 +165,9 @@ public final class PhantomSmoke {
             context.takeScreenshot("phantom-drag");
             context.runOnClient(c -> {
                 var movement = button(c, "Movement");
-                c.gui.screen().mouseReleased(mouse(movement.getX() + 5, movement.getY() + 5, 1));
+                int x = movement.getX() + 5, y = movement.getY() + 5;
+                c.gui.screen().mouseReleased(mouse(x - 70, y + 100, 1));
+                if (button(c, "Movement").getX() >= movement.getX()) throw new AssertionError("Panel did not commit its drag");
                 m.phantomPanel.set("#E8E8E8");
                 ((ClickGui)c.gui.screen()).refreshWorkspace();
             });
@@ -191,6 +193,7 @@ public final class PhantomSmoke {
                 c.options.keyRight.setDown(false);
                 if (Math.abs(c.player.getX() - 30.5) < 1) throw new AssertionError("Radar test player did not move");
             });
+            WorldGlowSmoke.verify(context, server);
         }
     }
 }

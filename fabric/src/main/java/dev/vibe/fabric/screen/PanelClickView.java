@@ -34,7 +34,7 @@ final class PanelClickView {
     private static final State NANO = new State(), PHANTOM = new State();
     private State state;
     private boolean phantom;
-    private float tilt;
+    private PanelMotion motion;
     private String hoveredHint, lastHint;
     private long hintSince;
     private final ClickGui host;
@@ -63,6 +63,8 @@ final class PanelClickView {
             phantom = modules.theme.value().equals("Phantom");
             search = null;
             expanded = null;
+            moving = null;
+            motion = null;
             filteredScroll.clear();
             fades.clear();
         }
@@ -168,8 +170,13 @@ final class PanelClickView {
 
     void draw(GuiGraphicsExtractor g) {
         long now = System.nanoTime();
-        step = (float)(1 - Math.exp(-19 * (now - lastFrame) / 1e9 * (phantom ? modules.phantomSpeed.decimal() : 1)));
+        double elapsed = lastFrame == 0 ? 1 : Math.clamp((now - lastFrame) / 1e9, 0, .05);
+        step = (float)(1 - Math.exp(-19 * elapsed * (phantom ? modules.phantomSpeed.decimal() : 1)));
         lastFrame = now;
+        if (motion != null) {
+            double speed = modules.phantomSpeed.decimal();
+            if (motion.advance(elapsed, speed, style.panelWidth, moving != null, modules.phantomBend.on())) motion = null;
+        }
         Box a = searchBox;
         if (phantom) {
             hoveredHint = null;
@@ -413,22 +420,24 @@ final class PanelClickView {
         }
 
         void paintRow(GuiGraphicsExtractor g, Runnable paint) {
-            // Screen scissors are axis aligned. During the bend, draw the complete rows
-            // in panel space, then resume normal clipping as soon as the header is released.
-            if (bending()) {
-                bend(g);
-                try { paint.run(); } finally { g.pose().popMatrix(); }
-            } else {
-                clip.scissor(g);
-                try { paint.run(); } finally { g.disableScissor(); }
+            boolean displaced = displaced(), bending = bending();
+            if (displaced) transform(g);
+            try {
+                // Scissors are axis aligned. Keep only complete rows while rotating the panel.
+                if (!bending) clip.scissor(g);
+                try { paint.run(); } finally { if (!bending) g.disableScissor(); }
+            } finally {
+                if (displaced) g.pose().popMatrix();
             }
         }
 
-        boolean bending() { return moving != null && tilt != 0 && group.equals(moving.name); }
+        boolean displaced() { return motion != null && group.equals(motion.group); }
+        boolean bending() { return displaced() && motion.angle != 0; }
 
-        void bend(GuiGraphicsExtractor g) {
+        void transform(GuiGraphicsExtractor g) {
             float cx = frame.x + frame.w / 2f, cy = frame.y + style.header / 2f;
-            g.pose().pushMatrix().translate(cx, cy).rotate(tilt).translate(-cx, -cy);
+            g.pose().pushMatrix().translate(motion.x - frame.x, motion.y - frame.y)
+                    .translate(cx, cy).rotate(motion.angle).translate(-cx, -cy);
         }
     }
 
@@ -454,6 +463,7 @@ final class PanelClickView {
     }
 
     boolean press(MouseButtonEvent event) {
+        if (moving == null) motion = null;
         double x = event.x(), y = event.y();
         if (event.isLeftMouse() && searchBox.contains(x, y)) {
             if (!phantom && x >= searchBox.right() - style.px(42)) search.setValue("");
@@ -470,6 +480,7 @@ final class PanelClickView {
             host.setFocused(null);
             if (event.isLeftMouse()) {
                 moving = new Drag(panel.group, panel.frame.x, panel.frame.y, x, y);
+                if (phantom) motion = new PanelMotion(panel.group, panel.frame.x, panel.frame.y);
                 state.placements.remove(panel.group);
                 state.placements.put(panel.group, panel.place);
                 host.refreshWorkspace();
@@ -520,9 +531,16 @@ final class PanelClickView {
             return true;
         }
         if (moving == null) return false;
+        if (motion != null) {
+            motion.dragged |= moving.distance(event) >= 1;
+            if (motion.dragged) {
+                motion.targetX = (float)Math.clamp(moving.x + event.x() - moving.mx, 0, Math.max(0, host.width - style.panelWidth));
+                motion.targetY = (float)Math.clamp(moving.y + event.y() - moving.my, top, top + dragHeight());
+            }
+            return true;
+        }
         if (moving.distance(event) >= 1) {
             Placement p = state.placements.get(moving.name);
-            if (phantom && modules.phantomBend.on()) tilt = (float)Math.clamp((event.x() - moving.mx) / style.panelWidth * .12, -.16, .16);
             p.moved = true;
             p.x = (float)Math.clamp((moving.x + event.x() - moving.mx) / (host.width - style.panelWidth), 0, 1);
             p.y = (float)Math.clamp((moving.y + event.y() - moving.my - top) / dragHeight(), 0, 1);
@@ -539,10 +557,21 @@ final class PanelClickView {
         } else if (scrolling != null) scrolling = null;
         else if (moving != null) {
             Drag drag = moving;
+            boolean dragged = drag.distance(event) >= 1 || motion != null && motion.dragged;
+            if (motion != null && dragged) {
+                drag(event);
+                Placement p = state.placements.get(drag.name);
+                p.moved = true;
+                p.x = motion.targetX / Math.max(1, host.width - style.panelWidth);
+                p.y = (motion.targetY - top) / dragHeight();
+                motion.targetX = Math.round(motion.targetX);
+                motion.targetY = Math.round(motion.targetY);
+            }
             moving = null;
-            tilt = 0;
+            if (motion != null && dragged) host.refreshWorkspace();
+            else motion = null;
             Panel panel = panelAt(event.x(), event.y());
-            if (drag.distance(event) < 1 && panel != null && panel.group.equals(drag.name)) panel.collapse();
+            if (!dragged && panel != null && panel.group.equals(drag.name)) panel.collapse();
         } else return false;
         return true;
     }
@@ -623,8 +652,8 @@ final class PanelClickView {
             if (panel != null && !header) {
                 if (panel.bending() && (getY() < panel.clip.y || getY() + getHeight() > panel.clip.bottom())) return;
                 panel.paintRow(g, () -> paint.draw(g, hot));
-            } else if (panel != null && panel.bending()) {
-                panel.bend(g);
+            } else if (panel != null && panel.displaced()) {
+                panel.transform(g);
                 try { paint.draw(g, hot); } finally { g.pose().popMatrix(); }
             } else paint.draw(g, hot);
         }
@@ -641,6 +670,41 @@ final class PanelClickView {
     }
     private record Drag(String name, int x, int y, double mx, double my) {
         double distance(MouseButtonEvent event) { return Math.hypot(event.x() - mx, event.y() - my); }
+    }
+
+    static final class PanelMotion {
+        final String group;
+        float x, y, targetX, targetY, angle;
+        boolean dragged;
+        private double angularVelocity;
+
+        PanelMotion(String group, float x, float y) {
+            this.group = group;
+            this.x = targetX = x;
+            this.y = targetY = y;
+        }
+
+        boolean advance(double elapsed, double speed, int width, boolean dragging, boolean bend) {
+            double positionStep = -Math.expm1(-36 * elapsed * speed);
+            float lean = dragging && bend ? Math.clamp((targetX - x) / width * 1.4f, -.15f, .15f) : 0;
+            x += (targetX - x) * positionStep;
+            y += (targetY - y) * positionStep;
+            if (!bend) {
+                angle = 0;
+                angularVelocity = 0;
+            } else {
+                // Solve a critically damped spring so the tilt eases in both directions
+                // and settles consistently at different frame rates.
+                double frequency = 24 * speed;
+                double offset = angle - lean;
+                double slope = angularVelocity + frequency * offset;
+                double decay = Math.exp(-frequency * elapsed);
+                angle = (float)(lean + (offset + slope * elapsed) * decay);
+                angularVelocity = (angularVelocity - frequency * slope * elapsed) * decay;
+                if (Math.abs(angle) < .0005 && Math.abs(angularVelocity) < .02 && lean == 0) angle = 0;
+            }
+            return !dragging && Math.abs(targetX - x) < .05 && Math.abs(targetY - y) < .05 && angle == 0;
+        }
     }
     private static final class Placement {
         boolean closed, moved;

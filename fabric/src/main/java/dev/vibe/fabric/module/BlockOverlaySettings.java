@@ -7,14 +7,15 @@ import dev.vibe.setting.NumberSetting;
 
 public final class BlockOverlaySettings extends VisualSettings {
     public final BooleanSetting outline = addSetting(new BooleanSetting("Outline", true));
-    public final ModeSetting outlineMode = addSetting(new ModeSetting("Outline Mode", "Fade", () -> outline.isEnabled(),
+    public final BooleanSetting glow = addSetting(new BooleanSetting("Glow", false));
+    public final ModeSetting outlineMode = addSetting(new ModeSetting("Outline Mode", "Fade", this::drawsOutline,
             "Static", "Fade", "Rainbow"));
     public final ColorSetting outlinePrimary = addSetting(new ColorSetting("Outline Primary Color", 0xFFEFC2FF,
-            () -> outline.isEnabled() && !outlineMode.is("Rainbow")));
+            () -> drawsOutline() && !outlineMode.is("Rainbow")));
     public final ColorSetting outlineSecondary = addSetting(new ColorSetting("Outline Secondary Color", 0xFF43E7D4,
-            () -> outline.isEnabled() && outlineMode.is("Fade")));
+            () -> drawsOutline() && outlineMode.is("Fade")));
     public final NumberSetting outlineWidth = addSetting(new NumberSetting("Outline Width", 1.6D, 0.5D, 5.0D, 0.1D,
-            () -> outline.isEnabled()));
+            this::drawsOutline));
     public final BooleanSetting fill = addSetting(new BooleanSetting("Fill", true));
     public final ModeSetting fillMode = addSetting(new ModeSetting("Fill Mode", "Fade", () -> fill.isEnabled(),
             "Static", "Fade", "Rainbow"));
@@ -28,4 +29,6 @@ public final class BlockOverlaySettings extends VisualSettings {
     public final BooleanSetting throughWalls = addSetting(new BooleanSetting("Through Walls", false));
 
     public final Modules.Module module = module("BlockOverlay", "Highlight the block under the crosshair.");
+
+    private boolean drawsOutline() { return outline.isEnabled() || glow.isEnabled(); }
 }
