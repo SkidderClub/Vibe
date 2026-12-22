@@ -55,6 +55,13 @@ public final class MenuBackdrops {
         return Glass.Theme.from(current == null ? VibeFabric.MODULES.menuStyle.value() : current.menuStyle);
     }
 
+    /** In a world, a menu left on lava takes the general HUD theme, so one switch turns the look off in game. */
+    static Glass.Theme screenTheme() {
+        var theme = theme();
+        return theme == Glass.Theme.LAVALAMP && Minecraft.getInstance().level != null
+                ? Glass.Theme.from(VibeFabric.HUD.general.theme.value()) : theme;
+    }
+
     static MenuTheme selected() {
         MenuTheme active = FabricMenuThemes.active();
         if (active != null) return active.copy();

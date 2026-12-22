@@ -62,8 +62,10 @@ public final class WorldTools {
         }
         g.fill(0, 0, screen.width, screen.height, 0x60070D17);
         if (right > left) {
-            LegacyMenuPaint.hudGlass(g, left - 14, top - 32, right - left + 28, bottom - top + 46,
+            var theme = MenuBackdrops.screenTheme();
+            if (theme == Glass.Theme.LAVALAMP) LegacyMenuPaint.hudGlass(g, left - 14, top - 32, right - left + 28, bottom - top + 46,
                     12, MenuBackdrops.lavaAccent(), 1, true, 181);
+            else Glass.panel(g, theme, left - 14, top - 32, right - left + 28, bottom - top + 46);
             LegacyMenuFont.TITLE.centered(g, "Game menu", left, top - 28, right - left, 24, Glass.TEXT);
         }
         for (var child : screen.children()) {
@@ -71,7 +73,7 @@ public final class WorldTools {
             if (button instanceof StringWidget) continue;
             if (button instanceof net.minecraft.client.gui.components.Button && button.getWidth() > button.getHeight() + 6) {
                 boolean hot = button.isMouseOver(g.mouseX(), g.mouseY()) || button.isFocused();
-                Glass.buttonFace(g, font, Glass.Theme.LAVALAMP, button.getX(), button.getY(),
+                Glass.buttonFace(g, font, MenuBackdrops.screenTheme(), button.getX(), button.getY(),
                         button.getWidth(), button.getHeight(), button.getMessage().getString(), "", 0,
                         hot ? 1 : 0, false, button.active);
             } else button.extractRenderState(g);
@@ -110,7 +112,7 @@ public final class WorldTools {
     }
 
     private static Glass.Control widget(int x, int y, int width, String label, Runnable press) {
-        return new Glass.Control(Glass.Theme.LAVALAMP, x, y, width, 18, label, false, press);
+        return new Glass.Control(MenuBackdrops.screenTheme(), x, y, width, 18, label, false, press);
     }
 
     /** Local camera review displayed until the player returns to the vanilla death screen. */
@@ -136,7 +138,7 @@ public final class WorldTools {
         @Override public void extractBackground(GuiGraphicsExtractor graphics) { }
 
         @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
-            Glass.field(graphics, Glass.Theme.LAVALAMP, 8, height - 31, 228, 22, false);
+            Glass.field(graphics, MenuBackdrops.screenTheme(), 8, height - 31, 228, 22, false);
             graphics.text(font, Glass.fit(font, "Movement keys to fly · Drag to look · Esc to return", 216),
                     14, height - 24, Glass.TEXT, false);
             super.extractRenderState(graphics);

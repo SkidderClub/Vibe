@@ -46,10 +46,7 @@ final class HudClock {
         if (lava || theme.equals("LiquidGlass")) HudPrimitives.surface(graphics, element, 0, 0, width, height);
         ClockFace.draw(settings, new ClockFace.Painter() {
             @Override public void circle(float x, float y, float diameter, int color) {
-                var pose = graphics.pose();
-                pose.pushMatrix().translate(x, y).scale(diameter / 100);
-                try { Glass.round(graphics, 0, 0, 100, 100, 50, color); }
-                finally { pose.popMatrix(); }
+                LegacyMenuPaint.espBox(graphics, x, y, diameter, diameter, diameter / 2, 0, 0, color);
             }
 
             @Override public void line(float x, float y, float toX, float toY, float width, int color) {
@@ -60,7 +57,7 @@ final class HudClock {
                 center(graphics, font, text, centerX, top, color, shadow);
             }
 
-            @Override public int textHeight() { return font.lineHeight; }
+            @Override public int textHeight() { return 7; }
         }, (width - settings.diameter.getInt()) / 2, 0, now, lava || transparent);
     }
 

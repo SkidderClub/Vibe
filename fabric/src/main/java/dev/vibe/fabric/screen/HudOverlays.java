@@ -18,6 +18,11 @@ public final class HudOverlays {
         return element.enabled() && client.player != null && !(client.gui.screen() instanceof HudEditor);
     }
 
+    /** The editor draws its own copy, so the native one underneath is left out. */
+    public static boolean edited(Element element) {
+        return element.enabled() && Minecraft.getInstance().gui.screen() instanceof HudEditor;
+    }
+
     public static int chatWidth() { return VibeFabric.HUD.chatStyle.width.getInt(); }
     public static int chatHeight() { return VibeFabric.HUD.chatStyle.height.getInt(); }
     public static int chatLineHeight() { return VibeFabric.HUD.chatStyle.lineHeight.getInt(); }
@@ -108,10 +113,11 @@ public final class HudOverlays {
             case "Custom Chat" -> {
                 var style = VibeFabric.HUD.chatStyle;
                 int lineHeight = style.lineHeight.getInt(), top = element.baseHeight() - 2 * lineHeight - 12;
+                int textY = top + 6 + (lineHeight - 8) / 2;
                 chatPanel(graphics, 0, top, element.baseWidth(), 2 * lineHeight + 12, 1);
                 int argb = ClickThemeDesign.alpha(style.text.getArgb(), Math.round(style.text.getAlpha() * style.opacity.getFloat()));
-                graphics.text(client.font, "Alex: Anyone up for a game?", 6, top + 6, argb, style.shadow.isEnabled());
-                graphics.text(client.font, "Steve: Ready when you are.", 6, top + 6 + lineHeight, argb, style.shadow.isEnabled());
+                graphics.text(client.font, "Alex: Anyone up for a game?", 6, textY, argb, style.shadow.isEnabled());
+                graphics.text(client.font, "Steve: Ready when you are.", 6, textY + lineHeight, argb, style.shadow.isEnabled());
             }
             case "Custom Hotbar" -> VibeFabric.HUD.customHotbar.preview(graphics, client);
             case "Custom Health" -> VibeFabric.HUD.customHealth.preview(graphics, client);

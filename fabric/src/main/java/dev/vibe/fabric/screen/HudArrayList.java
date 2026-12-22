@@ -1,5 +1,8 @@
 package dev.vibe.fabric.screen;
 
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules;
 import dev.vibe.fabric.module.Modules.Module;
@@ -17,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.resources.Identifier;
@@ -40,11 +44,11 @@ final class HudArrayList {
     private boolean right;
     private Font font;
     private List<Label> measured = List.of();
-    private List<List<Point>> outlinePaths = List.of(), railPaths = List.of();
+    private TextureResources silhouette;
     private long nextScan;
     private int height, guiScale;
     private float scale;
-    private boolean preview, anchored, dirty = true;
+    private boolean preview, anchored, dirty = true, silhouetteDirty = true;
 
     HudArrayList() {
         register(outline);
@@ -135,8 +139,7 @@ final class HudArrayList {
             row.x = right ? maximum - row.width : 0;
             row.y = i * (rowHeight + gap);
         }
-        outlinePaths = outline.isEnabled() ? paths(style.outline.getValue()) : List.of();
-        railPaths = style.rail.is("Full") ? paths(style.background.is("Rectangle") ? "Rectangle" : "Steps") : List.of();
+        silhouetteDirty = true;
         element.setSize((int)maximum, (int)Math.ceil(Math.max(1, rows.size() * (rowHeight + gap) - gap)));
     }
 
@@ -162,112 +165,118 @@ final class HudArrayList {
         if (rows.isEmpty()) return;
         long now = System.currentTimeMillis();
         for (int i = 0; i < rows.size(); i++) rows.get(i).color = color(i, 0, now);
-        int back = ArrayListStyle.alpha(background.getArgb(), style.opacity.getFloat());
-        if (style.background.is("Rectangle")) panel(graphics, 0, 0, element.baseWidth(), element.baseHeight(), back, "arraylist".hashCode());
-        else if (style.background.is("Steps")) for (Row row : rows)
-            panel(graphics, row.x, row.y, row.width, rowHeight, back, "arraylist".hashCode() * 31 + row.label.name.hashCode());
-        if (outline.isEnabled()) perimeter(graphics, outlinePaths, style.outlineWidth.getFloat() * textScale, false);
-        if (style.rail.is("Full")) perimeter(graphics, railPaths,
+        if (silhouetteDirty) uploadSilhouette();
+        if (!style.background.is("None")) background(graphics);
+        if (outline.isEnabled() && style.outline.is("Rows")) outlineRows(graphics);
+        else if (outline.isEnabled()) perimeter(graphics, style.outline.is("Rectangle"), style.outlineWidth.getFloat() * textScale, false);
+        if (style.rail.is("Full")) perimeter(graphics, false,
                 style.railWidth.getFloat() * textScale, true);
         float rail = style.railWidth.getFloat() * textScale;
+        // Center the capitals, not the space for descenders, and keep the text on whole screen pixels.
+        float capHeight = smooth() ? face().height("A") : 7;
+        float pixels = (float)(Math.hypot(graphics.pose().m00(), graphics.pose().m01())
+                * net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
             if (style.rail.is("Both") || style.rail.is("Outer"))
-                rect(graphics, right ? row.x + row.width - rail : row.x, row.y, rail, rowHeight, row.color);
+                rail(graphics, i, right, rail, true);
             if (style.rail.is("Both") || style.rail.is("Inner"))
-                rect(graphics, right ? row.x : row.x + row.width - rail, row.y, rail, rowHeight, row.color);
+                rail(graphics, i, !right, rail, false);
             float x = right ? row.x + row.width - (padding + row.textWidth) * textScale : row.x + padding * textScale;
-            float y = row.y + (rowHeight - textHeight * textScale) / 2;
+            // Center in the space the accent rail leaves free.
+            if (style.rail.is("Outer")) x += right ? -rail / 2 : rail / 2;
+            else if (style.rail.is("Inner")) x += right ? rail / 2 : -rail / 2;
+            float y = Math.round((row.y + (rowHeight - capHeight * textScale) / 2) * pixels) / pixels;
             drawRun(graphics, row.name, x, y, i, false, now);
             drawRun(graphics, row.suffix, x + row.name.width * textScale, y, i, true, now);
         }
     }
 
-    private void panel(GuiGraphicsExtractor graphics, float x, float y, float w, float h, int color, int seed) {
-        int left = Math.round(x), top = Math.round(y), width = Math.round(x + w) - left, height = Math.round(y + h) - top;
+    /** On a background the rail runs through row gaps and stops where a corner starts to curve. */
+    private void rail(GuiGraphicsExtractor graphics, int i, boolean rightEdge, float width, boolean outer) {
+        Row row = rows.get(i);
+        float top = row.y, bottom = row.y + rowHeight;
+        if (!style.background.is("None")) {
+            float pitch = totalHeight() / rows.size();
+            top = pitch * i + cornerInset(i, i - 1, pitch, outer);
+            bottom = pitch * (i + 1) - cornerInset(i, i + 1, pitch, outer);
+        }
+        rect(graphics, rightEdge ? row.x + row.width - width : row.x, top, width, bottom - top, row.color);
+    }
+
+    // Same radius limits as silhouette.glsl.
+    private float cornerInset(int i, int next, float pitch, boolean outer) {
+        float limit = Math.min(style.radius.getFloat() * textScale, pitch * .45f);
+        if (next < 0 || next >= rows.size()) return limit;
+        return outer ? 0 : Math.min(limit, .45f * Math.max(0, rows.get(i).width - rows.get(next).width));
+    }
+
+    /** All rows share one stepped shape. Its accent colour fades in from the aligned side. */
+    private void background(GuiGraphicsExtractor graphics) {
+        int width = element.baseWidth(), height = Math.round(totalHeight());
+        float radius = style.radius.getFloat() * textScale;
         if (element.theme().equals("Lavalamp") || element.theme().equals("LiquidGlass")) {
             var theme = Glass.Theme.from(element.theme());
-            LegacyMenuPaint.hudGlass(graphics, left, top, width, height, Math.round(style.radius.getFloat() * textScale),
-                    Glass.activeAccent(theme), style.opacity.getFloat(), theme == Glass.Theme.LAVALAMP, seed);
-        } else Glass.round(graphics, left, top, width, height, Math.round(style.radius.getFloat() * textScale), color);
+            LegacyMenuPaint.hudGlass(graphics, 0, 0, width, height, Math.round(radius), Glass.activeAccent(theme),
+                    style.opacity.getFloat(), theme == Glass.Theme.LAVALAMP, "arraylist".hashCode(), silhouette);
+            return;
+        }
+        int color = ArrayListStyle.alpha(background.getArgb(), style.opacity.getFloat());
+        int top = tint(color, rows.getFirst()), bottom = tint(color, rows.getLast());
+        LegacyMenuPaint.rows(graphics, width, height, radius, silhouette,
+                right ? color : top, right ? color : bottom, right ? bottom : color, right ? top : color);
     }
 
-    // Follow the same closed perimeter and quadratic corners as Legacy ArrayListOutline.
-    private List<List<Point>> paths(String shape) {
-        var result = new ArrayList<List<Point>>();
-        boolean separate = shape.equals("Rows"), rectangle = shape.equals("Rectangle");
-        float left = Float.MAX_VALUE, right = -Float.MAX_VALUE;
+    private int tint(int color, Row row) {
+        return ClickThemeDesign.mix(color, color & 0xff000000 | row.color & 0xffffff, style.backgroundTint.getFloat());
+    }
+
+    private float totalHeight() { return rows.getLast().y + rowHeight; }
+
+    /** Store the row shapes for silhouette.glsl. This only runs after the layout changes. */
+    private void uploadSilhouette() {
+        silhouetteDirty = false;
+        int count = rows.size();
+        try (NativeImage image = new NativeImage(count, 1, false)) {
+            for (int i = 0; i < count; i++) {
+                float width = rows.get(i).width;
+                int first = i, last = i;
+                while (first > 0 && rows.get(first - 1).width >= width) first--;
+                while (last + 1 < count && rows.get(last + 1).width >= width) last++;
+                int size = Math.round(32767 * Math.min(1, width / element.baseWidth())) | (right ? 0x8000 : 0);
+                image.setPixel(i, 0, last << 24 | size << 8 | first);
+            }
+            if (silhouette != null) silhouette.close();
+            silhouette = TextureResources.from2dImage(() -> "Vibe array list rows", image,
+                    RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+        }
+    }
+
+    private void perimeter(GuiGraphicsExtractor graphics, boolean rectangle, float stroke, boolean accent) {
+        int[] colors = new int[rows.size()];
+        for (int i = 0; i < colors.length; i++) colors[i] = accent ? rows.get(i).color : outlineColor(rows.get(i));
+        LegacyMenuPaint.rowsOutline(graphics, element.baseWidth(), Math.round(totalHeight()), style.radius.getFloat() * textScale,
+                silhouette, rectangle, stroke, style.glow.isEnabled() ? style.glowRadius.getFloat() : 0, style.glowStrength.getFloat(), colors);
+    }
+
+    private void outlineRows(GuiGraphicsExtractor graphics) {
+        float stroke = style.outlineWidth.getFloat() * textScale, radius = style.radius.getFloat() * textScale;
         for (Row row : rows) {
-            left = Math.min(left, row.x);
-            right = Math.max(right, row.x + row.width);
-        }
-        for (int first = 0; first < rows.size(); first += separate ? 1 : rows.size()) {
-            int last = separate ? first : rows.size() - 1;
-            var path = new ArrayList<Point>();
-            for (int side = 0; side < 2; side++) {
-                for (int k = 0; k <= last - first; k++) {
-                    int i = side == 0 ? first + k : last - k;
-                    Row row = rows.get(i);
-                    float l = rectangle ? left : row.x, r = rectangle ? right : row.x + row.width;
-                    float top = i == first ? row.y : (rows.get(i - 1).y + rowHeight + row.y) / 2;
-                    float bottom = i == last ? row.y + rowHeight : (row.y + rowHeight + rows.get(i + 1).y) / 2;
-                    add(path, side == 0 ? l : r, side == 0 ? top : bottom, i);
-                    add(path, side == 0 ? l : r, side == 0 ? bottom : top, i);
-                }
-            }
-            result.add(rounded(path, style.radius.getFloat() * textScale));
-        }
-        return result;
-    }
-
-    private static void add(List<Point> path, float x, float y, int row) {
-        if (path.isEmpty() || path.getLast().distance(x, y) > .001f) path.add(new Point(x, y, row));
-    }
-
-    private static List<Point> rounded(List<Point> path, float radius) {
-        if (radius <= .05f) return path;
-        var result = new ArrayList<Point>();
-        int n = path.size();
-        for (int i = 0; i < n; i++) {
-            var a = path.get((i + n - 1) % n);
-            var b = path.get(i);
-            var c = path.get((i + 1) % n);
-            float before = a.distance(b.x, b.y), after = c.distance(b.x, b.y);
-            float r = Math.min(radius, Math.min(before, after) * .45f);
-            if (r < .05f || a.x == c.x || a.y == c.y) {
-                result.add(b);
-                continue;
-            }
-            float sx = b.x + (a.x - b.x) * r / before, sy = b.y + (a.y - b.y) * r / before;
-            float ex = b.x + (c.x - b.x) * r / after, ey = b.y + (c.y - b.y) * r / after;
-            for (int j = 0; j <= 6; j++) {
-                float t = j / 6f, u = 1 - t;
-                add(result, u*u*sx + 2*u*t*b.x + t*t*ex, u*u*sy + 2*u*t*b.y + t*t*ey, b.row);
-            }
-        }
-        return result;
-    }
-
-    private void perimeter(GuiGraphicsExtractor graphics, List<List<Point>> paths, float stroke, boolean accent) {
-        for (List<Point> path : paths) {
-            var previous = path.getLast();
-            for (Point point : path) {
-                var row = rows.get(point.row);
-                int color = accent || style.outlineAccent.isEnabled() ? row.color
-                        : ArrayListStyle.alpha(style.outlineColor.getArgb(), (row.color >>> 24) / 255f);
-                edge(graphics, previous.x, previous.y, point.x, point.y, stroke, color);
-                previous = point;
-            }
+            int color = outlineColor(row);
+            if (style.glow.isEnabled()) for (int pass = 4; pass > 0; pass--)
+                LegacyMenuPaint.espBox(graphics, row.x, row.y, row.width, rowHeight, radius, stroke + glowWidth(pass), 0, glow(color, pass));
+            LegacyMenuPaint.espBox(graphics, row.x, row.y, row.width, rowHeight, radius, stroke, 0, color);
         }
     }
 
-    private void edge(GuiGraphicsExtractor graphics, float x, float y, float toX, float toY, float width, int color) {
-        if (style.glow.isEnabled()) for (int pass = 4; pass > 0; pass--) {
-            float q = pass / 4f;
-            HudPrimitives.line(graphics, x, y, toX, toY, width + style.glowRadius.getFloat() * q,
-                    ArrayListStyle.alpha(color, style.glowStrength.getFloat() * .055f * (1 - q * .7f)));
-        }
-        HudPrimitives.line(graphics, x, y, toX, toY, width, color);
+    private int outlineColor(Row row) {
+        return style.outlineAccent.isEnabled() ? row.color
+                : ArrayListStyle.alpha(style.outlineColor.getArgb(), (row.color >>> 24) / 255f);
+    }
+
+    private float glowWidth(int pass) { return style.glowRadius.getFloat() * pass / 4f; }
+    private int glow(int color, int pass) {
+        return ArrayListStyle.alpha(color, style.glowStrength.getFloat() * .055f * (1 - pass / 4f * .7f));
     }
 
     private Run run(String value, boolean suffix) {
@@ -341,9 +350,6 @@ final class HudArrayList {
         pose.popMatrix();
     }
 
-    private record Point(float x, float y, int row) {
-        float distance(float x, float y) { return (float)Math.hypot(this.x - x, this.y - y); }
-    }
     private record Label(String name, String suffix, int category) {}
     private record Glyph(String text, Component component, float x, float phase) {}
     private record Run(List<Glyph> glyphs, float width) {}

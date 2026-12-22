@@ -21,7 +21,6 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** Layer editing and orbit preview for arbitrary schematic blocks. */
 public final class BuildManagerScreen extends Screen {
-    private static final Glass.Theme THEME = Glass.Theme.LAVALAMP;
     private final Screen parent;
     private final BuilderModule builder;
     private Map<BlockPos, BlockState> draft;
@@ -125,7 +124,7 @@ public final class BuildManagerScreen extends Screen {
         return addRenderableWidget(field);
     }
     private void control(int x, int y, int width, String text, Runnable press) {
-        addRenderableWidget(new Glass.Control(THEME, x, y, Math.max(8, width), 18, text, false, press));
+        addRenderableWidget(new Glass.Control(MenuBackdrops.screenTheme(), x, y, Math.max(8, width), 18, text, false, press));
     }
     private static int parseOr(String value, int previous) {
         try { return Math.clamp(Integer.parseInt(value), -30000000, 30000000); }
@@ -185,10 +184,10 @@ public final class BuildManagerScreen extends Screen {
         else g.fill(0, 0, width, height, 0x7d0a111b);
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
-        Glass.panel(g, THEME, x, y, w, h);
+        Glass.panel(g, MenuBackdrops.screenTheme(), x, y, w, h);
         LegacyMenuFont.TITLE.draw(g, "Build Manager", x + 8, y + 7, Glass.TEXT);
         for (EditBox field : new EditBox[]{pathBox, brushBox, px, py, pz, cx, cy, cz})
-            Glass.field(g, THEME, field.getX() - 4, field.getY() - 3, field.getWidth() + 8, 18, field.isFocused());
+            Glass.field(g, MenuBackdrops.screenTheme(), field.getX() - 4, field.getY() - 3, field.getWidth() + 8, 18, field.isFocused());
         g.text(font, "World", x + 8, y + 55, Glass.TEXT, false);
         g.text(font, "Grid", x + 8, y + 99, Glass.TEXT, false);
         int half = count / 2;
@@ -206,7 +205,7 @@ public final class BuildManagerScreen extends Screen {
             if (state != null) local.put(new BlockPos(bx, by, bz), state);
         }
         previewBlocks = local;
-        Glass.panel(g, THEME, previewX, previewY, previewW, previewH);
+        Glass.panel(g, MenuBackdrops.screenTheme(), previewX, previewY, previewW, previewH);
         BedDefensePreview.build(g, view(), previewX, previewY, previewW, previewH, local, radius);
         String info = draft.size() + " blocks · Y " + layer + " · " + brush.getBlock().getName().getString();
         g.text(font, Glass.fit(font, info, w - 18), x + 8, y + h - 44, Glass.TEXT, false);

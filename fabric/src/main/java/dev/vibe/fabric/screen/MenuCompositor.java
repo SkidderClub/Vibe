@@ -20,10 +20,14 @@ import dev.vibe.fabric.mixin.GuiBlitAccess;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPassLayouts;
+import net.minecraft.client.renderer.state.gui.BlitRenderState;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.resources.Identifier;
+import org.joml.Matrix3x2f;
 import org.joml.Vector4f;
 import org.lwjgl.system.MemoryStack;
 
@@ -43,9 +47,8 @@ public final class MenuCompositor {
             new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA));
     private static final Vector4f TRANSPARENT = new Vector4f(0, 0, 0, 0);
 
-    private static TextureTarget frostX, frostY, controls, previous, hudScene;
+    private static TextureTarget frostX, frostY, controls, previous;
     private static TextureTarget hudBackdrop;
-    private static Rectangle hudCanvas;
     private static boolean hudRequested, hudCaptured;
     private static Screen frameScreen, previousScreen;
     private static Rectangle frameWindow, previousWindow, from;
@@ -83,9 +86,6 @@ public final class MenuCompositor {
         GpuFormat format = main.getColorTexture().getFormat();
         // Extraction happens before GameRenderer resizes its framebuffer.
         ensureTargets(window.width, window.height, Math.max(1, window.guiScale), format);
-        if (screen instanceof HudEditor && client.level != null && hudScene == null) {
-            hudScene = new TextureTarget("Vibe HUD preview", window.width, window.height, format, null);
-        }
         long now = System.nanoTime();
         if (screen != previousScreen && previousWindow != null) {
             from = previousWindow;
@@ -130,7 +130,7 @@ public final class MenuCompositor {
     // Extraction runs before the world is drawn. Bind a reusable target now, and populate it
     // at the start of the GUI draw, before any text, items or panels can enter the sample.
     static void placeHudGlass(GuiGraphicsExtractor graphics, GuiPipeline pipeline, int x, int y, int w, int h,
-                              float u, float v, int color) {
+                              float u, float v, int color, TextureHandle rows) {
         var renderer = Minecraft.getInstance().gameRenderer;
         var window = renderer.gameRenderState().windowRenderState;
         if (window.width <= 0 || window.height <= 0) return;
@@ -141,20 +141,20 @@ public final class MenuCompositor {
             hudBackdrop = new TextureTarget("Vibe HUD glass", window.width, window.height, format, null);
         }
         hudRequested = true;
-        ((GuiBlitAccess)graphics).vibe$blit(pipeline, hudBackdrop.getColorTextureView(), linear(),
-                x, y, x + w, y + h, u, u + .5f, v, v + .5f, color);
+        glassQuad(graphics, pipeline, hudBackdrop.getColorTextureView(), linear(), rows, x, y, w, h, u, v, color);
+    }
+
+    static void glassQuad(GuiGraphicsExtractor graphics, GuiPipeline pipeline, GpuTextureView texture, GpuSampler sampler,
+                          TextureHandle rows, int x, int y, int w, int h, float u, float v, int color) {
+        var textures = rows == null ? TextureSetup.singleTexture(texture, sampler)
+                : TextureSetup.doubleTexture(texture, sampler, rows.textureView(), rows.sampler());
+        graphics.guiRenderState.addGuiElement(new BlitRenderState(pipeline, textures, new Matrix3x2f(graphics.pose()),
+                x, y, x + w, y + h, u, u + .5f, v, v + .5f, color, graphics.scissorStack.peek()));
     }
 
     public static void captureHud(RenderTarget main) {
         if (!hudRequested || hudCaptured || hudBackdrop == null) return;
-        if (hudCanvas == null) copyFrame(main, hudBackdrop);
-        else {
-            // In the editor a full frame is scaled into the preview, so the refracted view
-            // must use exactly the same screen-to-canvas transform as the preview quad.
-            float sx = guiScale / (float)main.width, sy = guiScale / (float)main.height;
-            run(RenderSystem.getDevice().createCommandEncoder(), CANVAS, hudBackdrop, main.getColorTextureView(), null,
-                    hudCanvas.x * sx, 1 - (hudCanvas.y + hudCanvas.height) * sy, hudCanvas.width * sx, hudCanvas.height * sy);
-        }
+        copyFrame(main, hudBackdrop);
         hudCaptured = true;
     }
 
@@ -165,7 +165,6 @@ public final class MenuCompositor {
     }
 
     public static void captureBackdrop(RenderTarget main) {
-        if (frameScreen instanceof HudEditor && hudScene != null) copyFrame(main, hudScene);
         if (capturePrevious) {
             previous.copyColorFrom(controls);
             capturePrevious = false;
@@ -174,13 +173,6 @@ public final class MenuCompositor {
         float radius = 3f * guiScale;
         run(encoder, FROST, frostX, main.getColorTextureView(), null, radius / main.width, 0);
         run(encoder, FROST, frostY, frostX.getColorTextureView(), null, 0, radius / main.height);
-    }
-
-    static void hudPreview(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
-        if (hudScene == null || !(frameScreen instanceof HudEditor)) return;
-        hudCanvas = new Rectangle(x, y, w, h);
-        ((GuiBlitAccess)graphics).vibe$blit(GuiPipeline.TEXTURED, hudScene.getColorTextureView(), linear(),
-                x, y, x + w, y + h, 0, 1, 1, 0, 0xffffffff);
     }
 
     public static RenderTarget beginControls() {
@@ -208,7 +200,6 @@ public final class MenuCompositor {
 
     public static void finishFrame() {
         hudRequested = hudCaptured = false;
-        hudCanvas = null;
         previousScreen = rendered ? frameScreen : null;
         previousWindow = rendered ? frameWindow : null;
         if (!rendered) {
@@ -227,10 +218,6 @@ public final class MenuCompositor {
             controls.destroyBuffers();
             previous.destroyBuffers();
             frostX = frostY = controls = previous = null;
-        }
-        if (hudScene != null) {
-            hudScene.destroyBuffers();
-            hudScene = null;
         }
         from = previousWindow = frameWindow = null;
         previousScreen = frameScreen = null;

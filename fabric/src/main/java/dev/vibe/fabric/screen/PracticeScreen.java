@@ -36,14 +36,14 @@ final class PracticeScreen extends Screen {
         int left = x + 12;
         int available = panelWidth - 24;
         int startWidth = accepted ? available - 73 : available / 2;
-        start = addRenderableWidget(new Glass.Control(Glass.Theme.LAVALAMP, left, bottom, startWidth, 22,
+        start = addRenderableWidget(new Glass.Control(MenuBackdrops.screenTheme(), left, bottom, startWidth, 22,
                 accepted ? "Start Practice World" : "Accept EULA and start", true, this::start).font(LegacyMenuFont.SMALL));
         if (!accepted) {
-            addRenderableWidget(new Glass.Control(Glass.Theme.LAVALAMP, left + startWidth + 5, bottom,
+            addRenderableWidget(new Glass.Control(MenuBackdrops.screenTheme(), left + startWidth + 5, bottom,
                     available - startWidth - 65, 22, "View EULA", false,
                     () -> ConfirmLinkScreen.confirmLinkNow(this, EULA)).font(LegacyMenuFont.SMALL));
         }
-        addRenderableWidget(new Glass.Control(Glass.Theme.LAVALAMP, x + panelWidth - 67, bottom, 55, 22,
+        addRenderableWidget(new Glass.Control(MenuBackdrops.screenTheme(), x + panelWidth - 67, bottom, 55, 22,
                 "Back", false, this::onClose).font(LegacyMenuFont.SMALL));
         start.active = launch == null;
         if (accepted && !autoStarted) {
@@ -94,7 +94,7 @@ final class PracticeScreen extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
-        Glass.panel(graphics, Glass.Theme.LAVALAMP, x, y, panelWidth, panelHeight);
+        Glass.panel(graphics, MenuBackdrops.screenTheme(), x, y, panelWidth, panelHeight);
         headline(graphics, LegacyMenuFont.TITLE, PracticeServer.NAME, 9, Glass.TEXT);
         headline(graphics, LegacyMenuFont.SMALL, "Private Minecraft 26.4 server with Grim and practice bots", 36, Glass.MUTED);
         String detail = !error.isEmpty() ? error : launch != null ? launch.status

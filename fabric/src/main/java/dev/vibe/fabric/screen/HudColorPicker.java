@@ -33,7 +33,7 @@ final class HudColorPicker {
             SkeetToolPaint.border(graphics, x - 8, y - 25, width + 16, ALPHA_Y + 42, 0xff35363c);
         } else {
             Glass.round(graphics, x - 8, y - 25, width + 16, ALPHA_Y + 42, 8, 0xf1172331);
-            Glass.field(graphics, Glass.Theme.LAVALAMP, x - 8, y - 25, width + 16, ALPHA_Y + 42, true);
+            Glass.field(graphics, MenuBackdrops.screenTheme(), x - 8, y - 25, width + 16, ALPHA_Y + 42, true);
         }
         ClickThemeDesign.left(graphics, LegacyMenuFont.SMALL, option.label(), x, y - 22, width, 18, Glass.TEXT);
         drawInline(graphics);

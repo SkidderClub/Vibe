@@ -68,6 +68,8 @@ final class HudEffects {
         int row = rowHeight(), gap = settings.gap.getInt(), w = settings.width.getInt();
         int count = Math.min(effects.size(), (element.baseHeight() + gap) / (row + gap));
         boolean upwards = element.effectsOpenUp(graphics.guiHeight());
+        // Icon and text share the space above the duration bar.
+        int body = row - (settings.bar.isEnabled() ? Math.max(1, settings.barHeight.getInt()) + 2 : 0);
         for (int i = 0; i < count; i++) {
             var effect = effects.get(i);
             int y = (upwards ? count - 1 - i : i) * (row + gap);
@@ -76,10 +78,10 @@ final class HudEffects {
             if (settings.icons.isEnabled()) {
                 var key = BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value());
                 if (key != null) graphics.blitSprite(GuiPipeline.TEXTURED, key.withPrefix("mob_effect/"),
-                        7, y + (row - 18) / 2, 18, 18);
+                        7, y + (body - 18) / 2, 18, 18);
                 textX += 25;
             }
-            int textY = y + (row - barSpace() - body()) / 2;
+            int textY = y + (body - body()) / 2;
             if (settings.names.isEnabled()) {
                 String name = name(effect);
                 graphics.text(client.font, client.font.plainSubstrByWidth(name, w - textX - 7), textX, textY,

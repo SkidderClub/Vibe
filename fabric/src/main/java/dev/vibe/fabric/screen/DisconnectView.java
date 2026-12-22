@@ -13,7 +13,6 @@ import net.minecraft.util.FormattedCharSequence;
 
 /** Lavalamp layout for the native disconnect screen and its report/navigation buttons. */
 public final class DisconnectView {
-    private static final Glass.Theme THEME = Glass.Theme.LAVALAMP;
     private static final int LINE_HEIGHT = 12;
     private final Component title, reason;
     private final List<AbstractWidget> nativeButtons;
@@ -28,11 +27,11 @@ public final class DisconnectView {
         this.title = title;
         this.reason = reason;
         this.nativeButtons = nativeButtons;
-        copy = new Glass.Control(THEME, 0, 0, 1, 20, "Copy text", false, this::copyReason);
-        var reconnect = new Glass.Control(THEME, 0, 0, 1, 20, "Reconnect", true,
+        copy = new Glass.Control(MenuBackdrops.screenTheme(), 0, 0, 1, 20, "Copy text", false, this::copyReason);
+        var reconnect = new Glass.Control(MenuBackdrops.screenTheme(), 0, 0, 1, 20, "Reconnect", true,
                 () -> WorldTools.connect(parent, destination.address(), destination.data(), false));
-        var accounts = new Glass.Control(THEME, 0, 0, 1, 20, "Alt Manager", false, openAccounts);
-        var random = new Glass.Control(THEME, 0, 0, 1, 20, "Random username", false,
+        var accounts = new Glass.Control(MenuBackdrops.screenTheme(), 0, 0, 1, 20, "Alt Manager", false, openAccounts);
+        var random = new Glass.Control(MenuBackdrops.screenTheme(), 0, 0, 1, 20, "Random username", false,
                 () -> WorldTools.connect(parent, destination.address(), destination.data(), true));
         reconnect.active = random.active = destination != null && Minecraft.getInstance().allowsMultiplayer();
         actions = List.of(reconnect, accounts, random, copy);
@@ -97,10 +96,10 @@ public final class DisconnectView {
     }
 
     public void draw(GuiGraphicsExtractor graphics) {
-        Glass.panel(graphics, THEME, x, y, width, height);
+        Glass.panel(graphics, MenuBackdrops.screenTheme(), x, y, width, height);
         LegacyMenuFont.TITLE.centered(graphics, LegacyMenuFont.TITLE.fit(title.getString(), width - 24),
                 x, y, width, titleHeight, Glass.TEXT);
-        Glass.field(graphics, THEME, x + 14, reasonY, width - 28, reasonHeight, false);
+        Glass.field(graphics, MenuBackdrops.screenTheme(), x + 14, reasonY, width - 28, reasonHeight, false);
         int top = reasonY + reasonPadding, bottom = reasonY + reasonHeight - reasonPadding;
         if (bottom > top) {
             graphics.enableScissor(x + 22, top, x + width - 22, bottom);
@@ -116,12 +115,12 @@ public final class DisconnectView {
             int track = Math.max(1, reasonHeight - 12);
             int thumb = Math.min(track, Math.max(8, track * track / (track + maxScroll())));
             int thumbY = reasonY + 6 + (track - thumb) * scroll / maxScroll();
-            Glass.round(graphics, x + width - 20, thumbY, 3, thumb, 2, Glass.activeAccent(THEME));
+            Glass.round(graphics, x + width - 20, thumbY, 3, thumb, 2, Glass.activeAccent(MenuBackdrops.screenTheme()));
         }
         for (AbstractWidget button : nativeButtons) {
             if (!button.isVisible()) continue;
             boolean hovered = button.isMouseOver(graphics.mouseX(), graphics.mouseY()) || button.isFocused();
-            Glass.buttonFace(graphics, font, THEME, button.getX(), button.getY(), button.getWidth(), button.getHeight(),
+            Glass.buttonFace(graphics, font, MenuBackdrops.screenTheme(), button.getX(), button.getY(), button.getWidth(), button.getHeight(),
                     button.getMessage().getString(), "", 0, hovered ? 1 : 0, false, button.active);
         }
         for (AbstractWidget button : actions) button.extractRenderState(graphics);

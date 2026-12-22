@@ -19,21 +19,83 @@ public class HudInspectorTest {
         var notice = hud.elements.stream().filter(e -> e.name.equals("Notifications")).findFirst().orElseThrow();
         for (String theme : List.of("LiquidGlass", "Lavalamp")) {
             notice.style.set(theme);
-            var options = hud.inspectorOptions(notice, client);
-            assertTrue(options.contains(client.glassTint));
-            assertTrue(options.contains(client.glassBlurStrength));
-            assertFalse(options.stream().anyMatch(o -> o.label().equals("Notifications Background Color")));
+            assertTrue(hud.generalOptions(client).contains(client.glassTint));
+            assertTrue(hud.generalOptions(client).contains(client.glassBlurStrength));
+            assertFalse(hud.inspectorOptions(notice).stream().anyMatch(o -> o.label().equals("Notifications Background Color")));
             assertFalse(hud.options(notice).contains(client.glassTint));
         }
         client.glassBlur.set("Off");
-        assertFalse(hud.inspectorOptions(notice, client).contains(client.glassBlurStrength));
+        assertFalse(hud.generalOptions(client).contains(client.glassBlurStrength));
+        notice.generalStyle.set("Off");
         notice.style.set("Skeet");
-        var options = hud.inspectorOptions(notice, client);
-        assertFalse(options.contains(client.glassTint));
+        var options = hud.inspectorOptions(notice);
         assertFalse(options.stream().anyMatch(o -> o.label().equals("Notifications Corners")));
         assertTrue(options.stream().anyMatch(o -> o.label().equals("Notifications Background Color")));
-        hud.instruments.bar.style.set("Lavalamp");
-        assertFalse(hud.inspectorOptions(hud.instruments.bar, client).contains(client.glassTint));
+    }
+
+    @Test public void generalLookAppliesUntilAnElementHasItsOwn() {
+        var hud = new HudLayout(new Modules().client);
+        var radar = hud.radar.element;
+        var target = hud.elements.stream().filter(e -> e.name.equals("Target HUD")).findFirst().orElseThrow();
+        String accent = value(hud, radar, "Radar Accent");
+        String islandRadius = value(hud, hud.island.element, "Dynamic Island Corner Radius");
+        hud.general.theme.set("Skeet");
+        hud.general.scale.set("80");
+        hud.general.accent.set("#FF0000FF");
+        hud.general.radius.set("16");
+        assertEquals("Skeet", radar.theme());
+        assertEquals(.8f, radar.scale(), 0);
+        assertEquals("#FF0000FF", value(hud, radar, "Radar Accent"));
+        assertEquals("Array corners stop at their own maximum", 8, Double.parseDouble(value(hud, hud.array.element, "Array Corner Radius")), 0);
+        assertEquals("A theme the element lacks must not leave it on lava", "LiquidGlass", target.theme());
+        hud.general.keepDifferences();
+        for (var element : hud.elements) assertTrue(element.name, element.generalStyle.on() && element.generalSize.on());
+
+        radar.generalStyle.set("Off");
+        radar.style.set("Vibe");
+        hud.general.theme.set("LiquidGlass");
+        assertEquals("Vibe", radar.theme());
+        assertEquals("LiquidGlass", hud.chat.theme());
+        var copy = new HudLayout(new Modules().client);
+        copy.fromJson(hud.toJson());
+        assertEquals(hud.toJson(), copy.toJson());
+        var data = new java.util.Properties();
+        hud.save(data);
+        copy = new HudLayout(new Modules().client);
+        copy.load(data);
+        assertEquals(hud.toJson(), copy.toJson());
+        assertFalse(copy.radar.element.generalStyle.on());
+
+        radar.generalStyle.set("On");
+        assertEquals("LiquidGlass", radar.theme());
+        radar.generalStyle.set("Off");
+        assertEquals("Switching back restores the element's own look", "Vibe", radar.theme());
+        hud.general.followAll();
+        hud.general.reset();
+        assertEquals("Lavalamp", radar.theme());
+        assertEquals(accent, value(hud, radar, "Radar Accent"));
+        assertEquals(islandRadius, value(hud, hud.island.element, "Dynamic Island Corner Radius"));
+    }
+
+    @Test public void olderProfilesKeepTheirCustomLook() {
+        var hud = new HudLayout(new Modules().client);
+        hud.general.theme.set("Skeet");
+        hud.fromJson(com.google.gson.JsonParser.parseString(
+                "{\"hud.radar\":{\"theme\":\"Vibe\",\"scale\":\"70\"},\"hud.armor\":{\"theme\":\"Lavalamp\",\"scale\":\"100\"}}").getAsJsonObject());
+        assertEquals("Vibe", hud.radar.element.theme());
+        assertEquals(.7f, hud.radar.element.scale(), 0);
+        assertFalse(hud.radar.element.generalStyle.on() || hud.radar.element.generalSize.on());
+        hud.general.theme.set("LiquidGlass");
+        hud.general.scale.set("120");
+        assertEquals("Vibe", hud.radar.element.theme());
+        assertEquals(.7f, hud.radar.element.scale(), 0);
+        var armor = hud.elements.stream().filter(e -> e.name.equals("Armor")).findFirst().orElseThrow();
+        assertEquals("LiquidGlass", armor.theme());
+        assertEquals(1.2f, armor.scale(), 0);
+    }
+
+    private static String value(HudLayout hud, HudLayout.Element element, String label) {
+        return hud.options(element).stream().filter(o -> o.label().equals(label)).findFirst().orElseThrow().value();
     }
 
     @Test public void lavalampIsDefaultWhenOffered() {
@@ -51,9 +113,8 @@ public class HudInspectorTest {
         hud.toggle(music);
         assertTrue(client.music.active());
         assertEquals("Lavalamp", music.theme());
-        assertTrue(hud.inspectorOptions(music, client).contains(client.glassTint));
         music.style.set("Vibe");
-        var controls = hud.inspectorOptions(music, client);
+        var controls = hud.inspectorOptions(music).stream().filter(client.music.options()::contains).toList();
         assertEquals(List.of("HUD Width", "HUD Scale", "Cover Art", "Blurred Cover Background", "Track Progress",
                 "Scroll Long Titles", "Hide When Idle"), controls.stream().map(Modules.Option::label).toList());
         assertTrue(client.music.options().containsAll(controls));

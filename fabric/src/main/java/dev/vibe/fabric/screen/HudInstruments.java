@@ -63,7 +63,7 @@ final class HudInstruments {
                     .filter(m -> !binds.onlyEnabled.isEnabled() || m.active())
                     .filter(m -> !VibeFabric.moduleKey(m).equals(com.mojang.blaze3d.platform.InputConstants.UNKNOWN))
                     .sorted(Comparator.comparing(Module::name, String.CASE_INSENSITIVE_ORDER)).toList();
-            bindList.setSize(binds.width.getInt(), 26 + Math.max(1, Math.min(binds.bindLimit.getInt(), bound.size())) * 19);
+            bindList.setSize(binds.width.getInt(), 30 + Math.max(1, Math.min(binds.bindLimit.getInt(), bound.size())) * 19);
         }
         if (!countdown.enabled() && !preview) return;
         measuredAt = millis();
@@ -205,7 +205,7 @@ final class HudInstruments {
                 g.fill(7, row + 1, w - 7, row + step, 0x2a07070d);
                 g.fill(7, row + 2, 9, row + step - 1, rail);
             }
-            int timeX = w - 11 - font.width(time), textX = adjust ? 15 : 12, y = row + (step - font.lineHeight) / 2;
+            int timeX = w - 11 - font.width(time), textX = adjust ? 15 : 12, y = row + (step - 7) / 2;
             g.text(font, Glass.fit(font, entry.label, timeX - textX - 8), textX, y, ink, shadow);
             g.text(font, time, timeX, y, accent, shadow);
         }

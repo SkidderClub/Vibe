@@ -118,11 +118,18 @@ final class LegacyMenuFont {
     void centered(GuiGraphicsExtractor graphics, String value, float x, float y, int width, float height, int color) {
         Label label = label(value, scale());
         draw(graphics, value, x + (width - label.inkWidth) / 2 - label.bearing,
-                y + (height - label.height) / 2, color);
+                top(label, y + height / 2, scale()), color);
     }
 
     void aligned(GuiGraphicsExtractor graphics, String value, float x, float centerY, int color) {
-        if (!value.isBlank()) draw(graphics, value, x, centerY - label(value, scale()).height / 2, color);
+        if (!value.isBlank()) draw(graphics, value, x, top(label(value, scale()), centerY, scale()), color);
+    }
+
+    /** Centers capitals, so labels with and without descenders share a baseline. Symbols center on their ink. */
+    private float top(Label label, float centerY, int scale) {
+        if (!label.text) return centerY - label.height / 2;
+        Label capital = label("A", scale);
+        return centerY - capital.height / 2 + (label.ink.y - capital.ink.y) / (float)scale;
     }
 
     void draw(GuiGraphicsExtractor graphics, String value, float x, float y, int color) {
@@ -149,6 +156,13 @@ final class LegacyMenuFont {
             x = Math.round(x * rasterScale) / (float)rasterScale;
             y = Math.round(y * rasterScale) / (float)rasterScale;
         }
+        var matrix = graphics.pose();
+        if (matrix.m01() == 0 && Math.abs(guiScale * projectedScale - rasterScale) < .01f) {
+            // Texels line up with screen pixels. A fractional position would blur every stem.
+            float originX = matrix.m20() * guiScale, originY = matrix.m21() * guiScale;
+            x = (Math.round(originX + x * rasterScale) - originX) / rasterScale;
+            y = (Math.round(originY + y * rasterScale) - originY) / rasterScale;
+        }
         if (label.texture == null) label.upload();
         var pose = graphics.pose().pushMatrix();
         pose.translate(x + label.bearing - 2f / rasterScale, y - 2f / rasterScale).scale(1f / rasterScale);
@@ -163,7 +177,7 @@ final class LegacyMenuFont {
         float overflow = width(value) - w;
         if (overflow <= 0) {
             if (center) centered(graphics, value, x, y, w, h, color);
-            else draw(graphics, value, x, y + (h - height(value)) / 2, color);
+            else aligned(graphics, value, x, y + h / 2f, color);
             return;
         }
         double travel = overflow / 24;
@@ -171,7 +185,7 @@ final class LegacyMenuFont {
         double offset = phase < 1 ? 0 : phase < travel + 1 ? (phase - 1) * 24
                 : phase < travel + 2 ? overflow : overflow - (phase - travel - 2) * 24;
         graphics.enableScissor(x, y, x + w, y + h);
-        try { draw(graphics, value, x - (float)offset, y + (h - height(value)) / 2, color); }
+        try { aligned(graphics, value, x - (float)offset, y + h / 2f, color); }
         finally { graphics.disableScissor(); }
     }
 
@@ -203,6 +217,7 @@ final class LegacyMenuFont {
     private static final class Label {
         final TextLayout layout;
         final Rectangle ink;
+        final boolean text;
         final float advance, bearing, inkWidth, height;
         final int pixelWidth, pixelHeight;
         Identifier texture;
@@ -211,6 +226,7 @@ final class LegacyMenuFont {
         Label(String value, Font font, int scale) {
             layout = new TextLayout(value.isEmpty() ? " " : value, font, CONTEXT);
             ink = layout.getPixelBounds(CONTEXT, 0, 0);
+            text = value.codePoints().anyMatch(Character::isLetterOrDigit);
             advance = value.isEmpty() ? 0 : layout.getAdvance() / scale;
             bearing = ink.x / (float)scale;
             inkWidth = ink.width / (float)scale;

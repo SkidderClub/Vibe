@@ -52,7 +52,7 @@ final class ProtocolDropdown {
         if (!open) return;
         g.nextStratum();
         LegacyMenuPaint.hudGlass(g, x, y, w, h, 9, MenuBackdrops.lavaAccent(), .96f, true, 431);
-        Glass.field(g, Glass.Theme.LAVALAMP, x + 6, y + 4, w - 12, 23, search.isFocused());
+        Glass.field(g, MenuBackdrops.screenTheme(), x + 6, y + 4, w - 12, 23, search.isFocused());
         search.extractRenderState(g);
         if (!protocols.unavailable.isEmpty()) {
             int row = y + 36;
@@ -68,7 +68,7 @@ final class ProtocolDropdown {
             int top = y + 30 + (i - first) * 22;
             boolean hover = g.mouseX() >= x + 5 && g.mouseX() < x + w - 8 && g.mouseY() >= top && g.mouseY() < top + 21;
             boolean active = choice.equals(protocols.current);
-            LegacyMenuPaint.glass(g, x + 5, top, w - 13, 21, MenuBackdrops.lavaAccent(), active, hover || i == selected ? .65f : 0);
+            Glass.surface(g, x + 5, top, w - 13, 21, MenuBackdrops.lavaAccent(), active, hover || i == selected ? .65f : 0);
             LegacyMenuFont.BODY.centered(g, choice.name(), x + 12, top, w - 28, 21, Glass.TEXT);
         }
         if (filtered.size() > capacity) {

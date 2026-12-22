@@ -31,6 +31,9 @@ final class LegacyShaderCatalog {
     private static final Pattern SURFACE = Pattern.compile("\\bvarying\\s+vec2\\s+surfacePosition\\s*;");
     private static final Pattern COMMENTS = Pattern.compile("/\\*[\\s\\S]*?\\*/|//[^\\r\\n]*");
     private static final Pattern TANH = Pattern.compile("\\bfloat\\s+tanh\\s*\\(");
+    private static final Pattern DECLARATION = Pattern.compile(
+            "(?m)(?:^|(?<=[;{}]))[ \\t]*(?:(?:lowp|mediump|highp)\\s+)?(float|int|uint|bool|[iub]?vec[234]|mat[234])\\s+(?=\\w+\\s*[,;=])");
+    private static final Pattern STRUCT = Pattern.compile("\\bstruct\\b[^{;]*\\{[^}]*}");
     private static final List<String> BUNDLED = bundled();
     private static final Identifier TRIANGLE = Identifier.withDefaultNamespace("core/screentriangle");
     private static ResourceManager includeResources;
@@ -112,7 +115,6 @@ final class LegacyShaderCatalog {
         source = source.replaceAll("(?m)^[ \\t]*#(?:version|extension)[^\\r\\n]*", "");
         if (TANH.matcher(source).find()) source = source.replaceAll("\\btanh\\b", "vibeLegacyTanh");
         var declarations = new StringBuilder();
-        var assignments = new StringBuilder("void vibeInitUniforms() {\n");
         Matcher variables = UNIFORM.matcher(source);
         while (variables.find()) {
             String type = variables.group(1), name = variables.group(2);
@@ -121,7 +123,6 @@ final class LegacyShaderCatalog {
                 source = source.replaceAll("\\btexture(?:2D)?\\s*\\(\\s*" + Pattern.quote(name) + "\\s*,", "vibeEmptyTexture(");
                 continue;
             }
-            declarations.append(type).append(' ').append(name).append(";\n");
             String expression = switch (name) {
                 case "time", "iTime" -> "TargetSizeTime.z";
                 case "resolution" -> "TargetSizeTime.xy";
@@ -132,7 +133,8 @@ final class LegacyShaderCatalog {
                 case "themeBackground" -> "vec3(0.022, 0.033, 0.057)";
                 default -> type + "(0)";
             };
-            assignments.append(name).append(" = ").append(expression).append(";\n");
+            // Initialized in place, because global initializers further down may read them.
+            declarations.append(type).append(' ').append(name).append(" = ").append(expression).append(";\n");
         }
         source = UNIFORM.matcher(source).replaceAll("");
         var surface = SURFACE.matcher(source);
@@ -153,6 +155,7 @@ final class LegacyShaderCatalog {
             provideAlias(source, declarations, "iResolution", "vec3(TargetSizeTime.xy, 1.0)");
             provideAlias(source, declarations, "iMouse", "Pointer");
         }
+        source = zeroInitialize(source);
         return """
                 #version 330
                 #extension GL_ARB_separate_shader_objects : require
@@ -160,12 +163,47 @@ final class LegacyShaderCatalog {
                 layout(location = 0) out vec4 vibeColor;
                 vec4 vibeCoords() { return gl_FragCoord; }
                 vec4 vibeEmptyTexture(vec2 uv) { return vec4(0.0, 0.0, 0.0, 1.0); }
-                """ + declarations + assignments + "}\n" + source + "\nvoid main() {\nvibeInitUniforms();\n"
+                """ + declarations + source + "\nvoid main() {\nvibeColor = vec4(0.0);\n"
                 + (hasMain ? "vibeLegacyMain();" : "mainImage(vibeColor, vibeCoords().xy);") + "\n}\n";
     }
 
+    /** OpenGL drivers hand out zeroed variables and Legacy shaders rely on it. Vulkan leaves them undefined. */
+    static String zeroInitialize(String source) {
+        var structs = STRUCT.matcher(source).results().toList();
+        var result = new StringBuilder();
+        int copied = 0;
+        Matcher declaration = DECLARATION.matcher(source);
+        while (declaration.find()) {
+            int start = declaration.start(1);
+            if (start < copied || structs.stream().anyMatch(body -> start > body.start() && start < body.end())) continue;
+            String zero = " = " + declaration.group(1) + "(0)";
+            var statement = new StringBuilder();
+            int depth = 0, from = declaration.end(), i = from;
+            boolean assigned = false;
+            for (; i < source.length(); i++) {
+                char c = source.charAt(i);
+                if (c == '(' || c == '[' || c == '{') depth++;
+                else if (c == ')' || c == ']' || c == '}') depth--;
+                if (depth < 0) break;
+                // Arrays keep their declaration: they have no short zero value.
+                if (c == '=' || c == '[' && !assigned) assigned = true;
+                if (depth == 0 && (c == ',' || c == ';')) {
+                    statement.append(source, from, i).append(assigned ? "" : zero).append(c);
+                    from = i + 1;
+                    assigned = false;
+                    if (c == ';') break;
+                }
+            }
+            // A parameter list that spans lines is not a declaration.
+            if (depth != 0 || i >= source.length()) continue;
+            result.append(source, copied, declaration.end()).append(statement);
+            copied = i + 1;
+        }
+        return result.append(source, copied, source.length()).toString();
+    }
+
     private static void provideAlias(String source, StringBuilder declarations, String name, String expression) {
-        if (declarations.indexOf(" " + name + ";") < 0
+        if (declarations.indexOf(" " + name + " = ") < 0
                 && !Pattern.compile("(?m)^\\s*#define\\s+" + name + "\\b").matcher(source).find()) {
             declarations.append("#define ").append(name).append(' ').append(expression).append('\n');
         }

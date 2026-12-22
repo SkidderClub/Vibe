@@ -15,14 +15,14 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
 
 /** GLSL 1.20 program from {@code assets/vibe/shaders/gta8}, with includes, defines and cached uniforms. */
-final class Gta8Shader {
+public final class Gta8Shader {
     static final int POSITION = 0, NORMAL = 1, COLOR = 2, UV = 3, MATERIAL = 4;
     private static final FloatBuffer MATRIX = BufferUtils.createFloatBuffer(16);
     private int program;
     private final String name;
     private final Map<String, Integer> uniforms = new HashMap<String, Integer>();
 
-    Gta8Shader(String vertex, String fragment, String defines) throws IOException {
+    public Gta8Shader(String vertex, String fragment, String defines) throws IOException {
         name = vertex + "/" + fragment;
         int vs = 0, fs = 0;
         try {
@@ -78,7 +78,7 @@ final class Gta8Shader {
         return shader;
     }
 
-    void bind() { GL20.glUseProgram(program); }
+    public void bind() { GL20.glUseProgram(program); }
     int location(String uniform) {
         Integer value = uniforms.get(uniform);
         if (value == null) { value = GL20.glGetUniformLocation(program, uniform); uniforms.put(uniform, value); }
@@ -89,7 +89,7 @@ final class Gta8Shader {
     void set(String uniform, float value) { int l = location(uniform); if (l >= 0) GL20.glUniform1f(l, value); }
     void set(String uniform, double value) { set(uniform, (float) value); }
     void set(String uniform, float x, float y) { int l = location(uniform); if (l >= 0) GL20.glUniform2f(l, x, y); }
-    void set(String uniform, float x, float y, float z) { int l = location(uniform); if (l >= 0) GL20.glUniform3f(l, x, y, z); }
+    public void set(String uniform, float x, float y, float z) { int l = location(uniform); if (l >= 0) GL20.glUniform3f(l, x, y, z); }
     void set(String uniform, double x, double y, double z) { set(uniform, (float) x, (float) y, (float) z); }
     void set(String uniform, float x, float y, float z, float w) { int l = location(uniform); if (l >= 0) GL20.glUniform4f(l, x, y, z, w); }
     void rgb(String uniform, int rgb, float scale) { set(uniform, (rgb >> 16 & 255) / 255f * scale, (rgb >> 8 & 255) / 255f * scale, (rgb & 255) / 255f * scale); }

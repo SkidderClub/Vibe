@@ -1,10 +1,14 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
+#ifdef SILHOUETTE
+#include <vibe:silhouette.glsl>
+#endif
 
 // Vibe Legacy shaders/schizoid/LiquidGlass.frag, with the pane's parameters supplied by the GUI quad.
 uniform sampler2D Sampler0;
 layout(location = 0) in vec2 texCoord0;
 layout(location = 1) in vec4 vertexColor;
+layout(location = 2) flat in vec2 tile;
 layout(location = 0) out vec4 fragColor;
 
 vec3 sceneAt(vec2 point, vec2 Texel, float Blur, float Scale) {
@@ -27,21 +31,27 @@ void main() {
     // Pixel-space distance keeps circles round on widescreen and at GUI scale 2+.
     vec2 Texel = 1.0 / vec2(textureSize(Sampler0, 0));
     vec2 Size = .5 / max(fwidth(texCoord0), vec2(.00001));
-    vec2 p = (fract(texCoord0) * 2.0 - 1.0) * Size;
-    p.y *= sign(dFdy(texCoord0.y));
-    float Scale = floor(texCoord0.y / 41.0) / 8.0;
-    float Radius = min(mod(floor(texCoord0.x), 32.0) * Scale, min(Size.x, Size.y) * .5);
-    float Blur = floor(texCoord0.x / 32.0) * .25;
-    float Refraction = mod(floor(texCoord0.y), 41.0) * .25;
-    vec2 q = abs(p) - (Size * .5 - vec2(Radius));
+    vec2 p = (texCoord0 * 2.0 - 1.0) * Size;
+    float flip = sign(dFdy(texCoord0.y));
+    float Scale = floor(tile.y / 41.0) / 8.0;
+    float Radius = min(mod(tile.x, 32.0) * Scale, min(Size.x, Size.y) * .5);
+    float Blur = floor(tile.x / 32.0) * .25;
+    float Refraction = mod(tile.y, 41.0) * .25;
+#ifdef SILHOUETTE
+    vec2 q, side;
+    float distance = silhouette(p, Size, Radius, q, side);
+#else
+    vec2 q = abs(p) - (Size * .5 - vec2(Radius)), side = sign(p);
+    float distance = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - Radius;
+#endif
     vec2 corner = max(q, 0.0);
-    float distance = length(corner) + min(max(q.x, q.y), 0.0) - Radius;
+    side.y *= flip;
     float coverage = 1.0 - smoothstep(-.75, .75, distance);
     if (coverage <= 0.0) discard;
 
     vec2 normal;
-    if (dot(corner, corner) > .0001) normal = normalize(corner) * sign(p);
-    else normal = q.x > q.y ? vec2(sign(p.x), 0.0) : vec2(0.0, sign(p.y));
+    if (dot(corner, corner) > .0001) normal = normalize(corner) * side;
+    else normal = q.x > q.y ? vec2(side.x, 0.0) : vec2(0.0, side.y);
     float depth = max(-distance, 0.0);
     float bevel = min(max(Radius, 6.0 * Scale), min(Size.x, Size.y) * .35);
     float curved = 1.0 - smoothstep(0.0, max(bevel, .001), depth);

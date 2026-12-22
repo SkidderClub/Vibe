@@ -92,7 +92,7 @@ final class HudExtras {
         if (preview || cps.enabled()) {
             cpsText = "[" + ClickStats.leftCps() + " | " + ClickStats.rightCps() + "]";
             int padding = cps.theme().equals("Lavalamp") ? 12 : 0;
-            cps.setSize(client.font.width(cpsText) + padding, client.font.lineHeight + padding + 2);
+            cps.setSize(client.font.width(cpsText) + padding, 8 + padding + 2);
         }
         if (preview || notifications.enabled()) queue.measure(notifications, noticeStyle, width, height, preview, frameTime);
         if (preview) sidebar.measurePreview(client, width);
@@ -260,7 +260,7 @@ final class HudExtras {
         double tps = client.getConnection() == null ? Double.NaN : ServerTickRate.value(client.getConnection(), millis());
         String header = "Ping " + number(ping, " ms") + (graph.jitter.isEnabled() ? "   Jitter " + number(jitter, " ms") : "");
         graphics.text(client.font, client.font.plainSubstrByWidth(header, width - 14), 7, 7, graph.text.getArgb(), graph.shadow.isEnabled());
-        graphics.text(client.font, "TPS estimate " + number(tps, ""), 7, height - 13, 0xff9caab8, graph.shadow.isEnabled());
+        graphics.text(client.font, "TPS estimate " + number(tps, ""), 7, height - 15, 0xff9caab8, graph.shadow.isEnabled());
 
         int bottom = height - 20, count = preview ? 60 : samples.count;
         float stride = (width - 14f) / Math.max(1, count - 1);
@@ -293,13 +293,13 @@ final class HudExtras {
         if (element == cps) {
             int padding = cps.theme().equals("Lavalamp") ? 6 : 0;
             if (padding != 0) surface(graphics, cps, 0, 0, cps.baseWidth(), cps.baseHeight());
-            graphics.text(font, cpsText, padding, padding, Glass.TEXT, true);
+            graphics.text(font, cpsText, padding, padding + 1, dev.vibe.fabric.VibeFabric.HUD.general.text(cps, Glass.TEXT), true);
             return;
         }
         surface(graphics, element, 0, 0, element.baseWidth(), element.baseHeight());
-        graphics.text(font, dev.vibe.language.LanguageManager.translate("CPS GRAPH"), 7, 5, Glass.TEXT, true);
-        graphics.text(font, "L", 7, 16, LEFT_CLICK_INK, true);
-        graphics.text(font, "R", 19, 16, RIGHT_CLICK_INK, true);
+        graphics.text(font, dev.vibe.language.LanguageManager.translate("CPS GRAPH"), 7, 7, dev.vibe.fabric.VibeFabric.HUD.general.text(element, Glass.TEXT), true);
+        graphics.text(font, "L", 7, 18, LEFT_CLICK_INK, true);
+        graphics.text(font, "R", 19, 18, RIGHT_CLICK_INK, true);
         graphics.fill(7, 56, 189, 57, 0x557fa1bd);
         drawClicks(graphics, leftClicks, LEFT_CLICK_INK);
         drawClicks(graphics, rightClicks, RIGHT_CLICK_INK);

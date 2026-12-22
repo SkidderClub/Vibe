@@ -136,9 +136,9 @@ final class HudIsland {
         Glass.round(g, 10, (h - 22) / 2, 22, 22, 7, HudPrimitives.alpha(color, a * .16f));
         g.centeredText(client.font, on ? "+" : "−", 21, (h - 8) / 2, HudPrimitives.alpha(color, a));
         g.text(client.font, client.font.plainSubstrByWidth(entry == null ? "Scaffold" : entry.name, Math.max(0, w - 56)),
-                42, 10, HudPrimitives.alpha(settings.text.getArgb(), a), settings.shadow.isEnabled());
+                42, 11, HudPrimitives.alpha(settings.text.getArgb(), a), settings.shadow.isEnabled());
         String detail = entry != null && entry.message ? entry.detail : on ? "Enabled" : "Disabled";
-        g.text(client.font, client.font.plainSubstrByWidth(detail, Math.max(0, w - 56)), 42, 25, HudPrimitives.alpha(0xff9dafc1, a), false);
+        g.text(client.font, client.font.plainSubstrByWidth(detail, Math.max(0, w - 56)), 42, 26, HudPrimitives.alpha(0xff9dafc1, a), false);
         float remaining = entry == null ? .85f : entry.remaining(System.nanoTime() / 1_000_000);
         int end = 12 + Math.round((w - 24) * remaining);
         if (end > 12) g.fill(12, h - 4, end, h - 3, HudPrimitives.alpha(color, a * .65f));
@@ -146,15 +146,15 @@ final class HudIsland {
 
     private void target(GuiGraphicsExtractor g, Minecraft client, TargetThemes.Data target, int w, float a) {
         if (a > .3f) PlayerFaceExtractor.extractRenderState(g, ResolvableProfile.createResolved(target.profile()), 9, 8, 32);
-        g.text(client.font, client.font.plainSubstrByWidth(target.name(), Math.max(0, w - 63)), 51, 9,
+        g.text(client.font, client.font.plainSubstrByWidth(target.name(), Math.max(0, w - 63)), 51, 8,
                 HudPrimitives.alpha(settings.text.getArgb(), a), settings.shadow.isEnabled());
         int end = Math.max(51, w - 12);
-        Glass.round(g, 51, 25, end - 51, 4, 2, HudPrimitives.alpha(0xff354153, a));
+        Glass.round(g, 51, 22, end - 51, 4, 2, HudPrimitives.alpha(0xff354153, a));
         float fraction = health.update(target.ratio(), System.nanoTime() / 1_000_000, wasPreview ? 0 : 180, "Cubic");
         int fill = Math.round((end - 51) * fraction);
-        if (fill > 0) Glass.round(g, 51, 25, fill, 4, 2, HudPrimitives.alpha(settings.accent.getArgb(), a));
+        if (fill > 0) Glass.round(g, 51, 22, fill, 4, 2, HudPrimitives.alpha(settings.accent.getArgb(), a));
         String hp = String.format(Locale.ROOT, "%.1f", target.hp() + target.absorption());
-        g.text(client.font, hp, 51, 34, HudPrimitives.alpha(0xffacbdce, a), false);
+        g.text(client.font, hp, 51, 32, HudPrimitives.alpha(0xffacbdce, a), false);
     }
 
     private record Payload(View view, Object identity, ModuleNotifications.Entry notification, TargetThemes.Data target, HudTab.Layout table) { }

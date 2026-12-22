@@ -11,7 +11,6 @@ import net.minecraft.network.chat.Component;
 
 /** Prepares the Miniblox loopback translation layer on Fabric 26.4. */
 public final class MinibloxConnectScreen extends Screen {
-    private static final Glass.Theme THEME = Glass.Theme.LAVALAMP;
     private final Screen parent;
     private MinibloxRuntime.Attempt attempt;
     private boolean connecting;
@@ -27,7 +26,7 @@ public final class MinibloxConnectScreen extends Screen {
         int h = 152;
         int x = (width - w) / 2;
         int y = (height - h) / 2;
-        addRenderableWidget(new Glass.Control(THEME, x + w - 86, y + h - 28, 72, 18, "Back", false, this::onClose));
+        addRenderableWidget(new Glass.Control(MenuBackdrops.screenTheme(), x + w - 86, y + h - 28, 72, 18, "Back", false, this::onClose));
         if (attempt == null) {
             attempt = VibeFabric.MINIBLOX.runtime().start();
         }
@@ -65,7 +64,7 @@ public final class MinibloxConnectScreen extends Screen {
         int h = 152;
         int x = (width - w) / 2;
         int y = (height - h) / 2;
-        Glass.panel(graphics, THEME, x, y, w, h);
+        Glass.panel(graphics, MenuBackdrops.screenTheme(), x, y, w, h);
         LegacyMenuFont.TITLE.draw(graphics, "Miniblox", x + 14, y + 10, Glass.TEXT);
         Glass.round(graphics, x + 12, y + 34, w - 24, h - 70, 6, 0x9208101C);
         int tx = x + 20;

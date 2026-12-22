@@ -58,7 +58,7 @@ final class HudKeystrokes {
         HudOverlays.panel(graphics, element, settings, x, y, w, h, 1);
         float amount = preview ? index == 0 || index == 4 ? 1 : 0 : pressed[index];
         if (amount > .001f)
-            Glass.round(graphics, x + 1, y + 1, w - 2, h - 2, Math.min(settings.radius.getInt(), h / 2),
+            Glass.round(graphics, x + 1, y + 1, w - 2, h - 2, Math.min(settings.radius.getInt(), h / 2) - 1,
                     HudPrimitives.alpha(settings.pressed.getArgb(), amount));
         String label = switch (index) {
             case 4 -> "LMB";
@@ -68,7 +68,7 @@ final class HudKeystrokes {
         int textWidth = client.font.width(label);
         float size = Math.min(settings.textScale.getFloat(), (w - 6f) / Math.max(1, textWidth));
         int color = ClickThemeDesign.mix(settings.text.getArgb(), settings.pressedText.getArgb(), amount);
-        graphics.pose().pushMatrix().translate(x + w * .5f - textWidth * size * .5f, y + (h - client.font.lineHeight * size) * .5f).scale(size);
+        graphics.pose().pushMatrix().translate(x + w * .5f - textWidth * size * .5f, y + (h - 8 * size) * .5f).scale(size);
         try { graphics.text(client.font, label, 0, 0, color, settings.shadow.isEnabled()); }
         finally { graphics.pose().popMatrix(); }
     }

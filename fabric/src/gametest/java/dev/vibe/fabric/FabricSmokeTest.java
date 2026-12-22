@@ -525,14 +525,14 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         if (!VibeFabric.MODULES.client.music.active()) throw new AssertionError("Music HUD did not enable the module");
         context.waitTicks(4);
         context.takeScreenshot("vibe-music-editor");
-        chooseHudTheme(context, "Lavalamp");
+        chooseHudTheme(context, "hud.music", "Skeet");
         context.waitTicks(3);
         context.takeScreenshot("vibe-music-lava");
-        scrollInspectorToBottom(context);
-        click(context, "Glass Tint");
-        scrollInspectorToBottom(context);
+        click(context, "General");
+        clickInHudPanel(context, "Glass Tint");
         context.waitTicks(2);
         context.takeScreenshot("vibe-hud-glass-tint");
+        chooseHudElement(context, "Music");
         click(context, "On");
         if (VibeFabric.MODULES.client.musicSettings.hud.isEnabled()) throw new AssertionError("Media HUD still enabled");
         context.runOnClient(client -> VibeFabric.MODULES.client.music.enabled().set("Off"));
@@ -546,14 +546,14 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             click(context, "Off");
         }
         chooseHudElement(context, "Target HUD");
-        chooseHudTheme(context, "Diablo");
-        chooseHudTheme(context, "Novoline");
+        chooseHudTheme(context, "hud.target_hud", "Diablo");
+        chooseHudTheme(context, "hud.target_hud", "Novoline");
         chooseHudElement(context, "Radar");
         click(context, "Off");
         chooseHudElement(context, "Kill Feed");
         click(context, "Off");
         chooseHudElement(context, "Custom Hotbar");
-        click(context, "+");
+        clickInHudPanel(context, "General Size");
         context.waitTicks(7);
         context.takeScreenshot("vibe-hud-editor");
         click(context, "Close");
@@ -2051,29 +2051,21 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 .filter(box -> box.getMessage().getString().equals("Message Vibex")).findFirst().orElseThrow();
     }
 
-    private static void scrollInspectorToBottom(ClientGameTestContext context) {
-        context.runOnClient(client -> {
-            var screen = client.gui.screen();
-            var identity = screen.children().stream().filter(AbstractButton.class::isInstance)
-                    .map(AbstractButton.class::cast).filter(button -> button.getMessage().getString().equals("On"))
-                    .findFirst().orElseThrow();
-            for (int i = 0; i < 24; i++) screen.mouseScrolled(identity.getX(), identity.getY() + 2, 0, -1);
-        });
+    private static void chooseHudElement(ClientGameTestContext context, String label) {
+        click(context, "Elements");
+        clickInHudPanel(context, label);
     }
 
-    private static void chooseHudElement(ClientGameTestContext context, String label) {
+    private static void clickInHudPanel(ClientGameTestContext context, String label) {
         context.runOnClient(client -> {
             var screen = client.gui.screen();
-            var search = screen.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
-                    .map(net.minecraft.client.gui.components.EditBox.class::cast)
-                    .filter(box -> box.getMessage().getString().equals("Search HUD elements")).findFirst().orElseThrow();
-            int x = search.getX(), y = search.getY() + search.getHeight() + 16;
-            for (int i = 0; i < 20; i++) screen.mouseScrolled(x, y, 0, 1);
-            for (int i = 0; i < 20; i++) {
-                if (screen.children().stream().anyMatch(widget -> widget instanceof AbstractButton button
+            var tab = screen.children().stream().filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast)
+                    .filter(button -> button.getMessage().getString().equals("Elements")).findFirst().orElseThrow();
+            for (int direction : new int[]{1, -1}) for (int i = 0; i < 60; i++) {
+                if (direction < 0 && screen.children().stream().anyMatch(widget -> widget instanceof AbstractButton button
                         && button.getMessage().getString().equals(label)
                         && button.isMouseOver(button.getX() + button.getWidth() * .5, button.getY() + button.getHeight() * .5))) return;
-                screen.mouseScrolled(x, y, 0, -1);
+                screen.mouseScrolled(tab.getX() + 2, tab.getY() + 2, 0, direction);
             }
         });
         click(context, label);
@@ -2084,24 +2076,11 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 .filter(button -> button.getMessage().getString().equals("×")).findFirst().orElseThrow().getX();
     }
 
-    private static void chooseHudTheme(ClientGameTestContext context, String label) {
-        context.runOnClient(client -> {
-            var screen = client.gui.screen();
-            var settingsSide = screen.children().stream().filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast)
-                    .filter(button -> button.getMessage().getString().equals("On") || button.getMessage().getString().equals("Off"))
-                    .findFirst().orElseThrow();
-            int width = client.getWindow().getGuiScaledWidth(), height = client.getWindow().getGuiScaledHeight();
-            boolean narrow = width < 756;
-            double x = narrow ? settingsSide.getX() - 12 : width / 2.0 + 30;
-            double y = narrow ? 155 : Math.min(height - 50, (height + 700) / 2 - 60);
-            for (int direction : new int[]{1, -1}) for (int i = 0; i < 32; i++) {
-                if (screen.children().stream().anyMatch(widget -> widget instanceof AbstractButton button
-                        && button.getMessage().getString().equals(label)
-                        && button.isMouseOver(button.getX() + button.getWidth() * .5, button.getY() + button.getHeight() * .5))) return;
-                screen.mouseScrolled(x, y, 0, direction);
-            }
-        });
-        click(context, label);
+    private static void chooseHudTheme(ClientGameTestContext context, String element, String label) {
+        context.runOnClient(client -> VibeFabric.HUD.elements.stream().filter(e -> e.key().equals(element)).findFirst().orElseThrow()
+                .generalStyle().set("Off"));
+        clickInHudPanel(context, "Theme");
+        clickInHudPanel(context, label);
     }
 
     private static void testMoveFix(ClientGameTestContext context) {

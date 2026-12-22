@@ -8,21 +8,7 @@ final class HudPrimitives {
     static void roundedGradient(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color, int end) {
         if (w <= 0 || h <= 0) return;
         float radius = Math.min(r + (h % 2) * .5f, Math.min(w, h) * .5f);
-        if (color == end) {
-            LegacyMenuPaint.espBox(g, x, y, w, h, radius, 0, 0, color);
-            return;
-        }
-        // Rasterize the capsule at physical pixel resolution, including fractional HUD scales.
-        float scale = (float)Math.hypot(g.pose().m00(), g.pose().m01()) *
-                (float)net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale();
-        int columns = Math.max(1, Math.round(w * scale));
-        g.pose().pushMatrix().translate(x, y).scale(w / (float)columns, .0625f);
-        for (int i = 0; i < columns; i++) {
-            float dx = Math.max(0, radius - (Math.min(i, columns - 1 - i) + .5f) * w / columns);
-            int inset = Math.round(16 * (radius - (float)Math.sqrt(Math.max(0, radius * radius - dx * dx))));
-            g.fill(i, inset, i + 1, h * 16 - inset, ClickThemeDesign.mix(color, end, (i + .5f) / columns));
-        }
-        g.pose().popMatrix();
+        LegacyMenuPaint.roundedGradient(g, x, y, w, h, radius, color, end);
     }
 
     static void line(GuiGraphicsExtractor graphics, float x, float y, float toX, float toY, int thickness, int color) {
@@ -45,14 +31,7 @@ final class HudPrimitives {
     }
 
     static void ring(GuiGraphicsExtractor graphics, int x, int y, int radius, int color) {
-        float previousX = x + radius, previousY = y;
-        for (int i = 1; i <= 32; i++) {
-            double angle = i * Math.PI / 16;
-            float nextX = x + radius * (float)Math.cos(angle), nextY = y + radius * (float)Math.sin(angle);
-            line(graphics, previousX, previousY, nextX, nextY, 1, color);
-            previousX = nextX;
-            previousY = nextY;
-        }
+        LegacyMenuPaint.espBox(graphics, x - radius, y - radius, 2 * radius, 2 * radius, radius, 1, 0, color);
     }
 
     static void arrow(GuiGraphicsExtractor graphics, int x, int y, float angle, int color) {
@@ -69,9 +48,15 @@ final class HudPrimitives {
     static void surface(GuiGraphicsExtractor graphics, HudLayout.Element element, int x, int y, int w, int h) {
         if (element.theme().equals("None")) return;
         var theme = Glass.Theme.from(element.theme());
+        var general = dev.vibe.fabric.VibeFabric.HUD.general;
+        int accent = general.accent(element, Glass.activeAccent(theme));
         if (theme == Glass.Theme.LAVALAMP || theme == Glass.Theme.LIQUIDGLASS)
-            LegacyMenuPaint.hudGlass(graphics, x, y, w, h, 8, Glass.activeAccent(theme), 1,
+            LegacyMenuPaint.hudGlass(graphics, x, y, w, h, general.radius(element, 8), accent, 1,
                     theme == Glass.Theme.LAVALAMP, 31 * (31 * element.name.hashCode() + x) + y);
-        else Glass.field(graphics, theme, x, y, w, h, false);
+        else {
+            int radius = general.radius(element, theme.radius);
+            if (general.border(element)) Glass.round(graphics, x, y, w, h, radius, Glass.alpha(accent, 85));
+            Glass.round(graphics, x + 1, y + 1, w - 2, h - 2, Math.max(0, radius - 1), general.background(element, theme.control));
+        }
     }
 }

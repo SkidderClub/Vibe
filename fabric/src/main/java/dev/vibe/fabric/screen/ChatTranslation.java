@@ -78,7 +78,7 @@ public final class ChatTranslation {
 
     private void button(GuiGraphicsExtractor g, int x, int top, int end, int bottom, String label, boolean selected) {
         boolean hover = hit(g.mouseX(), g.mouseY(), x, top, end, bottom);
-        LegacyMenuPaint.glass(g, x, top, end - x, bottom - top, MenuBackdrops.lavaAccent(), selected, hover ? 1 : 0);
+        Glass.surface(g, x, top, end - x, bottom - top, MenuBackdrops.lavaAccent(), selected, hover ? 1 : 0);
         String text = client.font.plainSubstrByWidth(LanguageManager.translate(label), Math.max(0, end - x - 8));
         g.text(client.font, text, x + (end - x - client.font.width(text)) / 2,
                 top + (bottom - top - client.font.lineHeight) / 2, Glass.TEXT, true);

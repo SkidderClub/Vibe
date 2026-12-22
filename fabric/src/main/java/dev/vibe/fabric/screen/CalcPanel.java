@@ -27,7 +27,6 @@ import net.minecraft.network.chat.Component;
 public final class CalcPanel extends AbstractWidget {
     private static final String TITLE = "Calc (Short for Calculator)";
     private static final int FIELD_HEIGHT = 16;
-    private static final Glass.Theme THEME = Glass.Theme.LAVALAMP;
     private static final List<String> HISTORY = new ArrayList<>();
     private static final List<BigDecimal> MEMORY = new ArrayList<>();
     private static final int[] RADICES = {10, 16, 8, 2}, WORDS = {64, 32, 16, 8};
@@ -387,7 +386,7 @@ public final class CalcPanel extends AbstractWidget {
     private void graph(GuiGraphicsExtractor g, int x, int y, int w, int bottom) {
         int h = Math.max(20, bottom - y - 49);
         graphX = x; graphY = y; graphW = w; graphH = h;
-        Glass.field(g, THEME, x, y, w, h, false);
+        Glass.field(g, MenuBackdrops.screenTheme(), x, y, w, h, false);
         Glass.round(g, x + 1, y + 1, w - 2, h - 2, 7, 0xee091920);
         String key = graph + "/" + viewport.centerX + "/" + viewport.centerY + "/" + viewport.units + "/" + w + "/" + h + "/" + angle + "/" + answer;
         if (!key.equals(lastGraphKey)) {
@@ -483,7 +482,7 @@ public final class CalcPanel extends AbstractWidget {
     }
 
     private void drawField(GuiGraphicsExtractor g, EditBox box, int x, int y, int w) {
-        Glass.field(g, THEME, x, y, w, FIELD_HEIGHT, box.isFocused());
+        Glass.field(g, MenuBackdrops.screenTheme(), x, y, w, FIELD_HEIGHT, box.isFocused());
         fields.add(new Field(box, x, y, w));
         int padding = 6, usable = w - padding * 2;
         String text = box.getValue().isEmpty() ? box.getMessage().getString() : box.getValue();
@@ -506,7 +505,7 @@ public final class CalcPanel extends AbstractWidget {
 
     private void key(GuiGraphicsExtractor g, int x, int y, int w, int h, String label, boolean primary, Runnable press) {
         boolean hover = g.mouseX() >= x && g.mouseX() < x + w && g.mouseY() >= y && g.mouseY() < y + h;
-        LegacyMenuPaint.glass(g, x, y, w, h, MenuBackdrops.lavaAccent(), primary, hover ? 1 : 0);
+        Glass.surface(g, x, y, w, h, MenuBackdrops.lavaAccent(), primary, hover ? 1 : 0);
         if (w < 40) {
             float scale = Math.min(1, (w - 2f) / Math.max(1, font.width(label)));
             g.pose().pushMatrix().translate(x + w * .5f, y + h * .5f).scale(scale);

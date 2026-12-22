@@ -93,7 +93,7 @@ final class ViaFabricProtocolScreen extends ToolScreen {
             }
             return;
         }
-        Glass.field(graphics, THEME, x + 12, y + 33, w - 24, 21, search.isFocused());
+        Glass.field(graphics, MenuBackdrops.screenTheme(), x + 12, y + 33, w - 24, 21, search.isFocused());
         if (filtered.isEmpty()) LegacyMenuFont.BODY.draw(graphics, "No matching versions", x + 12, y + 64, Glass.MUTED);
         String selection = protocols.current == null ? "" : "Selected: " + protocols.current.name();
         LegacyMenuFont.SMALL.draw(graphics, error.isEmpty() ? selection : error, x + 12, y + h - 20,

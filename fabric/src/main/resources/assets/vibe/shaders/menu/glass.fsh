@@ -4,6 +4,9 @@
 #ifdef HUD_WAX
 #define HUD_LAVA
 #endif
+#ifdef SILHOUETTE
+#include <vibe:silhouette.glsl>
+#endif
 
 uniform sampler2D Sampler0;
 const float CLOCK_SIDE = 4096.; // LegacyMenuPaint.clock
@@ -33,11 +36,16 @@ void main() {
     radius = min(scale * (parameters.x + parameters.y * 8.), min(size.x, size.y) * .5);
 #endif
     vec2 local = (uv - .5) * size;
-    vec2 q = abs(local) - size * .5 + radius;
+#ifdef SILHOUETTE
+    vec2 q, side;
+    float d = silhouette(local, size, radius, q, side);
+#else
+    vec2 q = abs(local) - size * .5 + radius, side = sign(local);
     float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - radius;
+#endif
     float pane = 1. - smoothstep(-.8, .15, d);
     if (pane <= 0.) discard;
-    vec2 outward = local - clamp(local, -size * .5 + radius, size * .5 - radius);
+    vec2 outward = max(q, 0.) * side;
     outward /= max(length(outward), .001);
     float rim = exp(-abs(d + scale * .35) / max(.7, scale * .65));
     float inner = exp(-abs(d + scale * 2.6) / max(.8, scale * .9));

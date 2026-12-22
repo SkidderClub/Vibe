@@ -48,6 +48,7 @@ public final class HudLayout {
     final ThemedContainers containers = new ThemedContainers();
     // Same picker order as the 1.8.9 HudManager.
     public final List<Element> elements;
+    final HudGeneral general;
 
     public HudLayout() { this(null); }
 
@@ -95,6 +96,7 @@ public final class HudLayout {
         health.position(0, 55, Horizontal.CENTER, Vertical.BOTTOM);
         effects.element.position(9, 60, Horizontal.RIGHT, Vertical.EFFECTS);
         armor.position(9, 9, Horizontal.RIGHT, Vertical.BOTTOM);
+        general = new HudGeneral(elements, this::options);
         updateBounds();
     }
 
@@ -147,15 +149,20 @@ public final class HudLayout {
         }
         String amount = Integer.toString(count);
         String label = dev.vibe.language.LanguageManager.translate(count == 1 ? "Block" : "Blocks");
-        graphics.text(client.font, amount, x + 146 - client.font.width(amount), y + 5, -1, true);
-        graphics.pose().pushMatrix().translate(x + 146, y + 18).scale(.75f);
+        graphics.text(client.font, amount, x + 146 - client.font.width(amount), y + 6, -1, true);
+        graphics.pose().pushMatrix().translate(x + 146, y + 19).scale(.75f);
         try { graphics.text(client.font, label, -client.font.width(label), 0, 0xff9a9a9a, true); }
         finally { graphics.pose().popMatrix(); }
     }
 
     public void load(Properties data) {
+        general.reset();
+        for (Option option : general.options)
+            option.set(data.getProperty(HudGeneral.KEY + "." + option.label(), option.value()));
         for (Element element : elements) {
             String key = element.key();
+            for (Option follow : List.of(element.generalSize, element.generalStyle))
+                follow.set(data.getProperty(key + "." + follow.label(), "On"));
             if (data.containsKey(key + ".x") || data.containsKey(key + ".horizontalAnchor"))
                 element.horizontal = propertyAnchor(Horizontal.class, data.getProperty(key + ".horizontalAnchor"));
             if (data.containsKey(key + ".y") || data.containsKey(key + ".verticalAnchor"))
@@ -171,12 +178,15 @@ public final class HudLayout {
             }
             readOptions(element, saved, saved.has("theme"));
         }
+        general.loaded();
         updateBounds();
     }
 
     public void save(Properties data) {
+        for (Option option : general.options) data.setProperty(HudGeneral.KEY + "." + option.label(), option.value());
         for (Element element : elements) {
             String key = element.key();
+            for (Option follow : List.of(element.generalSize, element.generalStyle)) data.setProperty(key + "." + follow.label(), follow.value());
             data.setProperty(key + ".shown", element.enabled() ? "On" : "Off");
             data.setProperty(key + ".theme", element.style.value());
             data.setProperty(key + ".scale", element.scale.value());
@@ -199,9 +209,13 @@ public final class HudLayout {
 
     public JsonObject toJson(JsonObject previous) {
         var root = previous == null ? new JsonObject() : previous.deepCopy();
+        var shared = new JsonObject();
+        for (Option option : general.options) shared.addProperty(option.label(), option.value());
+        root.add(HudGeneral.KEY, shared);
         for (Element element : elements) {
             var item = root.get(element.key()) instanceof JsonObject existing ? existing : new JsonObject();
             item.addProperty("shown", element.enabled());
+            for (Option follow : List.of(element.generalSize, element.generalStyle)) item.addProperty(follow.label(), follow.value());
             item.addProperty("theme", element.style.value());
             item.addProperty("scale", element.scale.value());
             item.addProperty("x", element.x);
@@ -224,6 +238,9 @@ public final class HudLayout {
 
     public void fromJson(JsonObject root) {
         if (root == null) return;
+        general.reset();
+        if (root.get(HudGeneral.KEY) instanceof JsonObject shared)
+            for (Option option : general.options) ClientSettings.readOption(option, shared.get(option.label()));
         for (Element element : elements) {
             var entry = root.get(element.key());
             if (!(entry instanceof JsonObject item)) {
@@ -231,6 +248,10 @@ public final class HudLayout {
                 if (element == music.element && legacy == null) legacy = root.get("Music");
                 if (legacy instanceof JsonObject layout) element.loadLegacyLayout(layout);
                 continue;
+            }
+            for (Option follow : List.of(element.generalSize, element.generalStyle)) {
+                follow.set("On");
+                ClientSettings.readOption(follow, item.get(follow.label()));
             }
             if (element == radar.element && !item.has("horizontalAnchor") && !item.has("verticalAnchor")
                     && item.get("x") instanceof JsonPrimitive x && "-2".equals(x.getAsString())
@@ -256,6 +277,7 @@ public final class HudLayout {
                 readOptions(element, item.getAsJsonObject("options"), item.has("theme"));
             }
         }
+        general.loaded();
         updateBounds();
     }
 
@@ -405,6 +427,7 @@ public final class HudLayout {
             }
             for (Option option : options(element)) if (!timelineAction(option)) ClientSettings.readOption(option, settings.get(option.label()));
         }
+        general.loaded();
         updateBounds();
     }
 
@@ -422,13 +445,32 @@ public final class HudLayout {
     private enum Vertical { TOP, CENTER, CENTER_TOP, BOTTOM, EFFECTS }
 
     // Shared controls belong to their module. The inspector only borrows them for editing.
-    List<Option> inspectorOptions(Element element, dev.vibe.fabric.module.ClientModules client) {
-        var choices = new ArrayList<>(element == music.element ? music.options() : options(element));
-        if (element != instruments.bar && ("LiquidGlass".equals(element.theme()) || "Lavalamp".equals(element.theme()))) {
-            choices.addAll(List.of(client.glassBlur, client.glassBlurStrength, client.glassRefraction,
-                    client.glassOpacity, client.glassTint));
+    /** Shared by every element, so the glass controls live here instead of in each element. */
+    List<Option> generalOptions(dev.vibe.fabric.module.ClientModules client) {
+        var choices = new ArrayList<>(general.options);
+        choices.addAll(List.of(client.glassBlur, client.glassBlurStrength, client.glassRefraction, client.glassOpacity, client.glassTint));
+        return choices.stream().filter(Option::visible).toList();
+    }
+
+    /** General switches first, each followed by the element's own values while it is off. */
+    List<Option> inspectorOptions(Element element) {
+        var choices = new ArrayList<Option>();
+        var own = new ArrayList<>(element == music.element ? music.options() : options(element));
+        own.remove(element.style);
+        if (element != containers.element) {
+            choices.add(element.generalSize);
+            if (!element.generalSize.on()) choices.add(element.scale);
         }
-        return choices.stream().filter(option -> option != element.style && option.visible()).toList();
+        if (general.styles(element)) {
+            choices.add(element.generalStyle);
+            if (!element.generalStyle.on()) {
+                if (general.styles(element, element.style)) choices.add(element.style);
+                for (Option option : own) if (general.styles(element, option)) choices.add(option);
+            }
+        }
+        if (!general.styles(element, element.style) && element.style.choices().size() > 1) choices.add(element.style);
+        for (Option option : own) if (!general.styles(element, option)) choices.add(option);
+        return choices.stream().filter(Option::visible).toList();
     }
 
     void toggle(Element element) {
@@ -526,6 +568,7 @@ public final class HudLayout {
         extras.measureHealth(client);
         extras.measure(client, width, height, preview);
         dashboard.measure(preview);
+        dashboard.measureSession(client);
         instruments.measure(client, preview);
     }
 
@@ -544,10 +587,10 @@ public final class HudLayout {
         HudPrimitives.surface(graphics, coordinates, 0, 0, w, h);
         if (coordinatesOutline.on() && !coordinates.theme().equals("None")) {
             var theme = Glass.Theme.from(coordinates.theme());
-            Glass.roundOutline(graphics, 0, 0, w, h, theme.radius, 1, HudPrimitives.alpha(Glass.activeAccent(theme), .5f));
+            Glass.roundOutline(graphics, 0, 0, w, h, theme.radius, 1, HudPrimitives.alpha(VibeFabric.HUD.general.accent(coordinates, Glass.activeAccent(theme)), .5f));
         }
         String text = coordinateText(client);
-        graphics.text(client.font, text, (w - client.font.width(text)) / 2, (h - client.font.lineHeight) / 2, Glass.TEXT, true);
+        graphics.text(client.font, text, (w - client.font.width(text)) / 2, (h - 8) / 2, general.text(coordinates, Glass.TEXT), general.shadow.on());
     }
 
     private static int integer(String value, int fallback) {
@@ -559,6 +602,7 @@ public final class HudLayout {
     public static final class Element {
         final String name;
         final Option shown, style, scale;
+        final Option generalSize = Option.toggle("General Size", true), generalStyle = Option.toggle("General Style", true);
         private java.util.function.BooleanSupplier visibility;
         private int width, height;
         private int x, y;
@@ -585,7 +629,8 @@ public final class HudLayout {
             scale = Option.number("Scale", 100, 50, 200, 1);
         }
 
-        String key() { return "hud." + name.toLowerCase(Locale.ROOT).replace(' ', '_'); }
+        public Option generalStyle() { return generalStyle; }
+        public String key() { return "hud." + name.toLowerCase(Locale.ROOT).replace(' ', '_'); }
         String legacyId() { return name.toLowerCase(Locale.ROOT).replace(" ", ""); }
 
         private void loadLegacyLayout(JsonObject data) {
@@ -729,7 +774,7 @@ public final class HudLayout {
             if (client.player == null) return;
             var inventory = client.player.getInventory();
             for (int i = 9; i < 36; i++) {
-                int x = 5 + (i - 9) % 9 * 18, y = 5 + (i - 9) / 9 * 18;
+                int x = 6 + (i - 9) % 9 * 18, y = 6 + (i - 9) / 9 * 18;
                 var stack = inventory.getItem(i);
                 if (stack.isEmpty()) continue;
                 graphics.item(stack, x, y);
@@ -742,8 +787,8 @@ public final class HudLayout {
             HudLayout layout = VibeFabric.HUD;
             float latest = layout.speedHistory[Math.floorMod(layout.speedCursor - 1, layout.speedHistory.length)];
             String speed = String.format(Locale.ROOT, "%.2f b/s", latest);
-            graphics.text(client.font, dev.vibe.language.LanguageManager.translate("MOTION GRAPH"), 7, 5, Glass.TEXT, true);
-            graphics.text(client.font, speed, width - 7 - client.font.width(speed), 5, 0xff8fe8ff, true);
+            graphics.text(client.font, dev.vibe.language.LanguageManager.translate("MOTION GRAPH"), 7, 7, layout.general.text(this, Glass.TEXT), true);
+            graphics.text(client.font, speed, width - 7 - client.font.width(speed), 7, 0xff8fe8ff, true);
             graphics.fill(7, 56, width - 7, 57, 0x557fa1bd);
             float stride = (width - 14f) / (layout.speedHistory.length - 1), prev = 0;
             for (int i = 0; i < layout.speedHistory.length; i++) {
@@ -767,7 +812,7 @@ public final class HudLayout {
                         : client.player.getItemBySlot(slots.get(i));
                 if (stack.isEmpty() && preview) stack = new net.minecraft.world.item.ItemStack(samples.get(i));
                 if (!stack.isEmpty()) {
-                    int x = 5 + (vertical ? 0 : i * 18), y = 5 + (vertical ? i * 18 : 0);
+                    int x = 6 + (vertical ? 0 : i * 18), y = 6 + (vertical ? i * 18 : 0);
                     graphics.item(stack, x, y);
                     graphics.itemDecorations(client.font, stack, x, y);
                 }

@@ -39,8 +39,9 @@ public enum HudPresets {
 
     public JsonObject profile() {
         var defaults = new HudLayout();
+        defaults.general.theme.set(theme);
         var layout = defaults.toJson();
-        for (var entry : layout.entrySet()) entry.getValue().getAsJsonObject().addProperty("shown", false);
+        for (var element : defaults.elements) layout.getAsJsonObject(element.key()).addProperty("shown", false);
         for (Widget widget : widgets) {
             String key = "hud." + widget.element().toLowerCase(Locale.ROOT).replace(' ', '_');
             var item = layout.getAsJsonObject(key);

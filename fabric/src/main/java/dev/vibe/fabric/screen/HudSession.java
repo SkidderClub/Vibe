@@ -76,7 +76,7 @@ final class HudSession {
     }
 
     void measure(boolean preview) {
-        stalker.setSize(212, 50 * Math.max(preview ? 1 : 0, nearby.size()));
+        stalker.setSize(212, Math.max(0, 50 * Math.max(preview ? 1 : 0, nearby.size()) - 2));
         long time = now();
         int kills = 0, entries = 0;
         if (!preview && (killFeed.enabled() || timeline.enabled())) {
@@ -240,7 +240,7 @@ final class HudSession {
         int w = killFeed.baseWidth() - 4, advance = event.weapon.isEmpty() || !feed.weapons.isEnabled() ? 12 : 29;
         var killer = Glass.fit(font, event.actor, (w - advance - 16) / 2);
         var victim = Glass.fit(font, event.victim, w - advance - 16 - font.width(killer));
-        int left = w - (font.width(killer) + font.width(victim) + advance + 15);
+        int left = w - (font.width(killer) + font.width(victim) + advance + 13);
         UUID local = client.player == null ? null : client.player.getUUID();
         boolean own = preview ? event.actor.equals("You") : local != null && (local.equals(event.actorId) || local.equals(event.victimId));
         graphics.fill(left, y, w, y + 18, HudPrimitives.alpha(own ? 0xffe33239 : 0xae080a0c, a));
@@ -249,7 +249,8 @@ final class HudSession {
         graphics.text(font, killer, x, y + 5, HudPrimitives.alpha(0xffe5c479, a), false);
         x += font.width(killer) + 2;
         if (advance > 12) { if (a > .3f) graphics.item(event.weapon, x, y + 1); x += 17; }
-        graphics.text(font, event.confirmed ? "→" : "?", x, y + 5, HudPrimitives.alpha(Glass.TEXT, a), false);
+        String mark = event.confirmed ? "→" : "?";
+        graphics.text(font, mark, x + (10 - font.width(mark)) / 2, y + 5, HudPrimitives.alpha(Glass.TEXT, a), false);
         graphics.text(font, victim, x + 12, y + 5, HudPrimitives.alpha(0xff98bdde, a), false);
     }
 
@@ -274,20 +275,20 @@ final class HudSession {
         if (feed.avatars.isEnabled()) {
             var info = client.player == null || event.actorId == null ? null : client.player.connection.getPlayerInfo(event.actorId);
             if (a > .3f) {
-                if (info != null) PlayerFaceExtractor.extractRenderState(graphics, info.getSkin(), x, y + 3, 14);
-                else PlayerFaceExtractor.extractRenderState(graphics, ResolvableProfile.createResolved(client.getGameProfile()), x, y + 3, 14);
+                if (info != null) PlayerFaceExtractor.extractRenderState(graphics, info.getSkin(), x, y + 5, 14);
+                else PlayerFaceExtractor.extractRenderState(graphics, ResolvableProfile.createResolved(client.getGameProfile()), x, y + 5, 14);
             }
             x += 18;
         }
         int right = w - 7;
         if (feed.weapons.isEnabled() && !event.weapon.isEmpty()) {
             right -= 20;
-            if (a > .3f) graphics.item(event.weapon, right + 4, y + 2);
+            if (a > .3f) graphics.item(event.weapon, right + 4, y + 4);
         }
         String label = event.confirmed ? event.description() : "~ " + event.actor + " → " + event.victim;
-        graphics.text(client.font, client.font.plainSubstrByWidth(label, Math.max(10, right - x)), x, y + 6,
+        graphics.text(client.font, client.font.plainSubstrByWidth(label, Math.max(10, right - x)), x, y + 8,
                 HudPrimitives.alpha(feed.text.getArgb(), a), feed.shadow.isEnabled());
-        if (!event.confirmed) graphics.fill(4, y + 20, w - 4, y + 21, 0x285e6a79);
+        if (!event.confirmed) graphics.fill(4, y + 22, w - 4, y + 23, 0x285e6a79);
     }
 
     private void drawTimeline(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
@@ -307,24 +308,42 @@ final class HudSession {
             name = Character.toUpperCase(name.charAt(0)) + name.substring(1);
             String label = event.description();
             if (!label.startsWith(name)) label = name + " · " + label;
-            graphics.text(client.font, client.font.plainSubstrByWidth(label, w - 14), 7, 10 + i * 24,
+            graphics.text(client.font, client.font.plainSubstrByWidth(label, w - 14), 7, 12 + i * 24,
                     HudPrimitives.alpha(history.text.getArgb(), a), history.shadow.isEnabled());
         }
     }
+    void measureSession(Minecraft client) {
+        String walked = walked(client);
+        session.setSize(Math.max(154, walkedX(client.font) + client.font.width(dev.vibe.language.LanguageManager.translate("Walked")) + client.font.width(walked) + 14), 56);
+    }
+
+    private String walked(Minecraft client) {
+        return Long.toString(client.player == null ? 0 : walkedByAccount.getOrDefault(client.player.getUUID(), 0d).longValue());
+    }
+
+    // Translated labels can be wider than the English columns.
+    private static int killsX(Font font) {
+        return Math.max(51, 14 + font.width(dev.vibe.language.LanguageManager.translate("Kills")));
+    }
+
+    private int walkedX(Font font) {
+        return Math.max(79, killsX(font) + font.width(Integer.toString(confirmedKills)) + 8);
+    }
+
     private void drawSession(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
         if (!preview && !connected) return;
         var font = client.font;
         int w = session.baseWidth();
         String time = connected ? elapsed(now() - started) : "00:00:00";
-        String walked = Long.toString(client.player == null ? 0 : walkedByAccount.getOrDefault(client.player.getUUID(), 0d).longValue());
+        String walked = walked(client);
         HudPrimitives.surface(graphics, session, 0, 0, w, session.baseHeight());
-        graphics.text(font, dev.vibe.language.LanguageManager.translate("Statistics"), 8, 7, Glass.TEXT, true);
-        graphics.text(font, dev.vibe.language.LanguageManager.translate("Session"), 8, 22, 0xff9ba8b9, true);
-        graphics.text(font, time, w - 8 - font.width(time), 22, 0xffe7eff9, true);
-        graphics.text(font, dev.vibe.language.LanguageManager.translate("Kills"), 8, 38, 0xff9ba8b9, true);
-        graphics.text(font, Integer.toString(confirmedKills), 51, 38, 0xff79d8ff, true);
-        graphics.text(font, dev.vibe.language.LanguageManager.translate("Walked"), 79, 38, 0xff9ba8b9, true);
-        graphics.text(font, walked, w - 8 - font.width(walked), 38, 0xff79d8ff, true);
+        graphics.text(font, dev.vibe.language.LanguageManager.translate("Statistics"), 8, 8, dev.vibe.fabric.VibeFabric.HUD.general.text(session, Glass.TEXT), true);
+        graphics.text(font, dev.vibe.language.LanguageManager.translate("Session"), 8, 24, 0xff9ba8b9, true);
+        graphics.text(font, time, w - 8 - font.width(time), 24, 0xffe7eff9, true);
+        graphics.text(font, dev.vibe.language.LanguageManager.translate("Kills"), 8, 40, 0xff9ba8b9, true);
+        graphics.text(font, Integer.toString(confirmedKills), killsX(font), 40, 0xff79d8ff, true);
+        graphics.text(font, dev.vibe.language.LanguageManager.translate("Walked"), walkedX(font), 40, 0xff9ba8b9, true);
+        graphics.text(font, walked, w - 8 - font.width(walked), 40, 0xff79d8ff, true);
     }
 
     private void drawStalker(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
@@ -349,7 +368,7 @@ final class HudSession {
         else g.fill(0, y, w, y + 48, 0xbc141b27);
         g.outline(0, y, w, 48, accent);
         var profile = player == null ? client.getGameProfile() : player.getGameProfile();
-        PlayerFaceExtractor.extractRenderState(g, ResolvableProfile.createResolved(profile), 4, y + 4, 32);
+        PlayerFaceExtractor.extractRenderState(g, ResolvableProfile.createResolved(profile), 4, y + 8, 32);
         g.text(client.font, client.font.plainSubstrByWidth(name, w - 70) + (target ? " [T]" : " [F]"), 41, y + 5, accent, true);
         g.text(client.font, String.format(Locale.ROOT, "%.1f HP", hp), 41, y + 17, Glass.TEXT, true);
         g.fill(41, y + 30, 109, y + 34, 0xaa18283d);
@@ -362,8 +381,8 @@ final class HudSession {
                 net.minecraft.world.entity.EquipmentSlot.FEET)) {
             var stack = player.getItemBySlot(slot);
             if (!stack.isEmpty()) {
-                g.item(stack, itemX, y + 14);
-                g.itemDecorations(client.font, stack, itemX, y + 14);
+                g.item(stack, itemX, y + 16);
+                g.itemDecorations(client.font, stack, itemX, y + 16);
                 itemX += 18;
             }
         }

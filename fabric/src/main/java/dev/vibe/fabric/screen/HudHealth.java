@@ -1,38 +1,21 @@
 package dev.vibe.fabric.screen;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Option;
+import dev.vibe.fabric.render.ShaderManager;
 import dev.vibe.hud.OverlaySettings;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
-import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 
 /** Custom Health's Legacy layout. Only its own sprites, bars and text are graded. */
 public final class HudHealth {
     private static final int[] HEART = {0x36, 0x7f, 0x7f, 0x7f, 0x3e, 0x1c, 0x08};
-    private static final Identifier GRADE = Identifier.fromNamespaceAndPath("vibe", "menu/health_grade");
-    private static final GuiPipeline ICON_GRADE = GuiPipeline.of(() -> RenderPipeline.builder()
-            .withLocation(GRADE)
-            .withVertexShader("core/position_tex_color")
-            .withFragmentShader(GRADE)
-            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
-            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
-            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-            .withCull(false)
-            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
-            .withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .build());
+    private static final GuiPipeline ICON_GRADE = ShaderManager.fragment("menu/health_grade", "menu/health_grade");
 
     private final OverlaySettings.Health settings = new OverlaySettings.Health(setting -> setting);
     final Option mode = Option.legacy(settings.mode);
@@ -116,7 +99,7 @@ public final class HudHealth {
                     heart(g, x + 1, y + 1, value, extra ? shield : grade(color, graded), empty);
                 }
             }
-            if (settings.numbers.isEnabled()) text(g, client, stats.hp, 84, base, textColor);
+            if (settings.numbers.isEnabled()) text(g, client, stats.hp, 92 - client.font.width(number(stats.hp)) / 2, base, textColor);
         }
         for (int i = 0; i < 10; i++) {
             int food = stats.food - i * 2, x = stats.width - 9 - i * 8;
@@ -128,8 +111,11 @@ public final class HudHealth {
     }
 
     private void text(GuiGraphicsExtractor graphics, Minecraft client, float health, int x, int y, int color) {
-        String text = health == Math.round(health) ? Integer.toString(Math.round(health)) : String.format(Locale.ROOT, "%.1f", health);
-        graphics.text(client.font, text, x, y, color, settings.shadow.isEnabled());
+        graphics.text(client.font, number(health), x, y, color, settings.shadow.isEnabled());
+    }
+
+    private static String number(float health) {
+        return health == Math.round(health) ? Integer.toString(Math.round(health)) : String.format(Locale.ROOT, "%.1f", health);
     }
 
     private static void icon(GuiGraphicsExtractor graphics, String sprite, int x, int y, int tint) {

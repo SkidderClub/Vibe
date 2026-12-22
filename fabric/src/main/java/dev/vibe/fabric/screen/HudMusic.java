@@ -130,7 +130,7 @@ final class HudMusic {
                     x, 10, available, text, module.scroll.isEnabled());
             String artist = track.artist.isEmpty() ? track.owner : track.artist;
             marquee(graphics, LegacyMenuFont.BODY, artist.isEmpty() ? "Unknown artist" : artist,
-                    x, 26, available, opacity(text, .68f), module.scroll.isEnabled());
+                    x, 25, available, opacity(text, .68f), module.scroll.isEnabled());
             timeline(graphics, track, x, available);
         } finally { graphics.pose().popMatrix(); }
         if (preview && module.visualizer.isEnabled() && service != null)
@@ -149,19 +149,19 @@ final class HudMusic {
         float statusWidth = state.isEmpty() ? 8 : DETAIL.width(state) + 13;
         boolean showLabel = !state.isEmpty() && DETAIL.width(timing) + statusWidth + 12 <= width;
         if (!showLabel) { state = ""; statusWidth = 8; }
-        DETAIL.draw(graphics, DETAIL.fit(timing, (int)(width - statusWidth - 8)), x, 40, muted);
+        DETAIL.draw(graphics, DETAIL.fit(timing, (int)(width - statusWidth - 8)), x, 40, muted, "Ag");
         int iconX = x + width - (int) Math.ceil(statusWidth);
         int indicator = track.playing ? accent : opacity(module.text.getArgb(), .6f);
         if (track.playing) {
             for (int i = 0; i < 3; i++) {
                 int height = i == 1 ? 7 : i == 0 ? 4 : 5;
-                Glass.round(graphics, iconX + i * 3, 48 - height, 1, height, 0, indicator);
+                Glass.round(graphics, iconX + i * 3, 47 - height, 1, height, 0, indicator);
             }
         } else {
-            Glass.round(graphics, iconX, 41, 2, 6, 1, indicator);
-            Glass.round(graphics, iconX + 4, 41, 2, 6, 1, indicator);
+            Glass.round(graphics, iconX, 40, 2, 6, 1, indicator);
+            Glass.round(graphics, iconX + 4, 40, 2, 6, 1, indicator);
         }
-        if (!state.isEmpty()) DETAIL.draw(graphics, state, iconX + 13, 40, muted);
+        if (!state.isEmpty()) DETAIL.draw(graphics, state, iconX + 13, 40, muted, "Ag");
         if (module.progress.isEnabled()) {
             Glass.round(graphics, x, 53, width, 2, 1, opacity(module.text.getArgb(), .13f));
             float progress = track.live ? (track.playing ? 1 : 0)
@@ -175,13 +175,13 @@ final class HudMusic {
 
     private void marquee(GuiGraphicsExtractor graphics, LegacyMenuFont font, String text, int x, int y, int width, int color, boolean scroll) {
         float overflow = font.width(text) - width;
-        if (overflow <= 0 || !scroll) { font.draw(graphics, font.fit(text, width), x, y, color); return; }
+        if (overflow <= 0 || !scroll) { font.draw(graphics, font.fit(text, width), x, y, color, "Ag"); return; }
         double duration = Math.max(4, overflow / 22.0), cycle = (System.currentTimeMillis() - changedAt) / 1000.0;
         double t = cycle % (duration * 2 + 2);
         double offset = t < 1 ? 0 : t < 1 + duration ? (t - 1) / duration
                 : t < 2 + duration ? 1 : 1 - (t - 2 - duration) / duration;
         graphics.enableScissor(x, y, x + width, y + 16);
-        try { font.draw(graphics, text, x - (float)(Math.clamp(offset, 0, 1) * overflow), y, color); }
+        try { font.draw(graphics, text, x - (float)(Math.clamp(offset, 0, 1) * overflow), y, color, "Ag"); }
         finally { graphics.disableScissor(); }
     }
 

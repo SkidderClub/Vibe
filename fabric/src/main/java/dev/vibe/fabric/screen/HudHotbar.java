@@ -74,7 +74,7 @@ public final class HudHotbar {
                 if (fortnite) g.fill(x, slotY + layout.size - 3, x + layout.size, slotY + layout.size, color);
                 if (settings.numbers.isEnabled()) {
                     var label = client.options.keyHotbarSlots[i].getTranslatedKeyMessage();
-                    g.text(client.font, label, x + 2, slotY + layout.size + 2, settings.text.getArgb(), settings.shadow.isEnabled());
+                    g.text(client.font, label, x + (layout.size - client.font.width(label)) / 2, slotY + layout.size + 2, settings.text.getArgb(), settings.shadow.isEnabled());
                 }
             }
         }
@@ -164,9 +164,10 @@ public final class HudHotbar {
     private void drawOffhand(GuiGraphicsExtractor g, Player player, Layout layout) {
         if (player == null || player.getOffhandItem().isEmpty()) return;
         boolean left = player.getMainArm() == HumanoidArm.RIGHT;
-        int outsidePad = layout.vanilla ? 0 : layout.pad;
-        int x = left ? -layout.size - outsidePad - 6 : layout.width + outsidePad + 6, y = layout.extra;
-        if (layout.vanilla) g.blitSprite(GuiPipeline.TEXTURED, sprite(left ? "hotbar_offhand_left" : "hotbar_offhand_right"), x, y - 1, 29, 24);
+        // Vanilla's offhand sprites include the gap to the hotbar: 29 px wide, item at 3 (left) or 10 (right).
+        int x = layout.vanilla ? left ? -28 : layout.width + 8
+                : left ? -layout.size - layout.pad - 6 : layout.width + layout.pad + 6, y = layout.extra;
+        if (layout.vanilla) g.blitSprite(GuiPipeline.TEXTURED, sprite(left ? "hotbar_offhand_left" : "hotbar_offhand_right"), left ? -29 : layout.width, y - 1, 29, 24);
         else {
             // Match the hotbar's outer padding and the slot's item area exactly.
             HudOverlays.panel(g, element, settings, x - layout.pad, y,

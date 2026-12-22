@@ -1,15 +1,11 @@
 package dev.vibe.fabric.screen;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Option;
+import dev.vibe.fabric.render.ShaderManager;
 import dev.vibe.hud.DashboardSettings;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -18,7 +14,6 @@ import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.renderer.BindGroupLayouts;
 import dev.vibe.fabric.mixin.GuiBlitAccess;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.core.BlockPos;
@@ -32,15 +27,7 @@ import net.minecraft.world.level.material.MapColor;
 final class HudRadar {
     private static final Identifier MAP = Identifier.fromNamespaceAndPath("vibe", "hud/radar_map");
     private static final int GRID = 128, INSET = 3;
-    private static final Identifier MASK = Identifier.fromNamespaceAndPath("vibe", "menu/radar_map");
-    private static final GuiPipeline TERRAIN = GuiPipeline.of(() -> RenderPipeline.builder()
-            .withLocation(MASK).withVertexShader(Identifier.fromNamespaceAndPath("vibe", "menu/glass")).withFragmentShader(MASK)
-            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
-            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
-            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-            .withCull(false).withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
-            .withPrimitiveTopology(PrimitiveTopology.QUADS).build());
+    private static final GuiPipeline TERRAIN = ShaderManager.program("menu/radar_map", "menu/glass", "menu/radar_map");
 
     final HudLayout.Element element = new HudLayout.Element("Radar", 12, 60, 144, 144, false,
             "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Transparent");
@@ -148,7 +135,7 @@ final class HudRadar {
         try {
             if (!map) grid(g, w, h);
             else if (ready && center != null && client.level == world) drawTerrain(g, center, w, h, pixels, angle);
-            else g.text(client.font, "Loading terrain…", 9, (int)cy - 4, 0xff9ca9bb, settings.shadow.isEnabled());
+            else g.text(client.font, "Loading terrain…", (w - client.font.width("Loading terrain…")) / 2, h / 2 + 10, 0xff9ca9bb, settings.shadow.isEnabled());
             if (client.player != null && client.level != null) {
                 int drawn = 0;
                 double sin = Math.sin(angle), cos = Math.cos(angle);

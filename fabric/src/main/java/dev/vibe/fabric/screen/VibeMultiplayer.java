@@ -74,12 +74,12 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         search.setResponder(value -> { query = value; endDrag(false); filter(); });
         addRenderableWidget(search);
         protocolDropdown = new ProtocolDropdown(minecraft, this::updateProtocol);
-        viaButton = addRenderableWidget(new Glass.Control(Glass.Theme.LAVALAMP, 0, 0, 110, 24,
+        viaButton = addRenderableWidget(new Glass.Control(MenuBackdrops.screenTheme(), 0, 0, 110, 24,
                 protocolLabel(), false, () -> {
                     setFocused(null);
                     protocolDropdown.toggle(viaButton.getX(), viaButton.getY() + viaButton.getHeight(), width, height);
                 }));
-        accountButton = addRenderableWidget(new Glass.Control(MenuBackdrops.theme(), 0, 0, 200, 27,
+        accountButton = addRenderableWidget(new Glass.Control(MenuBackdrops.screenTheme(), 0, 0, 200, 27,
                 "Alt Manager", false, () -> minecraft.gui.setScreen(new AccountsScreen(this)))
                 .title(minecraft.getUser().getName()).detail("", 26));
         applyLayout();
@@ -371,7 +371,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         lastFrame = now;
         rowOffsets.replaceAll((server, offset) -> offset * ease);
         rowOffsets.values().removeIf(offset -> Math.abs(offset) < .35f);
-        Glass.Theme theme = MenuBackdrops.theme();
+        Glass.Theme theme = MenuBackdrops.screenTheme();
         Glass.panel(graphics, theme, layout.x, layout.y, layout.w, layout.h);
         LegacyMenuFont.TITLE.draw(graphics, "Multiplayer", layout.x + 18, layout.y + 10, Glass.TEXT);
         int searchY = layout.listY - 30;
@@ -413,7 +413,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
                               Identifier icon, boolean hovered) {
         if (entry == dragged) {
             dragIcon = icon;
-            Glass.field(graphics, MenuBackdrops.theme(), entry.getX(), entry.getY(), entry.getWidth(), layout.row, true);
+            Glass.field(graphics, MenuBackdrops.screenTheme(), entry.getX(), entry.getY(), entry.getWidth(), layout.row, true);
             return;
         }
         drawServerRowAt(graphics, entry, icon, hovered && dragged == null, rowY(entry));
@@ -424,7 +424,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         int x = entry.getX(), w = entry.getWidth(), h = layout.row;
         ServerData server = entry.getServerData();
         boolean selected = serverSelectionList.getSelected() == entry;
-        var theme = MenuBackdrops.theme();
+        var theme = MenuBackdrops.screenTheme();
         Glass.field(graphics, theme, x, y, w, h, hovered || selected);
         int iconSize = layout.icon;
         graphics.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, icon, x + 12, y + (h - iconSize) / 2, 0, 0,

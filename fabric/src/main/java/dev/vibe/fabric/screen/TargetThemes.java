@@ -124,7 +124,7 @@ final class TargetThemes {
         int track = w - 44;
         g.fill(0, 0, w, 40, 0xff1d1d1d);
         g.fill(1, 2, w - 1, 38, 0xff282828);
-        face(g, d, 2, 2, 35, 1, false);
+        face(g, d, 2, 2, 36, 1, false);
         g.fill(40, 18, 40 + track, 29, 0x32000000);
         int right = 40 + Math.round(track * effects.fraction);
         g.fill(40, 18, right, 29, c);
@@ -176,19 +176,19 @@ final class TargetThemes {
             String hp = d.health(false);
             int bw = Math.round(w - 58 - REGULAR.width(hp));
             healthBar(g, s, d, 45, 29, bw, 5, false);
-            BOLD.draw(g, hp, w - 8 - BOLD.width(hp), 23, s.gradient.isEnabled() ? s.healthEnd.getArgb() : s.health.getArgb());
+            BOLD.aligned(g, hp, w - 8 - BOLD.width(hp), 31.5f, s.gradient.isEnabled() ? s.healthEnd.getArgb() : s.health.getArgb());
         } else if (glass) {
             int reserve = s.ping.isEnabled() ? Math.round(f.width(d.latency()) * .75f) + 6 : 0;
-            BOLD.draw(g, BOLD.fit(d.name, Math.max(1, w - 55 - reserve)), 47, 5, text);
+            BOLD.draw(g, BOLD.fit(d.name, Math.max(1, w - 55 - reserve)), 47, 8, text, "Ag");
             if (s.ping.isEnabled()) small(g, f, d.latency(), w - 8 - Math.round(f.width(d.latency()) * .75f), 9, 1);
-            healthBar(g, s, d, 47, 23, w - 55, 5, true);
+            healthBar(g, s, d, 47, 21, w - 55, 5, true);
             REGULAR.draw(g, d.health(false) + " hp", 47, 31, text);
-            small(g, f, d.verdict(), w - 8 - Math.round(f.width(d.verdict()) * .75f), 33, 1);
+            small(g, f, d.verdict(), w - 8 - Math.round(f.width(d.verdict()) * .75f), 32, 1);
         } else {
-            BOLD.draw(g, BOLD.fit(d.name, w - 49), 44, 4, text);
+            BOLD.draw(g, BOLD.fit(d.name, w - 49), 44, 7, text, "Ag");
             String percent = d.hp >= d.max ? "100%" : String.format(Locale.ROOT, "%.1f%%", d.hp * 100 / d.max);
-            REGULAR.draw(g, percent, w - 9 - REGULAR.width(percent), 18, text);
-            healthBar(g, s, d, 44, 29, w - 53, 4, false);
+            REGULAR.draw(g, percent, w - 9 - REGULAR.width(percent), 19, text);
+            healthBar(g, s, d, 44, 31, w - 53, 4, false);
         }
     }
 
@@ -230,7 +230,7 @@ final class TargetThemes {
         Glass.round(g, 50, 0, 100, 50, 6, 0xff000000);
         if (s.thunderImage.isEnabled()) g.blit(GuiPipeline.TEXTURED, THUNDER_ART, 50, 0, 0, 0, 100, 50,
                 100, 50, 100, 50, 0xff4d4d4d);
-        face(g, d, 3, 3, 45, 1, tint);
+        face(g, d, 3, 3, 44, 1, tint);
         LegacyMenuFont.COMPACT_BOLD.draw(g, LegacyMenuFont.COMPACT_BOLD.fit(d.name, 90), 55, 5, s.text.getArgb());
         ClickThemeDesign.lavaHalo(g, 55, 21, 90, 10, 2, color, .8f);
         Glass.round(g, 55, 21, 90, 10, 2, 0xaa09131e);
@@ -256,7 +256,7 @@ final class TargetThemes {
 
     private static void celka(GuiGraphicsExtractor g, Data d, int c, int end, boolean percent, boolean tint) {
         ClickThemeDesign.gradient(g, 0, 0, 160, 47, ClickThemeDesign.alpha(c, 190), ClickThemeDesign.alpha(end, 190));
-        face(g, d, 4, 4, 40, 1, tint);
+        face(g, d, 4, 4, 39, 1, tint);
         LegacyMenuFont.COMPACT.draw(g, LegacyMenuFont.COMPACT.fit(d.name, 62), 50, 7, 0xffffffff);
         item(g, d.held(), 50, 14, .75f, 1);
         for (int i = 0; i < ARMOR.length; i++) {
@@ -343,7 +343,7 @@ final class TargetThemes {
                 0, 0, 9, 9, 72, 72, 72, 72, 0xffffffff);
         return x + width + 10;
     }
-    private static void small(GuiGraphicsExtractor g, Font f, String label, int x, int y, float a) {
+    private static void small(GuiGraphicsExtractor g, Font f, String label, float x, float y, float a) {
         g.pose().pushMatrix().translate(x, y).scale(.75f);
         g.text(f, label, 0, 0, ink(0xffd0d5df, a), false);
         g.pose().popMatrix();
@@ -355,7 +355,7 @@ final class TargetThemes {
             int px = x + (int)Math.round(9 * Math.cos(theta)), py = y + (int)Math.round(9 * Math.sin(theta));
             g.fill(px, py, px + 1, py + 1, ink(i / 26f < value ? color : 0x90384656, a));
         }
-        small(g, f, text, x - Math.round(f.width(text) * .375f), y - 3, a);
+        small(g, f, text, x + .5f - (f.width(text) - 1) * .375f, y - 2.125f, a);
     }
 
     private static void equipment(GuiGraphicsExtractor g, Data d, int x, int y, boolean hand, float scale, int stride, float a) {
@@ -438,8 +438,8 @@ final class TargetThemes {
         }
 
         void draw(GuiGraphicsExtractor g, TargetHudSettings s, long now) {
-            int x = s.mode.is("Rise") ? 22 : s.mode.is("ThunderHack") ? 24 : 23;
-            int y = s.mode.is("ThunderHack") ? 24 : 23;
+            int x = s.mode.is("Rise") ? 22 : s.mode.is("ThunderHack") ? 25 : 23;
+            int y = s.mode.is("ThunderHack") ? 25 : 23;
             var iterator = sparks.iterator();
             while (iterator.hasNext()) {
                 var p = iterator.next();

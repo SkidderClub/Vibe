@@ -77,7 +77,7 @@ final class HudScoreboard {
         if (replace.on()) title = Component.literal(DOMAIN);
         int width = font.width(title);
         for (Row row : rows) width = Math.max(width, font.width(row.name) + font.width(" ") + font.width(row.value));
-        element.setSize(Math.min(width + 8, Math.max(8, (int)(viewport / element.scale()))), (rows.size() + 1) * font.lineHeight + 3);
+        element.setSize(Math.min(width + 8, Math.max(8, (int)(viewport / element.scale()))), (rows.size() + 1) * font.lineHeight + 9);
     }
 
     void drawLive(GuiGraphicsExtractor graphics, Minecraft client, Objective objective) {
@@ -93,24 +93,24 @@ final class HudScoreboard {
         HudPrimitives.surface(g, element, 0, 0, width, element.baseHeight());
         int max = width - 8;
         var heading = font.substrByWidth(title, max);
-        int x = 2 + (max - font.width(heading)) / 2;
-        if (!replace.on()) g.text(font, Language.getInstance().getVisualOrder(heading), x, 1, 0xffffffff, false);
+        int x = 4 + (max - font.width(heading)) / 2;
+        if (!replace.on()) g.text(font, Language.getInstance().getVisualOrder(heading), x, 4, 0xffffffff, false);
         else {
             long now = System.currentTimeMillis();
             for (int i = 0; i < DOMAIN.length(); i++) {
                 String letter = DOMAIN.substring(i, i + 1);
                 int ink = colorAt(now, i);
-                if (x + font.width(letter) > width - 2) break;
-                if ((ink >>> 24) >= 4) g.text(font, letter, x, 1, ink, false);
+                if (x + font.width(letter) > width - 4) break;
+                if ((ink >>> 24) >= 4) g.text(font, letter, x, 4, ink, false);
                 x += font.width(letter);
             }
         }
-        int y = font.lineHeight + 3;
+        int y = font.lineHeight + 6;
         for (Row row : rows) {
             int valueWidth = font.width(row.value);
-            var name = font.substrByWidth(row.name, Math.max(0, width - valueWidth - 6));
-            g.text(font, Language.getInstance().getVisualOrder(name), 2, y, 0xffffffff, false);
-            g.text(font, row.value, width - 3 - valueWidth, y, 0xffffffff, true);
+            var name = font.substrByWidth(row.name, Math.max(0, width - valueWidth - 8));
+            g.text(font, Language.getInstance().getVisualOrder(name), 4, y, 0xffffffff, false);
+            g.text(font, row.value, width - 4 - valueWidth, y, 0xffffffff, true);
             y += font.lineHeight;
         }
     }

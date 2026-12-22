@@ -19,7 +19,6 @@ import net.minecraft.network.chat.Component;
 
 /** The Legacy layout manager. All edits stay in the draft until Apply. */
 public final class DefenseScreen extends Screen {
-    private static final Glass.Theme THEME = Glass.Theme.LAVALAMP;
     private static final Material[] MATERIALS = Material.values();
     private static final String HINT = "Right click place · Left click remove · Drag rotate";
     private final Screen parent;
@@ -95,7 +94,7 @@ public final class DefenseScreen extends Screen {
     }
 
     private Glass.Control control(int x, int y, int width, String label, boolean primary, Runnable press) {
-        var control = addRenderableWidget(new Glass.Control(THEME, x, y, width, 20, label, primary, press));
+        var control = addRenderableWidget(new Glass.Control(MenuBackdrops.screenTheme(), x, y, width, 20, label, primary, press));
         control.active = !presetsOpen && !saving;
         return control;
     }
@@ -106,11 +105,11 @@ public final class DefenseScreen extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
-        Glass.panel(graphics, THEME, left, top, panelWidth, panelHeight);
+        Glass.panel(graphics, MenuBackdrops.screenTheme(), left, top, panelWidth, panelHeight);
         LegacyMenuFont.TITLE.draw(graphics, getTitle().getString(), innerX, top + 9, Glass.TEXT);
         int mouseX = graphics.mouseX(), mouseY = graphics.mouseY();
         drawPalette(graphics, mouseX, mouseY);
-        Glass.panel(graphics, THEME, innerX, previewY, innerWidth, previewHeight);
+        Glass.panel(graphics, MenuBackdrops.screenTheme(), innerX, previewY, innerWidth, previewHeight);
         var view = view();
         BlockPos hover = !presetsOpen && !saving && !dragging && overPreview(mouseX, mouseY)
                 ? destination(view.pick(mouseX, mouseY, draft)) : null;
@@ -123,10 +122,10 @@ public final class DefenseScreen extends Screen {
         Glass.text(graphics, draft.size() + " blocks", innerX + 2, top + panelHeight - 23, Glass.TEXT);
         if (presetsOpen) drawPresets(graphics, mouseX, mouseY);
         if (saving) {
-            Glass.panel(graphics, THEME, innerX, previewY, popupWidth, 76);
+            Glass.panel(graphics, MenuBackdrops.screenTheme(), innerX, previewY, popupWidth, 76);
             Glass.text(graphics, saveError == null ? "Preset name" : saveError, innerX + 9, previewY + 9,
                     saveError == null ? Glass.TEXT : 0xffff848b);
-            Glass.field(graphics, THEME, innerX + 6, previewY + 24, popupWidth - 12, 21, nameBox.isFocused());
+            Glass.field(graphics, MenuBackdrops.screenTheme(), innerX + 6, previewY + 24, popupWidth - 12, 21, nameBox.isFocused());
         }
         super.extractRenderState(graphics);
     }
@@ -136,7 +135,7 @@ public final class DefenseScreen extends Screen {
             int x = paletteStart(i), w = paletteStart(i + 1) - x - 4;
             var material = MATERIALS[i];
             boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= paletteY && mouseY < paletteY + 31;
-            LegacyMenuPaint.glass(graphics, x, paletteY, w, 31, MenuBackdrops.accent(), material == brush, hovered ? 1 : 0);
+            Glass.surface(graphics, x, paletteY, w, 31, MenuBackdrops.accent(), material == brush, hovered ? 1 : 0);
             BedDefensePreview.icon(graphics, material, x + (w - 16) / 2, paletteY + 1);
             var label = Glass.fit(font, material.label, w - 2);
             graphics.text(font, label, x + (w - font.width(label)) / 2, paletteY + 19, Glass.TEXT, false);
@@ -156,7 +155,7 @@ public final class DefenseScreen extends Screen {
 
     private void drawPresets(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         int count = visiblePresets();
-        Glass.panel(graphics, THEME, innerX, previewY, popupWidth, count * 17 + 6);
+        Glass.panel(graphics, MenuBackdrops.screenTheme(), innerX, previewY, popupWidth, count * 17 + 6);
         for (int row = 0; row < count; row++) {
             int index = firstPreset + row, y = previewY + 3 + row * 17;
             String label = presetNames.get(index);

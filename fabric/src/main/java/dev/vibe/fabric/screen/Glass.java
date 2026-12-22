@@ -49,7 +49,10 @@ final class Glass {
     static final int TEXT = 0xffedf6fa;
     static final int MUTED = 0xffa7bdc8;
 
-    private static final FontDescription MENU_FONT = new FontDescription.Resource(Identifier.fromNamespaceAndPath("vibe", "menu"));
+    /** One face per GUI scale, each rasterized at that scale so its pixels are not resampled. */
+    private static final FontDescription[] MENU_FONTS = java.util.stream.IntStream.rangeClosed(1, 6)
+            .mapToObj(scale -> new FontDescription.Resource(Identifier.fromNamespaceAndPath("vibe", "menu_" + scale)))
+            .toArray(FontDescription[]::new);
 
     private Glass() { }
 
@@ -100,7 +103,10 @@ final class Glass {
         }
     }
 
-    static Component label(String value) { return Component.literal(value).withStyle(style -> style.withFont(MENU_FONT)); }
+    static Component label(String value) {
+        int scale = Math.clamp((int)Minecraft.getInstance().getWindow().getGuiScale(), 1, MENU_FONTS.length);
+        return Component.literal(value).withStyle(style -> style.withFont(MENU_FONTS[scale - 1]));
+    }
 
     static Component fit(Font font, String value, int width) {
         Component text = label(value);
@@ -121,6 +127,13 @@ final class Glass {
         round(graphics, x + 1, y + 1, width - 2, height - 2, theme.radius - 1, theme.control);
     }
 
+    /** A row or button face in the menu theme; accent only tints the lava look's highlight. */
+    static void surface(GuiGraphicsExtractor graphics, int x, int y, int width, int height, int accent, boolean primary, float hover) {
+        Theme theme = MenuBackdrops.screenTheme();
+        if (theme == Theme.LAVALAMP) LegacyMenuPaint.glass(graphics, x, y, width, height, accent, primary, hover);
+        else field(graphics, theme, x, y, width, height, primary || hover > .5f);
+    }
+
     static void panel(GuiGraphicsExtractor graphics, Theme theme, int x, int y, int width, int height) {
         if (theme == Theme.LAVALAMP) {
             LegacyMenuPaint.glass(graphics, x, y, width, height, activeAccent(theme), true, 0);
@@ -135,58 +148,20 @@ final class Glass {
     }
 
     static void round(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int r, int color) {
-        if (w == h && r * 2 >= w && w > 1) {
-            LegacyMenuPaint.espBox(graphics, x, y, w, h, w * .5f, 0, 0, color);
-            return;
-        }
-        if (r <= 1) {
-            graphics.fill(x, y, x + w, y + h, color);
-            return;
-        }
-        int radius = Math.min(r, Math.min(w, h) / 2);
-        graphics.fill(x, y + radius, x + w, y + h - radius, color);
-        var pose = graphics.pose();
-        pose.pushMatrix().translate(x, y).scale(.5f);
-        radius *= 2;
-        w *= 2;
-        h *= 2;
-        for (int row = 0; row < radius; row++) {
-            int inset = radius - (int)Math.sqrt(radius * radius - (radius - row - .5) * (radius - row - .5));
-            graphics.fill(inset, row, w - inset, row + 1, color);
-            graphics.fill(inset, h - row - 1, w - inset, h - row, color);
-        }
-        pose.popMatrix();
+        // Themes with a radius of one use square corners.
+        if (r <= 1 && !(w == h && r * 2 >= w && w > 1)) graphics.fill(x, y, x + w, y + h, color);
+        else LegacyMenuPaint.espBox(graphics, x, y, w, h, Math.min(r, Math.min(w, h) * .5f), 0, 0, color);
     }
 
     static void roundOutline(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int radius, float thickness, int color) {
         if (w <= 0 || h <= 0) return;
-        int halfPixels = Math.clamp(Math.round(thickness * 2), 1, Math.min(w, h));
-        int r = Math.clamp(radius * 2, 0, Math.min(w, h));
-        int width = w * 2, height = h * 2;
-        graphics.pose().pushMatrix().translate(x, y).scale(.5f);
-        try {
-            for (int row = 0; row < height; row++) {
-                int edge = Math.min(row, height - 1 - row);
-                int outer = cornerInset(r, edge);
-                if (edge < halfPixels) {
-                    graphics.fill(outer, row, width - outer, row + 1, color);
-                    continue;
-                }
-                int inner = halfPixels + cornerInset(Math.max(0, r - halfPixels), edge - halfPixels);
-                if (inner > outer) {
-                    graphics.fill(outer, row, inner, row + 1, color);
-                    graphics.fill(width - inner, row, width - outer, row + 1, color);
-                }
-            }
-        } finally { graphics.pose().popMatrix(); }
+        // The shader centres its stroke on the edge. Move it inside the bounds.
+        float stroke = Math.clamp(Math.round(thickness * 4) / 4f, .25f, Math.min(w, h) * .5f);
+        LegacyMenuPaint.espBox(graphics, x + stroke / 2, y + stroke / 2, w - stroke, h - stroke,
+                Math.max(0, Math.min(radius, Math.min(w, h) * .5f) - stroke / 2), stroke, 0, color);
     }
 
-    private static int cornerInset(int radius, int row) {
-        double d = radius - row - .5;
-        return d <= 0 ? 0 : radius - (int)Math.sqrt(radius * radius - d * d);
-    }
-
-    private static int alpha(int color, int alpha) { return (color & 0x00ffffff) | (alpha << 24); }
+    static int alpha(int color, int alpha) { return (color & 0x00ffffff) | (alpha << 24); }
 
     static final class Control extends AbstractButton {
         private final Runnable action;

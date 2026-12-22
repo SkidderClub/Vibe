@@ -142,12 +142,14 @@ final class HudNotifications {
             textRight = pillX - 8;
         }
         String titleText = title.fit(entry.name, Math.max(0, textRight - textLeft));
-        float titleY = center - (entry.message ? 6 : 0);
-        if (glass) title.aligned(g, titleText, textLeft + .5f, titleY + .5f, tint(0x8c000000, opacity));
-        title.aligned(g, titleText, textLeft, titleY, tint(s.text.getArgb(), opacity));
+        // Center the capitals, so names with and without descenders share a baseline.
+        float titleY = center - (entry.message ? 6 : 0) - title.height("H") / 2;
+        if (glass) title.draw(g, titleText, textLeft + .5f, titleY + .5f, tint(0x8c000000, opacity), "H");
+        title.draw(g, titleText, textLeft, titleY, tint(s.text.getArgb(), opacity), "H");
         if (entry.message) {
-            LegacyMenuFont.TINY.aligned(g, LegacyMenuFont.TINY.fit(entry.detail, Math.max(0, textRight - textLeft)),
-                    textLeft, center + 6, tint(ClickThemeDesign.mix(s.text.getArgb(), accent, .22f), opacity));
+            LegacyMenuFont.TINY.draw(g, LegacyMenuFont.TINY.fit(entry.detail, Math.max(0, textRight - textLeft)),
+                    textLeft, center + 6 - LegacyMenuFont.TINY.height("H") / 2,
+                    tint(ClickThemeDesign.mix(s.text.getArgb(), accent, .22f), opacity), "H");
         }
         if (s.progress.isEnabled()) {
             int inset = square ? 4 : 11;

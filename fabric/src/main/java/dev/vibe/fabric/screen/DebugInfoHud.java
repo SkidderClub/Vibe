@@ -27,7 +27,7 @@ public final class DebugInfoHud {
         int content = labelWidth + COLUMN_GAP + valueWidth;
         if (settings.header.on()) content = Math.max(content, font.width(TITLE) + 10);
         int width = content + 2 * PAD_X;
-        int height = entries.size() * ROW_HEIGHT + 2 * PAD_Y + (settings.header.on() ? HEADER_HEIGHT : 0);
+        int height = entries.size() * ROW_HEIGHT + 2 * PAD_Y - 2 + (settings.header.on() ? HEADER_HEIGHT : 0);
         float scale = (float)settings.scale.decimal();
         String corner = settings.position.value();
         float availableX = graphics.guiWidth() - width * scale, availableY = graphics.guiHeight() - height * scale;
@@ -44,7 +44,7 @@ public final class DebugInfoHud {
             }
             int row = PAD_Y;
             if (settings.header.on()) {
-                graphics.fill(PAD_X, row + 1, PAD_X + 2, row + 8, accent);
+                graphics.fill(PAD_X, row, PAD_X + 2, row + 7, accent);
                 graphics.text(font, TITLE, PAD_X + 6, row, 0xfff8fafc, true);
                 graphics.fill(PAD_X, row + 10, width - PAD_X, row + 11, Math.max(40, alpha / 3) << 24 | accent & 0xffffff);
                 row += HEADER_HEIGHT;

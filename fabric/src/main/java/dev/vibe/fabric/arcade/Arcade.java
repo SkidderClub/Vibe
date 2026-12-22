@@ -184,21 +184,30 @@ public final class Arcade {
         public static void color(int c){glColor4ub((byte)(c>>16),(byte)(c>>8),(byte)c,(byte)(c>>>24));}
     }
     public static class RenderUtils {
+        private static dev.vibe.game.gta8.Gta8Shader rounded;
+        private static org.lwjgl.opengl.GLCapabilities owner;
+
+        // Compile once for each arcade context.
+        private static void bindRounded() {
+            var context=org.lwjgl.opengl.GL.getCapabilities();
+            if(owner!=context) try {
+                rounded=new dev.vibe.game.gta8.Gta8Shader("rounded.vsh","rounded.fsh",null);
+                owner=context;
+            } catch(IOException failure) {throw new java.io.UncheckedIOException(failure);}
+            rounded.bind();
+        }
         public static void roundedRect(double x,double y,double right,double bottom,double radius,int color) {
             glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_CURRENT_BIT);
             glDisable(GL_TEXTURE_2D);glDisable(GL_CULL_FACE);glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
             WorldRenderUtils.color(color);
-            glBegin(GL_TRIANGLE_FAN);
-            for (int corner=0;corner<4;corner++) {
-                double cx=corner==0||corner==3 ? right-radius : x+radius;
-                double cy=corner<2 ? bottom-radius : y+radius;
-                for(int s=0;s<=6;s++) {
-                    double a=(corner+s/6.0)*Math.PI/2;
-                    glVertex2d(cx+Math.cos(a)*radius,cy+Math.sin(a)*radius);
-                }
-            }
-            glEnd();glPopAttrib();
+            double w=(right-x)/2,h=(bottom-y)/2;
+            bindRounded();
+            rounded.set("box",(float)w,(float)h,(float)radius);
+            glBegin(GL_QUADS);
+            glTexCoord2d(-w,-h);glVertex2d(x,y);glTexCoord2d(w,-h);glVertex2d(right,y);
+            glTexCoord2d(w,h);glVertex2d(right,bottom);glTexCoord2d(-w,h);glVertex2d(x,bottom);
+            glEnd();org.lwjgl.opengl.GL20.glUseProgram(0);glPopAttrib();
         }
     }
     public static class Gui {

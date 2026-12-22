@@ -25,7 +25,6 @@ public abstract class ToolScreen extends Screen {
     public static Screen profilesScreen(Screen parent) { return new ConfigEditorScreen(parent); }
     public static Screen hudProfilesScreen(Screen parent) { return new Profiles(parent, true); }
     public static Screen statisticsScreen(Screen parent) { return new Activity(parent, false); }
-    static final Glass.Theme THEME = Glass.Theme.LAVALAMP;
     protected final Screen parent;
     protected int x, y, w, h, scroll;
 
@@ -50,7 +49,7 @@ public abstract class ToolScreen extends Screen {
     }
 
     Glass.Control button(int x, int y, int width, String text, boolean selected, Runnable press) {
-        var control = addRenderableWidget(new Glass.Control(THEME, x, y, width, 18, text, selected, press));
+        var control = addRenderableWidget(new Glass.Control(MenuBackdrops.screenTheme(), x, y, width, 18, text, selected, press));
         if (font.width(Glass.label(text)) > width - 10)
             control.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(text)));
         return control;
@@ -79,7 +78,7 @@ public abstract class ToolScreen extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
-        Glass.panel(graphics, THEME, x, y, w, h);
+        Glass.panel(graphics, MenuBackdrops.screenTheme(), x, y, w, h);
         titleFont().draw(graphics, getTitle().getString(), x + 12, y + 9, Glass.TEXT);
         decorate(graphics);
         super.extractRenderState(graphics);
@@ -292,7 +291,7 @@ public abstract class ToolScreen extends Screen {
         private int capacity() { return Math.max(1, (h - 83) / 20); }
 
         @Override protected void decorate(GuiGraphicsExtractor graphics) {
-            Glass.field(graphics, THEME, x + 12, y + 33, w - 24, 19, search.isFocused());
+            Glass.field(graphics, MenuBackdrops.screenTheme(), x + 12, y + 33, w - 24, 19, search.isFocused());
             Glass.text(graphics, selected.size() + " selected", x + 14, y + h - 20, Glass.MUTED);
             for (int i = scroll; i < Math.min(matching.size(), scroll + capacity()); i++)
                 icon(graphics, matching.get(i), x + 12, y + 56 + 20 * (i - scroll));
@@ -562,7 +561,7 @@ public abstract class ToolScreen extends Screen {
 
         @Override protected void decorate(GuiGraphicsExtractor graphics) {
             if (!onlineTab && nameBox != null) {
-                Glass.field(graphics, THEME, x + 12, y + nameFieldTop(), w - (hudTab ? 203 : 125), 18, nameBox.isFocused());
+                Glass.field(graphics, MenuBackdrops.screenTheme(), x + 12, y + nameFieldTop(), w - (hudTab ? 203 : 125), 18, nameBox.isFocused());
             }
             String footer = status.isEmpty()
                     ? (defaultsTab ? "Choose a built-in HUD layout"
@@ -747,7 +746,7 @@ public abstract class ToolScreen extends Screen {
             if (entries.isEmpty()) Glass.text(graphics, "No activity recorded yet", x + 18, y + 65, Glass.MUTED);
             int row = y + 61;
             for (var event : entries.stream().skip(scroll).limit(capacity()).toList()) {
-                Glass.field(graphics, THEME, x + 12, row, w - 24, 18, false);
+                Glass.field(graphics, MenuBackdrops.screenTheme(), x + 12, row, w - 24, 18, false);
                 String kind = event.kind().name().toLowerCase(Locale.ROOT);
                 Glass.text(graphics, Character.toUpperCase(kind.charAt(0)) + kind.substring(1), x + 18, row + 5, Glass.MUTED);
                 graphics.text(font, Glass.fit(font, event.description(), w - 104), x + 80, row + 5, Glass.TEXT, false);
@@ -756,7 +755,7 @@ public abstract class ToolScreen extends Screen {
         }
 
         private void stats(GuiGraphicsExtractor graphics, String label, String value, int offset) {
-            Glass.field(graphics, THEME, x + 12, y + offset, w - 24, 21, false);
+            Glass.field(graphics, MenuBackdrops.screenTheme(), x + 12, y + offset, w - 24, 21, false);
             Glass.text(graphics, label, x + 18, y + offset + 6, Glass.MUTED);
             graphics.text(font, value, x + w - font.width(value) - 18, y + offset + 6, Glass.TEXT, false);
         }

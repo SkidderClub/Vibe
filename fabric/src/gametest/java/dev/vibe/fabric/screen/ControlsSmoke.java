@@ -18,7 +18,12 @@ public final class ControlsSmoke {
     private ControlsSmoke() { }
 
     public static void verify(ClientGameTestContext context) {
-        context.runOnClient(c -> c.gui.setScreen(new HudEditor(c.gui.screen())));
+        context.runOnClient(c -> {
+            c.gui.setScreen(new HudEditor(c.gui.screen()));
+            c.gui.screen().children().stream().filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast)
+                    .filter(button -> button.getMessage().getString().equals("Elements")).findFirst().orElseThrow()
+                    .onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false));
+        });
         context.waitTicks(4);
         context.takeScreenshot("vibe-hud-search");
         context.runOnClient(c -> {

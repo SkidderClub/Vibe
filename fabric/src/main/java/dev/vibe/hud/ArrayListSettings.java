@@ -23,7 +23,8 @@ public final class ArrayListSettings {
     public final NumberSetting gap = new NumberSetting("Array Row Gap", 0, 0, 8, .5);
     public final NumberSetting padding = new NumberSetting("Array Padding", 4, 0, 12, .5);
     public final ModeSetting background = new ModeSetting("Array Background Shape", "Steps", "None", "Steps", "Rectangle");
-    public final NumberSetting radius = new NumberSetting("Array Corner Radius", 0, 0, 8, .5);
+    public final NumberSetting backgroundTint = new NumberSetting("Array Background Tint", .3, 0, 1, .05, () -> !background.is("None"));
+    public final NumberSetting radius = new NumberSetting("Array Corner Radius", 5, 0, 8, .5);
     public final ModeSetting rail = new ModeSetting("Array Accent Rail", "Outer", "None", "Outer", "Inner", "Both", "Full");
     public final NumberSetting railWidth = new NumberSetting("Array Rail Width", 1, .5, 4, .5, () -> !rail.is("None"));
     public final ModeSetting outline = new ModeSetting("Array Outline Shape", "Steps", "Steps", "Rectangle", "Rows");
@@ -49,7 +50,7 @@ public final class ArrayListSettings {
     public ArrayListSettings(Consumer<Setting<?>> register) {
         all = Collections.unmodifiableList(Arrays.<Setting<?>>asList(preset, font, scale, casing, spaces, bold, shadow,
                 suffix, separator, suffixColor, suffixAccent, sorting, alignment, rowHeight, gap, padding,
-                background, radius, rail, railWidth, outline, outlineAccent, outlineColor, outlineWidth,
+                background, backgroundTint, radius, rail, railWidth, outline, outlineAccent, outlineColor, outlineWidth,
                 color, speed, spread, horizontal, saturation, brightness, fade, opacity, glow, glowRadius,
                 glowStrength, textGlow, textGlowRadius, textGlowStrength));
         all.forEach(register);

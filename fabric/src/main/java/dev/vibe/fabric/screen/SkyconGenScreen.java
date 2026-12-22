@@ -99,7 +99,7 @@ final class SkyconGenScreen extends ToolScreen {
     }
 
     private Glass.Control control(int x, int y, int width, int height, String label, boolean selected, Runnable press) {
-        return addRenderableWidget(new Glass.Control(THEME, x, y, width, height, label, selected, press)).font(UI);
+        return addRenderableWidget(new Glass.Control(MenuBackdrops.screenTheme(), x, y, width, height, label, selected, press)).font(UI);
     }
 
     private void checkKey() {
@@ -207,7 +207,7 @@ final class SkyconGenScreen extends ToolScreen {
 
     @Override protected void decorate(GuiGraphicsExtractor graphics) {
         SMALL.draw(graphics, "Minecraft API key", x + 12, y + 29, Glass.MUTED);
-        Glass.field(graphics, THEME, x + 12, y + 42, w - 24 - 85, 22, key.isFocused());
+        Glass.field(graphics, MenuBackdrops.screenTheme(), x + 12, y + 42, w - 24 - 85, 22, key.isFocused());
         SMALL.draw(graphics, "Account type", x + 12, y + 70, Glass.MUTED);
         if (!info.isEmpty()) {
             String quota = SMALL.fit(info, w - 115);
@@ -242,7 +242,7 @@ final class SkyconGenScreen extends ToolScreen {
             UI.aligned(graphics, UI.fit(serverName(id), textWidth), textX, tile.getY() + tile.getHeight() / 2f,
                     tile.active ? Glass.TEXT : Glass.MUTED);
             if (i == check) graphics.fill(tile.getX() + 4, tile.getBottom() - 2,
-                    tile.getRight() - 4, tile.getBottom() - 1, Glass.activeAccent(THEME));
+                    tile.getRight() - 4, tile.getBottom() - 1, Glass.activeAccent(MenuBackdrops.screenTheme()));
         }
     }
 
