@@ -287,6 +287,9 @@ if (project.hasProperty('codexThemeSmoke')) {
 if (project.hasProperty('cameraHudSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.cameraHudSmoke=true') }
 }
+if (project.hasProperty('visualInventorySmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.visualInventorySmoke=true') }
+}
 if (project.hasProperty('inventoryPlanSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.inventoryPlanSmoke=true') }
 }

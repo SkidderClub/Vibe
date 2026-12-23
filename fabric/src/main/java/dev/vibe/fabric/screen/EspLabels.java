@@ -17,6 +17,9 @@ import java.util.Locale;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.StringDecomposer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -34,7 +37,9 @@ public final class EspLabels {
     private final boolean hurt;
     private final float scale, blocks, health, maxHealth, armor, visibility;
     private final double time = System.nanoTime() / 1e9;
-    private final String name, itemName;
+    private record NameRun(String text, int color) { }
+    private final List<NameRun> name;
+    private final String itemName;
     private final ItemStack held;
     private final List<ItemStack> equipment = new ArrayList<>(4);
     private final List<Label> effects = new ArrayList<>();
@@ -77,8 +82,8 @@ public final class EspLabels {
         armor = preview ? 16 : player.getArmorValue();
         team = preview ? 0xff55aaff : player.getTeam() == null ? 0
                 : player.getTeam().getColor().map(c -> c.rgb() | 0xff000000).orElse(0);
-        name = VibeFabric.MODULES.nameProtect.displayName(client,
-                preview ? client.getUser().getName() : player.getGameProfile().name());
+        Component display = preview ? Component.literal(client.getUser().getName()) : player.getDisplayName();
+        name = nameRuns(VibeFabric.MODULES.nameProtect.protect(client, display));
         held = preview ? client.level == null ? ItemStack.EMPTY : new ItemStack(Items.DIAMOND_SWORD) : player.getMainHandItem();
         itemName = preview ? "Diamond Sword" : held.isEmpty() ? "" : held.getHoverName().getString();
         if (settings.armor.enabled.isEnabled()) {
@@ -128,7 +133,8 @@ public final class EspLabels {
                     for (Label effect : effects) w = Math.max(w, textWidth(e, effect.text) * zoom);
                     h = (effects.size() * 10 - 2) * zoom;
                 } else {
-                    w = textWidth(e, label(e)) * zoom;
+                    w = (e == settings.name ? (float) name.stream().mapToDouble(run -> textWidth(e, run.text)).sum()
+                            : textWidth(e, label(e))) * zoom;
                     h = 8 * zoom;
                 }
                 if (e.resolvedText().shadow.isEnabled()) margin = Math.max(margin, zoom);
@@ -175,7 +181,8 @@ public final class EspLabels {
                     var effect = effects.get(i);
                     drawText(e, r, effect.text, zoom, i * 10, effect.color);
                 }
-            } else drawText(e, r, label(e), zoom, 0, 0);
+            } else if (e == settings.name) drawName(e, r, zoom);
+            else drawText(e, r, label(e), zoom, 0, 0);
             return;
         }
         if (e.outline.isEnabled()) {
@@ -236,7 +243,6 @@ public final class EspLabels {
     }
 
     private String label(Element e) {
-        if (e == settings.name) return name;
         if (e == settings.itemName) return itemName;
         if (e == settings.distance) return e.metric.is("Feet") ? Math.round(blocks * 3.28084f) + " ft" : Math.round(blocks) + " m";
         return String.format(Locale.ROOT, "%.0f HP", Math.max(0, health));
@@ -263,26 +269,73 @@ public final class EspLabels {
         return font == null ? client.font.width(value) : font.width(value);
     }
 
+    private static List<NameRun> nameRuns(Component name) {
+        var runs = new ArrayList<NameRun>();
+        var text = new StringBuilder();
+        int[] previous = {-1};
+        name.visitWithoutResult((style, part) -> {
+            StringDecomposer.iterateFormatted(part, style, (index, ink, glyph) -> {
+                int rgb = ink.getColor() == null ? -1 : ink.getColor().getValue();
+                if (previous[0] != rgb && !text.isEmpty()) {
+                    runs.add(new NameRun(text.toString(), previous[0]));
+                    text.setLength(0);
+                }
+                previous[0] = rgb;
+                text.appendCodePoint(glyph);
+                return true;
+            });
+            return java.util.Optional.empty();
+        }, Style.EMPTY);
+        if (!text.isEmpty()) runs.add(new NameRun(text.toString(), previous[0]));
+        return List.copyOf(runs);
+    }
+
+    private void drawName(Element e, Rect r, float zoom) {
+        var style = e.resolvedText();
+        int ink = color(style.color, r, 0);
+        String plain = String.join("", name.stream().map(NameRun::text).toList());
+        var font = font(e);
+        g.pose().pushMatrix().translate(r.x, r.y).scale(zoom);
+        try {
+            outline(e, plain, font);
+            float x = 0;
+            for (NameRun run : name) {
+                int rgb = run.color < 0 || override != 0 ? ink : (ink & 0xff000000) | run.color;
+                g.pose().pushMatrix().translate(x, 0);
+                paintText(font, run.text, rgb, style.shadow.isEnabled());
+                g.pose().popMatrix();
+                x += textWidth(e, run.text);
+            }
+        } finally { g.pose().popMatrix(); }
+    }
+
     private void drawText(Element e, Rect r, String text, float zoom, int y, int effect) {
         var style = e.resolvedText();
         int ink = color(style.color, r, effect);
         var font = font(e);
         g.pose().pushMatrix().translate(r.x, r.y).scale(zoom).translate(0, y);
-        if (e.outline.isEnabled()) {
-            int edge = tint(e.outlineColor.resolve(team, hurt));
-            float step = e.outlineWidth.getFloat();
-            for (int i = 0; i < 4; i++) {
-                g.pose().pushMatrix().translate(i == 0 ? -step : i == 1 ? step : 0, i == 2 ? -step : i == 3 ? step : 0);
-                if (font == null) g.text(client.font, text, 0, 0, edge, false);
-                else font.draw(g, text, 0, 0, edge);
-                g.pose().popMatrix();
-            }
+        try {
+            outline(e, text, font);
+            paintText(font, text, ink, style.shadow.isEnabled());
+        } finally { g.pose().popMatrix(); }
+    }
+
+    private void outline(Element e, String text, LegacyMenuFont font) {
+        if (!e.outline.isEnabled()) return;
+        int edge = tint(e.outlineColor.resolve(team, hurt));
+        float step = e.outlineWidth.getFloat();
+        for (int i = 0; i < 4; i++) {
+            g.pose().pushMatrix().translate(i == 0 ? -step : i == 1 ? step : 0, i == 2 ? -step : i == 3 ? step : 0);
+            paintText(font, text, edge, false);
+            g.pose().popMatrix();
         }
-        if (font == null) g.text(client.font, text, 0, 0, ink, style.shadow.isEnabled());
+    }
+
+    private void paintText(LegacyMenuFont font, String text, int ink, boolean shadow) {
+        if (font == null) g.text(client.font, text, 0, 0, ink, shadow);
         else {
-            if (style.shadow.isEnabled()) font.draw(g, text, 1, 1, ink & 0xff000000);
+            if (shadow) font.draw(g, text, 1, 1, ink & 0xff000000);
             font.draw(g, text, 0, 0, ink);
         }
-        g.pose().popMatrix();
     }
 }

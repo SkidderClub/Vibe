@@ -5,6 +5,7 @@ import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.rotation.MoveFix;
+import dev.vibe.fabric.screen.ViaFabricProtocols;
 import dev.vibe.inventory.ItemSwitching;
 import dev.vibe.movement.OrbitSteering;
 import java.util.ArrayList;
@@ -44,7 +45,7 @@ public final class BedModules {
     public final Option baFov = Option.number("FOV", 180, 30, 360, 1);
     public final Option baScanRate = Option.number("Scan Rate (ms)", 250, 50, 2000, 25);
     public final Option baSwitchBack = Option.toggle("Switch Back", true);
-    public final Option baOwnBed = Option.toggle("Own Bed", false);
+    public final Option baOwnBed = Option.toggle("Own Bed", true);
     public final Option baRenderTarget = Option.toggle("Render Target", true);
     public final Option baTargetColor = Option.color("Target Color", "#FF4F6D").when(baRenderTarget::on);
     public final Module bedAura;
@@ -129,7 +130,16 @@ public final class BedModules {
             return;
         }
         long now = System.nanoTime() / 1_000_000L;
+        if (baOwnBed.on() && client.hasSingleplayerServer() && now >= nextSpawnCheck) {
+            refreshSpawn(client);
+            nextSpawnCheck = now + 250;
+        }
+        if (baOwnBed.on() && client.hasSingleplayerServer() && spawnWorld != level) {
+            resetBedAura();
+            return;
+        }
         if (bedPos == null || !(level.getBlockState(bedPos).getBlock() instanceof BedBlock)
+                || protectedBed(level, p, bedPos)
                 || p.getEyePosition().distanceToSqr(Vec3.atCenterOf(bedPos)) > baRange.decimal() * baRange.decimal()) {
             bedPos = null;
             if (now >= nextBedScanMs) {
@@ -142,7 +152,7 @@ public final class BedModules {
             return;
         }
         BlockPos breakPos = selectBreakTarget(level, p, bedPos);
-        if (breakPos == null) {
+        if (breakPos == null || protectedBed(level, p, breakPos)) {
             resetBedAura();
             return;
         }
@@ -241,6 +251,7 @@ public final class BedModules {
     private BlockPos spawnBed;
     private ClientLevel spawnWorld;
     private boolean readingSpawn;
+    private long nextSpawnCheck;
 
     public void input(LocalPlayer player) {
         if (!sneakForBed || !bedDefender.active() || defenseWorld != player.level()) return;
@@ -542,13 +553,32 @@ public final class BedModules {
         return bed;
     }
 
-    private static BlockPos findNearestBed(ClientLevel level, LocalPlayer p, double range) {
+    private boolean protectedBed(ClientLevel level, LocalPlayer player, BlockPos pos) {
+        if (!baOwnBed.on()) return false;
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof BedBlock bed)) return false;
+        var foot = state.getValue(BedBlock.PART) == BedPart.HEAD
+                ? pos.relative(state.getValue(BedBlock.FACING).getOpposite()) : pos;
+        if (spawnWorld == level && spawnBed != null
+                && (spawnBed.equals(foot) || spawnBed.equals(foot.relative(state.getValue(BedBlock.FACING))))) return true;
+        boolean legacy = ViaFabricProtocols.usesLegacyMelee(player.connection.getConnection());
+        int teamColor = player.getTeam() == null ? 0
+                : player.getTeam().getColor().map(color -> 0xFF000000 | color.rgb()).orElse(0);
+        if (teamColor == 0) teamColor = VibeFabric.MODULES.targets.teamColor(player);
+        int team = legacy ? BedColors.fromLegacyNameColor(teamColor) : BedColors.closest(teamColor);
+        if (team == 0) return false;
+        int wool = BedColors.nearest(level, foot);
+        // Legacy servers encode the team in nearby wool. Modern beds also carry their own color.
+        return team == wool || !legacy && team == BedColors.of(bed.getColor());
+    }
+
+    private BlockPos findNearestBed(ClientLevel level, LocalPlayer p, double range) {
         int r = (int) Math.ceil(range);
         BlockPos origin = p.blockPosition();
         BlockPos best = null;
         double bestDist = range * range;
         for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-r, -r, -r), origin.offset(r, r, r))) {
-            if (level.getBlockState(pos).getBlock() instanceof BedBlock) {
+            if (level.getBlockState(pos).getBlock() instanceof BedBlock && !protectedBed(level, p, pos)) {
                 double d = p.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos));
                 if (d < bestDist) {
                     bestDist = d;

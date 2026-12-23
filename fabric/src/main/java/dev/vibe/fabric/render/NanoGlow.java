@@ -63,6 +63,18 @@ public final class NanoGlow {
         queue(points, colors, loop, dots ? Pattern.DOTS : Pattern.PATH, width, 14, .75f, .55f, true);
     }
 
+    static void path(Vec3[] points, int color, boolean loop, float width, boolean glow, boolean depth) {
+        if (points.length < 2) return;
+        int[] colors = new int[points.length];
+        Arrays.fill(colors, color);
+        queue(points, colors, loop, Pattern.PATH, width, glow ? 14 : 1, glow ? .75f : 0, glow ? .55f : 0, depth);
+    }
+
+    static void segments(Vec3[] points, int[] colors, float width, boolean glow, boolean depth) {
+        if (points.length == 0) return;
+        queue(points, colors, false, Pattern.PAIRS, width, glow ? 14 : 1, glow ? .75f : 0, glow ? .55f : 0, depth);
+    }
+
     public static void dashed(Vec3[] points, int[] colors, float width) {
         queue(points, colors, false, Pattern.PAIRS, width, 14, .75f, .55f, true);
     }

@@ -32,6 +32,7 @@ public final class CalcPanel extends AbstractWidget {
     private static final int[] RADICES = {10, 16, 8, 2}, WORDS = {64, 32, 16, 8};
     private static final String[] BASES = {"DEC", "HEX", "OCT", "BIN"};
     private static final int[] CURVES = {0xff75e4c6, 0xffffb1d5, 0xffffd990, 0xff9fbeff};
+    private static CalcPanel inventory;
     private enum Mode { Standard, Scientific, Graphing, Programmer, Date, Convert }
     private record Key(int x, int y, int width, int height, Runnable action) {
         boolean contains(double mx, double my) { return mx >= x && my >= y && mx < x + width && my < y + height; }
@@ -57,10 +58,20 @@ public final class CalcPanel extends AbstractWidget {
     private List<List<CalcGraph.Segment>> curves = List.of();
     private String[] functions = {"sin(x)"};
     private int graphX, graphY, graphW, graphH;
-    private boolean graphWide, graphDragging;
+    private boolean graphDragging;
     private String graphError = "";
 
-    public CalcPanel(Minecraft client) {
+    public static CalcPanel forInventory(Minecraft client) {
+        if (inventory == null) inventory = new CalcPanel(client);
+        inventory.setFocused(false);
+        inventory.visible = false;
+        inventory.graphDragging = false;
+        inventory.keys.clear();
+        inventory.fields.clear();
+        return inventory;
+    }
+
+    private CalcPanel(Minecraft client) {
         super(0, 0, 130, 166, Component.literal(TITLE));
         this.client = client;
         this.font = client.font;
@@ -91,14 +102,6 @@ public final class CalcPanel extends AbstractWidget {
             setY(Math.max(4, inventoryTop - 20));
             setWidth(Math.min(font.width(TITLE) + 14, screenWidth - 8));
             height = 16;
-            return;
-        }
-        if (mode == Mode.Graphing && graphWide) {
-            int screenHeight = client.gui.screen() == null ? client.getWindow().getGuiScaledHeight() : client.gui.screen().height;
-            setWidth(Math.min(620, screenWidth - 16));
-            height = Math.min(410, screenHeight - 16);
-            setX((screenWidth - getWidth()) / 2);
-            setY((screenHeight - height) / 2);
             return;
         }
         int w = compact ? Math.min(154, screenWidth - 8) : Math.min(171, inventoryLeft - 11);
@@ -253,7 +256,7 @@ public final class CalcPanel extends AbstractWidget {
 
     private void mode(Mode next) {
         mode = next;
-        if (next == Mode.Graphing) { angle = CalcArithmetic.Angle.RAD; graphWide = true; }
+        if (next == Mode.Graphing) angle = CalcArithmetic.Angle.RAD;
         menu = history = memories = evaluated = false;
         result = "";
         details = List.of();
@@ -384,7 +387,7 @@ public final class CalcPanel extends AbstractWidget {
     }
 
     private void graph(GuiGraphicsExtractor g, int x, int y, int w, int bottom) {
-        int h = Math.max(20, bottom - y - 49);
+        int h = Math.max(20, bottom - y - 30);
         graphX = x; graphY = y; graphW = w; graphH = h;
         Glass.field(g, MenuBackdrops.screenTheme(), x, y, w, h, false);
         Glass.round(g, x + 1, y + 1, w - 2, h - 2, 7, 0xee091920);
@@ -439,18 +442,15 @@ public final class CalcPanel extends AbstractWidget {
             g.text(font, trace, x + 6, y + 6, Glass.TEXT, true);
         }
         g.disableScissor();
-        String hint = !graphError.isEmpty() ? graphError : w >= 220 ? "Drag to pan · Scroll to zoom · Separate functions with ;" : "Drag to pan · Scroll to zoom";
-        g.text(font, font.plainSubstrByWidth(hint, w - 4), x + 2, bottom - 44, graphError.isEmpty() ? Glass.MUTED : 0xffff969f, false);
-        if (w >= 220) for (int i = 0; i < functions.length; i++) {
-            String fn = "y = " + functions[i];
-            g.text(font, font.plainSubstrByWidth(fn, w / 4 - 6), x + i * w / 4 + 2, bottom - 32, CURVES[i], false);
-        }
-        String[] labels = {"+", "−", "Reset", angle.label, graphWide ? "Small" : "Expand", "Plot"};
+        String hint = graphError.isEmpty() ? "Drag to pan, scroll to zoom" : graphError;
+        g.text(font, font.plainSubstrByWidth(hint, w - 4), x + 2, bottom - 28,
+                graphError.isEmpty() ? Glass.MUTED : 0xffff969f, false);
+        String[] labels = {"+", "−", "Reset", angle.label, "Plot"};
         Runnable[] actions = {() -> viewport.zoom(.7, w / 2., h / 2., w, h), () -> viewport.zoom(1 / .7, w / 2., h / 2., w, h),
                 viewport::reset, () -> angle = angle == CalcArithmetic.Angle.RAD ? CalcArithmetic.Angle.DEG : CalcArithmetic.Angle.RAD,
-                () -> graphWide = !graphWide, this::evaluate};
+                this::evaluate};
         for (int i = 0; i < labels.length; i++) key(g, x + w * i / labels.length, bottom - 19,
-                w * (i + 1) / labels.length - w * i / labels.length - 1, 17, labels[i], i == 5, actions[i]);
+                w * (i + 1) / labels.length - w * i / labels.length - 1, 17, labels[i], i == labels.length - 1, actions[i]);
     }
 
     private double graphValue(String function, double x) {

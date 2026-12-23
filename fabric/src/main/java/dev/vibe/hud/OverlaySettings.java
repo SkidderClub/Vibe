@@ -76,7 +76,7 @@ public abstract class OverlaySettings {
             numbers=super.bool("Show Key Labels",false);durability=super.bool("Durability",true);counts=super.bool("Item Counts",true);animate=super.bool("Animate Selection",true);
             experience=super.bool("Experience Bar",true);itemName=super.bool("Selected Item Name",true);experienceColor=super.color("Experience Color",0xFF8DD34F);
             selected=super.color("Selected Slot",0xFF91E2FF);empty=super.color("Empty Slot",0x70232B38);
-            selectionStyle=add(new ModeSetting("Hotbar Selection Style","Outline","Outline","Fill","Underline","Fill and Outline","Native","None"));
+            selectionStyle=add(new ModeSetting("Hotbar Selection Style","Outline","Outline","Fill","Underline","Fill and Outline","Glow","Native","None"));
             selectionEase=add(new ModeSetting("Hotbar Selection Easing","Exponential","Exponential","Smoothstep","Cubic","Linear"));
             selectionWidth=number("Selection Thickness",1.4,.5,4,.1);selectionRadius=number("Selection Corners",3,0,12,1);selectionPadding=number("Selection Padding",0,-3,4,.5);
             selectionSpeed=number("Selection Speed",22,4,50,1);selectionGlow=bool("Selection Glow",false);selectionGlowStrength=number("Selection Glow Strength",.35,.05,1,.05);selectionFill=color("Selection Fill",0x3379BFFF);

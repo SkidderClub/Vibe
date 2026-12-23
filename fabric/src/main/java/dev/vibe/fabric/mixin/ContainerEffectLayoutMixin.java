@@ -48,7 +48,8 @@ abstract class ContainerEffectLayoutMixin extends AbstractContainerScreen<Abstra
     @Inject(method = "init", at = @At("TAIL"))
     private void vibe$createCalc(CallbackInfo ci) {
         if (!((Object)this instanceof InventoryScreen)) return;
-        if (vibe$calc == null) vibe$calc = new CalcPanel(minecraft);
+        vibe$calc = CalcPanel.forInventory(minecraft);
+        vibe$calcPointer = false;
         addWidget(vibe$calc);
     }
 

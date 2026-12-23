@@ -21,19 +21,29 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.*;
+import net.minecraft.world.phys.shapes.Shapes;
 
 final class TrajectoryOverlay {
     private static final TrajectoriesSettings s = VibeFabric.MODULES.visuals.trajectory;
 
     void draw(Minecraft client, Collection<? extends Collection<Vec3>> trails, float partial) {
         for (var points : trails) {
-            Vec3 last = null;
-            int index = 0;
-            for (var point : points) {
-                index++;
-                if (last != null) Gizmos.line(last, point, VisualWorld.alpha(s.defaultColor.getArgb(),
-                        index / (float)points.size()), Math.max(.8f, s.lineWidth.getFloat() * .7f));
-                last = point;
+            if (points.size() < 2) continue;
+            float width = Math.max(.8f, s.lineWidth.getFloat() * .7f);
+            if (s.glow.isEnabled()) {
+                Vec3[] trail = points.toArray(Vec3[]::new);
+                int[] colors = new int[trail.length];
+                for (int i = 0; i < trail.length; i++) colors[i] = VisualWorld.alpha(s.defaultColor.getArgb(), (i + 1f) / trail.length);
+                NanoGlow.path(trail, colors, false, false, width);
+            } else {
+                Vec3 previous = null;
+                int index = 0;
+                for (var point : points) {
+                    index++;
+                    if (previous != null) Gizmos.line(previous, point, VisualWorld.alpha(s.defaultColor.getArgb(),
+                            index / (float) points.size()), width);
+                    previous = point;
+                }
             }
         }
         var player = client.player;
@@ -43,7 +53,7 @@ final class TrajectoryOverlay {
         Flight flight = launch.flight;
         Vec3 pos = player.getEyePosition(partial).add(0, -flight.eyeOffset, 0);
         Vec3 velocity = flight.launchVelocity(player.getViewXRot(partial), player.getViewYRot(partial), launch.speed);
-        if (s.addPlayerVelocity.isEnabled() && !launch.crossbow) {
+        if (!launch.crossbow && flight != Flight.FIREBALL && s.addsPlayerVelocity()) {
             Vec3 motion = player.getKnownMovement();
             velocity = velocity.add(motion.x, player.onGround() ? 0 : motion.y, motion.z);
         }
@@ -88,7 +98,8 @@ final class TrajectoryOverlay {
             velocity = flight.afterMove(velocity, inWater);
         }
         if (s.fadeOut.isEnabled()) color = VisualWorld.alpha(color, .94f);
-        for (int i = 1; i < path.size(); i++) Gizmos.line(path.get(i-1), path.get(i), color, s.lineWidth.getFloat());
+        if (s.glow.isEnabled()) NanoGlow.path(path.toArray(Vec3[]::new), color, false, s.lineWidth.getFloat(), true, true);
+        else for (int i = 1; i < path.size(); i++) Gizmos.line(path.get(i - 1), path.get(i), color, s.lineWidth.getFloat());
     }
 
     private static Launch launch(LocalPlayer player) {
@@ -110,6 +121,7 @@ final class TrajectoryOverlay {
             return new Launch(Flight.ARROW, loaded.contains(Items.FIREWORK_ROCKET) ? 1.6f : 3.15f, true, Integer.MAX_VALUE);
         }
         if (stack.is(Items.TRIDENT)) return new Launch(Flight.TRIDENT, 2.5f);
+        if (stack.is(Items.FIRE_CHARGE)) return new Launch(Flight.FIREBALL, 1.5f);
         if (stack.is(Items.SNOWBALL) || stack.is(Items.EGG) || stack.is(Items.ENDER_PEARL))
             return new Launch(Flight.THROWABLE, 1.5f);
         if (stack.is(Items.EXPERIENCE_BOTTLE)) return new Launch(Flight.EXPERIENCE, .7f);
@@ -127,7 +139,8 @@ final class TrajectoryOverlay {
         THROWABLE(.03, 0, .8f, true),
         EXPERIENCE(.07, -20, .8f, true),
         POTION(.05, -20, .8f, true),
-        ROCKET(0, 0, 1, false, 1, .15f);
+        ROCKET(0, 0, 1, false, 1, .15f),
+        FIREBALL(0, 0, 1, false, 1, .1f);
 
         private final double gravity;
         private final float pitchOffset, airDrag, waterDrag, eyeOffset;
@@ -174,11 +187,21 @@ final class TrajectoryOverlay {
         String mode = s.impactMode.getValue();
         if (mode.equals("Cube") || mode.equals("Basic")) {
             double d = mode.equals("Cube") ? size * 2 : size * 4 / 3;
-            if (mode.equals("Cube") || s.landingBox.isEnabled())
-                Gizmos.cuboid(AABB.ofSize(point, d, d, d), GizmoStyle.strokeAndFill(edge, width, fill));
+            boolean glow = s.glow.isEnabled();
+            if (mode.equals("Cube") || s.landingBox.isEnabled()) {
+                var bounds = AABB.ofSize(point, d, d, d);
+                if (fill != 0 || !glow)
+                    Gizmos.cuboid(bounds, GizmoStyle.strokeAndFill(glow ? 0 : edge, width, fill));
+                if (glow && edge != 0)
+                    NanoGlow.outline(Shapes.create(bounds), BlockPos.ZERO, edge, edge, width, true);
+            }
             if (mode.equals("Basic") && s.landingCross.isEnabled() && edge != 0)
-                for (Vec3 v : new Vec3[]{new Vec3(size,0,0), new Vec3(0,size,0), new Vec3(0,0,size)})
-                    Gizmos.line(point.subtract(v), point.add(v), edge, width);
+                for (Vec3 axis : new Vec3[]{new Vec3(size, 0, 0), new Vec3(0, size, 0), new Vec3(0, 0, size)}) {
+                    var from = point.subtract(axis);
+                    var to = point.add(axis);
+                    if (glow) NanoGlow.path(new Vec3[]{from, to}, edge, false, width, true, true);
+                    else Gizmos.line(from, to, edge, width);
+                }
             return;
         }
         Vec3 normal = new Vec3(face.getStepX(), face.getStepY(), face.getStepZ());
@@ -200,11 +223,12 @@ final class TrajectoryOverlay {
         }
         var vertices = new ArrayList<Vec3>();
         for (var v : coords) vertices.add(center.add(a.scale(v[0]*size)).add(b.scale(v[1]*size)));
+        if (edge != 0 && s.glow.isEnabled()) NanoGlow.path(vertices.toArray(Vec3[]::new), edge, true, width, true, true);
         Gizmos.addGizmo((out, alpha) -> {
             Vec3 prev = vertices.getLast();
             for (var v : vertices) {
                 if (fill != 0) out.addQuad(center, prev, v, center, fill);
-                if (edge != 0) out.addLine(prev, v, edge, width);
+                if (edge != 0 && !s.glow.isEnabled()) out.addLine(prev, v, edge, width);
                 prev = v;
             }
         });

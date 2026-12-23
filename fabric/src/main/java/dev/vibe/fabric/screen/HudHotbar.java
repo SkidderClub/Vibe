@@ -3,6 +3,7 @@ package dev.vibe.fabric.screen;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.HotbarSwitches;
 import dev.vibe.fabric.module.Modules.Option;
+import dev.vibe.fabric.render.HotbarItemGlow;
 import dev.vibe.hud.OverlaySettings;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -78,12 +79,17 @@ public final class HudHotbar {
                 }
             }
         }
-        select(g, pad + (preview ? selected : selectedPosition(player, selected)) * stride, y + pad, layout, settings.selected.getArgb(), false);
+        float selectionX = pad + (preview ? selected : selectedPosition(player, selected)) * stride;
+        boolean glow = settings.selectionStyle.is("Glow");
+        int selectedColor = settings.selected.getArgb();
+        if (!glow) select(g, selectionX, y + pad, layout, selectedColor, false);
+        else if (stacks[selected].isEmpty()) emptyGlow(g, pad + selected * stride, y + pad, layout.size, selectedColor);
         for (int i = 0; i < stacks.length; i++) {
             var stack = stacks[i];
             if (stack.isEmpty()) continue;
             int sx = pad + i * stride, ix = sx + (layout.size - 16) / 2, iy = y + pad + (layout.size - 16) / 2;
-            g.item(stack, ix, iy);
+            if (glow && i == selected) HotbarItemGlow.item(g, stack, ix, iy, selectedColor);
+            else g.item(stack, ix, iy);
             drawCooldown(g, client, player, stack, ix, iy);
             if (settings.counts.isEnabled() && stack.getCount() != 1) {
                 String count = Integer.toString(stack.getCount());
@@ -125,6 +131,13 @@ public final class HudHotbar {
         selectionAt = now;
         owner = player;
         return selection;
+    }
+
+    private void emptyGlow(GuiGraphicsExtractor g, int x, int y, int size, int color) {
+        int radius = settings.selectionRadius.getInt();
+        ClickThemeDesign.lavaHalo(g, x, y, size, size, radius, color, 1);
+        Glass.roundOutline(g, x, y, size, size, radius, 2, color);
+        Glass.roundOutline(g, x, y, size, size, radius, 1, ClickThemeDesign.mix(color, 0xffffffff, .55f));
     }
 
     private void select(GuiGraphicsExtractor g, float x, int y, Layout layout, int color, boolean highlighting) {

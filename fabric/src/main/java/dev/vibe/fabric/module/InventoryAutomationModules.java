@@ -37,6 +37,8 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
+import dev.vibe.fabric.screen.ViaFabricProtocols;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.tags.EnchantmentTags;
 import org.lwjgl.sdl.SDLMouse;
@@ -497,27 +499,25 @@ public final class InventoryAutomationModules {
         var drops = new ArrayList<Integer>();
         var correct = new HashSet<Integer>();
         var occupied = new HashSet<Integer>();
+        boolean legacyMelee = legacyMelee();
         var best = new EnumMap<Type, Integer>(Type.class);
-        if (dropDuplicates) {
-            for (int i = InventoryMenu.ARMOR_SLOT_START; i < slotEnd; i++) {
-                if (ruleAt(layout, i) == Type.IGNORE) continue;
-                var stack = menu.getSlot(i).getItem();
-                Type type = classify(stack);
-                if (!uniqueGear(type)) continue;
-                Integer previous = best.get(type);
-                if (previous == null || gearValue(type, stack) > gearValue(type, menu.getSlot(previous).getItem())
-                        || gearValue(type, stack) == gearValue(type, menu.getSlot(previous).getItem())
-                            && ruleAt(layout, i) == type && ruleAt(layout, previous) != type) {
-                    best.put(type, i);
-                }
+        for (int i = InventoryMenu.ARMOR_SLOT_START; i < slotEnd; i++) {
+            if (ruleAt(layout, i) == Type.IGNORE) continue;
+            var stack = menu.getSlot(i).getItem();
+            Type type = classify(stack);
+            if (!uniqueGear(type) || !dropDuplicates && type != Type.SWORD) continue;
+            Integer previous = best.get(type);
+            int comparison = previous == null ? 1 : compareGear(type, stack, menu.getSlot(previous).getItem(), legacyMelee);
+            if (comparison > 0 || comparison == 0 && ruleAt(layout, i) == type && ruleAt(layout, previous) != type) {
+                best.put(type, i);
             }
-            Type carriedType = classify(carried);
-            if (uniqueGear(carriedType)) {
-                Integer previous = best.get(carriedType);
-                if (previous == null || gearValue(carriedType, carried) > gearValue(carriedType, menu.getSlot(previous).getItem())
-                        || gearValue(carriedType, carried) == gearValue(carriedType, menu.getSlot(previous).getItem())
-                            && ruleAt(layout, previous) != carriedType)
-                    best.put(carriedType, CURSOR_SLOT);
+        }
+        Type carriedGear = classify(carried);
+        if (uniqueGear(carriedGear) && (dropDuplicates || carriedGear == Type.SWORD)) {
+            Integer previous = best.get(carriedGear);
+            int comparison = previous == null ? 1 : compareGear(carriedGear, carried, menu.getSlot(previous).getItem(), legacyMelee);
+            if (comparison > 0 || comparison == 0 && ruleAt(layout, previous) != carriedGear) {
+                best.put(carriedGear, CURSOR_SLOT);
             }
         }
         for (int i = InventoryMenu.ARMOR_SLOT_START; i < slotEnd; i++) {
@@ -559,14 +559,14 @@ public final class InventoryAutomationModules {
             Slot slot = menu.getSlot(i);
             var stack = slot.getItem();
             Type type = classify(stack);
-            boolean duplicate = type != null && best.containsKey(type) && best.get(type) != i
+            boolean duplicate = dropDuplicates && type != null && best.containsKey(type) && best.get(type) != i
                     && !matchesType(stack, ruleAt(layout, i));
             if (!occupied.contains(i) && slot.hasItem() && slot.mayPickup(player) && (isBinItem(layout, stack) || duplicate))
                 drops.add(i);
         }
         Type carriedType = classify(carried);
         if (!carried.isEmpty() && !occupied.contains(CURSOR_SLOT) && (isBinItem(layout, carried)
-                || best.containsKey(carriedType) && best.get(carriedType) != CURSOR_SLOT)) drops.add(CURSOR_SLOT);
+                || dropDuplicates && best.containsKey(carriedType) && best.get(carriedType) != CURSOR_SLOT)) drops.add(CURSOR_SLOT);
         return new InventoryPlan(List.copyOf(moves), List.copyOf(drops), Set.copyOf(correct));
     }
 
@@ -659,11 +659,12 @@ public final class InventoryAutomationModules {
 
     static List<Slot> smartLoot(List<Slot> chest, List<Slot> owned, List<Slot> storage,
                                 InventorySlots<Type> layout, int maxFood, int maxBlocks) {
+        boolean legacyMelee = legacyMelee();
         var bestOwned = new EnumMap<Type, Double>(Type.class);
         for (Slot slot : owned) {
             ItemStack stack = slot.getItem();
             Type type = classify(stack);
-            if (uniqueGear(type)) bestOwned.merge(type, gearValue(type, stack), Math::max);
+            if (uniqueGear(type)) bestOwned.merge(type, gearValue(type, stack, legacyMelee), Math::max);
         }
         long foodSlots = storage.stream().filter(slot -> isFood(classify(slot.getItem()))).count();
         long blockSlots = storage.stream().filter(slot -> classify(slot.getItem()) == Type.BLOCK).count();
@@ -679,10 +680,10 @@ public final class InventoryAutomationModules {
                 wanted.add(slot);
                 continue;
             }
-            double value = gearValue(type, stack);
+            double value = gearValue(type, stack, legacyMelee);
             if (value <= bestOwned.getOrDefault(type, Double.NEGATIVE_INFINITY)) continue;
             var other = bestGear.get(type);
-            if (other == null || value > gearValue(type, other.getItem())) bestGear.put(type, slot);
+            if (other == null || value > gearValue(type, other.getItem(), legacyMelee)) bestGear.put(type, slot);
         }
         wanted.addAll(bestGear.values());
         wanted.sort(java.util.Comparator.comparingInt(slot -> slot.index));
@@ -709,7 +710,37 @@ public final class InventoryAutomationModules {
 
     private static boolean uniqueGear(Type type) { return type != null && (!type.repeatable() || type == Type.SHIELD); }
 
-    private static double gearValue(Type type, ItemStack stack) {
+    private static boolean legacyMelee() {
+        var connection = Minecraft.getInstance().getConnection();
+        return connection != null && ViaFabricProtocols.usesLegacyMelee(connection.getConnection());
+    }
+
+    static double swordDamage(ItemStack stack, boolean legacyMelee) {
+        var attributes = stack.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
+        double base = attributes.compute(Attributes.ATTACK_DAMAGE, 1, EquipmentSlot.MAINHAND);
+        if (legacyMelee && (stack.is(Items.WOODEN_SWORD) || stack.is(Items.GOLDEN_SWORD) || stack.is(Items.STONE_SWORD)
+                || stack.is(Items.IRON_SWORD) || stack.is(Items.DIAMOND_SWORD))) base++;
+        int sharpness = 0;
+        for (var entry : stack.getEnchantments().entrySet()) {
+            if (entry.getKey().is(Enchantments.SHARPNESS)) sharpness = entry.getIntValue();
+        }
+        return base + sharpnessDamage(sharpness, legacyMelee);
+    }
+
+    static double sharpnessDamage(int level, boolean legacyMelee) {
+        if (level <= 0) return 0;
+        return legacyMelee ? level * 1.25 : (level + 1) * .5;
+    }
+
+    private static int compareGear(Type type, ItemStack a, ItemStack b, boolean legacyMelee) {
+        int damage = Double.compare(gearValue(type, a, legacyMelee), gearValue(type, b, legacyMelee));
+        if (damage != 0 || type != Type.SWORD) return damage;
+        return Integer.compare(a.getMaxDamage() - a.getDamageValue(), b.getMaxDamage() - b.getDamageValue());
+    }
+
+    private static double gearValue(Type type, ItemStack stack, boolean legacyMelee) {
+        // Rank swords by damage against a general target. Durability and target-specific enchantments must not undo a damage upgrade.
+        if (type == Type.SWORD) return swordDamage(stack, legacyMelee);
         var attributes = stack.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
         var equipment = stack.get(DataComponents.EQUIPPABLE);
         double value;

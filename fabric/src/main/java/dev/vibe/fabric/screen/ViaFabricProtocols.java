@@ -4,6 +4,7 @@ import dev.vibe.fabric.VibeFabric;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.network.Connection;
 
@@ -39,34 +40,59 @@ public final class ViaFabricProtocols {
     }
 
     public static boolean isLegacyJavaConnection(Connection connection) {
-        return connection != null && LegacyConnectionProtocol.matches(connection);
+        var lookup = ConnectionProtocols.LOOKUP;
+        return lookup != null && lookup.v1_8.equals(lookup.targetOf(connection));
     }
 
-    private record LegacyConnectionProtocol(Object api, Method targetVersion, Object v1_8) {
-        private static final LegacyConnectionProtocol LOOKUP = lookup();
+    /** Use the version negotiated for the connection, including per-server overrides and auto detect. */
+    public static boolean usesLegacyMelee(Connection connection) {
+        var lookup = ConnectionProtocols.LOOKUP;
+        return lookup != null && lookup.atMost(connection, lookup.v1_8, true);
+    }
 
-        private static LegacyConnectionProtocol lookup() {
+    public static boolean isOlderThanNative(Connection connection) {
+        var lookup = ConnectionProtocols.LOOKUP;
+        return lookup != null && lookup.atMost(connection, lookup.nativeVersion, false);
+    }
+
+    private record ConnectionProtocols(Object api, Method targetVersion, Object v1_8, Object nativeVersion,
+                                       Method olderThanOrEqualTo) {
+        private static final ConnectionProtocols LOOKUP = lookup();
+
+        private static ConnectionProtocols lookup() {
             try {
                 Class<?> translation = Class.forName(VFP + "api.protocoltranslator.ProtocolTranslation");
-                return new LegacyConnectionProtocol(translationApi(), translation.getMethod("targetVersion", Connection.class),
-                        Class.forName(PROTOCOL).getField("v1_8").get(null));
+                Class<?> protocol = Class.forName(PROTOCOL);
+                return new ConnectionProtocols(translationApi(), translation.getMethod("targetVersion", Connection.class),
+                        protocol.getField("v1_8").get(null),
+                        protocol.getMethod("getProtocol", int.class).invoke(null, SharedConstants.getProtocolVersion()),
+                        protocol.getMethod("olderThanOrEqualTo", protocol));
             } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
                 VibeFabric.LOGGER.debug("Could not look up the ViaFabricPlus connection protocol", error);
                 return null;
             }
         }
 
-        private static boolean matches(Connection connection) {
-            if (LOOKUP == null) return false;
-            try { return LOOKUP.v1_8.equals(LOOKUP.targetVersion.invoke(LOOKUP.api, connection)); }
-            catch (ReflectiveOperationException | LinkageError | RuntimeException error) { return false; }
+        private boolean atMost(Connection connection, Object version, boolean inclusive) {
+            if (connection == null || connection.isMemoryConnection() || version == null) return false;
+            Object active = targetOf(connection);
+            try {
+                return active != null && (inclusive || !active.equals(version))
+                        && (boolean) olderThanOrEqualTo.invoke(active, version);
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException error) { return false; }
+        }
+
+        private Object targetOf(Connection connection) {
+            if (connection == null) return null;
+            try { return targetVersion.invoke(api, connection); }
+            catch (ReflectiveOperationException | LinkageError | RuntimeException error) { return null; }
         }
     }
 
     static boolean configurePracticeWorld(ServerData server) {
         if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("viafabricplus")) return true;
         return forceServerVersion(server, "practice world", protocol -> protocol.getMethod("getProtocol", int.class)
-                .invoke(null, net.minecraft.SharedConstants.getProtocolVersion()));
+                .invoke(null, SharedConstants.getProtocolVersion()));
     }
 
     @FunctionalInterface

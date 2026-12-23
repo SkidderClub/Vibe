@@ -185,6 +185,13 @@ public final class WorldDecorations {
         if (hasFireflies()) flies.render(main, camera, ATMOSPHERE.fireflies);
     }
 
+    public boolean hasCuteVisuals() { return OPTIONS.cute.active() && cute.visible(); }
+
+    public void cuteVisuals(com.mojang.blaze3d.pipeline.RenderTarget main,
+                            net.minecraft.client.renderer.state.level.CameraRenderState camera) {
+        if (hasCuteVisuals() && Minecraft.getInstance().level == world) cute.draw(main, camera, millis());
+    }
+
     private static boolean showHat(boolean third) {
         return EFFECTS.active("China Hat") && (third || !EFFECTS.hatOnlyThirdPerson.isEnabled());
     }
@@ -199,11 +206,10 @@ public final class WorldDecorations {
 
     public void submit(LevelSubmitContext context) {
         var client = Minecraft.getInstance();
-        if (client.level != world || client.player == null || !(OPTIONS.cosmetics.active() || OPTIONS.cute.active() || OPTIONS.ambience.active())) return;
+        if (client.level != world || client.player == null || !(OPTIONS.cosmetics.active() || OPTIONS.ambience.active())) return;
         long now = millis();
         try (var collector = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
             if (OPTIONS.cosmetics.active()) cosmetics(context, client, now);
-            if (OPTIONS.cute.active()) cute.draw(context.levelState().cameraRenderState.pos, now);
             if (OPTIONS.ambience.active()) sky(context, client, now);
         }
     }

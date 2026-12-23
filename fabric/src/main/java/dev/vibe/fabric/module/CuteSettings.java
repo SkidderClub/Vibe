@@ -37,5 +37,6 @@ public final class CuteSettings extends VisualSettings {
             () -> dots.isEnabled()));
     public final NumberSetting dotsLifetime = addSetting(new NumberSetting("Dots Lifetime (ms)", 1500.0D, 500.0D, 5000.0D, 100.0D,
             () -> dots.isEnabled()));
+    public final BooleanSetting glow = addSetting(new BooleanSetting("N an o Glow", false));
     public final BooleanSetting pulse = addSetting(new BooleanSetting("Pulse", false));
 }

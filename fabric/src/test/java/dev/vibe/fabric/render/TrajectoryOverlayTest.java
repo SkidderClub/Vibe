@@ -22,6 +22,19 @@ public class TrajectoryOverlayTest {
         assertEquals(-.05, ARROW.afterMove(firstStep, false).y, 1e-8);
     }
 
+    @Test public void fireChargeFollowsTheAimWithoutGravity() {
+        Vec3 horizontal = FIREBALL.launchVelocity(0, 0, 1.5f);
+        assertEquals(0, horizontal.y, 0);
+        Vec3 aimedUp = FIREBALL.launchVelocity(-20, 45, 1.5f);
+        Vec3 step = aimedUp;
+        for (int tick = 0; tick < 40; tick++) {
+            step = FIREBALL.beforeMove(step, tick < 10);
+            assertEquals(aimedUp, step);
+            step = FIREBALL.afterMove(step, tick < 10);
+        }
+        assertEquals(aimedUp, step);
+    }
+
     @Test public void bottleAndPotionUseTheirOwnPitch() {
         double launchRise = Math.sin(Math.toRadians(20));
         double directionY = launchRise / Math.sqrt(1 + launchRise * launchRise);

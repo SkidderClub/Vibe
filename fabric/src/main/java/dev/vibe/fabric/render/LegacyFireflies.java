@@ -37,9 +37,11 @@ final class LegacyFireflies {
             return;
         }
         Entity view = client.getCameraEntity() == null ? client.player : client.getCameraEntity();
-        Vec3 center = client.gameRenderer.mainCamera().position();
+        var camera = client.gameRenderer.mainCamera();
+        Vec3 center = camera.position();
         if (center.equals(Vec3.ZERO)) center = view.getEyePosition();
-        swarm.tick(center.x, center.y - view.getEyeHeight() * .5, center.z, settings, new BlockSpace(client.level, view));
+        var space = new BlockSpace(client.level, view, center, new Vec3(camera.forwardVector()));
+        swarm.tick(center.x, center.y - view.getEyeHeight() * .5, center.z, settings, space);
     }
 
     void render(RenderTarget main, CameraRenderState camera, AmbienceSettings.Fireflies settings) {
@@ -115,7 +117,13 @@ final class LegacyFireflies {
 
     private record Quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, int first, int last) { }
 
-    private record BlockSpace(ClientLevel level, Entity viewer) implements FireflySwarm.Space {
+    private record BlockSpace(ClientLevel level, Entity viewer, Vec3 eye, Vec3 direction) implements FireflySwarm.Space {
+        @Override public boolean inView(double x, double y, double z) {
+            // Keep a margin outside the view so turns do not reveal sudden holes.
+            Vec3 offset = new Vec3(x - eye.x, y - eye.y, z - eye.z);
+            return offset.lengthSqr() < 4 || offset.dot(direction) > offset.length() * .28;
+        }
+
         @Override public boolean available(double x, double y, double z) {
             var pos = BlockPos.containing(x, y, z);
             return !level.isOutsideBuildHeight(pos) && level.hasChunkAt(pos) && level.getFluidState(pos).isEmpty();

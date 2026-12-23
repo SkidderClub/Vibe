@@ -1,6 +1,8 @@
 package dev.vibe.fabric.module;
 
+import dev.vibe.fabric.screen.ViaFabricProtocols;
 import dev.vibe.setting.*;
+import net.minecraft.client.Minecraft;
 
 public final class TrajectoriesSettings extends VisualSettings {
     public final NumberSetting lineWidth = addSetting(new NumberSetting("Line Width", 2.0D, 1.0D, 5.0D, .1D));
@@ -18,6 +20,17 @@ public final class TrajectoriesSettings extends VisualSettings {
     public final BooleanSetting highlightEntities = addSetting(new BooleanSetting("Highlight Entities", true));
     public final BooleanSetting entityTrail = addSetting(new BooleanSetting("Entity Trail", true));
     public final BooleanSetting fadeOut = addSetting(new BooleanSetting("Fade Out", true));
-    public final BooleanSetting addPlayerVelocity = addSetting(new BooleanSetting("Add Player Velocity", false));
+    public final BooleanSetting addPlayerVelocity = addSetting(new BooleanSetting("Add Player Velocity", false,
+            TrajectoriesSettings::playerVelocityAvailable));
+    public final BooleanSetting glow = addSetting(new BooleanSetting("N an o Glow", false));
     public final BooleanSetting rainbow = addSetting(new BooleanSetting("Rainbow", false));
+
+    public boolean addsPlayerVelocity() {
+        return addPlayerVelocity.isEnabled() && playerVelocityAvailable();
+    }
+
+    private static boolean playerVelocityAvailable() {
+        var connection = Minecraft.getInstance().getConnection();
+        return connection == null || !ViaFabricProtocols.isOlderThanNative(connection.getConnection());
+    }
 }

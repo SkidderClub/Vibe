@@ -36,7 +36,7 @@ final class CraftingController {
                 && !current.getCarried().isEmpty() && ItemStack.matches(current.getCarried(), carried);
     }
 
-    private record Plan(Item output, Item[] cells) {}
+    private record Plan(Item output, Item[] cells, boolean bulkPlanks) {}
     private static Item item(String id) { return BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(id)); }
     private static Item gear(int tier, String piece) {
         String prefix = switch (tier) { case 3 -> "wooden"; case 4 -> "golden"; default -> MATERIALS[tier].toLowerCase(java.util.Locale.ROOT); };
@@ -45,7 +45,7 @@ final class CraftingController {
     private static Plan recipe(Item output, Item material, int... positions) {
         Item[] cells = new Item[9];
         for (int i : positions) cells[i] = material;
-        return new Plan(output, cells);
+        return new Plan(output, cells, output == null && positions.length == 1);
     }
 
     private ItemStack stack(int i) { return menu.slots.get(i).getItem(); }
@@ -177,11 +177,11 @@ final class CraftingController {
         for (int i = 1; i <= size; i++) {
             Item wanted = plan.cells[i-1];
             if (!stack(i).isEmpty()) {
-                if (!matches(wanted, stack(i)) || stack(i).getCount() != 1) { reset(); return; }
+                if (!matches(wanted, stack(i)) || !plan.bulkPlanks() && stack(i).getCount() != 1) { reset(); return; }
             } else if (wanted != null && missing < 0 && (cursor.isEmpty() || matches(wanted, cursor))) missing = i;
         }
         if (!cursor.isEmpty()) {
-            if (missing > 0) click(client, missing, 1, false, now);
+            if (missing > 0) click(client, missing, plan.bulkPlanks() ? 0 : 1, false, now);
             else if (stack(source).isEmpty()) click(client, source, 0, false, now);
             else reset();
             return;
@@ -202,7 +202,7 @@ final class CraftingController {
         for (int i = start; i < end; i++) if (stack(i).isEmpty() || ItemStack.isSameItemSameComponents(result, stack(i))
                 && stack(i).getCount() + result.getCount() <= result.getMaxStackSize()) {
             click(client, 0, 0, true, now);
-            reset();
+            if (!plan.bulkPlanks() || stack(0).isEmpty()) reset();
             return;
         }
     }

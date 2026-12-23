@@ -3,11 +3,14 @@ package dev.vibe.fabric.module;
 import java.util.Arrays;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntUnaryOperator;
-import net.minecraft.tags.BlockTags;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.IronBarsBlock;
+import net.minecraft.world.level.block.Fallable;
+import net.minecraft.world.level.block.InfestedBlock;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
 
 /** Keep the active stack until its reserve, then try the other stacks before spending any reserves. */
 final class ScaffoldBlocks {
@@ -61,20 +64,19 @@ final class ScaffoldBlocks {
     }
 
     static int count(ItemStack stack) {
-        return placeable(stack) ? stack.getCount() : 0;
-    }
-
-    private static boolean placeable(ItemStack stack) {
-        if (!ScaffoldAndBlockIn.isSolidBlock(stack)) return false;
-        var block = ((BlockItem)stack.getItem()).getBlock();
+        if (stack.isEmpty() || !(stack.getItem() instanceof BlockItem item)) return 0;
+        var block = item.getBlock();
+        if (block instanceof Fallable || block instanceof InfestedBlock || block instanceof PistonBaseBlock
+                || block == Blocks.TNT || block == Blocks.MAGMA_BLOCK || block == Blocks.SLIME_BLOCK
+                || block == Blocks.ICE || block == Blocks.PACKED_ICE || block == Blocks.BLUE_ICE || block == Blocks.FROSTED_ICE
+                || block == Blocks.CRAFTING_TABLE || block == Blocks.SMITHING_TABLE
+                || block == Blocks.CARTOGRAPHY_TABLE || block == Blocks.FLETCHING_TABLE
+                || block == Blocks.LOOM || block == Blocks.BARRIER) return 0;
         var state = block.defaultBlockState();
-        return block != Blocks.ENCHANTING_TABLE && block != Blocks.LADDER && block != Blocks.COBWEB
-                && block != Blocks.SOUL_SAND && block != Blocks.ICE && block != Blocks.SNOW
-                && block != Blocks.TRAPPED_CHEST && block != Blocks.TORCH && block != Blocks.NOTE_BLOCK
-                && block != Blocks.JUKEBOX && block != Blocks.LEVER && block != Blocks.BROWN_MUSHROOM
-                && block != Blocks.RED_MUSHROOM && block != Blocks.GOLD_BLOCK && block != Blocks.FLOWER_POT
-                && !(block instanceof IronBarsBlock) && !state.is(BlockTags.WOOL_CARPETS)
-                && !state.is(BlockTags.SLABS) && !state.is(BlockTags.BUTTONS)
-                && !state.is(BlockTags.PRESSURE_PLATES) && !state.is(BlockTags.FLOWERS);
+        // Every variant has to behave as a stable, full block underfoot. Full cubes
+        // can still be containers, signal sources, or blocks with a use action.
+        if (state.canBeReplaced() || state.hasBlockEntity() || state.isSignalSource()
+                || block == Blocks.NOTE_BLOCK) return 0;
+        return state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) ? stack.getCount() : 0;
     }
 }

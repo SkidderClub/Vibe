@@ -77,6 +77,8 @@ abstract class GameRendererMixin {
                 || VibeFabric.MODULES.world.scaffoldAndBlockIn.preview() != null
                 || dev.vibe.fabric.render.DepthFog.active() || VibeFabric.VISUAL_FEEDBACK.hasHitMaterials()
                 || VibeFabric.DECORATIONS.hasGlow() || VibeFabric.DECORATIONS.hasFireflies()
+                || VibeFabric.DECORATIONS.hasCuteVisuals()
+                || VibeFabric.MODULES.visuals.trajectories.active() && VibeFabric.MODULES.visuals.trajectory.glow.isEnabled()
                 || VibeFabric.MODULES.movement.targetStrafe.hasRadiusGlow();
     }
 
@@ -90,6 +92,7 @@ abstract class GameRendererMixin {
         vibe$depthFog.draw(target, camera);
         dev.vibe.fabric.render.SkeletalRenderer.render(target, camera);
         VibeFabric.DECORATIONS.fireflies(target, camera);
+        VibeFabric.DECORATIONS.cuteVisuals(target, camera);
         VibeFabric.VISUAL_FEEDBACK.hitMaterials(target, camera);
         NanoGlow.render(target, camera);
     }

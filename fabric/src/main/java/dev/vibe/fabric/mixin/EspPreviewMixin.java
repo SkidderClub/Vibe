@@ -3,6 +3,8 @@ package dev.vibe.fabric.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.vibe.fabric.render.EspPreviewMaterial;
+import dev.vibe.fabric.render.HotbarItemGlow;
+import net.minecraft.client.renderer.state.gui.pip.OversizedItemRenderState;
 import dev.vibe.fabric.screen.EspEditorScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
@@ -19,6 +21,10 @@ abstract class EspPreviewMixin {
             target = "Lnet/minecraft/client/renderer/state/gui/GuiRenderState;addBlitToCurrentLayer(Lnet/minecraft/client/renderer/state/gui/BlitRenderState;)V"))
     private void vibe$previewShader(GuiRenderState graphics, BlitRenderState blit, Operation<Void> original,
                                     PictureInPictureRenderState state, GuiRenderState drawing) {
+        if (state instanceof OversizedItemRenderState oversized) {
+            int color = ((HotbarItemGlow.Marked) (Object) oversized.guiItemRenderState()).vibe$hotbarGlow();
+            HotbarItemGlow.extract(graphics, blit, color);
+        }
         if (state instanceof GuiEntityRenderState entity && Minecraft.getInstance().gui.screen() instanceof EspEditorScreen editor) {
             int mask = editor.previewShader(entity.renderState());
             if (mask != 0) {

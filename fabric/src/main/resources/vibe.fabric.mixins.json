@@ -17,6 +17,8 @@
     "EspHandMixin",
     "EspOutlinePipelineMixin",
     "GameRendererMixin",
+    "HotbarGlowStateMixin",
+    "HotbarItemGlowMixin",
     "BackgroundFramerateMixin",
     "ShaderEspLevelMixin",
     "GuiMixin",

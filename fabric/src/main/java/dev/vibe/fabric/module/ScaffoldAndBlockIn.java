@@ -180,8 +180,9 @@ public final class ScaffoldAndBlockIn {
         ItemStack icon = ItemStack.EMPTY;
         for (int i = 0; i < 36; i++) {
             var stack = client.player.getInventory().getItem(i);
-            total += ScaffoldBlocks.count(stack);
-            if (i < 9 && (icon.isEmpty() || selected == i) && blockCount(stack) > 0) icon = stack;
+            int count = ScaffoldBlocks.count(stack);
+            total += count;
+            if (i < 9 && (icon.isEmpty() || selected == i) && count > 0) icon = stack;
         }
         countBar += (Math.min(1, total / 64f) * 85 - countBar) * .2f;
         VibeFabric.HUD.drawScaffoldCount(graphics, icon, total, Math.round(countBar));
@@ -245,7 +246,7 @@ public final class ScaffoldAndBlockIn {
             else towerBridge = new ScaffoldBridge(s, p);
         }
         if (!s.line.isEnabled()) placedLine.clear();
-        selected = blocks.select(s, slot -> blockCount(p.getInventory().getItem(slot)));
+        selected = blocks.select(s, slot -> ScaffoldBlocks.count(p.getInventory().getItem(slot)));
         boolean towerActive = selected >= 0 && !p.isUsingItem() && !client.gameMode.isDestroying()
                 && !s.tower.is("None") && client.options.keyJump.isDown()
                 && !p.isInWater() && !p.isInLava() && !p.onClimbable() && !p.getAbilities().flying;
@@ -281,16 +282,12 @@ public final class ScaffoldAndBlockIn {
         if (!s.prediction.isEnabled()) return;
         // Count after the placement, including the partial stacks that selection eventually revisits.
         int available = 0;
-        for (int i = 0; i < 9; i++) available += blockCount(p.getInventory().getItem(i));
+        for (int i = 0; i < 9; i++) available += ScaffoldBlocks.count(p.getInventory().getItem(i));
         if (available == 0) return;
         float jump = jumpPower(p, (float)(p.getAttributeValue(Attributes.JUMP_STRENGTH) + p.getJumpBoostPower()));
         var path = ScaffoldPrediction.predict(client, s, floor, support, holdHeight, jump, available);
         if (!path.isEmpty()) preview = new ScaffoldPreview(path, s.predictionColor.getArgb(),
                 s.predictionFill.getFloat() / 100, s.predictionGlow.isEnabled());
-    }
-
-    private int blockCount(ItemStack stack) {
-        return s.hypixelRotations() ? (isSolidBlock(stack) ? stack.getCount() : 0) : ScaffoldBlocks.count(stack);
     }
 
     private void tickHypixelProfile(Minecraft client, LocalPlayer p) {
@@ -334,13 +331,13 @@ public final class ScaffoldAndBlockIn {
             }
             starting = false;
             nextClick = now() + Math.round(1000 / s.hypixelClickSpeed.getDouble());
-            if (!blocks.canSpend(blockCount(p.getInventory().getItem(selected))) || velocity.lengthSqr() == 0) break;
+            if (!blocks.canSpend(ScaffoldBlocks.count(p.getInventory().getItem(selected))) || velocity.lengthSqr() == 0) break;
             target = BlockPos.containing(Vec3.atCenterOf(target).add(velocity));
         }
     }
 
     private boolean place(Minecraft client, LocalPlayer p, BlockHitResult hit, boolean drag) {
-        if (!blocks.canSpend(blockCount(p.getInventory().getItem(selected)))) return false;
+        if (!blocks.canSpend(ScaffoldBlocks.count(p.getInventory().getItem(selected)))) return false;
         try (var temporary = basicLease == null ? HotbarSwitches.acquire(client, s.switching, selected) : null) {
             var lease = basicLease == null ? temporary : basicLease;
             if (lease == null || !lease.valid()) return false;

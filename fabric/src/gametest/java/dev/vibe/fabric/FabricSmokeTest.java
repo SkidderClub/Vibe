@@ -123,6 +123,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             cameraHud(context);
             return;
         }
+        if (Boolean.getBoolean("vibe.visualInventorySmoke")) {
+            dev.vibe.fabric.module.VisualInventorySmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.inventoryPlanSmoke")) {
             inventoryPlanAndTrap(context);
             return;

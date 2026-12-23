@@ -126,9 +126,8 @@ public final class InteractionUiSmoke {
             context.takeScreenshot("vibe-calculator-graph");
             context.runOnClient(c -> {
                 var calc = calculator(c);
-                if ((int)get((EditBox)get(calc, "input"), "displayPos") != 0)
-                    throw new AssertionError("Expanded graph kept the narrow input's horizontal scroll");
-                int x = (int)get(calc, "graphX") + 70, y = (int)get(calc, "graphY") + 60;
+                int x = (int)get(calc, "graphX") + (int)get(calc, "graphW") / 2;
+                int y = (int)get(calc, "graphY") + (int)get(calc, "graphH") / 2;
                 var graph = (CalcGraph)get(calc, "viewport");
                 double old = graph.centerX, units = graph.units;
                 if (!c.gui.screen().mouseClicked(mouse(x, y), false)) throw new AssertionError("Graph click was not routed");

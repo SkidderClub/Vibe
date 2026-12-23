@@ -5,13 +5,18 @@ import dev.vibe.fabric.mixin.DestroyProgressAccess;
 import dev.vibe.fabric.module.CuteSettings;
 import dev.vibe.ui.VisualPalette;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import com.mojang.blaze3d.buffers.Std140Builder;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import org.lwjgl.system.MemoryStack;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Random;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gizmos.GizmoPrimitives;
-import net.minecraft.gizmos.Gizmos;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.ARGB;
 import net.minecraft.world.level.block.BedBlock;
@@ -27,12 +32,11 @@ final class CuteVisuals {
     private static final double[] BED_RED = {1.00D, 1.00D, 1.00D, .50D, .50D, .60D, .85D};
     private static final double[] BED_GREEN = {.40D, .60D, .90D, 1.00D, .75D, .50D, .50D};
     private static final double[] BED_BLUE = {.50D, .40D, .50D, .65D, 1.00D, 1.00D, 1.00D};
+    private static final double[] DOT_COLOR = {1, .45, .73};
     private static final double[][] HEART_PALETTE = {{1.0D, .5D, .8D}, {1.0D, .3D, .6D}, {.9D, .4D, .9D}};
-    private static final double[][] DOT_PALETTE = {{1.0D, .45D, .7D}, {1.0D, .6D, .85D}, {1.0D, .3D, .55D}, {1.0D, .75D, .95D}};
     // Every shape uses fixed angles, so its unit outline is computed once with the exact
     // expressions of the drawing code; scaling a stored value gives the same vertex.
     private static final double[][] HEART_X = new double[31][], HEART_Y = new double[31][];
-    private static final double[] HEXAGON_COS = new double[7], HEXAGON_SIN = new double[7];
     private static final double[] OCTAGON_COS = new double[9], OCTAGON_SIN = new double[9];
     private static final double[] STAR_COS = new double[9], STAR_SIN = new double[9];
     private static final double[] ARC_COS = new double[31], ARC_SIN = new double[31];
@@ -47,7 +51,6 @@ final class CuteVisuals {
                 HEART_Y[segments][i] = 13.0D * Math.cos(t) - 5.0D * Math.cos(2.0D * t) - 2.0D * Math.cos(3.0D * t) - Math.cos(4.0D * t);
             }
         }
-        for (int i = 0; i <= 6; i++) { double angle = i * Math.PI * 2.0D / 6.0D; HEXAGON_COS[i] = Math.cos(angle); HEXAGON_SIN[i] = Math.sin(angle); }
         for (int i = 0; i <= 8; i++) { double angle = i * Math.PI * 2.0D / 8.0D; OCTAGON_COS[i] = Math.cos(angle); OCTAGON_SIN[i] = Math.sin(angle); }
         for (int i = 0; i <= 8; i++) { double angle = i * Math.PI / 4.0D - Math.PI / 2.0D; STAR_COS[i] = Math.cos(angle); STAR_SIN[i] = Math.sin(angle); }
         for (int segment = 0; segment <= 30; segment++) {
@@ -177,15 +180,77 @@ final class CuteVisuals {
                             int index, long born, long lifetime) {}
     private record Rainbow(double x, double y, double z, float yaw, long born) {}
 
-    void draw(Vec3 camera, long now) {
-        if (particles.isEmpty() && rainbows.isEmpty()) return;
-        Gizmos.addGizmo((out, opacity) -> {
-            for (Particle p : particles) if (p.type != BED_BURST) particle(out, camera, now, p);
-        });
-        Gizmos.addGizmo((out, opacity) -> {
-            for (Rainbow bow : rainbows) rainbow(out, now, bow);
-            for (Particle p : particles) if (p.type == BED_BURST) particle(out, camera, now, p);
-        }).setAlwaysOnTop();
+    boolean visible() { return !particles.isEmpty() || !rainbows.isEmpty(); }
+
+    void draw(RenderTarget main, CameraRenderState camera, long now) {
+        if (!visible() || camera.isPanoramicMode || !main.hasDepth()) return;
+        var scene = new Paint(true);
+        var burst = new Paint(false);
+        for (Particle p : particles) particle(p.type == BED_BURST ? burst : scene, camera.pos, now, p);
+        for (Rainbow bow : rainbows) rainbow(burst, now, bow);
+        scene.draw(main, camera);
+        burst.draw(main, camera);
+    }
+
+    private static final class Paint {
+        private static final int CAPACITY = 128;
+        private static final com.mojang.blaze3d.pipeline.RenderPipeline FILL = ImpactRenderer.pipeline("cute_fill",
+                new ColorTargetState(BlendFunction.TRANSLUCENT));
+        private record Triangle(Vec3 a, Vec3 b, Vec3 c, int color) { }
+        private record Line(Vec3 a, Vec3 b, int color) { }
+        private final boolean depth;
+        private final List<Triangle> triangles = new ArrayList<>();
+        private final LinkedHashMap<Float, List<Line>> lines = new LinkedHashMap<>();
+
+        Paint(boolean depth) { this.depth = depth; }
+
+        void addLine(Vec3 a, Vec3 b, int color, float width) {
+            lines.computeIfAbsent(width, unused -> new ArrayList<>()).add(new Line(a, b, color));
+        }
+
+        void addTriangleFan(Vec3[] vertices, int color) {
+            for (int i = 2; i < vertices.length; i++) triangles.add(new Triangle(vertices[0], vertices[i - 1], vertices[i], color));
+        }
+
+        void draw(RenderTarget main, CameraRenderState camera) {
+            var projection = WorldProjection.view(camera);
+            var depthTexture = main.getDepthTextureView();
+            for (int first = 0; first < triangles.size(); first += CAPACITY) {
+                int count = Math.min(CAPACITY, triangles.size() - first);
+                try (var stack = MemoryStack.stackPush()) {
+                    var data = Std140Builder.onStack(stack, 80 + CAPACITY * 64)
+                            .putMat4f(projection).putVec4(depth ? 1 : 0, 0, 0, 0);
+                    for (int i = 0; i < count; i++) {
+                        var triangle = triangles.get(first + i);
+                        putPoint(data, triangle.a.subtract(camera.pos));
+                        putPoint(data, triangle.b.subtract(camera.pos));
+                        putPoint(data, triangle.c.subtract(camera.pos));
+                        int argb = triangle.color;
+                        data.putVec4((argb >> 16 & 255) / 255f, (argb >> 8 & 255) / 255f, (argb & 255) / 255f, (argb >>> 24) / 255f);
+                    }
+                    for (int i = count * 4; i < CAPACITY * 4; i++) data.putVec4(0, 0, 0, 0);
+                    ImpactRenderer.draw(main, FILL, depthTexture, depthTexture, data, count * 3);
+                }
+            }
+            lines.forEach((width, segments) -> {
+                for (int first = 0; first < segments.size(); first += 128) {
+                    int count = Math.min(128, segments.size() - first);
+                    Vec3[] points = new Vec3[count * 2];
+                    int[] colors = new int[points.length];
+                    for (int i = 0; i < count; i++) {
+                        var line = segments.get(first + i);
+                        points[i * 2] = line.a;
+                        points[i * 2 + 1] = line.b;
+                        colors[i * 2] = colors[i * 2 + 1] = line.color;
+                    }
+                    NanoGlow.segments(points, colors, width, S.glow.isEnabled(), depth);
+                }
+            });
+        }
+
+        private static void putPoint(Std140Builder data, Vec3 point) {
+            data.putVec4((float) point.x, (float) point.y, (float) point.z, 1);
+        }
     }
 
     private static int palette(double red, double green, double blue, float phase) {
@@ -196,7 +261,7 @@ final class CuteVisuals {
         return VisualWorld.blend(a, b, phase);
     }
 
-    private static void particle(GizmoPrimitives out, Vec3 camera, long now, Particle p) {
+    private static void particle(Paint out, Vec3 camera, long now, Particle p) {
         long age = now - p.born;
         if (age <= 0 || age >= p.lifetime) return;
         double t = (double)age / p.lifetime, seconds = age / 1000.0;
@@ -209,7 +274,7 @@ final class CuteVisuals {
             int k = Math.floorMod(p.index, 7);
             tint = palette(BED_RED[k], BED_GREEN[k], BED_BLUE[k], k / 6f);
         } else {
-            double[] rgb = (dot ? DOT_PALETTE : HEART_PALETTE)[p.variant];
+            double[] rgb = dot ? DOT_COLOR : HEART_PALETTE[p.variant];
             tint = palette(rgb[0], rgb[1], rgb[2], p.variant / (dot ? 3f : 2f));
             fade *= S.opacity.getFloat() / 100;
             if (dot && S.pulse.isEnabled()) fade *= .5 + .5 * Math.sin(age * .01 * (3 + p.variant * 1.5) + p.index * 2.7);
@@ -229,25 +294,28 @@ final class CuteVisuals {
         Vec3 v = right.scale(-Math.sin(roll)).add(0, Math.cos(roll), 0);
         Vec3 center = new Vec3(x, y, z);
         if (dot) {
-            shape(out, center, u, v, HEXAGON_COS, HEXAGON_SIN, size, color, 0);
-            shape(out, center, u, v, OCTAGON_COS, OCTAGON_SIN, size, color, 2);
+            shape(out, center, u, v, OCTAGON_COS, OCTAGON_SIN, size, color, 0);
+            if (S.glow.isEnabled()) shape(out, center, u, v, OCTAGON_COS, OCTAGON_SIN, size, color, 1.4f);
             return;
         }
         int variant = burst ? p.variant : 0, segments = burst ? 20 : 30;
         float width = burst ? S.rainbowLineWidth.getFloat() : 4;
-        for (int layer = burst ? 2 : 3; layer >= 0; layer--) {
+        for (int layer = S.glow.isEnabled() || variant == 2 ? 0 : burst ? 2 : 3; layer >= 0; layer--) {
             double scale = size * (1 + layer * (!burst ? .08 : variant == 2 ? .15 : .1));
             int ink = ARGB.multiplyAlpha(color, layer == 0 ? .9f : (burst ? .25f : .3f) / layer);
             switch (variant) {
                 case 0 -> shape(out, center, u, v, HEART_X[segments], HEART_Y[segments], scale / 16, ink, width);
                 case 1 -> shape(out, center, u, v, STAR_COS, STAR_SIN, scale / 16, ink, width);
-                case 2 -> shape(out, center, u, v, OCTAGON_COS, OCTAGON_SIN, scale / 2, ink, 0);
+                case 2 -> {
+                    shape(out, center, u, v, OCTAGON_COS, OCTAGON_SIN, scale / 2, ink, 0);
+                    if (S.glow.isEnabled()) shape(out, center, u, v, OCTAGON_COS, OCTAGON_SIN, scale / 2, ink, 2);
+                }
                 case 3 -> shape(out, center, u, v, DIAMOND_X, DIAMOND_Y, scale / 16, ink, width);
             }
         }
     }
 
-    private static void shape(GizmoPrimitives out, Vec3 center, Vec3 u, Vec3 v, double[] x, double[] y,
+    private static void shape(Paint out, Vec3 center, Vec3 u, Vec3 v, double[] x, double[] y,
                               double size, int color, float width) {
         Vec3[] fan = width == 0 ? new Vec3[x.length + 1] : null;
         if (fan != null) fan[0] = center;
@@ -263,7 +331,7 @@ final class CuteVisuals {
         if (fan != null) out.addTriangleFan(fan, color);
     }
 
-    private static void rainbow(GizmoPrimitives out, long now, Rainbow bow) {
+    private static void rainbow(Paint out, long now, Rainbow bow) {
         double t = (now - bow.born) / S.rainbowDuration.getDouble();
         if (t <= 0 || t >= 1) return;
         float alpha = (float)Math.min(1, Math.min(t / .15, (1 - t) / .4));
@@ -281,8 +349,10 @@ final class CuteVisuals {
                 double x = arc == 1 ? ARC_COS[i] : Math.cos(angle);
                 double y = arc == 1 ? ARC_SIN[i] : Math.sin(angle);
                 Vec3 point = center.add(right.scale(x * radius)).add(0, y * radius, 0);
-                out.addLine(last, point, ARGB.multiplyAlpha(color, alpha * .15f), width + 3);
-                out.addLine(last, point, ARGB.multiplyAlpha(color, alpha * .30f), width + 1.5f);
+                if (!S.glow.isEnabled()) {
+                    out.addLine(last, point, ARGB.multiplyAlpha(color, alpha * .15f), width + 3);
+                    out.addLine(last, point, ARGB.multiplyAlpha(color, alpha * .30f), width + 1.5f);
+                }
                 out.addLine(last, point, ARGB.multiplyAlpha(color, alpha * .85f), width);
                 last = point;
             }
