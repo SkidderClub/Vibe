@@ -93,7 +93,7 @@ final class HudBlockCounter {
         int reserve = settings.bar.isEnabled() && !data.circle ? 4 : 0;
         if (data.icon > 0 && data.opacity > .35f && !data.sample.isEmpty())
             graphics.item(data.sample, data.pad, (h - reserve - 16) / 2);
-        int textY = (h - reserve - 8) / 2;
+        int textY = Glass.capTop(h - reserve);
         graphics.text(client.font, data.text, data.pad + data.icon, textY, HudPrimitives.alpha(textColor, data.opacity), settings.shadow.isEnabled());
         if (!settings.bar.isEnabled()) return;
 

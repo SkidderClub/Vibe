@@ -42,12 +42,12 @@ abstract class PanelStyle {
         espBox(g, x, y, w, h, radius, 0, 0, color);
     }
 
-    void icon(GuiGraphicsExtractor g, String name, int cx, int cy, int size, int tint) {
+    void icon(GuiGraphicsExtractor g, String name, float cx, float cy, int size, int tint) {
         String sheet = switch (name) {
             case "smp", "hud", "tools", "themes", "close" -> "codex";
             default -> "nano";
         };
-        SvgIconTextures.draw(g, sheet, name, cx - size / 2, cy - size / 2, size, tint);
+        SvgIconTextures.centered(g, sheet, name, cx, cy, size, tint);
     }
 
     abstract void surface(GuiGraphicsExtractor g, int x, int y, int w, int h, boolean focus);

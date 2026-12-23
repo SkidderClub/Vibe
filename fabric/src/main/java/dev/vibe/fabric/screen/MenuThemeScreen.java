@@ -66,7 +66,7 @@ final class MenuThemeScreen extends Screen {
         visibleRows = Math.max(1, room / 104);
         rowHeight = room / visibleRows;
         int searchWidth = chooseShader == null ? Math.max(80, w - 202) : w - 28;
-        search = new EditBox(font, x + 24, y + 51, searchWidth - 20, font.lineHeight, Component.literal("Search themes"));
+        search = new EditBox(font, x + 24, y + 44 + Glass.capTop(23), searchWidth - 20, font.lineHeight, Component.literal("Search themes"));
         search.setBordered(false);
         search.setMaxLength(64);
         search.setValue(query);
@@ -234,7 +234,7 @@ final class MenuThemeScreen extends Screen {
         Glass.panel(graphics, theme, x, y, w, h);
         LegacyMenuFont.TITLE.draw(graphics, getTitle().getString(), x + 14, y + 14, Glass.TEXT);
         Glass.field(graphics, theme, x + 14, y + 44, search.getWidth() + 20, 23, search.isFocused());
-        if (query.isBlank() && !search.isFocused()) LegacyMenuFont.SMALL.draw(graphics, "Search themes", x + 24, y + 51, Glass.MUTED);
+        if (query.isBlank() && !search.isFocused()) LegacyMenuFont.SMALL.aligned(graphics, "Search themes", x + 24, y + 55.5f, Glass.MUTED);
         if (entries.isEmpty()) LegacyMenuFont.BODY.centered(graphics,
                 custom && query.isBlank() ? "Create your first custom theme." : "No matching themes.",
                 x + 14, listY, w - 28, visibleRows * rowHeight, Glass.MUTED);

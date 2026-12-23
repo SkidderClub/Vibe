@@ -173,7 +173,7 @@ public final class VibeHome extends TitleScreen {
         String name = LegacyMenuFont.SMALL.fit(LanguageManager.displayName(language), 150);
         int labelWidth = Math.max(64, (int)Math.ceil(LegacyMenuFont.SMALL.width(name)) + 16);
         Glass.field(graphics, MenuBackdrops.theme(), 48, height - 32, labelWidth, 24, false);
-        LegacyMenuFont.SMALL.draw(graphics, name, 56, height - 24, Glass.TEXT);
+        LegacyMenuFont.SMALL.aligned(graphics, name, 56, height - 20, Glass.TEXT);
     }
 
     private void drawDrawer(GuiGraphicsExtractor graphics) {

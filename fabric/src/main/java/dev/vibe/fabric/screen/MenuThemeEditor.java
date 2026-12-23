@@ -37,7 +37,7 @@ final class MenuThemeEditor extends Screen {
         step = Math.max(20, (h - 120) / 4);
         controlsX = x + 84;
         controlsW = w - 98;
-        name = new EditBox(font, controlsX + 8, row(0) + (22 - font.lineHeight) / 2, controlsW - 16, font.lineHeight,
+        name = new EditBox(font, controlsX + 8, row(0) + Glass.capTop(22), controlsW - 16, font.lineHeight,
                 Component.literal("Name"));
         name.setBordered(false);
         name.setMaxLength(40);
@@ -174,7 +174,7 @@ final class MenuThemeEditor extends Screen {
             x = (width - w) / 2;
             y = (height - h) / 2;
             size = Math.min(w - 103, h - 118);
-            hex = new EditBox(font, x + 22, y + h - 59, w - 44, font.lineHeight, Component.literal("Colour code"));
+            hex = new EditBox(font, x + 22, y + h - 65 + Glass.capTop(22), w - 44, font.lineHeight, Component.literal("Colour code"));
             hex.setBordered(false);
             hex.setMaxLength(7);
             hex.setValue(String.format("#%06X", color() & 0xFFFFFF));

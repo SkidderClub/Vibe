@@ -425,7 +425,7 @@ final class CodexClickView {
         BRAND.aligned(graphics, "Vibex", frame.x + 23, frame.y + 10, TEXT);
         EMPHASIS.draw(graphics, "Categories", sidebar.x + 4, sidebar.y - 9, MUTED);
         field(graphics, searchBox, search.isFocused(), 2);
-        icon(graphics, "search", searchBox.x + 4, searchBox.y + 2, 10, MUTED);
+        SvgIconTextures.centered(graphics, "codex", "search", searchBox.x + 9, searchBox.y + searchBox.h / 2f, 10, MUTED);
         scrollbar(graphics, sidebar, navScroll, navLimit);
         String username = client.player == null ? client.getUser().getName() : client.player.getGameProfile().name();
         int profileY = frame.bottom() - 18;
@@ -587,13 +587,13 @@ final class CodexClickView {
                     Glass.round(graphics, getX(), getY(), width, height, 2, background);
                 }
                 if (style == ButtonStyle.LINK) {
-                    icon(graphics, icon, getX() + 4, getY() + (height - 10) / 2, 10, selected ? ACCENT : color);
+                    SvgIconTextures.centered(graphics, "codex", icon, getX() + 9, getY() + height / 2f, 10, selected ? ACCENT : color);
                     if (!disclosure.isEmpty())
-                        icon(graphics, disclosure, getX() + width - 12, getY() + (height - 8) / 2, 8, QUIET);
+                        SvgIconTextures.centered(graphics, "codex", disclosure, getX() + width - 8, getY() + height / 2f, 8, QUIET);
                     ClickThemeDesign.left(graphics, selected ? EMPHASIS : COPY, getMessage().getString(),
                             getX() + 18, getY(), width - (disclosure.isEmpty() ? 21 : 31), height, color);
                 } else {
-                    icon(graphics, icon, getX() + (width - 11) / 2, getY() + (height - 11) / 2,
+                    SvgIconTextures.centered(graphics, "codex", icon, getX() + width / 2f, getY() + height / 2f,
                             11, style == ButtonStyle.SEND ? SIDE : color);
                 }
             } finally { if (clip != null) graphics.disableScissor(); }

@@ -32,6 +32,8 @@ final class LegacyMenuFont {
     static final LegacyMenuFont BOLD = new LegacyMenuFont(Font.BOLD, 12);
     static final LegacyMenuFont LARGE_BOLD = new LegacyMenuFont(Font.BOLD, 16);
     static final LegacyMenuFont TITLE = new LegacyMenuFont(Font.BOLD, 18);
+    /** The face of {@link Glass#label}, for text that has to sit exactly in the middle. */
+    static final LegacyMenuFont MENU = asset("font/nunito-semibold.ttf", 10);
     // A readable medium-weight face for compact server information at every GUI scale.
     static final LegacyMenuFont SERVER = asset("codex/Inter-SemiBold.ttf", 10);
     static final LegacyMenuFont SERVER_BOLD = new LegacyMenuFont(SERVER.font.deriveFont(Font.BOLD), 10);
@@ -118,11 +120,11 @@ final class LegacyMenuFont {
     void centered(GuiGraphicsExtractor graphics, String value, float x, float y, int width, float height, int color) {
         Label label = label(value, scale());
         draw(graphics, value, x + (width - label.inkWidth) / 2 - label.bearing,
-                top(label, y + height / 2, scale()), color);
+                top(label, y + height / 2, scale()), color, null, false);
     }
 
     void aligned(GuiGraphicsExtractor graphics, String value, float x, float centerY, int color) {
-        if (!value.isBlank()) draw(graphics, value, x, top(label(value, scale()), centerY, scale()), color);
+        if (!value.isBlank()) draw(graphics, value, x, top(label(value, scale()), centerY, scale()), color, null, false);
     }
 
     /** Centers capitals, so labels with and without descenders share a baseline. Symbols center on their ink. */
@@ -132,8 +134,9 @@ final class LegacyMenuFont {
         return centerY - capital.height / 2 + (label.ink.y - capital.ink.y) / (float)scale;
     }
 
+    /** The top of the capitals sits at y, so lines keep their baseline whatever letters they contain. */
     void draw(GuiGraphicsExtractor graphics, String value, float x, float y, int color) {
-        draw(graphics, value, x, y, color, null);
+        draw(graphics, value, x, y, color, value.codePoints().anyMatch(Character::isLetterOrDigit) ? "A" : null);
     }
 
     void draw(GuiGraphicsExtractor graphics, String value, float x, float y, int color, String baselineSample) {
@@ -141,7 +144,8 @@ final class LegacyMenuFont {
     }
 
     void outlined(GuiGraphicsExtractor graphics, String value, float x, float centerY, int color) {
-        draw(graphics, value, x, centerY - height(value) * .5f, color, null, true);
+        if (value.isBlank()) return;
+        draw(graphics, value, x, top(label(value, scale()), centerY, scale()), color, null, true);
     }
 
     private void draw(GuiGraphicsExtractor graphics, String value, float x, float y, int color, String baselineSample, boolean outline) {

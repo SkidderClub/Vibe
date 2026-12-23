@@ -101,7 +101,7 @@ public abstract class HudEditor extends Screen {
             search.setBordered(false);
             search.setTextShadow(false);
             search.setMaxLength(80);
-            search.setHint(Component.literal("Search…"));
+            search.setHint(Component.literal("Search…").withColor(Glass.MUTED));
             search.setValue(query);
             search.setResponder(value -> {
                 query = value;

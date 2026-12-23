@@ -194,7 +194,7 @@ final class HudInstruments {
         Glass.roundOutline(g, x, cy - 4, 8, 8, 4, 1, accent);
         HudPrimitives.line(g, x + 4, cy - 2, x + 4, cy, 1f, accent);
         HudPrimitives.line(g, x + 4, cy, x + 5.5f, cy + 1, 1f, accent);
-        g.text(font, countdown.name, x + 14, cy - font.lineHeight / 2, ink, shadow);
+        g.text(font, countdown.name, x + 14, cy - 3, ink, shadow);
         g.fill(8, header - 3, w - 8, header - 2, rail);
         for (int i = 0; i < visible.size(); i++) {
             Countdown entry = visible.get(i);

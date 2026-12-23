@@ -13,7 +13,7 @@ import net.minecraft.resources.Identifier;
 final class Glass {
     enum Theme {
         LAVALAMP(0xa2172e3e, 0xa9182e40, 0xff62e3ee, 7),
-        VIBE(0xf6111929, 0xf0222e45, 0xff9ca7ff, 6),
+        VIBE(0xf210121f, 0xff1c1f32, 0xff9d86ff, 7),
         SKEET(0xff141414, 0xff222222, 0xffa3cc63, 1),
         WURST(0xe9242527, 0xf63a3b3e, 0xffffa43a, 2),
         FUTURISTIC(0xf7161027, 0xf52c1d3e, 0xffae62ed, 5),
@@ -56,6 +56,16 @@ final class Glass {
 
     private Glass() { }
 
+    /** Offset that puts the seven pixel capitals of Minecraft's own font in the middle of a row. */
+    static int capTop(int height) { return Math.max(0, (height - 7) / 2); }
+
+    /** Vibe surface: dark ink with a fine rim that runs from violet to cyan. A custom accent keeps a plain rim. */
+    static void vibe(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int radius, int fill, int accent, int rim) {
+        round(graphics, x, y, w, h, radius, fill);
+        if (rim > 0) LegacyMenuPaint.outlineGradient(graphics, x + .5f, y + .5f, w - 1, h - 1, Math.max(0, radius - .5f), 1,
+                alpha(accent, rim), alpha(accent == Theme.VIBE.accent ? 0xff4fd6e6 : accent, rim));
+    }
+
     static int activeAccent(Theme theme) {
         if (theme == Theme.LAVALAMP) return MenuBackdrops.lavaAccent();
         if (theme != Theme.BREEZE) return theme.accent;
@@ -73,16 +83,18 @@ final class Glass {
             if (detail.isEmpty()) LegacyMenuFont.BODY.centered(graphics, value, x + inset, y, width - inset, height, color);
             else {
                 String subtitle = LegacyMenuFont.SMALL.fit(detail, width - 24 - inset);
-                float body = LegacyMenuFont.BODY.height(value), small = LegacyMenuFont.SMALL.height(subtitle);
-                float top = y + (height - body - small - 6) / 2;
-                LegacyMenuFont.BODY.draw(graphics, value, x + 12 + inset, top, color);
-                LegacyMenuFont.SMALL.draw(graphics, subtitle, x + 12 + inset, top + body + 6, MUTED);
+                LegacyMenuFont.BODY.aligned(graphics, value, x + 12 + inset, y + height / 2f - 6.5f, color);
+                LegacyMenuFont.SMALL.aligned(graphics, subtitle, x + 12 + inset, y + height / 2f + 7.5f, MUTED);
             }
             return;
         }
         int accent = active ? (primary ? 160 : 62) + (int)(hover * 80) : 26;
-        round(graphics, x, y, width, height, theme.radius, alpha(base, accent));
-        round(graphics, x + 1, y + 1, width - 2, height - 2, theme.radius - 1, theme.control);
+        if (theme == Theme.VIBE) vibe(graphics, x, y, width, height, theme.radius,
+                ClickThemeDesign.mix(theme.control, base, active ? Math.max(primary ? .3f : 0, hover * .24f) : 0), base, accent);
+        else {
+            round(graphics, x, y, width, height, theme.radius, alpha(base, accent));
+            round(graphics, x + 1, y + 1, width - 2, height - 2, theme.radius - 1, theme.control);
+        }
         if (theme == Theme.LAVALAMP || theme == Theme.LIQUIDGLASS) {
             graphics.fillGradient(x + 4, y + height / 3, x + width - 4, y + height - 2,
                     alpha(base, 0), alpha(base, 36 + (int)(hover * 110)));
@@ -92,14 +104,11 @@ final class Glass {
                         alpha(base, 0), alpha(base, (int)(hover * 95)));
             }
         }
-        Component value = fit(font, label, width - 8);
-        if (detail.isEmpty()) {
-            value = fit(font, label, width - inset - 8);
-            graphics.text(font, value, x + inset + (width - inset - font.width(value)) / 2, y + (height - 8) / 2,
-                    active ? TEXT : MUTED, false);
-        } else {
-            graphics.text(font, value, x + 12 + inset, y + (height - 17) / 2, active ? TEXT : MUTED, false);
-            graphics.text(font, fit(font, detail, width - 24 - inset), x + 12 + inset, y + (height - 17) / 2 + 11, MUTED, false);
+        var face = LegacyMenuFont.MENU;
+        if (detail.isEmpty()) face.centered(graphics, face.fit(label, width - inset - 8), x + inset, y, width - inset, height, active ? TEXT : MUTED);
+        else {
+            face.aligned(graphics, face.fit(label, width - 24 - inset), x + 12 + inset, y + height / 2f - 5.5f, active ? TEXT : MUTED);
+            face.aligned(graphics, face.fit(detail, width - 24 - inset), x + 12 + inset, y + height / 2f + 5.5f, MUTED);
         }
     }
 
@@ -123,6 +132,10 @@ final class Glass {
             LegacyMenuPaint.glass(graphics, x, y, width, height, activeAccent(theme), false, focused ? .65f : 0f);
             return;
         }
+        if (theme == Theme.VIBE) {
+            vibe(graphics, x, y, width, height, theme.radius, theme.control, theme.accent, focused ? 210 : 70);
+            return;
+        }
         round(graphics, x, y, width, height, theme.radius, alpha(activeAccent(theme), focused ? 180 : 85));
         round(graphics, x + 1, y + 1, width - 2, height - 2, theme.radius - 1, theme.control);
     }
@@ -134,9 +147,21 @@ final class Glass {
         else field(graphics, theme, x, y, width, height, primary || hover > .5f);
     }
 
+    /** Floating window in the current look. Lava keeps its live glass. */
+    static void window(GuiGraphicsExtractor graphics, int x, int y, int width, int height, int radius, float opacity, int seed) {
+        Theme theme = MenuBackdrops.screenTheme();
+        if (theme == Theme.LAVALAMP) LegacyMenuPaint.hudGlass(graphics, x, y, width, height, radius, MenuBackdrops.lavaAccent(), opacity, true, seed);
+        else panel(graphics, theme, x, y, width, height);
+    }
+
     static void panel(GuiGraphicsExtractor graphics, Theme theme, int x, int y, int width, int height) {
         if (theme == Theme.LAVALAMP) {
             LegacyMenuPaint.glass(graphics, x, y, width, height, activeAccent(theme), true, 0);
+            return;
+        }
+        if (theme == Theme.VIBE) {
+            for (int i = 4; i > 0; i--) round(graphics, x - i, y - i + 2, width + 2 * i, height + 2 * i, 10 + i, 0x14000000);
+            vibe(graphics, x, y, width, height, 10, theme.canvas, theme.accent, 150);
             return;
         }
         round(graphics, x, y, width, height, theme.radius, alpha(activeAccent(theme), 92));

@@ -51,7 +51,7 @@ final class ProtocolDropdown {
     void draw(GuiGraphicsExtractor g) {
         if (!open) return;
         g.nextStratum();
-        LegacyMenuPaint.hudGlass(g, x, y, w, h, 9, MenuBackdrops.lavaAccent(), .96f, true, 431);
+        Glass.window(g, x, y, w, h, 9, .96f, 431);
         Glass.field(g, MenuBackdrops.screenTheme(), x + 6, y + 4, w - 12, 23, search.isFocused());
         search.extractRenderState(g);
         if (!protocols.unavailable.isEmpty()) {

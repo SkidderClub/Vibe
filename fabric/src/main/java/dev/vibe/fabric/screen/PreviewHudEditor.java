@@ -55,7 +55,7 @@ final class PreviewHudEditor extends HudEditor {
         sliders.clear();
         colorPicker = null;
         layout();
-        addSearch(searchArea.x + 8, searchArea.y + (searchArea.h - font.lineHeight) / 2,
+        addSearch(searchArea.x + 8, searchArea.y + Glass.capTop(searchArea.h),
                 searchArea.w - 16, () -> listScroll = 0);
         button(window.right() - 62, window.y + (compact ? 10 : 15), 48, 24, "Close", "Close", false, this::onClose);
         button(window.right() - 147, window.y + (compact ? 10 : 15), 79, 24, "HUD Profiles", "HUD Profiles", false,

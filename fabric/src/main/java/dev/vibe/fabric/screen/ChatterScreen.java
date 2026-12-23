@@ -174,7 +174,7 @@ public final class ChatterScreen extends Screen {
         graphics.fill(left+x,top+y,left+x+width,top+y+height,active?0xFF29252F:over?0xFF2A2A30:0xFF202025);
         border(left+x,top+y,left+x+width,top+y+height,active?accent(.2F):over?0xFF5A5963:0xFF35363C);
         if(active)graphics.fill(left+x+1,top+y+height-2,left+x+width-1,top+y+height-1,accent(.2F));
-        textFont.drawStringWithShadow(text,left+x+(width-textFont.getStringWidth(text))/2,top+y+(height-8)/2,TEXT);
+        textFont.drawStringWithShadow(text,left+x+(width-textFont.getStringWidth(text))/2,top+y+Glass.capTop(height),TEXT);
         hit(x,y,width,height,action);
     }
     private void check(int x,int y,boolean enabled,Runnable action){graphics.fill(left+x,top+y,left+x+11,top+y+11,FIELD);border(left+x,top+y,left+x+11,top+y+11,BORDER);if(enabled)graphics.fill(left+x+3,top+y+3,left+x+8,top+y+8,accent(.2F));hit(x,y,13,13,action);}

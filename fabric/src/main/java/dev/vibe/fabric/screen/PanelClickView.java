@@ -161,7 +161,7 @@ final class PanelClickView {
         var a = new Box(host.width - style.pad - size - index * (size + style.pad), searchBox.y, size, size);
         var button = new Button(title, a, null, action, (g, hot) -> {
             style.surface(g, a.x, a.y, size, size, hot);
-            style.icon(g, icon, a.x + size / 2, a.y + size / 2, style.px(20),
+            style.icon(g, icon, a.x + size * .5f, a.y + size * .5f, style.px(20),
                     index == 4 ? style.iconTint : hot ? TEXT : SOFT);
         });
         String hint = index == 4 ? "Accent · " + modules.nanoAccent.value() : index == 3 ? "ClickGUI themes" : title;
@@ -381,9 +381,9 @@ final class PanelClickView {
                         }
                         box(g, x, y, w, h - 1, style.pad, hot ? 0x26ffffff : 0x12000000);
                         style.small.aligned(g, style.small.fit(row.label, w - style.px(26)), x + style.pad,
-                                y + h * .5f, selected || o == null ? style.iconTint : SOFT);
+                                y + (h - 1) * .5f, selected || o == null ? style.iconTint : SOFT);
                         if (selected || o == null) style.icon(g, selected ? "check" : "right",
-                                x + w - style.px(10), y + h / 2, style.px(14), style.iconTint);
+                                x + w - style.px(10), y + (h - 1) * .5f, style.px(14), style.iconTint);
                     }
                     case OPTION -> {
                         if (o.editableText()) {

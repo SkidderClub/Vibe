@@ -51,7 +51,7 @@ public final class SlotsScreen extends Screen {
     private void button(int x,int y,int r,int b,String title,boolean active) {
         row(x,y,r,b,active,false);
         String display = font.plainSubstrByWidth(dev.vibe.language.LanguageManager.translate(title),Math.max(0,r-x-4));
-        label(display,(r+x-font.width(display))/2f,(b+y-8)/2f,active ? SkeetToolPaint.TEXT : SkeetToolPaint.MUTED);
+        label(display,(r+x-font.width(display))/2f,(b+y-7)/2f,active ? SkeetToolPaint.TEXT : SkeetToolPaint.MUTED);
     }
 
     private static final ArcadeGame[] GAMES = ArcadeGame.values();
@@ -127,7 +127,7 @@ public final class SlotsScreen extends Screen {
         if (economy.isAdultVerified()) return;
         String value = ageField == null ? "" : ageField.getValue();
         int gateLeft = left + (panelWidth - 360) / 2, gateTop = top + (panelHeight - 220) / 2;
-        ageField = addRenderableWidget(new EditBox(font, gateLeft + 130, gateTop + 111 + (23 - font.lineHeight) / 2,
+        ageField = addRenderableWidget(new EditBox(font, gateLeft + 130, gateTop + 111 + Glass.capTop(23),
                 74, font.lineHeight, Component.literal("Age")) {
             @Override public void insertText(String text) { super.insertText(text.replaceAll("[^0-9]", "")); }
         });

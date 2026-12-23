@@ -85,7 +85,7 @@ public final class HudHealth {
             Glass.round(g, 0, y + bar + 3, stats.width, bar, 2, empty);
             if (shieldWidth > 0) Glass.round(g, 0, y, shieldWidth, bar, 2, shield);
             if (healthWidth > 0) Glass.round(g, 0, y + bar + 3, healthWidth, bar, 2, grade(color, graded));
-            if (settings.numbers.isEnabled()) text(g, client, stats.hp, 4, y + bar + 3 + (bar - 8) / 2, textColor);
+            if (settings.numbers.isEnabled()) text(g, client, stats.hp, 4, y + bar + 3 + (bar - 7) / 2, textColor);
         } else {
             boolean fancy = settings.mode.is("Fancy");
             for (int i = 0; i < stats.hearts + stats.extra; i++) {

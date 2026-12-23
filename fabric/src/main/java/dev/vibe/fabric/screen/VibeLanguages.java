@@ -27,7 +27,7 @@ final class VibeLanguages extends Screen {
         gridTop = y + 54;
         gridBottom = y + h - 15;
         first = Math.clamp(first, 0, maxScroll());
-        var theme = MenuBackdrops.theme();
+        var theme = MenuBackdrops.screenTheme();
         addRenderableWidget(new Glass.Control(theme, x + w - 64, y + 12, 48, 22, "Esc", false, this::onClose));
         var languages = LanguageManager.languages();
         for (int i = first * columns; i < languages.size(); i++) {
@@ -67,7 +67,7 @@ final class VibeLanguages extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
-        Glass.panel(graphics, MenuBackdrops.theme(), x, y, w, h);
+        Glass.panel(graphics, MenuBackdrops.screenTheme(), x, y, w, h);
         var title = LegacyMenuFont.TITLE;
         title.draw(graphics, title.fit(LanguageManager.translate(getTitle().getString()), w - 98), x + 16, y + 15, Glass.TEXT);
         LegacyMenuFont.SMALL.draw(graphics, LanguageManager.translate("Choose language"), x + 16, y + 35, Glass.MUTED);

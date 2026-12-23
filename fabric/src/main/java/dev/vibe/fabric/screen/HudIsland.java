@@ -127,14 +127,14 @@ final class HudIsland {
         int left = (w - client.font.width(title) - logoWidth) / 2;
         if (settings.logo.isEnabled())
             g.blit(GuiPipeline.TEXTURED, GHOST, left, (h - 18) / 2, 0, 0, 18, 18, 18, 18, 18, 18, HudPrimitives.alpha(0xffffffff, a));
-        g.text(client.font, title, left + logoWidth, (h - 8) / 2, HudPrimitives.alpha(settings.text.getArgb(), a), settings.shadow.isEnabled());
+        g.text(client.font, title, left + logoWidth, Glass.capTop(h), HudPrimitives.alpha(settings.text.getArgb(), a), settings.shadow.isEnabled());
     }
 
     private void note(GuiGraphicsExtractor g, Minecraft client, ModuleNotifications.Entry entry, int w, int h, float a) {
         boolean on = entry == null || entry.enabled;
         int color = on ? 0xff89ddb6 : 0xffebadb3;
         Glass.round(g, 10, (h - 22) / 2, 22, 22, 7, HudPrimitives.alpha(color, a * .16f));
-        g.centeredText(client.font, on ? "+" : "−", 21, (h - 8) / 2, HudPrimitives.alpha(color, a));
+        g.centeredText(client.font, on ? "+" : "−", 21, Glass.capTop(h), HudPrimitives.alpha(color, a));
         g.text(client.font, client.font.plainSubstrByWidth(entry == null ? "Scaffold" : entry.name, Math.max(0, w - 56)),
                 42, 11, HudPrimitives.alpha(settings.text.getArgb(), a), settings.shadow.isEnabled());
         String detail = entry != null && entry.message ? entry.detail : on ? "Enabled" : "Disabled";

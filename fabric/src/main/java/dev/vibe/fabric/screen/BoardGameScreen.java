@@ -484,7 +484,7 @@ public final class BoardGameScreen extends Screen {
         if (active && right - x >= 18 && bottom - y >= 10)
             graphics.fill(x + 3, y + 4, x + 5, bottom - 4, 0xff83cbb4);
         graphics.centeredText(font, LanguageManager.translate(label), (x + right) / 2,
-                y + Math.max(2, (bottom - y - font.lineHeight) / 2), active ? 0xfff2f7f5 : SkeetToolPaint.TEXT);
+                y + Glass.capTop(bottom - y), active ? 0xfff2f7f5 : SkeetToolPaint.TEXT);
     }
 
     private record Participant(String name, PlayerSkin skin) { }
