@@ -46,15 +46,10 @@ public final class BuilderSmoke {
         });
         context.waitTicks(4);
         context.runOnClient(c -> {
-            var screen = c.gui.screen();
-            int w = Math.min(780, screen.width - 12), h = Math.min(470, screen.height - 12);
-            int gridW = Math.max(82, (w - 26) / 2), area = Math.max(20, h - 163);
-            int count = Math.max(3, Math.min(15, (Math.min(gridW, area) / 12) | 1));
-            int cell = Math.max(4, Math.min(gridW, area) / count);
-            int gridX = (screen.width - w) / 2 + 8 + (gridW - cell * count) / 2;
-            int gridY = (screen.height - h) / 2 + 116;
-            screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(gridX + (count / 2 + .5) * cell,
-                    gridY + (count / 2 + 1.5) * cell, new net.minecraft.client.input.MouseButtonInfo(3, 0)), false);
+            var screen = (BuildManagerScreen)c.gui.screen();
+            var cell = screen.cellCenter(-1, 1);
+            screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(cell.x, cell.y,
+                    new net.minecraft.client.input.MouseButtonInfo(3, 0)), false);
             var button = screen.children().stream().filter(net.minecraft.client.gui.components.AbstractButton.class::isInstance)
                     .map(net.minecraft.client.gui.components.AbstractButton.class::cast)
                     .filter(b -> b.getMessage().getString().equals("Apply")).findFirst().orElseThrow();
@@ -64,6 +59,15 @@ public final class BuilderSmoke {
                 throw new AssertionError("The Build Manager did not add and apply a block");
         });
         context.takeScreenshot("builder-manager");
+        context.runOnClient(c -> c.gui.screen().resize(320, 240));
+        context.waitTicks(2);
+        context.takeScreenshot("builder-manager-small");
+        int scale = context.computeOnClient(c -> c.options.guiScale().get());
+        context.runOnClient(c -> { c.options.guiScale().set(1); c.resizeGui(); });
+        context.waitTicks(4);
+        context.takeScreenshot("builder-manager-large");
+        context.runOnClient(c -> { c.options.guiScale().set(scale); c.resizeGui(); });
+        context.waitTicks(2);
         context.runOnClient(c -> c.gui.screen().onClose());
         try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
             session.getConnection().waitForChunksRender();
@@ -93,6 +97,10 @@ public final class BuilderSmoke {
             });
             context.waitTicks(40);
             context.takeScreenshot("builder-preview");
+            context.runOnClient(c -> c.gui.setScreen(new BuildManagerScreen(null, builder)));
+            context.waitTicks(4);
+            context.takeScreenshot("builder-manager-world");
+            context.runOnClient(c -> c.gui.screen().onClose());
             context.runOnClient(c -> VibeFabric.COMMANDS.execute(".build start"));
             context.waitFor(c -> c.level.getBlockState(new BlockPos(35, -60, 30)).is(Blocks.OAK_PLANKS)
                     && c.level.getBlockState(new BlockPos(35, -60, 31)).is(Blocks.STONE)

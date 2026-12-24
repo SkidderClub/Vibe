@@ -4,8 +4,10 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import dev.vibe.fabric.mixin.GuiBlitAccess;
 import dev.vibe.fabric.module.BedDefenseLayout;
 import dev.vibe.fabric.module.BedDefenseLayout.Material;
+import dev.vibe.fabric.module.BlockPalette;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -18,8 +20,11 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.AtlasIds;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -37,6 +42,8 @@ public final class BedDefensePreview {
 
     public record Pick(BlockPos pos, Direction face) { }
     private record Face(AABB bounds, Direction side, String texture, int color, float v0, float v1, boolean flip) { }
+    /** Texture name under block/, or empty for a flat color. */
+    private record Look(String texture, int color) { }
 
     private BedDefensePreview() { }
 
@@ -145,38 +152,103 @@ public final class BedDefensePreview {
             draw(graphics, view, atlas, new Face(bounds(BlockPos.ZERO, 1), side, material.texture, 0xff000000 | material.tint, 0, 1, false));
     }
 
+    /** Schematic blocks around the origin. Ghost blocks preview the next placement. */
     public static void build(GuiGraphicsExtractor graphics, View view, int x, int y, int width, int height,
-                             Map<BlockPos, net.minecraft.world.level.block.state.BlockState> blocks, int radius) {
+                             Map<BlockPos, BlockState> blocks, int radius, Map<BlockPos, BlockState> ghost) {
         var faces = new ArrayList<Face>();
         for (int bx = -radius; bx <= radius; bx++) for (int bz = -radius; bz <= radius; bz++) {
             BlockPos pos = new BlockPos(bx, -1, bz);
-            if (!blocks.containsKey(pos)) collect(faces, view, bounds(pos, 1), "stone", 0xff68737c, side -> side == Direction.UP);
+            if (!blocks.containsKey(pos)) collect(faces, view, bounds(pos, 1), "",
+                    (bx + bz & 1) == 0 ? 0xff5d6973 : 0xff68737c, side -> side == Direction.UP);
         }
-        blocks.forEach((pos, state) -> {
-            var id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock());
-            int color = 0xff000000 | dev.vibe.fabric.module.BlockPalette.natural(id,
-                    state.getMapColor(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col);
-            collect(faces, view, bounds(pos, 1), id.getPath(), color, side -> !blocks.containsKey(pos.relative(side)));
-        });
+        var tops = new HashMap<BlockState, Look>();
+        var sides = new HashMap<BlockState, Look>();
+        blocks.forEach((pos, state) -> buildFaces(faces, view, pos, state, 255, tops, sides, blocks));
+        ghost.forEach((pos, state) -> buildFaces(faces, view, pos, state, 150, tops, sides, ghost));
         faces.sort(Comparator.comparingDouble(face -> view.depth(face.bounds().getCenter())));
         graphics.enableScissor(x, y, x + width, y + height);
         try {
             var atlas = blockAtlas();
-            for (var face : faces) {
-                var texture = Identifier.withDefaultNamespace("block/" + face.texture());
-                if (face.color() != 0xff68737c && atlas.getSprite(texture).contents().name().equals(texture)) {
-                    draw(graphics, view, atlas, new Face(face.bounds(), face.side(), face.texture(), -1, 0, 1, false));
-                    continue;
-                }
-                var corners = corners(face);
-                var origin = view.project(corners[0]);
-                var u = view.project(corners[1]).sub(origin);
-                var v = view.project(corners[2]).sub(origin);
-                graphics.pose().pushMatrix().mul(new Matrix3x2f(u.x, u.y, v.x, v.y, origin.x, origin.y));
-                try { graphics.fill(0, 0, 1, 1, shade(face.color(), LIGHT[face.side().ordinal()])); }
-                finally { graphics.pose().popMatrix(); }
-            }
+            for (var face : faces) paint(graphics, view, atlas, face);
         } finally { graphics.disableScissor(); }
+    }
+
+    private static void buildFaces(List<Face> faces, View view, BlockPos pos, BlockState state, int alpha,
+                                   Map<BlockState, Look> tops, Map<BlockState, Look> sides, Map<BlockPos, BlockState> blocks) {
+        for (var side : Direction.values()) {
+            if (!view.visible(side) || blocks.containsKey(pos.relative(side))) continue;
+            Look look = side.getAxis() == Direction.Axis.Y ? tops.computeIfAbsent(state, key -> look(key, "_top"))
+                    : sides.computeIfAbsent(state, key -> look(key, "_side"));
+            faces.add(new Face(bounds(pos, 1), side, look.texture(), look.color() & 0xffffff | alpha << 24, 0, 1, false));
+        }
+    }
+
+    /** A small isometric cube, for when item models are not available. */
+    public static void cube(GuiGraphicsExtractor graphics, BlockState state, int x, int y) {
+        var faces = new ArrayList<Face>();
+        var view = new View(x + 10.7, y + 14.6, 9.5, -.60, .54);
+        buildFaces(faces, view, BlockPos.ZERO, state, 255, new HashMap<>(), new HashMap<>(), Map.of());
+        var atlas = blockAtlas();
+        for (var face : faces) paint(graphics, view, atlas, face);
+    }
+
+    /** The block seen from above, filling a square. */
+    public static void tile(GuiGraphicsExtractor graphics, BlockState state, int x, int y, int size, int alpha) {
+        Look look = look(state, "_top");
+        if (look.texture().isEmpty() || !state.canOcclude())
+            graphics.fill(x, y, x + size, y + size, natural(state) | (look.texture().isEmpty() ? alpha : alpha * 2 / 5) << 24);
+        if (look.texture().isEmpty()) return;
+        var atlas = blockAtlas();
+        var sprite = atlas.getSprite(Identifier.withDefaultNamespace("block/" + look.texture()));
+        var texture = atlas.getTexture();
+        ((GuiBlitAccess)graphics).vibe$blit(GuiPipeline.TEXTURED, texture.textureView(), texture.sampler(),
+                x, y, x + size, y + size, sprite.getU0(), sprite.getU1(), sprite.getV0(), sprite.getV1(),
+                look.color() & 0xffffff | alpha << 24);
+    }
+
+    /** Finds a face texture by name, then falls back to the model's particle texture and the map color. */
+    private static Look look(BlockState state, String suffix) {
+        var id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        if (id.getNamespace().equals("minecraft")) for (String name : new String[]{id.getPath() + suffix, id.getPath()}) {
+            var texture = Identifier.withDefaultNamespace("block/" + name);
+            if (blockAtlas().getSprite(texture).contents().name().equals(texture)) return new Look(name, tint(name));
+        }
+        var particle = Minecraft.getInstance().getModelManager().getBlockStateModelSet().getParticleMaterial(state)
+                .sprite().contents().name();
+        if (particle.getNamespace().equals("minecraft") && particle.getPath().startsWith("block/")) {
+            String name = particle.getPath().substring(6);
+            return new Look(name, tint(name));
+        }
+        return new Look("", 0xff000000 | natural(state));
+    }
+
+    private static int natural(BlockState state) {
+        return BlockPalette.natural(BuiltInRegistries.BLOCK.getKey(state.getBlock()),
+                state.getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col);
+    }
+
+    /** Biome-tinted textures are gray in the atlas. */
+    private static int tint(String texture) {
+        if (texture.startsWith("water_")) return 0xff4284ff;
+        if (texture.endsWith("_leaves") && !texture.contains("azalea") && !texture.startsWith("cherry") && !texture.startsWith("pale_oak")
+                || texture.equals("vine") || texture.equals("lily_pad")) return 0xff71a74d;
+        if (texture.equals("grass_block_top") || texture.equals("short_grass") || texture.startsWith("tall_grass")
+                || texture.equals("fern") || texture.startsWith("large_fern") || texture.equals("sugar_cane")) return 0xff8ebd5a;
+        return -1;
+    }
+
+    private static void paint(GuiGraphicsExtractor graphics, View view, TextureAtlas atlas, Face face) {
+        if (!face.texture().isEmpty()) {
+            draw(graphics, view, atlas, face);
+            return;
+        }
+        var corners = corners(face);
+        var origin = view.project(corners[0]);
+        var u = view.project(corners[1]).sub(origin);
+        var v = view.project(corners[2]).sub(origin);
+        graphics.pose().pushMatrix().mul(new Matrix3x2f(u.x, u.y, v.x, v.y, origin.x, origin.y));
+        try { graphics.fill(0, 0, 1, 1, shade(face.color(), LIGHT[face.side().ordinal()])); }
+        finally { graphics.pose().popMatrix(); }
     }
 
     private static TextureAtlas blockAtlas() {
