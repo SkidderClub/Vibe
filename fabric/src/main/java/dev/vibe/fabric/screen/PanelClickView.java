@@ -293,7 +293,8 @@ final class PanelClickView {
         void mount() {
             new Button(group, new Box(frame.x, frame.y, frame.w, style.header), this, this::collapse, (g, hot) -> {
                 style.surface(g, frame.x, frame.y, frame.w, frame.h, moving != null && moving.name.equals(group));
-                style.heading(g, group, group.toLowerCase(Locale.ROOT), frame.x, frame.y, closed, hot);
+                style.heading(g, group, java.util.Objects.requireNonNullElseGet(ClickThemeDesign.symbol(group), () -> group.toLowerCase(Locale.ROOT)),
+                        frame.x, frame.y, closed, hot);
                 if (limit > 0) {
                     int y = clip.y + (clip.h - thumb) * scroll / limit;
                     float w = Math.max(1, style.pad * .6f);

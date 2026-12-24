@@ -105,7 +105,7 @@ final class ClickThemeDesign {
             case DIABLO, NOVOLINE -> 100;
             case ADJUST -> adjustSize(132);
             case FUTURISTIC -> Math.min(176, viewport - 24);
-            default -> Math.clamp((viewport - 24 - 12 * (categories - 1)) / categories, 116,
+            default -> Math.clamp((viewport - 24 - 12 * (categories - 1)) / categories, 104,
                     theme == Glass.Theme.WURST ? 126 : 148);
         };
     }
@@ -148,6 +148,7 @@ final class ClickThemeDesign {
             case "Movement" -> 0xff5977b2;
             case "World" -> 0xff59a4b2;
             case "SMP" -> 0xffb27859;
+            case "Crystal PVP" -> 0xff6b6b78;
             case "Visual" -> 0xff595eb2;
             default -> 0xff9a59b2;
         };
@@ -273,7 +274,7 @@ final class ClickThemeDesign {
             }
             else {
                 LegacyMenuPaint.glass(g, x, y, w, h, tint, false, on ? .6f : hot ? .27f : 0);
-                if (role == Role.TAB && group.equals("SMP")) donutLabel(g, face, label, x, y, w, h, color);
+                if (role == Role.TAB && symbol(group) != null) symbolLabel(g, face, group, label, x, y, w, h, color);
                 else centered(g, face, label, x, y, w, h, text);
             }
             return;
@@ -337,7 +338,7 @@ final class ClickThemeDesign {
             left(g, SMALL, label, x + 24, y, w - 28, h, text);
         } else if (layout == Layout.AUGUSTUS && role == Role.TAB) {
             if (on) fill(g, x + 1, y + h - 4, w - 2, 2, text);
-            if (group.equals("SMP")) donutLabel(g, SMALL, label, x + 1, y - 1, w - 2, h, text);
+            if (symbol(group) != null) symbolLabel(g, SMALL, group, label, x + 1, y - 1, w - 2, h, text);
             else left(g, SMALL, label, x + 1, y - 1, w - 2, h, text);
         } else if (layout == Layout.AUGUSTUS && role == Role.MODULE) {
             if (hot) fill(g, x, y, w, h, 0xff222222);
@@ -366,8 +367,8 @@ final class ClickThemeDesign {
             } else if (layout == Layout.NEVERLOSE && role == Role.TAB) {
                 categoryGlyph(g, group, x + 14, y + h / 2, on ? tint : muted);
                 SMALL.scroll(g, label, x + 28, y, w - 32, h, on ? 0xfff0f2f6 : muted, false);
-            } else if (role == Role.TAB && group.equals("SMP")) {
-                donutLabel(g, face, label, x, y, w, h, color);
+            } else if (role == Role.TAB && symbol(group) != null) {
+                symbolLabel(g, face, group, label, x, y, w, h, color);
             } else if (role == Role.MODULE) left(g, face, label, x + 6, y, w - 15, h, color);
             else centered(g, face, label, x, y, w, h, color);
         }
@@ -393,10 +394,10 @@ final class ClickThemeDesign {
         }
         g.disableScissor();
         if (theme == Glass.Theme.FAN) Glass.round(g, x + 8, y + 6, 3, 13, 2, tint);
-        if (group.equals("SMP") && theme == Glass.Theme.NOVOLINE) {
-            donut(g, x + w - 15, y + (h - 12) / 2, 12, text);
-        } else if (group.equals("SMP") && theme == Glass.Theme.DIABLO) {
-            donut(g, x + 2, y + (h - 12) / 2, 12, text);
+        if (symbol(group) != null && theme == Glass.Theme.NOVOLINE) {
+            drawSymbol(g, group, x + w - 15, y + (h - 12) / 2, 12, text);
+        } else if (symbol(group) != null && theme == Glass.Theme.DIABLO) {
+            drawSymbol(g, group, x + 2, y + (h - 12) / 2, 12, text);
         } else if (theme == Glass.Theme.NOVOLINE) {
             String icon = switch (group) {
                 case "Combat" -> "D";
@@ -417,8 +418,8 @@ final class ClickThemeDesign {
             };
             centered(g, DIABLO_ICONS, icon, x + 1, y, 15, h, text);
         }
-        if (group.equals("SMP") && theme != Glass.Theme.NOVOLINE && theme != Glass.Theme.DIABLO) {
-            donutLabel(g, theme == Glass.Theme.ADJUST ? adjustFont(true) : SMALL, title,
+        if (symbol(group) != null && theme != Glass.Theme.NOVOLINE && theme != Glass.Theme.DIABLO) {
+            symbolLabel(g, theme == Glass.Theme.ADJUST ? adjustFont(true) : SMALL, group, title,
                     x + 4, y, w - (theme == Glass.Theme.FAN || theme == Glass.Theme.WURST ? 20 : 8), h, text);
             if (theme == Glass.Theme.WURST) nativeText(g, detail, x + w - 10, y, 10, h, text);
         } else if (theme == Glass.Theme.WURST) {
@@ -547,18 +548,22 @@ final class ClickThemeDesign {
 
     private void skeetIcon(GuiGraphicsExtractor g, String name, String category, int x, int y, int w, int h, boolean on) {
         Identifier icon = SKEET_ICONS.get(category);
-        if (icon == null && !category.equals("SMP")) return;
+        if (icon == null && symbol(category) == null) return;
         if (on) {
             fill(g, x, y, w, 1, border);
             fill(g, x, y + h - 1, w, 1, border);
         }
         int size = Math.min(32, Math.max(9, h - (on ? 13 : 10)));
-        if (category.equals("SMP")) donut(g, x + (w - size) / 2, on ? y + 2 : y + (h - size) / 2, size, on ? 0xffffffff : 0xff8c8c99);
+        if (icon == null) drawSymbol(g, category, x + (w - size) / 2, on ? y + 2 : y + (h - size) / 2, size, on ? 0xffffffff : 0xff8c8c99);
         else g.blit(GuiPipeline.TEXTURED, icon, x + (w - size) / 2, on ? y + 2 : y + (h - size) / 2, 0, 0, size, size, 512, 512, 512, 512,
                 on ? 0xffffffff : 0xff8c8c99);
         if (on && h >= 19) {
-            int width = Math.min(w, Minecraft.getInstance().font.width(name));
-            nativeText(g, name, x + (w - width) / 2, y + h - 11, width, 11, text);
+            // Longer names shrink to the rail instead of losing their last word.
+            int width = Minecraft.getInstance().font.width(name);
+            float scale = Math.min(1, (w - 2) / (float)width);
+            g.pose().pushMatrix().translate(x + (w - width * scale) / 2, y + h - 11 + 11 * (1 - scale) / 2).scale(scale);
+            nativeText(g, name, 0, 0, width + 1, 11, text);
+            g.pose().popMatrix();
         }
     }
 
@@ -660,7 +665,7 @@ final class ClickThemeDesign {
 
     static void categoryGlyph(GuiGraphicsExtractor g, String group, int cx, int cy, int color) {
         switch (group) {
-            case "SMP" -> donut(g, cx - 6, cy - 6, 12, color);
+            case "SMP", "Crystal PVP" -> drawSymbol(g, group, cx - 6, cy - 6, 12, color);
             case "Combat" -> {
                 Glass.round(g, cx - 4, cy - 4, 8, 8, 4, color);
                 Glass.round(g, cx - 3, cy - 3, 6, 6, 3, 0xff161616);
@@ -684,21 +689,37 @@ final class ClickThemeDesign {
         }
     }
 
-    private static void donut(GuiGraphicsExtractor g, int x, int y, int size, int color) {
-        if (size > 0) SvgIconTextures.draw(g, "codex", "smp", x, y, size, color);
+    /** Categories whose icon comes from the shared SVG sheet, or null for the ones drawn by each theme. */
+    static String symbol(String category) {
+        return switch (category) {
+            case "SMP" -> "smp";
+            case "Crystal PVP" -> "crystal";
+            default -> null;
+        };
     }
 
-    private static void donutLabel(GuiGraphicsExtractor g, LegacyMenuFont font, String label,
+    /** Extra tab width for the icon and its gap. */
+    static int symbolSpace(String category) { return symbol(category) == null ? 0 : 14; }
+
+    /** The end crystal stays white in every theme and state. */
+    static int symbolTint(String symbol, int color) { return "crystal".equals(symbol) ? 0xffffffff : color; }
+
+    private static void drawSymbol(GuiGraphicsExtractor g, String category, int x, int y, int size, int color) {
+        String symbol = symbol(category);
+        if (size > 0) SvgIconTextures.draw(g, "codex", symbol, x, y, size, symbolTint(symbol, color));
+    }
+
+    private static void symbolLabel(GuiGraphicsExtractor g, LegacyMenuFont font, String category, String label,
                                    int x, int y, int w, int h, int color) {
         int size = Math.min(13, Math.min(h - 3, w - 4));
         if (size <= 0) return;
         int labelWidth = (int)Math.ceil(font.width(label));
         if (w < labelWidth + size + 6) {
-            donut(g, x + (w - size) / 2, y + (h - size) / 2, size, color);
+            drawSymbol(g, category, x + (w - size) / 2, y + (h - size) / 2, size, color);
             return;
         }
         int start = x + (w - labelWidth - size - 4) / 2;
-        donut(g, start, y + (h - size) / 2, size, color);
+        drawSymbol(g, category, start, y + (h - size) / 2, size, color);
         left(g, font, label, start + size + 4, y, labelWidth + 2, h, color);
     }
 

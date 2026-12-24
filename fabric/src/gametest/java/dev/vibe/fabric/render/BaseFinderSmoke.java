@@ -20,8 +20,7 @@ public final class BaseFinderSmoke {
     public static void verify(ClientGameTestContext context) {
         var modules = VibeFabric.MODULES;
         var options = modules.baseFinder;
-        if (!Modules.CATEGORIES.contains("SMP") || List.of(modules.combat.autoTotem.module, modules.combat.crystalAura.module,
-                modules.visuals.blocks, options.module).stream().anyMatch(module -> !module.category().equals("SMP"))) {
+        if (!Modules.CATEGORIES.contains("SMP") || List.of(modules.visuals.blocks, options.module).stream().anyMatch(module -> !module.category().equals("SMP"))) {
             throw new AssertionError("SMP category registration is incomplete");
         }
         for (String theme : modules.theme.choices()) {

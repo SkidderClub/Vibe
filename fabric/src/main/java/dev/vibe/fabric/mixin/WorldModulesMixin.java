@@ -129,6 +129,7 @@ final class WorldModulesMixin {
             VibeFabric.MODULES.combat.leftClicker.tick(client);
             VibeFabric.MODULES.world.inputActions(client);
             VibeFabric.MODULES.combat.killAura.tick(client);
+            VibeFabric.MODULES.combat.surround.input(client);
             VibeFabric.MODULES.combat.crystalAura.input(client);
             VibeFabric.MODULES.combat.anchorAura.input(client);
             VibeFabric.MODULES.builder.input(client);

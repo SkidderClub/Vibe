@@ -24,7 +24,7 @@ public final class AutoTotemModule {
     public AutoTotemModule() {
         var options = new ArrayList<Option>();
         switching = new ItemSwitching(setting -> options.add(Option.legacy(setting)), "Silent");
-        module = Modules.toggle("AutoTotem", "SMP", "Keeps a Totem of Undying in the offhand", false,
+        module = Modules.toggle("AutoTotem", "Crystal PVP", "Keeps a Totem of Undying in the offhand", false,
                 options.toArray(Option[]::new));
     }
 

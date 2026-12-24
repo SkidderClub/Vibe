@@ -202,7 +202,7 @@ final class CodexClickView {
             var entries = matches.toList();
             if (entries.isEmpty()) continue;
             boolean open = !query.isEmpty() || expanded.contains(category);
-            rows.add(new NavRow(category, category.equals("SMP") ? "smp" : "category", open ? "collapse" : "expand", false,
+            rows.add(new NavRow(category, java.util.Objects.requireNonNullElse(ClickThemeDesign.symbol(category), "category"), open ? "collapse" : "expand", false,
                     !open && selected != null && selected.category().equals(category), () -> {
                 if (!query.isEmpty()) {
                     expanded.add(category);
@@ -587,7 +587,8 @@ final class CodexClickView {
                     Glass.round(graphics, getX(), getY(), width, height, 2, background);
                 }
                 if (style == ButtonStyle.LINK) {
-                    SvgIconTextures.centered(graphics, "codex", icon, getX() + 9, getY() + height / 2f, 10, selected ? ACCENT : color);
+                    SvgIconTextures.centered(graphics, "codex", icon, getX() + 9, getY() + height / 2f, 10,
+                            ClickThemeDesign.symbolTint(icon, selected ? ACCENT : color));
                     if (!disclosure.isEmpty())
                         SvgIconTextures.centered(graphics, "codex", disclosure, getX() + width - 8, getY() + height / 2f, 8, QUIET);
                     ClickThemeDesign.left(graphics, selected ? EMPHASIS : COPY, getMessage().getString(),

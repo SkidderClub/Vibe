@@ -11,7 +11,7 @@ import dev.vibe.setting.MultiSelectSetting;
 
 /** The first set of Vibe modules registered for the Fabric client. */
 public final class Modules {
-    public static final List<String> CATEGORIES = List.of("Combat", "Visual", "Movement", "World", "SMP", "Meme", "Client");
+    public static final List<String> CATEGORIES = List.of("Combat", "Visual", "Movement", "World", "SMP", "Crystal PVP", "Meme", "Client");
 
     public final Option menuBackground = Option.choice("Background", "Prestige", "Prestige", "Blue Fog", "Galaxy",
             "Purple Water", "Retrowave", "Liquid Lava", "Bubbles", "Panorama");
@@ -183,7 +183,7 @@ public final class Modules {
             sprint, movement.autoWalk.module, movement.elytraSwap.module, movement.teleport.module,
             guiMove.module, movement.antiAfk.module, noSlow.module, moveFix,
             combat.killAura.module, combat.aiAura.aiAura, combat.aiAura.aiAuraV2, combat.autoTotem.module, combat.pearlBind.module,
-            combat.crystalAura.module, combat.anchorAura.module, baseFinder.module, builder.module, bambooPlanter.module, autoFarm.module,
+            combat.crystalAura.module, combat.anchorAura.module, combat.surround.module, baseFinder.module, builder.module, bambooPlanter.module, autoFarm.module,
             movement.speed.module, movement.fly.module, visuals.freecam, movement.longJump.module, movement.noFall.module,
             client.blur, waifu.module, meme.dab, meme.wheel, nes.module, boardGames.chess, boardGames.ticTacToe, boardGames.fourWins,
             client.statistics, client.flagDetector, guiParticles.module, client.debug, debugInfo.module, language, discord.module,

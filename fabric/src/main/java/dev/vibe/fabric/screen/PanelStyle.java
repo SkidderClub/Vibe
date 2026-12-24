@@ -44,10 +44,10 @@ abstract class PanelStyle {
 
     void icon(GuiGraphicsExtractor g, String name, float cx, float cy, int size, int tint) {
         String sheet = switch (name) {
-            case "smp", "hud", "tools", "themes", "close" -> "codex";
+            case "smp", "crystal", "hud", "tools", "themes", "close" -> "codex";
             default -> "nano";
         };
-        SvgIconTextures.centered(g, sheet, name, cx, cy, size, tint);
+        SvgIconTextures.centered(g, sheet, name, cx, cy, size, ClickThemeDesign.symbolTint(name, tint));
     }
 
     abstract void surface(GuiGraphicsExtractor g, int x, int y, int w, int h, boolean focus);

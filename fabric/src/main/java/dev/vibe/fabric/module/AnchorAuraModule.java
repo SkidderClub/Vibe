@@ -66,7 +66,7 @@ public final class AnchorAuraModule {
         var options = new ArrayList<>(List.of(range, glowstone, placeDelay, chargeDelay, detonateDelay, silentAim, smoothAim,
                 aimSpeed, minDamage, maxSelfDamage, antiSuicide, requireHeld));
         switching = new ItemSwitching(setting -> options.add(Option.legacy(setting)), "Silent");
-        module = Modules.toggle("Anchor Aura", "SMP", "Places, charges and detonates respawn anchors near eligible players",
+        module = Modules.toggle("Anchor Aura", "Crystal PVP", "Places, charges and detonates respawn anchors near eligible players",
                 false, options.toArray(Option[]::new));
         module.enabled().onChange(value -> { if (!module.active()) reset(); });
     }

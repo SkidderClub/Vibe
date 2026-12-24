@@ -158,22 +158,22 @@ public final class ClickGui extends Screen {
         int cx = x + side + 18, cw = w - side - 34;
         control(ICON, "×", "", frame.right() - 35, y + 12, 23, 24, false, false, "", this::onClose);
         int first = x + 74, last = frame.right() - 47, count = Modules.CATEGORIES.size();
-        int min = Modules.CATEGORIES.stream().mapToInt(group -> (int)Math.ceil(SMALL.width(group)) + 18
-                + (group.equals("SMP") ? 14 : 0)).max().orElse(52);
         int gap = 5;
-        boolean overflow = last - first < count * min + (count - 1) * gap;
+        int[] tabs = Modules.CATEGORIES.stream().mapToInt(group -> tabWidth(group, SMALL, false)).toArray();
+        int content = java.util.Arrays.stream(tabs).sum() + (count - 1) * gap;
+        boolean overflow = last - first < content;
         if (overflow) {
-            int tabLimit = Math.max(0, count * min + (count - 1) * gap - (last - first - 44));
+            int tabLimit = Math.max(0, content - (last - first - 44));
             control(ICON, "‹", "", first - 2, y + 11, 20, 29, false, false, "", () -> panTabs(-85, tabLimit));
             control(ICON, "›", "", last - 18, y + 11, 20, 29, false, false, "", () -> panTabs(85, tabLimit));
             first += 22;
             last -= 22;
         } else tabOffset = 0;
+        int spare = overflow ? 0 : last - first - content, next = first - (overflow ? tabOffset : 0);
         for (int i = 0; i < count; i++) {
-            int a = overflow ? first - tabOffset + i * (min + gap) : first + i * (last - first) / count;
-            int b = overflow ? a + min : first + (i + 1) * (last - first) / count - (i + 1 < count ? gap : 0);
-            a = Math.max(a, first);
-            b = Math.min(b, last);
+            int tabW = tabs[i] + spare * (i + 1) / count - spare * i / count;
+            int a = Math.max(next, first), b = Math.min(next + tabW, last);
+            next += tabW + gap;
             if (b - a > 10) tab(Modules.CATEGORIES.get(i), a, y + 11, b - a, 29, false);
         }
         search(new Area(x + 15, body, side - 23, compact ? 22 : 30, "Search"), "Search");
@@ -219,7 +219,7 @@ public final class ClickGui extends Screen {
         boolean futuristic = design.theme == Glass.Theme.FUTURISTIC;
         int count = Modules.CATEGORIES.size();
         int panelW = design.columnWidth(width, count), gap = design.columnGap();
-        int columns = futuristic ? width >= 1000 ? count : width >= 650 ? 3 : 2 : count;
+        int columns = futuristic ? width >= 1000 ? Math.min(count, (width - 24 + gap) / (panelW + gap)) : width >= 650 ? 3 : 2 : count;
         if (futuristic && width < panelW * 2 + 34) columns = 1;
         int ranks = (count + columns - 1) / columns;
         int rankHeight = Math.min(230, Math.max(43, (height - 62) / ranks));
@@ -306,11 +306,13 @@ public final class ClickGui extends Screen {
         if (design.theme == Glass.Theme.DIABLO)
             button("Configs", width - 205, height - 25, 197, 20, () -> minecraft.gui.setScreen(new ToolScreen.Profiles(this)));
         if (panLimit <= 0) return;
-        int cell = (width - 48) / Modules.CATEGORIES.size();
+        int[] tabs = Modules.CATEGORIES.stream().mapToInt(group -> tabWidth(group, COMPACT, false)).toArray();
+        int total = java.util.Arrays.stream(tabs).sum(), used = 0;
         for (int i = 0; i < Modules.CATEGORIES.size(); i++) {
             int pos = first + i * (panelW + gap);
             String group = Modules.CATEGORIES.get(i);
-            control(TAB, group, "", 24 + cell * i, height - 31, cell - 2, 13, group.equals(state.category), false, group, () -> {
+            int left = 24 + (width - 48) * used / total, right = 24 + (width - 48) * (used += tabs[i]) / total;
+            control(TAB, group, "", left, height - 31, right - left - 2, 13, group.equals(state.category), false, group, () -> {
                 state.category = group;
                 state.pan = Math.clamp(pos - (width - panelW) / 2, 0, panLimit);
                 rebuildWidgets();
@@ -457,7 +459,7 @@ public final class ClickGui extends Screen {
         control(ICON, "×", "", frame.right() - 30, y, 29, 27, false, false, "", this::onClose);
         int first = x + rail + 11, tabX = first, tabY = y + 39, right = frame.right() - 8;
         for (String group : Modules.CATEGORIES) {
-            int tabW = (int)Math.ceil(SMALL.width(group.toUpperCase(Locale.ROOT))) + 4 + (group.equals("SMP") ? 19 : 0);
+            int tabW = (int)Math.ceil(SMALL.width(group.toUpperCase(Locale.ROOT))) + 4 + (ClickThemeDesign.symbolSpace(group) > 0 ? 19 : 0);
             if (tabX > first && tabX + tabW > right) { tabX = first; tabY += 24; }
             tab(group, tabX, tabY, tabW, 21, true);
             tabX += tabW + 14;
@@ -526,8 +528,10 @@ public final class ClickGui extends Screen {
     private void horizontalTabs(int x, int y, int w, int h, boolean uppercase) {
         var groups = new ArrayList<>(Modules.CATEGORIES);
         if (design.layout == Layout.XANAX) java.util.Collections.swap(groups, 1, 2);
-        for (int i = 0; i < groups.size(); i++) {
-            int a = x + w * i / groups.size(), b = x + w * (i + 1) / groups.size();
+        int[] tabs = groups.stream().mapToInt(group -> tabWidth(group, COMPACT, uppercase)).toArray();
+        int total = java.util.Arrays.stream(tabs).sum(), used = 0;
+        for (int i = 0; i < tabs.length; i++) {
+            int a = x + w * used / total, b = x + w * (used += tabs[i]) / total;
             tab(groups.get(i), a, y, b - a - 1, h, uppercase);
         }
     }
@@ -536,7 +540,7 @@ public final class ClickGui extends Screen {
         var groups = new ArrayList<>(Modules.CATEGORIES);
         groups.addAll(List.of("Favorite", "All"));
         int content = 0;
-        for (String group : groups) content += (int)Math.ceil(SMALL.width(group)) + 18 + (group.equals("SMP") ? 14 : 0);
+        for (String group : groups) content += (int)Math.ceil(SMALL.width(group)) + 18 + ClickThemeDesign.symbolSpace(group);
         boolean overflow = content > w;
         breezeTabs = new Area(x, y, w, h, "Breeze categories");
         Area view = new Area(x + (overflow ? 14 : 0), y, w - (overflow ? 28 : 0), h, "Category strip");
@@ -548,7 +552,7 @@ public final class ClickGui extends Screen {
         }
         int at = view.x - state.breezeTab;
         for (String group : groups) {
-            int cell = (int)Math.ceil(SMALL.width(group)) + 14 + (group.equals("SMP") ? 14 : 0);
+            int cell = (int)Math.ceil(SMALL.width(group)) + 14 + ClickThemeDesign.symbolSpace(group);
             if (at + cell > view.x && at < view.right()) {
                 var button = control(TAB, group, "", at, y, cell, h, query.isBlank() && state.category.equals(group),
                         false, group, () -> selectCategory(group));
@@ -561,6 +565,10 @@ public final class ClickGui extends Screen {
     private void scrollBreezeTabs(int amount) {
         state.breezeTab = Math.clamp(state.breezeTab + amount, 0, breezeTabLimit);
         rebuildWidgets();
+    }
+
+    private static int tabWidth(String group, LegacyMenuFont font, boolean uppercase) {
+        return (int)Math.ceil(font.width(uppercase ? group.toUpperCase(Locale.ROOT) : group)) + 18 + ClickThemeDesign.symbolSpace(group);
     }
 
     private void tab(String group, int x, int y, int w, int h, boolean uppercase) {

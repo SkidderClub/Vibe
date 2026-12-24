@@ -67,7 +67,7 @@ public final class CrystalAuraModule {
         var options = new ArrayList<>(List.of(range, placeDelay, breakDelay, silentAim, smoothAim, aimSpeed,
                 antiSuicide, requireHeld, facePlace));
         switching = new ItemSwitching(setting -> options.add(Option.legacy(setting)), "Silent");
-        module = Modules.toggle("CrystalAura", "SMP", "Places and detonates crystals near eligible players", false,
+        module = Modules.toggle("CrystalAura", "Crystal PVP", "Places and detonates crystals near eligible players", false,
                 options.toArray(Option[]::new));
         module.enabled().onChange(value -> { if (!module.active()) reset(); });
     }
@@ -280,7 +280,7 @@ public final class CrystalAuraModule {
         if (used) nextPlace = player.tickCount + Math.max(1, placeDelay.number());
     }
 
-    private static boolean hit(Minecraft client, LocalPlayer player, EntityHitResult hit) {
+    static boolean hit(Minecraft client, LocalPlayer player, EntityHitResult hit) {
         if (client.missTime > 0 || player.isHandsBusy()
                 || player.cannotAttackWithItem(player.getMainHandItem(), 0)
                 || !player.getMainHandItem().isItemEnabled(client.level.enabledFeatures())) return false;

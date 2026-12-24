@@ -243,6 +243,7 @@ public final class VibeFabric implements ClientModInitializer {
             MODULES.combat.killAura.pauseInGui(client);
             MoveFix.tick(client);
             MODULES.combat.autoTotem.tick(client);
+            MODULES.combat.surround.prepare(client);
             MODULES.combat.crystalAura.prepare(client);
             MODULES.builder.prepare(client);
             MODULES.bambooPlanter.prepare(client);
