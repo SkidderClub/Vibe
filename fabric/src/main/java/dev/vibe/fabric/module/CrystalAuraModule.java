@@ -17,7 +17,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
@@ -271,11 +270,11 @@ public final class CrystalAuraModule {
         boolean used;
         if (hand != null) {
             if (hand == InteractionHand.MAIN_HAND && HotbarSwitches.selectedSlot(client) != player.getInventory().getSelectedSlot()) return;
-            used = use(client, player, hand, hit);
+            used = NativeInput.use(client, player, hand, hit);
         } else {
             try (var lease = HotbarSwitches.acquire(client, switching, hotbarSlot(player, action.item()))) {
                 if (lease == null) return;
-                used = lease.perform(() -> use(client, player, InteractionHand.MAIN_HAND, hit));
+                used = lease.perform(() -> NativeInput.use(client, player, InteractionHand.MAIN_HAND, hit));
             }
         }
         if (used) nextPlace = player.tickCount + Math.max(1, placeDelay.number());
@@ -297,21 +296,6 @@ public final class CrystalAuraModule {
             client.hitResult = previousHit;
             client.crosshairPickEntity = previousPick;
         }
-    }
-
-    private static boolean use(Minecraft client, LocalPlayer player, InteractionHand hand, BlockHitResult hit) {
-        var stack = player.getItemInHand(hand);
-        if (player.isHandsBusy() || player.getCooldowns().isOnCooldown(stack)
-                || !stack.isItemEnabled(client.level.enabledFeatures())) return false;
-        var animation = stack.getInteractAnimation();
-        int count = stack.getCount();
-        var result = client.gameMode.useItemOn(player, hand, hit);
-        if (result instanceof InteractionResult.Success success
-                && success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
-            player.swing(hand, animation, false);
-            if (!stack.isEmpty() && (stack.getCount() != count || player.hasInfiniteMaterials())) player.itemUsed(hand);
-        }
-        return result.consumesAction();
     }
 
     private double score(LocalPlayer player, Player target, Vec3 blast) {

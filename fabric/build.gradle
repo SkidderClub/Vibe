@@ -323,6 +323,9 @@ if (project.hasProperty('multiplayerCooldownSmoke')) {
 if (project.hasProperty('crystalCombatSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.crystalCombatSmoke=true') }
 }
+if (project.hasProperty('smpModulesSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.smpModulesSmoke=true') }
+}
 if (project.hasProperty('baseFinderSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.baseFinderSmoke=true') }
 }

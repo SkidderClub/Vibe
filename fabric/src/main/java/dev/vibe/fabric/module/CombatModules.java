@@ -16,6 +16,7 @@ public final class CombatModules {
     public final AutoTotemModule autoTotem = new AutoTotemModule();
     public final PearlBindModule pearlBind = new PearlBindModule();
     public final CrystalAuraModule crystalAura = new CrystalAuraModule();
+    public final AnchorAuraModule anchorAura = new AnchorAuraModule();
     public final AIAuraModules aiAura = new AIAuraModules();
     public final ProjectileCombatModules projectiles = new ProjectileCombatModules();
     public final AutoBuffAndPicken buffAndPicken = new AutoBuffAndPicken();

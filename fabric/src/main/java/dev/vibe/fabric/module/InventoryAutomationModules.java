@@ -157,7 +157,7 @@ public final class InventoryAutomationModules {
     private final CraftingController crafting = new CraftingController(this);
 
     public void tick(Minecraft client) {
-        if (RewoundPitModule.reservesActions()) {
+        if (RewoundPitModule.reservesActions() || VibeFabric.MODULES.movement.elytraSwap.busy()) {
             activeChest = null;
             route.clear();
             sortingMenu = null;
@@ -732,7 +732,7 @@ public final class InventoryAutomationModules {
         return legacyMelee ? level * 1.25 : (level + 1) * .5;
     }
 
-    private static int compareGear(Type type, ItemStack a, ItemStack b, boolean legacyMelee) {
+    static int compareGear(Type type, ItemStack a, ItemStack b, boolean legacyMelee) {
         int damage = Double.compare(gearValue(type, a, legacyMelee), gearValue(type, b, legacyMelee));
         if (damage != 0 || type != Type.SWORD) return damage;
         return Integer.compare(a.getMaxDamage() - a.getDamageValue(), b.getMaxDamage() - b.getDamageValue());

@@ -245,6 +245,9 @@ public final class VibeFabric implements ClientModInitializer {
             MODULES.combat.crystalAura.prepare(client);
             MODULES.builder.prepare(client);
             MODULES.bambooPlanter.prepare(client);
+            MODULES.combat.anchorAura.prepare(client);
+            MODULES.autoFarm.prepare(client);
+            MODULES.movement.elytraSwap.tick(client);
             EXTENSIONS.tickStart();
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -330,6 +333,7 @@ public final class VibeFabric implements ClientModInitializer {
         LevelRenderEvents.BEFORE_GIZMOS.register(DECORATIONS::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(context -> {
             MODULES.movement.render();
+            MODULES.autoFarm.render();
             MODULES.combat.render(Minecraft.getInstance());
             MODULES.world.render();
             MODULES.hypixel.renderWorld();

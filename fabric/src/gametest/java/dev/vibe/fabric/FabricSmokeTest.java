@@ -152,6 +152,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             dev.vibe.fabric.module.CrystalCombatSmoke.verify(context);
             return;
         }
+        if (Boolean.getBoolean("vibe.smpModulesSmoke")) {
+            dev.vibe.fabric.module.SmpModulesSmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.baseFinderSmoke")) {
             dev.vibe.fabric.render.BaseFinderSmoke.verify(context);
             return;

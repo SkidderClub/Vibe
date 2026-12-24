@@ -39,6 +39,7 @@ public final class MovementModules {
     public final AntiAFKModule antiAfk = new AntiAFKModule();
     public final AutoWalkModule autoWalk = new AutoWalkModule();
     public final TargetStrafeModule targetStrafe = new TargetStrafeModule();
+    public final ElytraSwapModule elytraSwap = new ElytraSwapModule();
 
     private LocalPlayer descentPlayer;
     private boolean grounded;
@@ -83,6 +84,8 @@ public final class MovementModules {
         antiAfk.input(player);
         autoWalk.input(player);
         targetStrafe.input(player, controlling);
+        VibeFabric.MODULES.autoFarm.moveInput(player);
+        elytraSwap.input(player);
     }
 
     private void reverseStep(LocalPlayer player) {

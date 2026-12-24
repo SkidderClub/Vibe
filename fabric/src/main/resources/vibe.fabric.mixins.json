@@ -70,6 +70,7 @@
     "InventoryPlanSlotsMixin",
     "EditBoxAccess",
     "AttackInputAccess",
+    "ChestControlsMixin",
     "LocalPlayerRotationAccess",
     "AttackStrengthAccess",
     "AttackCooldownMixin$Outgoing",

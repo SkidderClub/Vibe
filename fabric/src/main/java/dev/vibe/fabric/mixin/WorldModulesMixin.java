@@ -39,6 +39,17 @@ final class WorldModulesMixin {
             return VibeFabric.MODULES.world.autoToolAndWater.withTool(() -> original.call());
         }
 
+        /** A vanilla player can't click or change slots while the inventory is open. */
+        @Inject(method = "handleKeybinds", at = @At("HEAD"), cancellable = true)
+        private void vibe$blockSwapInputs(CallbackInfo ci) {
+            if (!VibeFabric.MODULES.movement.elytraSwap.blocksInput()) return;
+            var options = ((Minecraft)(Object)this).options;
+            for (var key : options.keyHotbarSlots) while (key.consumeClick()) { }
+            for (var key : new net.minecraft.client.KeyMapping[]{options.keyAttack, options.keyUse, options.keyDrop,
+                    options.keySwapOffhand, options.keyInventory, options.keyPickItem}) while (key.consumeClick()) { }
+            ci.cancel();
+        }
+
         @WrapOperation(method = "handleKeybinds", at = @At(value = "INVOKE",
                 target = "Lnet/minecraft/client/Minecraft;startAttack()Z"))
         private boolean vibe$debugManualAttack(Minecraft client, Operation<Boolean> original) {
@@ -49,7 +60,8 @@ final class WorldModulesMixin {
         @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method = "continueAttack")
         private void vibe$toolMining(boolean held, Operation<Void> original) {
             if (!held && (VibeFabric.MODULES.world.bed.ownsMining((Minecraft)(Object)this)
-                    || VibeFabric.MODULES.builder.ownsMining((Minecraft)(Object)this))) return;
+                    || VibeFabric.MODULES.builder.ownsMining((Minecraft)(Object)this)
+                    || VibeFabric.MODULES.autoFarm.ownsMining((Minecraft)(Object)this))) return;
             VibeFabric.MODULES.world.autoToolAndWater.withTool(() -> original.call(held));
         }
 
@@ -118,7 +130,9 @@ final class WorldModulesMixin {
             VibeFabric.MODULES.world.inputActions(client);
             VibeFabric.MODULES.combat.killAura.tick(client);
             VibeFabric.MODULES.combat.crystalAura.input(client);
+            VibeFabric.MODULES.combat.anchorAura.input(client);
             VibeFabric.MODULES.builder.input(client);
+            VibeFabric.MODULES.autoFarm.input(client);
             VibeFabric.MODULES.world.interactAura.tick(client, rightClickDelay > 0);
         }
 
