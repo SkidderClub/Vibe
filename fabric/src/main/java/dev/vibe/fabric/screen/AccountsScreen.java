@@ -47,7 +47,7 @@ public final class AccountsScreen extends Screen {
     private MinecraftToken accessToken;
     private MicrosoftRefreshToken refreshToken;
     private Glass.Control tokenSubmit;
-    private SkyconGenScreen skycon;
+    private SkycronGenScreen skycron;
     private enum Page {
         ACCOUNTS("Accounts"), MORE("More"), COOKIES("Cookie folder"), TOKEN("Token login"), COOKIE_LOGIN("Cookie login");
 
@@ -147,7 +147,7 @@ public final class AccountsScreen extends Screen {
             button(rail, top + 3 * step, 190, height, "Random offline", false, () -> add(RandomUsername.generate()));
             button(rail, top + 4 * step, 190, height, "Cookie folder", false, () -> show(Page.COOKIES))
                     .detail("Automatic bulk import", 0);
-            button(rail, top + 5 * step, 190, height, "Skycon Gen", false, this::openSkycon);
+            button(rail, top + 5 * step, 190, height, "Skycron Gen", false, this::openSkycron);
             button(rail, footer - 34, 190, 26, "Auto login", false, this::toggleAutoLogin);
             button(rail, footer, 119, 26, "Use account", true, () -> choose(selected));
             button(rail + 127, footer, 63, 26, "Remove", false, this::confirmRemove);
@@ -158,7 +158,7 @@ public final class AccountsScreen extends Screen {
             button(left + 2 * (third + 8), body, inner - 2 * (third + 8), 20, "Token login", false, () -> show(Page.TOKEN));
             button(left, body + 24, third, 20, "Random offline", false, () -> add(RandomUsername.generate()));
             button(left + third + 8, body + 24, third, 20, "Cookie folder", false, () -> show(Page.COOKIES));
-            button(left + 2 * (third + 8), body + 24, inner - 2 * (third + 8), 20, "Skycon Gen", false, this::openSkycon);
+            button(left + 2 * (third + 8), body + 24, inner - 2 * (third + 8), 20, "Skycron Gen", false, this::openSkycron);
             button(left, footer, third, 24, "Use account", true, () -> choose(selected));
             button(left + third + 8, footer, third, 24, "Auto login", false, this::toggleAutoLogin);
             button(left + 2 * (third + 8), footer, inner - 2 * (third + 8), 24, "Remove", false, this::confirmRemove);
@@ -166,9 +166,9 @@ public final class AccountsScreen extends Screen {
         refreshRows();
     }
 
-    private void openSkycon() {
-        if (skycon == null) skycon = new SkyconGenScreen(this);
-        minecraft.gui.setScreen(skycon);
+    private void openSkycron() {
+        if (skycron == null) skycron = new SkycronGenScreen(this);
+        minecraft.gui.setScreen(skycron);
     }
 
     void useGenerated(MicrosoftLogin.Result result) {

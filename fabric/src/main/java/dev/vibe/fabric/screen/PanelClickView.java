@@ -331,7 +331,7 @@ final class PanelClickView {
                     host.refreshWorkspace();
                 };
                 Runnable primary = module.enabled() != null ? () -> host.toggle(module)
-                        : host.hasEditor(module) ? () -> host.openModule(module) : open;
+                        : host.hasEditor(module) && module != VibeFabric.MODULES.targets.module ? () -> host.openModule(module) : open;
                 boolean match = !filtering() || dev.vibe.fabric.module.ModuleNames.nameScore(module,
                         search.getValue().strip().toLowerCase(Locale.ROOT)) != Integer.MAX_VALUE;
                 Button button = new Button(row.label, area, this, primary, (g, hot) -> {

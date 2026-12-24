@@ -38,7 +38,7 @@ public final class AccountLoginSmoke {
 
     public static void verify(ClientGameTestContext context) {
         context.runOnClient(c -> c.gui.setScreen(new AccountsScreen(c.gui.screen())));
-        verifySkycon(context, "compact");
+        verifySkycron(context, "compact");
         context.runOnClient(c -> {
             c.getWindow().setWindowed(1760, 960);
             c.options.guiScale().set(2);
@@ -46,8 +46,8 @@ public final class AccountLoginSmoke {
         });
         context.waitFor(c -> c.getWindow().getWidth() >= 1600, 100);
         settle();
-        context.takeScreenshot("vibe-accounts-skycon-wide");
-        verifySkycon(context, "wide");
+        context.takeScreenshot("vibe-accounts-skycron-wide");
+        verifySkycron(context, "wide");
         click(context, "Cookie folder");
         context.waitTicks(5);
         click(context, "Back");
@@ -74,16 +74,16 @@ public final class AccountLoginSmoke {
         context.waitForScreen(VibeHome.class);
     }
 
-    private static void verifySkycon(ClientGameTestContext context, String size) {
-        click(context, "Skycon Gen");
-        context.waitForScreen(SkyconGenScreen.class);
+    private static void verifySkycron(ClientGameTestContext context, String size) {
+        click(context, "Skycron Gen");
+        context.waitForScreen(SkycronGenScreen.class);
         context.runOnClient(c -> {
-            var screen = (SkyconGenScreen)c.gui.screen();
+            var screen = (SkycronGenScreen)c.gui.screen();
             var widgets = screen.children().stream().filter(net.minecraft.client.gui.components.AbstractWidget.class::isInstance)
                     .map(net.minecraft.client.gui.components.AbstractWidget.class::cast).toList();
             for (var widget : widgets) {
                 if (widget.getX() < 0 || widget.getY() < 0 || widget.getRight() > screen.width || widget.getBottom() > screen.height)
-                    throw new AssertionError("Skycon control outside the window");
+                    throw new AssertionError("Skycron control outside the window");
             }
             var input = widgets.stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
                     .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
@@ -99,7 +99,7 @@ public final class AccountLoginSmoke {
         });
         context.waitTicks(4);
         settle();
-        context.takeScreenshot("vibe-skycon-cookie-" + size);
+        context.takeScreenshot("vibe-skycron-cookie-" + size);
         context.runOnClient(c -> c.gui.screen().onClose());
         context.waitForScreen(AccountsScreen.class);
     }

@@ -272,6 +272,9 @@ if (project.hasProperty('legacyServerJar') && project.hasProperty('legacyJava'))
 if (project.hasProperty('flagMenusSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.flagMenusSmoke=true') }
 }
+if (project.hasProperty('targetManagerSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.targetManagerSmoke=true') }
+}
 if (project.hasProperty('flightTargetsSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.flightTargetsSmoke=true') }
 }

@@ -53,7 +53,7 @@ public final class HudOverlays {
 
     public static void chatPosition(Matrix3x2f pose, int height) {
         Element chat = VibeFabric.HUD.chat;
-        int width = Minecraft.getInstance().getWindow().getGuiScaledWidth();
+        int width = MenuScale.hudWidth();
         float y = chat.bottomAnchored() ? -8 : chat.y(height) + chatHeight() * chat.scale() - (height - 40);
         pose.translate(chat.x(width), y);
     }

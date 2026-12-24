@@ -29,7 +29,7 @@ final class MusicSpectrum {
         float total = width * m.waveWidth.getFloat() / 100, left = (width - total) / 2;
         float bottom = height - m.bottom.getFloat();
         float amplitude = Math.min(m.waveHeight.getFloat(), Math.max(0, bottom - 5));
-        float stroke = m.lineWidth.getFloat() / (float)net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale();
+        float stroke = m.lineWidth.getFloat() / (float)MenuScale.hud();
         float hue = System.currentTimeMillis() % 120000 / 12000f * m.rainbowSpeed.getFloat();
         if (m.style.is("Bars")) {
             float cell = total / count, gap = Math.min(cell * .8f, m.gap.getFloat());

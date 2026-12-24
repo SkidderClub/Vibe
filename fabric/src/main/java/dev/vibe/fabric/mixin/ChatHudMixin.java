@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.screen.ChatActions;
 import dev.vibe.fabric.screen.HudOverlays;
+import dev.vibe.fabric.screen.MenuScale;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
@@ -84,7 +85,7 @@ abstract class ChatHudMixin implements ChatActions.Access {
                     ordinal = 0))
     private Consumer<Matrix3x2f> vibe$chatPosition(Consumer<Matrix3x2f> transform) {
         if (!HudOverlays.active(VibeFabric.HUD.chat)) return transform;
-        int height = Minecraft.getInstance().getWindow().getGuiScaledHeight();
+        int height = MenuScale.hudHeight();
         return matrix -> {
             HudOverlays.chatPosition(matrix, height);
             transform.accept(matrix);
@@ -94,13 +95,13 @@ abstract class ChatHudMixin implements ChatActions.Access {
     @Inject(method = "getWidth()I", at = @At("HEAD"), cancellable = true)
     private void vibe$chatWidth(CallbackInfoReturnable<Integer> cir) {
         if (VibeFabric.HUD.chat.enabled()) cir.setReturnValue(Math.max(24,
-                Math.min(HudOverlays.chatWidth() - 12, Minecraft.getInstance().getWindow().getGuiScaledWidth() - 12)));
+                Math.min(HudOverlays.chatWidth() - 12, MenuScale.hudWidth() - 12)));
     }
 
     @Inject(method = "getHeight()I", at = @At("HEAD"), cancellable = true)
     private void vibe$chatHeight(CallbackInfoReturnable<Integer> cir) {
         if (VibeFabric.HUD.chat.enabled()) cir.setReturnValue(Math.max(16,
-                Math.min(HudOverlays.chatHeight() - 12, Minecraft.getInstance().getWindow().getGuiScaledHeight() - 48)));
+                Math.min(HudOverlays.chatHeight() - 12, MenuScale.hudHeight() - 48)));
     }
 
     @Inject(method = "getLineHeight", at = @At("HEAD"), cancellable = true)

@@ -78,7 +78,7 @@ final class HudArrayList {
         // Module state can change on each tick. Keep layout and glyphs until the display
         // text or its metrics change, while still animating colors at full frame rate.
         long now = System.nanoTime();
-        int currentScale = (int)net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale();
+        int currentScale = MenuScale.hud();
         boolean resize = dirty || this.font != font || height != viewportHeight || this.preview != preview
                 || scale != element.scale() || anchored != element.rightAnchored(viewportWidth) || guiScale != currentScale;
         if (!resize && now < nextScan) return;

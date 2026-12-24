@@ -153,6 +153,8 @@
     "AccountPackCacheMixin$Downloader",
     "RealmsAccountAccess",
     "RealmsAccountAccess$Availability",
+    "MenuScaleMixin",
+    "TextureUploadMixin",
     "TutorialToastMixin"
   ],
   "injectors": { "defaultRequire": 1 }

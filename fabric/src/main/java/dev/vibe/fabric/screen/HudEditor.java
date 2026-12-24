@@ -49,6 +49,9 @@ public abstract class HudEditor extends Screen {
         this.parent = parent;
     }
 
+    static int hudWidth() { return MenuScale.hudWidth(); }
+    static int hudHeight() { return MenuScale.hudHeight(); }
+
     abstract void choose(Element element);
     Element activeSelection() { return selected; }
 
@@ -182,6 +185,7 @@ public abstract class HudEditor extends Screen {
     }
 
     final void drawElements(GuiGraphicsExtractor g, int accent, boolean grid) {
+        int width = hudWidth(), height = hudHeight();
         hud.watermark.measure(minecraft, width, true);
         hud.array.measure(font, width, height, true);
         hud.effects.measure(minecraft, height, true);
@@ -217,8 +221,8 @@ public abstract class HudEditor extends Screen {
         }
     }
 
-    private int elementLeft(Element element) { return canvas.x + Math.round(element.x(width) * previewScale); }
-    private int elementTop(Element element) { return canvas.y + Math.round(element.y(height) * previewScale); }
+    private int elementLeft(Element element) { return canvas.x + Math.round(element.x(hudWidth()) * previewScale); }
+    private int elementTop(Element element) { return canvas.y + Math.round(element.y(hudHeight()) * previewScale); }
 
     private Area bounds(Element element) {
         return new Area(elementLeft(element), elementTop(element), Math.max(1, Math.round(element.width() * previewScale)),
@@ -247,8 +251,8 @@ public abstract class HudEditor extends Screen {
         resizeAxis = axis;
         startMouseX = x;
         startMouseY = y;
-        startX = element.x(width);
-        startY = element.y(height);
+        startX = element.x(hudWidth());
+        startY = element.y(hudHeight());
         startScale = element.scale.number();
         startWidth = hud.chatStyle.width.getInt();
         startHeight = hud.chatStyle.height.getInt();
@@ -270,7 +274,7 @@ public abstract class HudEditor extends Screen {
         }
         if (resizeAxis != 0) {
             hud.updateBounds();
-            dragging.moveTo(startX, startY, width, height);
+            dragging.moveTo(startX, startY, hudWidth(), hudHeight());
         }
         return true;
     }
@@ -280,14 +284,14 @@ public abstract class HudEditor extends Screen {
         Snap vertical = nearestGuide(y, dragging.height(), false);
         guideX = horizontal.guide;
         guideY = vertical.guide;
-        dragging.moveTo(x + horizontal.delta, y + vertical.delta, width, height);
+        dragging.moveTo(x + horizontal.delta, y + vertical.delta, hudWidth(), hudHeight());
     }
 
     private Snap nearestGuide(int position, int size, boolean horizontal) {
-        Snap best = align(new Snap(-1, 0), position, size, 0, horizontal ? width : height);
+        Snap best = align(new Snap(-1, 0), position, size, 0, horizontal ? hudWidth() : hudHeight());
         for (Element other : hud.elements) {
             if (other == dragging || !other.enabled() || other == hud.containers.element) continue;
-            best = align(best, position, size, horizontal ? other.x(width) : other.y(height),
+            best = align(best, position, size, horizontal ? other.x(hudWidth()) : other.y(hudHeight()),
                     horizontal ? other.width() : other.height());
         }
         return best;

@@ -53,7 +53,7 @@ public final class HudTab {
     }
 
     void preview(GuiGraphicsExtractor graphics, Minecraft client) {
-        var layout = measure(client, graphics.guiWidth(), graphics.guiHeight(), element.scale(), true);
+        var layout = measure(client, MenuScale.hudWidth(), MenuScale.hudHeight(), element.scale(), true);
         HudOverlays.panel(graphics, element, settings, 0, 0, layout.width, layout.height, 1);
         contents(graphics, client, layout, 0, 0, 1);
     }

@@ -94,7 +94,7 @@ public final class FabricPhoneRenderer {
             update(mc,phone);
             painted = now;
         }
-        int width = mc.getWindow().getGuiScaledWidth(), height = mc.getWindow().getGuiScaledHeight();
+        int width = graphics.guiWidth(), height = graphics.guiHeight();
         float bottomMargin = phone.hints.isEnabled()?32:8;
         float maximumHeight = height-bottomMargin-17;
         float scale = Math.min(maximumHeight*.8f/HEIGHT,width*.32f/WIDTH)*phone.size.getFloat();

@@ -67,7 +67,7 @@ final class HudEffects {
         else if (settings.sort.is("Name")) effects.sort(Comparator.comparing(e -> e.getEffect().value().getDisplayName().getString()));
         int row = rowHeight(), gap = settings.gap.getInt(), w = settings.width.getInt();
         int count = Math.min(effects.size(), (element.baseHeight() + gap) / (row + gap));
-        boolean upwards = element.effectsOpenUp(graphics.guiHeight());
+        boolean upwards = element.effectsOpenUp(MenuScale.hudHeight());
         // Icon and text share the space above the duration bar.
         int body = row - (settings.bar.isEnabled() ? Math.max(1, settings.barHeight.getInt()) + 2 : 0);
         for (int i = 0; i < count; i++) {

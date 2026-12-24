@@ -103,7 +103,7 @@ public final class EspRenderer {
                     int tint = 0;
                     if (gradient != null) {
                         var center = new Vector4f((float)offset.x, (float)offset.y, (float)offset.z, 1).mul(projection);
-                        float w = client.getWindow().getGuiScaledWidth(), h = client.getWindow().getGuiScaledHeight();
+                        float w = dev.vibe.fabric.screen.MenuScale.hudWidth(), h = dev.vibe.fabric.screen.MenuScale.hudHeight();
                         tint = center.w <= 0 ? gradient.at(.5f)
                                 : gradient.sample((1 + center.x / center.w) * w / 2, (1 - center.y / center.w) * h / 2, w, h);
                     }

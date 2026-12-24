@@ -2,26 +2,32 @@ package dev.vibe.fabric.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.platform.Window;
 import dev.vibe.fabric.easter.FabricEasterEggs;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.screen.AprilColorQuiz;
+import dev.vibe.fabric.screen.MenuScale;
 import dev.vibe.fabric.screen.VibeHome;
 import dev.vibe.launcher.LauncherBridge;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.screens.Overlay;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.world.inventory.ChestMenu;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Gui.class)
 abstract class GuiMixin {
@@ -45,6 +51,28 @@ abstract class GuiMixin {
         }
         return VibeFabric.MODULES == null ? next
                 : VibeFabric.MODULES.world.inventory.onScreenOpening(minecraft, next, this.screen);
+    }
+
+    @Inject(method = "setScreen", at = @At(value = "FIELD", opcode = Opcodes.PUTFIELD,
+            target = "Lnet/minecraft/client/gui/Gui;screen:Lnet/minecraft/client/gui/screens/Screen;", shift = At.Shift.AFTER))
+    private void vibe$menuScale(Screen next, CallbackInfo ci) { MenuScale.apply(screen); }
+
+    @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/Hud;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"))
+    private void vibe$hudScale(Hud hud, GuiGraphicsExtractor graphics, Operation<Void> original) {
+        MenuScale.extractHud(graphics, () -> original.call(hud, graphics));
+    }
+
+    @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/Hud;extractDebugOverlay(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"))
+    private void vibe$debugScale(Hud hud, GuiGraphicsExtractor graphics, Operation<Void> original) {
+        MenuScale.extractHud(graphics, () -> original.call(hud, graphics));
+    }
+
+    @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/Hud;extractDeferredSubtitles()V"))
+    private void vibe$subtitleScale(Hud hud, Operation<Void> original, @Local GuiGraphicsExtractor graphics) {
+        MenuScale.extractHud(graphics, () -> original.call(hud));
     }
 
     @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",

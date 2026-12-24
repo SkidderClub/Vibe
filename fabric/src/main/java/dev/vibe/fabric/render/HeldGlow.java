@@ -61,7 +61,7 @@ public final class HeldGlow {
             HELD_BLUR.close();
             return;
         }
-        float radius = glow.radius.number() * (float)client.getWindow().getGuiScale();
+        float radius = glow.radius.number() * (float)dev.vibe.fabric.screen.MenuScale.hud();
         render(glow, HELD_BLUR, WORLD, main, handDepth, radius, 0, 1, false);
     }
 

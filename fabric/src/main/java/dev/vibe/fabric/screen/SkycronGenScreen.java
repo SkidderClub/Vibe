@@ -17,7 +17,7 @@ import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
-final class SkyconGenScreen extends ToolScreen {
+final class SkycronGenScreen extends ToolScreen {
     private static final LegacyMenuFont TITLE = LegacyMenuFont.asset("codex/Inter-SemiBold.ttf", 17);
     private static final LegacyMenuFont UI = LegacyMenuFont.asset("codex/Inter-SemiBold.ttf", 11);
     private static final LegacyMenuFont SMALL = LegacyMenuFont.asset("codex/Inter-Regular.ttf", 10);
@@ -25,7 +25,7 @@ final class SkyconGenScreen extends ToolScreen {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(
             Thread.ofVirtual().name("Vibe Skycron").factory());
     private static SkycronClient sharedApi;
-    private static SkyconGenScreen operationOwner;
+    private static SkycronGenScreen operationOwner;
     private final AccountsScreen accounts;
     private SkycronClient api;
     private EditBox key;
@@ -36,8 +36,8 @@ final class SkyconGenScreen extends ToolScreen {
     private String keyValue = "", status = "Enter your Minecraft Skycron API key.", info = "";
     private Glass.Control generate, connect;
 
-    SkyconGenScreen(AccountsScreen parent) {
-        super(parent, "Skycon Gen");
+    SkycronGenScreen(AccountsScreen parent) {
+        super(parent, "Skycron Gen");
         accounts = parent;
         try {
             if (sharedApi == null) sharedApi = new SkycronClient(FabricAccounts.directory());
@@ -128,7 +128,7 @@ final class SkyconGenScreen extends ToolScreen {
             MicrosoftLogin.Result result;
             try { result = api.login(new MicrosoftLogin(), this::progress); }
             catch (IOException invalid) {
-                throw new SkyconImportException("Sign-in failed. The delivery is saved. Retry import or use Microsoft login.");
+                throw new SkycronImportException("Sign-in failed. The delivery is saved. Retry import or use Microsoft login.");
             }
             new FabricAccounts(FabricAccounts.directory()).save(result.account);
             api.imported();
@@ -167,7 +167,7 @@ final class SkyconGenScreen extends ToolScreen {
         WORKER.submit(() -> {
             try { operation.run(); }
             catch (IOException | RuntimeException error) {
-                String safeMessage = error instanceof SkycronClient.ApiException || error instanceof SkyconImportException
+                String safeMessage = error instanceof SkycronClient.ApiException || error instanceof SkycronImportException
                         ? error.getMessage() : "Could not complete the import. The pending request remains saved.";
                 minecraft.execute(() -> { status = safeMessage; finish(); });
             }
@@ -234,7 +234,7 @@ final class SkyconGenScreen extends ToolScreen {
                 graphics.fill(iconX + 4, iconY + 7, iconX + 11, iconY + 8, Glass.TEXT);
             } else {
                 // Public Minecraft server favicons, obtained from api.mcsrvstat.us.
-                Identifier texture = Identifier.fromNamespaceAndPath("vibe", "textures/gui/skycon/" + id + ".png");
+                Identifier texture = Identifier.fromNamespaceAndPath("vibe", "textures/gui/skycron/" + id + ".png");
                 graphics.blit(GuiPipeline.TEXTURED, texture, iconX, iconY, 0, 0, size, size, 64, 64, 64, 64);
             }
             int textX = iconX + size + 4;
@@ -294,7 +294,7 @@ final class SkyconGenScreen extends ToolScreen {
         }
     }
 
-    private static final class SkyconImportException extends IOException {
-        SkyconImportException(String message) { super(message); }
+    private static final class SkycronImportException extends IOException {
+        SkycronImportException(String message) { super(message); }
     }
 }

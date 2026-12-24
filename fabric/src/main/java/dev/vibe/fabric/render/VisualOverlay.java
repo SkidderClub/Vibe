@@ -23,7 +23,7 @@ public final class VisualOverlay {
         var settings = OPTIONS.hair;
         var window = client.getWindow();
         // The HUD projection divides the framebuffer dimensions by GUI scale without rounding.
-        float halfScale = .5f / window.getGuiScale();
+        float halfScale = .5f / dev.vibe.fabric.screen.MenuScale.hud();
         float x = window.getWidth() * halfScale + settings.horizontalOffset.getInt();
         float y = window.getHeight() * halfScale + settings.verticalOffset.getInt();
         int length = settings.length.getInt(), thickness = settings.thickness.getInt();
@@ -70,7 +70,7 @@ public final class VisualOverlay {
             if (settings.breakCircleOutside.isEnabled()) {
                 bx = x;
                 by = y;
-                float extent = settings.style.is("Circle") ? settings.circleRadius.getFloat() + (thickness * .5f + border) / window.getGuiScale()
+                float extent = settings.style.is("Circle") ? settings.circleRadius.getFloat() + (thickness * .5f + border) / dev.vibe.fabric.screen.MenuScale.hud()
                         : settings.style.is("Dot") ? .5f + border : armExtent(gap, length, thickness, border);
                 radius = Math.max(radius + movementSpread, extent + (stroke + 1) * .5f + 1.5f);
             }
@@ -142,7 +142,7 @@ public final class VisualOverlay {
     }
 
     private static void ring(GuiGraphicsExtractor g, int radius, int segments, int count, int color, float width) {
-        float stroke = width / (float)Minecraft.getInstance().getWindow().getGuiScale();
+        float stroke = width / (float)dev.vibe.fabric.screen.MenuScale.hud();
         float length = (float)(2 * radius * Math.sin(Math.PI / segments));
         var pose = g.pose();
         float top = -(float)(radius * Math.cos(Math.PI / segments)) - stroke / 2;

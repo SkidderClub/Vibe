@@ -120,8 +120,8 @@ final class PreviewHudEditor extends HudEditor {
         controlsInStage = stageWidth >= 300;
         int stageBottom = controlsInStage ? contentBottom - CONTROL - 8 : contentBottom;
         stage = new Area(stageX, areaTop, stageWidth, Math.max(12, stageBottom - areaTop));
-        previewScale = Math.max(.02f, Math.min(Math.max(8, stage.w - 16) / (float)width, Math.max(8, stage.h - 16) / (float)height));
-        int previewW = Math.round(width * previewScale), previewH = Math.round(height * previewScale);
+        previewScale = Math.max(.02f, Math.min(Math.max(8, stage.w - 16) / (float)hudWidth(), Math.max(8, stage.h - 16) / (float)hudHeight()));
+        int previewW = Math.round(hudWidth() * previewScale), previewH = Math.round(hudHeight() * previewScale);
         canvas = new Area(stage.x + (stage.w - previewW) / 2, stage.y + (stage.h - previewH) / 2, previewW, previewH);
         settingsViewport = new Area(inspector.x, inspector.y + IDENTITY + 4, inspector.w, Math.max(0, inspector.h - IDENTITY - 4));
         if (controlsInStage) {
@@ -277,13 +277,13 @@ final class PreviewHudEditor extends HudEditor {
         int countWidth = (int)Math.ceil(COMPACT.width(countLabel)) + 2;
         if (elements.w - countWidth > SMALL.width("HUD elements") + 6)
             left(graphics, COMPACT, countLabel, searchArea.right() - countWidth, searchArea.y - LABEL, countWidth, LABEL - 1, Glass.MUTED);
-        if (stage.w >= 116) left(graphics, COMPACT, width + " × " + height, stage.right() - 51, stage.y - LABEL,
+        if (stage.w >= 116) left(graphics, COMPACT, hudWidth() + " × " + hudHeight(), stage.right() - 51, stage.y - LABEL,
                 49, LABEL - 1, Glass.MUTED);
         preview(graphics);
         surface(graphics, new Area(inspector.x, inspector.y, inspector.w, IDENTITY));
         int identityText = inspector.w - visibilityWidth() - 24;
         left(graphics, inspector.w < 150 ? COMPACT : SMALL, displayName(selected), inspector.x + 8, inspector.y + 2, identityText, 15, Glass.TEXT);
-        String coordinates = "X " + selected.x(width) + "  Y " + selected.y(height);
+        String coordinates = "X " + selected.x(hudWidth()) + "  Y " + selected.y(hudHeight());
         left(graphics, COMPACT, coordinates, inspector.x + 8, inspector.y + 17, identityText, 14, Glass.MUTED);
         if (!controlsInStage) graphics.enableScissor(settingsViewport.x, settingsViewport.y, settingsViewport.right(), settingsViewport.bottom());
         drawScale(graphics);

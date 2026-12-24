@@ -45,6 +45,7 @@ final class FullHudEditor extends HudEditor {
 
     @Override protected void init() {
         canvas = new Area(0, 0, width, height);
+        previewScale = MenuScale.hudRatio();
         int w = Math.min(panelW, width - 8), h = Math.min(panelH, height - 8);
         boolean centered = panelX < 0;
         window = new Area(Math.clamp(centered ? (width - w) / 2 : panelX, 0, Math.max(0, width - w)),

@@ -679,7 +679,8 @@ public final class ClickGui extends Screen {
             if (design.layout == Layout.AUGUSTUS && module.enabled() != null) {
                 state.selected = module;
                 toggle(module);
-            } else if (module.enabled() == null && hasEditor(module)) openModule(module);
+            } else if (module.enabled() == null && hasEditor(module)
+                    && (module != modules.targets.module || !selectOnPress || lava)) openModule(module);
             else if (!selectOnPress || lava) toggle(module);
             else showModule(module);
         });
@@ -959,7 +960,7 @@ public final class ClickGui extends Screen {
     boolean hasEditor(Module module) {
         return module == modules.espEditor || module == modules.hudEditor || module == modules.keybindEditor || module == modules.inventoryEditor.module
                 || module == modules.friendEditor || module == modules.client.statistics || module == modules.client.configEditor || module == modules.client.chatter
-                || module == modules.visuals.blocks || module == modules.baseFinder.module || module == modules.builder.module || module == modules.visuals.customModels
+                || module == modules.visuals.blocks || module == modules.baseFinder.module || module == modules.builder.module || module == modules.targets.module || module == modules.visuals.customModels
                 || module == modules.visuals.freecam || module == modules.nes.module || modules.isArcade(module) || module == modules.slots || modules.boardGames.forModule(module) != null;
     }
 
@@ -976,6 +977,7 @@ public final class ClickGui extends Screen {
         else if (module == modules.visuals.blocks) screen = new ToolScreen.Blocks(this);
         else if (module == modules.baseFinder.module) screen = new ToolScreen.Blocks(this, modules.baseFinder);
         else if (module == modules.builder.module) screen = new BuildManagerScreen(this, modules.builder);
+        else if (module == modules.targets.module) screen = new TargetManagerScreen(this, modules.targets);
         else if (module == modules.visuals.customModels) screen = new ToolScreen.Models(this);
         else if (module == modules.visuals.freecam) screen = new ToolScreen.Rig(this);
         else if (module == modules.nes.module) screen = new NesScreen(this, modules.nes);

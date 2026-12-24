@@ -7,6 +7,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.vibe.fabric.screen.ContainerScale;
+import dev.vibe.fabric.screen.MenuScale;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -71,7 +72,7 @@ abstract class ContainerScaleScreenMixin implements ContainerScale.Viewport {
             target = "Lnet/minecraft/client/gui/Hud;extractDeferredSubtitles()V"))
     private void vibe$unscaledDeferredHud(Hud hud, Operation<Void> vanilla, GuiGraphicsExtractor graphics) {
         // Fabric draws its last HUD layers at the subtitle boundary, even during container extraction.
-        ContainerScale.unscaled(graphics, () -> vanilla.call(hud));
+        MenuScale.extractHud(graphics, () -> vanilla.call(hud));
     }
 
     @WrapOperation(method = "extractTransparentBackground", at = @At(value = "INVOKE",

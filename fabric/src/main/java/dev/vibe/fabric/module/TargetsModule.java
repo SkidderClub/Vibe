@@ -3,18 +3,26 @@ package dev.vibe.fabric.module;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
-import java.util.List;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -27,10 +35,14 @@ public final class TargetsModule {
     public final Option players = Option.toggle("Players", true);
     public final Option mobs = Option.toggle("Mobs", false);
     public final Option animals = Option.toggle("Animals", false);
+    /** Single entity types picked in the Target Manager. A group that is on already covers all of its types. */
+    private final Option entities = Option.text("Entities", "", 8192).when(() -> false);
+    private String entityNames = "";
+    private Set<String> entityIds = Set.of();
     public final Option invisibles = Option.toggle("Invisibles", false);
     public final Option antiBot = Option.multi("AntiBot",
             List.of("No Movement", "Smaller Player Size", "Invalid Health", "Invalid Position", "Invalid Rotation"),
-            List.of("Invalid Health", "Invalid Position", "Invalid Rotation"));
+            List.of("Invalid Health", "Invalid Position", "Invalid Rotation")).when(players::on);
     private final IdentityHashMap<Player, Movement> movement = new IdentityHashMap<>();
     private net.minecraft.client.multiplayer.ClientLevel observedWorld;
 
@@ -72,8 +84,96 @@ public final class TargetsModule {
     public final Option pos2Z = Option.number("Pos2 Z", 0, -30000000, 30000000, 1).when(targetArea::on);
 
     public final Module module = new Module("Targets", "Combat", "Choose which entities combat and ESP use", null,
-            List.of(players, mobs, animals, invisibles, antiBot, ignoreTeammates, teammateDetection, shield, simulateHealth,
+            List.of(players, mobs, animals, entities, invisibles, antiBot, ignoreTeammates, teammateDetection, shield, simulateHealth,
                     targetArea, displayTargetArea, invertArea, pos1X, pos1Y, pos1Z, pos2X, pos2Y, pos2Z));
+
+    public enum Group {
+        PLAYER("Player"), MOBS("Mobs"), ANIMALS("Animals"), OTHER("Other");
+
+        public final String title;
+        Group(String title) { this.title = title; }
+
+        public static Group of(EntityType<?> type) {
+            if (type == EntityTypes.PLAYER) return PLAYER;
+            if (type == EntityTypes.ZOMBIE_HORSE) return ANIMALS;
+            if (type == EntityTypes.WANDERING_TRADER || type == EntityTypes.ALLAY) return OTHER;
+            if (type.getCategory() == MobCategory.MONSTER) return MOBS;
+            return type.getCategory() == MobCategory.MISC ? OTHER : ANIMALS;
+        }
+    }
+
+    /** Every living entity type of a group, sorted by name. */
+    public static List<EntityType<?>> types(Group group) {
+        return BuiltInRegistries.ENTITY_TYPE.stream()
+                .filter(type -> DefaultAttributes.hasSupplier(type) && Group.of(type) == group)
+                .sorted(Comparator.comparing(type -> type.getDescription().getString(), String.CASE_INSENSITIVE_ORDER))
+                .collect(Collectors.toUnmodifiableList());
+    }
+
+    private Option toggle(Group group) {
+        return switch (group) {
+            case PLAYER -> players;
+            case MOBS -> mobs;
+            case ANIMALS -> animals;
+            case OTHER -> null;
+        };
+    }
+
+    private static String id(EntityType<?> type) { return BuiltInRegistries.ENTITY_TYPE.getKey(type).toString(); }
+    private static List<String> ids(Group group) { return types(group).stream().map(TargetsModule::id).toList(); }
+
+    private Set<String> entityIds() {
+        String names = entities.value();
+        if (!names.equals(entityNames)) {
+            entityIds = Arrays.stream(names.split(",")).map(String::strip).filter(name -> !name.isEmpty())
+                    .collect(Collectors.toUnmodifiableSet());
+            entityNames = names;
+        }
+        return entityIds;
+    }
+
+    private void store(Set<String> chosen) { entities.set(chosen.stream().sorted().collect(Collectors.joining(","))); }
+
+    public boolean selected(EntityType<?> type) {
+        Group group = Group.of(type);
+        Option toggle = toggle(group);
+        if (toggle != null && toggle.on()) return true;
+        var single = entityIds();
+        return group != Group.PLAYER && !single.isEmpty() && single.contains(id(type));
+    }
+
+    public void select(EntityType<?> type, boolean on) {
+        if (selected(type) == on) return;
+        Group group = Group.of(type);
+        if (group == Group.PLAYER) {
+            select(group, on);
+            return;
+        }
+        Option toggle = toggle(group);
+        var chosen = new LinkedHashSet<>(entityIds());
+        var all = ids(group);
+        // Taking one type out of a complete group keeps the others selected.
+        if (toggle != null && toggle.on()) chosen.addAll(all);
+        if (on) chosen.add(id(type));
+        else chosen.remove(id(type));
+        if (toggle != null) {
+            boolean complete = chosen.containsAll(all);
+            if (complete) all.forEach(chosen::remove);
+            toggle.set(complete ? "On" : "Off");
+        }
+        store(chosen);
+    }
+
+    /** Selects or clears a whole group and leaves the others alone. */
+    public void select(Group group, boolean on) {
+        Option toggle = toggle(group);
+        var chosen = new LinkedHashSet<>(entityIds());
+        var all = ids(group);
+        all.forEach(chosen::remove);
+        if (toggle != null) toggle.set(on ? "On" : "Off");
+        else if (on) chosen.addAll(all);
+        store(chosen);
+    }
 
     public void setCorner(int corner, BlockPos pos) {
         (corner == 1 ? pos1X : pos2X).set(Integer.toString(pos.getX()));
@@ -129,16 +229,14 @@ public final class TargetsModule {
             if (!VibeFabric.MODULES.friends.shouldAttack(other)) return false;
             return !ignoreTeammates.on() || !isTeammate(other);
         }
-        if (entity instanceof Enemy) return mobs.on();
-        return entity instanceof Animal && animals.on();
+        return selected(entity.getType());
     }
 
     public boolean canVisualize(LivingEntity entity) {
         if (entity == null || !entity.isAlive() || entity.isRemoved()) return false;
         if (!invisibles.on() && entity.isInvisible()) return false;
         if (entity instanceof Player player) return players.on() && (player == Minecraft.getInstance().player || !isBot(player));
-        if (entity instanceof Enemy) return mobs.on();
-        return entity instanceof Animal && animals.on();
+        return selected(entity.getType());
     }
 
     public void tick(Minecraft client) {
