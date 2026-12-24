@@ -445,7 +445,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
             LegacyMenuFont.SERVER.draw(graphics, LegacyMenuFont.SERVER.fit(population, 70), right - 152, y + 6, Glass.TEXT);
         }
         LegacyMenuFont.SERVER.draw(graphics, latency, right - 75, y + 6, Glass.TEXT);
-        Component description = miniblox ? Component.literal("Miniblox Translation Layer · Ready") : server.motd;
+        Component description = miniblox ? Component.literal("Miniblox Translation Layer ready") : server.motd;
         if (description == null || description.getString().isEmpty()) description = Component.literal("Checking server...");
         if (textBudget > 0) {
             // Wrap the original styled component so server-supplied colors and formatting survive.

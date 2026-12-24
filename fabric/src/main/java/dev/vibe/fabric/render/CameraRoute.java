@@ -14,7 +14,7 @@ public final class CameraRoute {
 
     public record Pose(Identifier dimension, Vec3 point, float yaw, float pitch, float roll, double seconds) {
         public String description() {
-            return String.format(Locale.ROOT, "%.1f, %.1f, %.1f   ·   %.0f° / %.0f° · %.1fs", point.x, point.y, point.z, yaw, pitch, seconds);
+            return String.format(Locale.ROOT, "%.1f, %.1f, %.1f   %.0f° / %.0f°   %.1fs", point.x, point.y, point.z, yaw, pitch, seconds);
         }
     }
 

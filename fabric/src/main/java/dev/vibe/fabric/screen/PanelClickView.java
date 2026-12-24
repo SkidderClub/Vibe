@@ -164,7 +164,7 @@ final class PanelClickView {
             style.icon(g, icon, a.x + size * .5f, a.y + size * .5f, style.px(20),
                     index == 4 ? style.iconTint : hot ? TEXT : SOFT);
         });
-        String hint = index == 4 ? "Accent · " + modules.nanoAccent.value() : index == 3 ? "ClickGUI themes" : title;
+        String hint = index == 4 ? "Accent: " + modules.nanoAccent.value() : index == 3 ? "ClickGUI themes" : title;
         button.setTooltip(Tooltip.create(Component.literal(hint)));
     }
 
@@ -401,7 +401,7 @@ final class PanelClickView {
                 button.track = new Box(x + style.pad, y + h - style.px(20), w - style.pad * 2, style.px(20));
             }
             if (o != null) button.hint(row.kind == Kind.CHOICE ? row.label : o.editableText()
-                    ? o.label() : o.label() + " · " + o.display());
+                    ? o.label() : o.label() + ": " + o.display());
             if (row.kind == Kind.OPTION && o.editableText()) {
                 var field = new ClickInput(client, o.label(), "", style.small, TEXT, MUTED, style.accent) {
                     @Override protected boolean areCoordinatesInRectangle(double mx, double my) {

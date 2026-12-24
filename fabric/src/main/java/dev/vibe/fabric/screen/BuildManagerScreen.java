@@ -28,7 +28,6 @@ import net.minecraft.world.phys.Vec3;
 /** Block picker and 3D editor for arbitrary schematic blocks. */
 public final class BuildManagerScreen extends Screen {
     private static final int GAP = 8, ROW = 18, SLOT = 18, ERROR = 0xffff848b;
-    private static final String HINT = "Right click adds · Left click removes";
     private record Entry(Block block, String id, String name, ItemStack[] icon) { }
     private record Field(EditBox box, String prefix, int inset) { }
 
@@ -67,7 +66,7 @@ public final class BuildManagerScreen extends Screen {
         matches = blocks;
         draft = new LinkedHashMap<>(builder.design());
         path = builder.file() == null ? "My build.litematic" : builder.file().toString();
-        status = builder.running() ? builder.status() : HINT;
+        status = builder.running() ? builder.status() : "";
         summarize();
     }
 
@@ -86,7 +85,7 @@ public final class BuildManagerScreen extends Screen {
         control(next + 41, fileY, 38, "Save", false, this::save);
         control(next + 82, fileY, 37, "New", false, () -> {
             builder.stop(); draft.clear(); path = "My build.litematic";
-            pathBox.setValue(path); say("New draft"); touched(); showAll(); fit();
+            pathBox.setValue(path); say(""); touched(); showAll(); fit();
         });
         control(next + 122, fileY, 38, "Files", false, () -> {
             try { java.nio.file.Files.createDirectories(builder.folder()); VibeFabric.openFolder(builder.folder()); }
@@ -143,7 +142,7 @@ public final class BuildManagerScreen extends Screen {
             if (builder.start(minecraft)) minecraft.gui.setScreen(null);
             else fail(builder.status());
         });
-        stop = control(right - 87, footerY, 40, "Stop", false, () -> { builder.stop(); say(builder.status()); });
+        stop = control(right - 87, footerY, 40, "Stop", false, () -> { builder.stop(); say(""); });
     }
 
     private EditBox field(int x, int y, int w, String prefix, String hint, String initial, int length) {
@@ -151,7 +150,7 @@ public final class BuildManagerScreen extends Screen {
         var field = new EditBox(font, x + inset, y + Glass.capTop(ROW), Math.max(4, w - inset - 4), 12, Component.literal(hint));
         field.setMaxLength(length); field.setBordered(false); field.setValue(initial);
         if (prefix.isEmpty()) field.setHint(Component.literal(hint));
-        field.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(hint)));
+        else field.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(hint)));
         fields.add(new Field(field, inset == 15 ? prefix : "", inset));
         return addRenderableWidget(field);
     }
@@ -181,7 +180,7 @@ public final class BuildManagerScreen extends Screen {
         max = BuilderSchematic.maximum(draft);
         if (!slicing) setLayer(max.getY());
         summary = draft.size() + (draft.size() == 1 ? " block" : " blocks");
-        if (!draft.isEmpty()) summary += " · " + (max.getX() - min.getX() + 1) + "×" + (max.getY() - min.getY() + 1)
+        if (!draft.isEmpty()) summary += ", " + (max.getX() - min.getX() + 1) + "×" + (max.getY() - min.getY() + 1)
                 + "×" + (max.getZ() - min.getZ() + 1);
     }
     private void put(BlockPos pos) {
@@ -216,7 +215,7 @@ public final class BuildManagerScreen extends Screen {
     private void pick(BlockState state) {
         if (state.isAir()) { fail("Air cannot be placed"); return; }
         brush = state;
-        say("Selected " + state.getBlock().getName().getString());
+        say("");
     }
     private int maxRow() { return Math.max(0, (matches.size() + columns - 1) / columns - rows); }
 
@@ -228,14 +227,16 @@ public final class BuildManagerScreen extends Screen {
         builder.edit(draft, title);
         builder.module.enabled().set("On");
         changed = false;
-        say(builder.status());
+        say("");
         VibeFabric.saveSettings();
     }
     private void load() {
         try {
-            builder.load(path); draft = new LinkedHashMap<>(builder.design());
+            int omitted = builder.load(path);
+            draft = new LinkedHashMap<>(builder.design());
             slicing = false; summarize(); fit(); changed = false;
-            pathBox.setValue(builder.file().toString()); say(builder.status());
+            pathBox.setValue(builder.file().toString());
+            say(omitted == 0 ? "" : omitted + " entity/block-entity records omitted");
         } catch (IOException | RuntimeException e) { fail("Load: " + e.getMessage()); }
     }
     private void save() {
@@ -307,16 +308,15 @@ public final class BuildManagerScreen extends Screen {
     private void drawHeader(GuiGraphicsExtractor g, BlockPos hovered) {
         LegacyMenuFont.TITLE.draw(g, "Build Manager", x + GAP, y + 8, Glass.TEXT);
         int start = x + GAP + Math.round(LegacyMenuFont.TITLE.width("Build Manager")) + 12, end = x + w - GAP - 56;
-        String text = status == null ? "" : status;
+        String text = status;
         boolean error = failed;
         if (hovered != null) {
             BlockState state = draft.get(hovered);
-            text = (state == null ? "Empty" : state.getBlock().getName().getString()) + " · " + hovered.toShortString();
+            text = (state == null ? "" : state.getBlock().getName().getString() + " ") + hovered.toShortString();
             error = false;
         }
         if (text.isEmpty() || end - start < 20) return;
-        Glass.round(g, start, y + 13, 4, 4, 2, error ? ERROR : builder.running() ? 0xff7be0a0 : Glass.activeAccent(MenuBackdrops.screenTheme()));
-        LegacyMenuFont.SMALL.aligned(g, LegacyMenuFont.SMALL.fit(text, end - start - 9), start + 9, y + 15, error ? ERROR : Glass.TEXT);
+        LegacyMenuFont.SMALL.aligned(g, LegacyMenuFont.SMALL.fit(text, end - start), start, y + 15, error ? ERROR : Glass.TEXT);
     }
 
     private void drawPalette(GuiGraphicsExtractor g, Glass.Theme theme, int mx, int my) {
@@ -369,10 +369,8 @@ public final class BuildManagerScreen extends Screen {
         Glass.field(g, theme, previewX, wellY, previewW, wellH, false);
         BuildPreview.draw(g, camera(), previewX + 3, wellY + 3, previewW - 6, wellH - 6, mesh, bounds(), floor(), pick,
                 target == null ? null : ghost, target);
-        String text = summary + (changed ? " · edited" : "") + (mesh.partial() ? " · nearest part shown" : "");
+        String text = summary + (changed ? ", edited" : "") + (mesh.partial() ? ", nearest part shown" : "");
         LegacyMenuFont.SMALL.aligned(g, LegacyMenuFont.SMALL.fit(text, previewW - 78), previewX + 8, wellY + wellH - 13, Glass.TEXT);
-        LegacyMenuFont.TINY.aligned(g, LegacyMenuFont.TINY.fit("Drag to orbit · Right drag to pan · Scroll to zoom", previewW - 16),
-                previewX + 8, wellY + 10, Glass.MUTED);
         return pick == null ? null : pick.pos();
     }
 

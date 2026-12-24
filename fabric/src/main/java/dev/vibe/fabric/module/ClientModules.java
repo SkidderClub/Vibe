@@ -187,7 +187,7 @@ public final class ClientModules {
         if (!debug.active() || !debugModes.selected(mode) || client.player == null) return;
         client.execute(() -> {
             if (client.player != null) {
-                client.player.sendSystemMessage(Component.literal("§7Debug · " + mode + " §f" + message));
+                client.player.sendSystemMessage(Component.literal("§7Debug " + mode + " §f" + message));
             }
         });
     }

@@ -190,8 +190,8 @@ public final class LauncherController {
         reloadMods();
         refreshVersionList();
         refreshNotes();
-        console.append("[Launcher] " + VibeLauncher.PRODUCT + " " + VibeLauncher.VERSION + " · Java " + System.getProperty("java.version")
-                + " · " + System.getProperty("os.name"));
+        console.append("[Launcher] " + VibeLauncher.PRODUCT + " " + VibeLauncher.VERSION + ", Java " + System.getProperty("java.version")
+                + ", " + System.getProperty("os.name"));
         GameSession attached = GameSession.reattach(paths.sessionFile(), sessionListener());
         if (attached != null) {
             session = attached;
@@ -1047,8 +1047,8 @@ public final class LauncherController {
             pruneGameLogs();
 
             console.append("");
-            console.append("[Launcher] Starting " + launchMode.label + " · Fabric 26.4 · "
-                    + settings.memoryMb() + " MB · " + displayName());
+            console.append("[Launcher] Starting " + launchMode.label + ", Fabric 26.4, "
+                    + settings.memoryMb() + " MB, " + displayName());
             setState(State.STARTING, I18n.t("Starting Minecraft 26.4"), I18n.t("Fabric is loading mods"), 0.05);
             log.info("Launching " + launchMode.name() + " with log " + request.logFile);
             session = GameSession.start(request, sessionListener());
@@ -1071,8 +1071,8 @@ public final class LauncherController {
         pruneGameLogs();
 
         console.append("");
-        console.append("[Launcher] Starting " + launchMode.label + " · Vibe " + installed.displayVersion()
-                + " · " + settings.memoryMb() + " MB · " + displayName());
+        console.append("[Launcher] Starting " + launchMode.label + ", Vibe " + installed.displayVersion()
+                + ", " + settings.memoryMb() + " MB, " + displayName());
         setState(State.STARTING, I18n.t("Starting Minecraft"), I18n.t("Forge is loading mods"), 0.05);
         log.info("Launching " + launchMode.name() + " with log " + request.logFile);
         session = GameSession.start(request, sessionListener());
@@ -1232,7 +1232,7 @@ public final class LauncherController {
             } catch (IOException error) {
                 final ErrorCode code = ErrorCode.of(error, ErrorCode.FILE_ERROR);
                 log.warn(code.id() + " Import from .minecraft failed", error);
-                notice(new Notice(Notice.Level.WARNING, code.id() + " \u00b7 " + I18n.t("Nothing imported"), Text.describe(error) + "\n" + code.hint(),
+                notice(new Notice(Notice.Level.WARNING, code.id() + ": " + I18n.t("Nothing imported"), Text.describe(error) + "\n" + code.hint(),
                         null, null, code, () -> openHelp(code)));
             }
         });

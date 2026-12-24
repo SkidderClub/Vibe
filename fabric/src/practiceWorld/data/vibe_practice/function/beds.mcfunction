@@ -19,4 +19,4 @@ item replace block -31 65 20 container.2 with minecraft:end_stone 64
 item replace block -31 65 20 container.3 with minecraft:shears
 item replace block -31 65 20 container.4 with minecraft:diamond_pickaxe
 item replace block -31 65 20 container.5 with minecraft:iron_axe
-execute unless entity @e[type=minecraft:text_display,tag=vibe_beds_hint] run summon minecraft:text_display -31 68 25 {Tags:["vibe_beds_hint"],billboard:"center",text:{text:"Red: open defense plot  ·  Blue: mixed-material shell",color:"gold"},shadow:1b}
+execute unless entity @e[type=minecraft:text_display,tag=vibe_beds_hint] run summon minecraft:text_display -31 68 25 {Tags:["vibe_beds_hint"],billboard:"center",text:{text:"Red: open defense plot\nBlue: mixed-material shell",color:"gold"},shadow:1b}

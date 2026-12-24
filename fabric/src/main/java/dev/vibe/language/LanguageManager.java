@@ -216,7 +216,7 @@ public final class LanguageManager {
         if ("Spanish".equals(value)) return "Español";
         if ("German".equals(value)) return "Deutsch";
         if ("French".equals(value)) return "Français";
-        if ("Enchantment Table".equals(value)) return "Standard Galactic · Enchanting";
+        if ("Enchantment Table".equals(value)) return "Standard Galactic (Enchanting)";
         if ("Portuguese".equals(value)) return "Português";
         if ("Ukrainian".equals(value)) return "Українська";
         if ("Hindi".equals(value)) return "हिन्दी";
@@ -248,7 +248,7 @@ public final class LanguageManager {
         if ("Polish".equals(value)) return "Polski";
         if ("Zulu".equals(value)) return "isiZulu";
         if ("Romanian".equals(value)) return "Română";
-        if ("Aurebesh".equals(value)) return "Aurebesh · Star Wars";
+        if ("Aurebesh".equals(value)) return "Aurebesh (Star Wars)";
         return value;
     }
 

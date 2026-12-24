@@ -17,4 +17,4 @@ item replace block -31 65 -18 container.1 with minecraft:diamond_axe
 item replace block -31 65 -18 container.2 with minecraft:shield
 item replace block -31 65 -18 container.3 with minecraft:end_crystal 16
 item replace block -31 65 -18 container.4 with minecraft:totem_of_undying
-summon minecraft:text_display -32 68 -38 {billboard:"center",text:{text:"Standing, shielding & moving targets  ·  Crystals on the west wall",color:"white"},shadow:1b}
+summon minecraft:text_display -32 68 -38 {billboard:"center",text:{text:"Standing, shielding & moving targets, crystals on the west wall",color:"white"},shadow:1b}

@@ -136,7 +136,7 @@ public final class WorldTools {
 
         @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
             Glass.field(graphics, MenuBackdrops.screenTheme(), 8, height - 31, 228, 22, false);
-            graphics.text(font, Glass.fit(font, "Movement keys to fly · Drag to look · Esc to return", 216),
+            graphics.text(font, Glass.fit(font, "Movement keys to fly, drag to look, Esc to return", 216),
                     14, height - 24, Glass.TEXT, false);
             super.extractRenderState(graphics);
         }

@@ -17,7 +17,7 @@ public enum PhoneContact {
                 "Saw your call. My fictional office is reviewing your very important voicemail. Probably after golf.",
                 "Missed the call. I was dictating a tremendous statement about why I missed the call."
             }),
-    LUCKY("lucky", "Lucky", "+33 6 89 25 93 14", "Polar developer · France", "lucky.png", 0xFF5BAFCE,
+    LUCKY("lucky", "Lucky", "+33 6 89 25 93 14", "Polar developer, France", "lucky.png", 0xFF5BAFCE,
             new String[][] {
                 {"Did you patch Augustus again?", "Bonjour! ESound finishes a config and I finish a patch. Quelle coincidence.", "Oui. Tell ESound the changelog says bonjour. He knows what that means."},
                 {"ESound says his Polar config is unbeatable.", "Ah bon? Tell him I appreciate the optimism. My test server is ready.", "Magnifique. Another unbeatable config for the patch museum."},
@@ -30,7 +30,7 @@ public enum PhoneContact {
                 "Bonjour! Missed your call. I was testing another Polar patch. ESound already guessed.",
                 "Desole, I was away from the phone. Send the test case, not twenty missed calls."
             }),
-    RICHY("richy", "Richy", "+49 151 8010 0560", "Intave developer · Germany", "richy.png", 0xFFB67FBB,
+    RICHY("richy", "Richy", "+49 151 8010 0560", "Intave developer, Germany", "richy.png", 0xFFB67FBB,
             new String[][] {
                 {"Was Intave the golden standard?", "War? WAR? Verdammte Axt, ich habe gerade erst den Kaffee aufgemacht.", "Goldener Standard steht noch auf meiner Tasse. Die bleibt hier."},
                 {"Lucky says Polar is way better now.", "Verdammte Axt. Hat Lucky dir wenigstens ein Diagramm zu diesem Ragebait mitgeschickt?", "Dann soll Lucky meine Support-Warteschlange gleich mit uebernehmen."},
@@ -43,7 +43,7 @@ public enum PhoneContact {
                 "Verdammte Axt, verpasst. Schreib mir. Und bitte keine neue Polar-Vergleichstabelle.",
                 "War im Debugger. Wenn das wieder Ragebait ist, antworte wenigstens mit einem guten Witz."
             }),
-    BIPAS("bipas", "Bipas", "+221 76 836 87 89", "Vibe developer · Senegal", "bipas.png", 0xFF68BBA5,
+    BIPAS("bipas", "Bipas", "+221 76 836 87 89", "Vibe developer, Senegal", "bipas.png", 0xFF68BBA5,
             new String[][] {
                 {"I love Vibe!", "Thank you! That means a lot. I'm happy you're enjoying Vibe.", "Much appreciated! Messages like this make building Vibe even more fun."},
                 {"Vibe is my favorite client.", "Thank you for the support! I'm glad Vibe has earned a place in your setup.", "That makes my day. Thanks for choosing Vibe!"},
@@ -55,7 +55,7 @@ public enum PhoneContact {
                 "Thanks for calling! I missed it while working on Vibe. Your support means a lot.",
                 "Hey, sorry I missed your call. Thanks for all the love for Vibe!"
             }),
-    VOGEL("vogel", "Vogel", "+91 85197 39635", "Augustus keys · India", "vogel.png", 0xFFC18B63,
+    VOGEL("vogel", "Vogel", "+91 85197 39635", "Augustus keys, India", "vogel.png", 0xFFC18B63,
             new String[][] {{"I want augustus key"}}, new String[] {
                 "Missed your call. If this is about an Augustus key, the conversation might be very short.",
                 "Can't talk right now. The key requests are already filling the screen."

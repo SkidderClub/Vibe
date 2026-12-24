@@ -126,8 +126,8 @@ public enum ErrorCode {
     /** One sentence on how to fix it, in the interface language. */
     public String hint() { return I18n.t(hint); }
     public String helpUrl() { return HELP_URL + "#vl-" + number; }
-    /** "VL-101 · No internet connection". */
-    public String heading() { return id() + " · " + title(); }
+    /** "VL-101: No internet connection". */
+    public String heading() { return id() + ": " + title(); }
 
     public static ErrorCode byNumber(int number) {
         for (ErrorCode code : values()) if (code.number == number) return code;

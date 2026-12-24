@@ -122,12 +122,14 @@ public final class BuilderModule {
 
     public void newDesign() { edit(Map.of(), "Untitled"); file = null; }
 
-    public void load(String path) throws IOException {
+    /** Returns how many entity and block-entity records the schematic had, which are not loaded. */
+    public int load(String path) throws IOException {
         Path target = resolve(path);
         var loaded = BuilderSchematic.load(target);
         edit(loaded.blocks(), loaded.name());
         file = target;
-        if (loaded.auxiliaryEntries() > 0) status += " · " + loaded.auxiliaryEntries() + " entity/block-entity records omitted";
+        if (loaded.auxiliaryEntries() > 0) status += ", " + loaded.auxiliaryEntries() + " entity/block-entity records omitted";
+        return loaded.auxiliaryEntries();
     }
 
     public void save(String path) throws IOException {

@@ -20,7 +20,7 @@ import net.minecraft.network.chat.Component;
 /** The Legacy layout manager. All edits stay in the draft until Apply. */
 public final class DefenseScreen extends Screen {
     private static final Material[] MATERIALS = Material.values();
-    private static final String HINT = "Right click place · Left click remove · Drag rotate";
+    private static final String HINT = "Right click to place, left click to remove, drag to rotate";
     private final Screen parent;
     private final BedModules module;
     private Map<BlockPos, Material> draft;

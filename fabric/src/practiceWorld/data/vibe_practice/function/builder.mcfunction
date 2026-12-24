@@ -16,4 +16,4 @@ item replace block 31 65 -18 container.3 with minecraft:diamond_pickaxe
 item replace block 31 65 -18 container.4 with minecraft:iron_axe
 item replace block 31 65 -18 container.5 with minecraft:iron_shovel
 fill 20 65 -43 42 65 -43 minecraft:copper_grate
-execute unless entity @e[type=minecraft:text_display,tag=vibe_builder_hint] run summon minecraft:text_display 31 67 -20 {Tags:["vibe_builder_hint"],billboard:"center",text:{text:"practice-pavilion.litematic\n.build pos 31 65 -31  ·  Materials in the barrel",color:"aqua"},shadow:1b}
+execute unless entity @e[type=minecraft:text_display,tag=vibe_builder_hint] run summon minecraft:text_display 31 67 -20 {Tags:["vibe_builder_hint"],billboard:"center",text:{text:"practice-pavilion.litematic\n.build pos 31 65 -31\nMaterials in the barrel",color:"aqua"},shadow:1b}

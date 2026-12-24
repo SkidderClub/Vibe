@@ -5,7 +5,7 @@ explains what happened, what usually causes it and how to fix it step by step.
 
 You find the code in four places:
 
-- **Toast at the bottom right:** The title starts with the code, e.g. `VL-101 · No internet connection`.
+- **Toast at the bottom right:** The title starts with the code, e.g. `VL-101: No internet connection`.
   Below it are the cause and a short hint on how to fix it. **How to fix** opens the matching section of
   this page.
 - **Play bar:** After a failed start, it shows the code with a hint. Hover over it to see the exact

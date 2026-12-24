@@ -397,7 +397,7 @@ public final class FabricModels implements AutoCloseable {
             var mesh = ModelLoader.load(path.toFile(), new ModelLoadOptions(limits.texture, 3_000_000, 768L << 20));
             if (mesh.triangleCount() == 0 || mesh.materials.size() > 48) return new Result(null, "Model has no geometry or too many materials");
             var model = sword ? SwordFitter.prepare(mesh, limits.triangles) : PlayerFitter.prepare(mesh, limits.triangles, limits.yaw, limits.fix);
-            return new Result(model, file + " · " + model.lods[0].triangles + " triangles");
+            return new Result(model, file + ", " + model.lods[0].triangles + " triangles");
         } catch (IOException | RuntimeException error) {
             VibeFabric.LOGGER.warn("Could not read the selected Vibe custom model", error);
             return new Result(null, "Could not load " + file);

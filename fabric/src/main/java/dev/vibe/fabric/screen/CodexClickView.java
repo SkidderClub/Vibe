@@ -345,7 +345,7 @@ final class CodexClickView {
             var options = visibleOptions();
             if (options.isEmpty()) return "No configurable settings.";
             return "Here are the current settings.\n" + String.join("\n", options.stream()
-                    .map(option -> option.label() + " · " + preview(option.multi() ? option.value() : option.display())).toList());
+                    .map(option -> option.label() + ": " + preview(option.multi() ? option.value() : option.display())).toList());
         }
         if (Set.of("enable", "disable", "toggle", "on", "off").contains(lower)) {
             if (selected.enabled() == null) return selected.alwaysEnabled() ? "This module is always enabled." : "This module has no on/off switch.";

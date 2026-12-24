@@ -78,7 +78,7 @@ final class ExtensionsPage extends JPanel {
                     : extension.enabled ? "Enabled" : "Disabled";
             text.add(new Label(I18n.t(status), Style.smallBold(), extension.enabled ? Label.Tone.TEXT : Label.Tone.MUTED));
             if (extension.installed != null) {
-                text.add(new Label(extension.installed.fileName + "  ·  " + Text.bytes(extension.installed.size), Style.small(), Label.Tone.FAINT));
+                text.add(new Label(extension.installed.fileName + ", " + Text.bytes(extension.installed.size), Style.small(), Label.Tone.FAINT));
                 if (!extension.installed.requiredVibeVersion.isEmpty()) text.add(new Label(
                         I18n.t("Requires Vibe {0}", extension.installed.requiredVibeVersion), Style.small(), Label.Tone.FAINT));
             }

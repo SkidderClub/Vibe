@@ -117,7 +117,7 @@ final class ModsPage extends JPanel {
                 Icons.DOWNLOAD.paint(g, w / 2.0 - 15, 24, 30, Style.mix(Style.muted(), Style.accent(), 0.4 + 0.6 * t));
                 String title = dragActive ? I18n.t("Release to add the mods") : I18n.t("Drop mods here or click to browse");
                 Style.textCentered(g, title, w / 2.0, 62, 22, Style.bodyBold(), Style.text());
-                Style.textCentered(g, I18n.t("Forge 1.8.9 .jar files · duplicates, OptiFine and Fabric mods are skipped"), w / 2.0, 86, 18, Style.small(), Style.muted());
+                Style.textCentered(g, I18n.t("Forge 1.8.9 .jar files. Duplicates, OptiFine and Fabric mods are skipped"), w / 2.0, 86, 18, Style.small(), Style.muted());
             } finally {
                 g.dispose();
             }
@@ -142,7 +142,7 @@ final class ModsPage extends JPanel {
                 titleRow.add(warning);
             }
             text.add(titleRow);
-            String detail = mod.fileName + "  ·  " + Text.bytes(mod.size) + (mod.authors.isEmpty() ? "" : "  ·  " + mod.authors);
+            String detail = mod.fileName + ", " + Text.bytes(mod.size) + (mod.authors.isEmpty() ? "" : ", " + mod.authors);
             text.add(new Label(detail, Style.small(), Label.Tone.MUTED));
             if (!mod.description.isEmpty()) text.add(new Label(mod.description, Style.small(), Label.Tone.FAINT));
             add(text, Stack.FILL);

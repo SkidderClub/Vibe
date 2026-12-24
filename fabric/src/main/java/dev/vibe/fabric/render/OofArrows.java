@@ -89,7 +89,7 @@ final class OofArrows {
             } else g.item(new ItemStack(a.projectile), Math.round(point[0])-8, Math.round(point[1])-8);
             boolean name = a.projectile == null ? s.names.isEnabled() : s.projectileNames.isEnabled();
             boolean meters = a.projectile == null ? s.distances.isEnabled() : s.projectileDistances.isEnabled();
-            String text = (name ? a.name : "") + (meters ? (name ? " · " : "") + Math.round(a.distance) + "m" : "");
+            String text = (name ? a.name : "") + (meters ? (name ? " " : "") + Math.round(a.distance) + "m" : "");
             if (!text.isEmpty()) g.text(client.font, text, Math.max(2, Math.min(w-client.font.width(text)-2,
                     Math.round(point[0]-client.font.width(text)*.5f))), Math.max(2, Math.min(h-10, Math.round(point[1]+size+4))), c, true);
         }

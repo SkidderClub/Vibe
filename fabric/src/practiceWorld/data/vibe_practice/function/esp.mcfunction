@@ -24,4 +24,4 @@ item replace entity @e[type=minecraft:armor_stand,tag=vibe_esp_sample,limit=1] a
 summon minecraft:villager 37.5 67 37.5 {Tags:["vibe_esp_sample"],NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,CustomName:{text:"Elevated target"},CustomNameVisible:1b}
 summon minecraft:cow 27.5 65 25.5 {Tags:["vibe_esp_sample"],NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,CustomName:{text:"Visible target"},CustomNameVisible:1b}
 summon minecraft:item 38.5 65 25.5 {Tags:["vibe_esp_sample"],Age:-32768s,PickupDelay:32767s,Invulnerable:1b,Item:{id:"minecraft:diamond",count:1}}
-execute unless entity @e[type=minecraft:text_display,tag=vibe_esp_hint] run summon minecraft:text_display 32 67 20 {Tags:["vibe_esp_hint"],billboard:"center",text:{text:"Opaque & glass walls  ·  Exposed & hidden ores  ·  Containers",color:"light_purple"},shadow:1b}
+execute unless entity @e[type=minecraft:text_display,tag=vibe_esp_hint] run summon minecraft:text_display 32 67 20 {Tags:["vibe_esp_hint"],billboard:"center",text:{text:"Opaque & glass walls, exposed & hidden ores, containers",color:"light_purple"},shadow:1b}

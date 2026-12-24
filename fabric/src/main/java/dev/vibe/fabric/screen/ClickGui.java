@@ -195,7 +195,7 @@ public final class ClickGui extends Screen {
         else if (module.enabled() != null) control(ENABLE, displayEnabled(module) ? "Enabled" : "Disabled", "", cx + cw - toggleW, body, toggleW, titleH,
                 displayEnabled(module), displayEnabled(module), "", () -> toggle(module)).motionKey = module;
         String description = module == modules.autoFish.module && displayEnabled(module)
-                ? module.description() + " · " + modules.autoFish.status() : module.description();
+                ? module.description() + ". " + modules.autoFish.status() : module.description();
         label(SMALL, description, cx, body + titleH + 2, cw, 13, design.muted);
         int bindY = compact ? body + titleH + 17 : body + 61;
         if (module.enabled() != null) {

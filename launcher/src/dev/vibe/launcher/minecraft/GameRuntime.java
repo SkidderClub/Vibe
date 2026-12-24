@@ -190,7 +190,7 @@ public final class GameRuntime {
         for (Library library : libraries) {
             index++;
             Path target = root().resolve("libraries").resolve(library.path);
-            progress.update(I18n.t("Downloading Minecraft libraries"), index + " / " + libraries.size() + "  ·  " + library.fileName,
+            progress.update(I18n.t("Downloading Minecraft libraries"), index + " / " + libraries.size() + ": " + library.fileName,
                     (double) index / Math.max(1, libraries.size()));
             downloadLibrary(library, target);
             files.add(target);

@@ -340,7 +340,7 @@ public final class FabricPhoneRenderer {
             PhonePhotoLibrary.Photo photo = photos.get(Math.min(phone.photoSelection(), photos.size() - 1));
             drawPhoto(phone, photo, 21, 112, 190, 210, false);
             centered(TEXT, new SimpleDateFormat("d MMM yyyy  HH:mm").format(new Date(photo.taken)), 116, 339, WHITE);
-            centered(SMALL, "PNG image · " + Math.max(1, photo.bytes / 1024) + " KB", 116, 358, MUTED);
+            centered(SMALL, "PNG image, " + Math.max(1, photo.bytes / 1024) + " KB", 116, 358, MUTED);
             centered(SMALL, (phone.photoSelection() + 1) + " of " + photos.size(), 116, 382, BLUE);
         } else {
             int first = Math.max(0, (phone.photoSelection() / 2 - 2) * 2);
@@ -516,7 +516,7 @@ public final class FabricPhoneRenderer {
         rect(x - 2, cap, 31, 10, 0xFF3C7944); rect(x, cap + 2, 27, 6, 0xFF82C969);
     }
     private void contacts(PhoneModule phone) {
-        heading("Contacts", "7 contacts · Fictional chats");
+        heading("Contacts", "7 fictional contacts");
         contactRows(phone, false, 38);
         keyHints(116, 379, 194, MUTED, phone.shortKey(Action.UP), "", phone.shortKey(Action.DOWN), "Browse",
                 phone.shortKey(Action.LEFT), "", phone.shortKey(Action.RIGHT), "Action");
@@ -581,7 +581,7 @@ public final class FabricPhoneRenderer {
             keyHints(116, 393, 194, MUTED, phone.shortKey(Action.HOME), "Home");
             return;
         }
-        heading("Telephone", phone.hasCallEnded() ? "Call ended · Choose a contact" : "Choose a contact to call");
+        heading("Telephone", phone.hasCallEnded() ? "Call ended. Choose a contact" : "Choose a contact to call");
         contactRows(phone, false, 40);
         keyHints(116, 407, 194, MUTED, phone.shortKey(Action.UP), "", phone.shortKey(Action.DOWN), "Browse",
                 phone.shortKey(Action.SELECT), "Call");
@@ -589,7 +589,7 @@ public final class FabricPhoneRenderer {
     private void messages(PhoneModule phone) {
         if (!phone.isMessageOpen()) {
             int unread = phone.unreadMessages();
-            heading("Messages", unread == 0 ? "7 conversations" : unread + " unread · 7 conversations");
+            heading("Messages", unread == 0 ? "7 conversations" : unread + " unread, 7 conversations");
             contactRows(phone, true, 40);
             keyHints(116, 407, 194, BLUE, phone.shortKey(Action.UP), "", phone.shortKey(Action.DOWN), "Browse",
                     phone.shortKey(Action.SELECT), "Open chat");
@@ -597,7 +597,7 @@ public final class FabricPhoneRenderer {
         }
         PhoneContact contact = phone.selectedContact();
         PhoneConversation chat = phone.conversation();
-        heading(contact.name, contact == PhoneContact.TRUMP ? "Fictional parody · 911" : contact.number);
+        heading(contact.name, contact == PhoneContact.TRUMP ? "Fictional parody, 911" : contact.number);
         avatar(contact, 178, 59, 28);
         List<PhoneConversation.Message> messages = phone.conversation().messages();
         boolean typing = phone.conversation().isTyping() && phone.messageScroll() == 0;

@@ -307,7 +307,7 @@ final class HudSession {
             String name = event.kind.name().toLowerCase(Locale.ROOT);
             name = Character.toUpperCase(name.charAt(0)) + name.substring(1);
             String label = event.description();
-            if (!label.startsWith(name)) label = name + " · " + label;
+            if (!label.startsWith(name)) label = name + ": " + label;
             graphics.text(client.font, client.font.plainSubstrByWidth(label, w - 14), 7, 12 + i * 24,
                     HudPrimitives.alpha(history.text.getArgb(), a), history.shadow.isEnabled());
         }

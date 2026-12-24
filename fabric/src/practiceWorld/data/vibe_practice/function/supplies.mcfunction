@@ -51,4 +51,4 @@ setblock 5 67 39 minecraft:budding_amethyst
 setblock 6 67 39 minecraft:budding_amethyst
 setblock 5 67 38 minecraft:amethyst_cluster[facing=north]
 setblock 6 67 38 minecraft:amethyst_cluster[facing=north]
-execute unless entity @e[type=minecraft:text_display,tag=vibe_supply_hint] run summon minecraft:text_display 0.5 67 19 {Tags:["vibe_supply_hint"],billboard:"center",text:{text:"Loot & crafting  ·  Mixed blocks  ·  Amethyst growth samples",color:"gold"},shadow:1b}
+execute unless entity @e[type=minecraft:text_display,tag=vibe_supply_hint] run summon minecraft:text_display 0.5 67 19 {Tags:["vibe_supply_hint"],billboard:"center",text:{text:"Loot & crafting, mixed blocks, amethyst growth samples",color:"gold"},shadow:1b}

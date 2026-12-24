@@ -260,8 +260,8 @@ public final class I18n {
                 "Zieh .jar-Dateien auf den Launcher oder nutze „Mods hinzufügen“. Vibe und OptiFine musst du nicht hinzufügen.");
         de("Release to add the mods", "Loslassen, um die Mods hinzuzufügen");
         de("Drop mods here or click to browse", "Mods hierher ziehen oder klicken zum Auswählen");
-        de("Forge 1.8.9 .jar files \u00b7 duplicates, OptiFine and Fabric mods are skipped",
-                "Forge-1.8.9-.jar-Dateien \u00b7 Duplikate, OptiFine und Fabric-Mods werden übersprungen");
+        de("Forge 1.8.9 .jar files. Duplicates, OptiFine and Fabric mods are skipped",
+                "Forge-1.8.9-.jar-Dateien. Duplikate, OptiFine und Fabric-Mods werden übersprungen");
         de("for Minecraft {0}", "für Minecraft {0}");
         de("This mod says it was made for another Minecraft version and may not load.",
                 "Dieser Mod ist laut eigener Angabe für eine andere Minecraft-Version und lädt eventuell nicht.");

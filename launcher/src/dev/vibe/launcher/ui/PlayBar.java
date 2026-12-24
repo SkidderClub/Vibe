@@ -310,7 +310,7 @@ final class PlayBar extends Stack.Panel {
             if (installed != null && installed.installedAt > 0) parts.add(I18n.t("installed {0}", I18n.ago(installed.installedAt)));
             if (controller.updateAvailable()) parts.add(controller.settings().followsLatestVibeVersion(controller.mode().isFabric264())
                     ? I18n.t("update installs on launch") : I18n.t("update available"));
-            return String.join("  ·  ", parts);
+            return String.join(", ", parts);
         }
 
         private void paintBar(Graphics2D g, double x, double y, double w, double h, double fraction) {

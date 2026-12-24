@@ -49,7 +49,7 @@ fill 14 64 -13 46 64 -11 minecraft:cyan_terracotta
 fill -46 64 11 -14 64 13 minecraft:yellow_terracotta
 fill 14 64 11 46 64 13 minecraft:purple_terracotta
 summon minecraft:text_display 0.5 68 -3 {billboard:"center",text:{text:"VIBE PRACTICE WORLD",color:"aqua",bold:true},background:0,shadow:1b,transformation:{translation:[0f,0f,0f],left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],scale:[2f,2f,2f]}}
-summon minecraft:text_display 0.5 67 3 {billboard:"center",text:{text:"/trigger vibe_lab  ·  Station controls",color:"white"},background:0,shadow:1b}
+summon minecraft:text_display 0.5 67 3 {billboard:"center",text:{text:"/trigger vibe_lab for station controls",color:"white"},background:0,shadow:1b}
 summon minecraft:text_display -31 67 -12 {billboard:"center",text:{text:"COMBAT ARENA",color:"red",bold:true},background:0,shadow:1b}
 summon minecraft:text_display 31 67 -12 {billboard:"center",text:{text:"BUILDER YARD",color:"aqua",bold:true},background:0,shadow:1b}
 summon minecraft:text_display -31 67 12 {billboard:"center",text:{text:"BED DEFENSE",color:"gold",bold:true},background:0,shadow:1b}

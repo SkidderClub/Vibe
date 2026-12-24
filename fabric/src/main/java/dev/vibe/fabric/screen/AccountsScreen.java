@@ -586,9 +586,9 @@ public final class AccountsScreen extends Screen {
         if (!account.isToken()) return account.isMicrosoft() ? "Microsoft" : "Offline profile";
         long expiry = account.getTokenExpiry();
         String detail = expiry == 0 ? "expiry unknown" : expiry <= now ? "expired" : remainingTime(expiry, now) + " left";
-        String full = "Access token · " + detail;
+        String full = "Access token: " + detail;
         if (LegacyMenuFont.SMALL.width(full) <= width) return full;
-        return LegacyMenuFont.SMALL.fit("Token · " + detail, width);
+        return LegacyMenuFont.SMALL.fit("Token: " + detail, width);
     }
 
     private static String remainingTime(long expiry, long now) {

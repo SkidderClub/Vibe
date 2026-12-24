@@ -82,7 +82,7 @@ public final class DiscordPresence {
         INSTANCE.lastGameCheck = now;
         String details = describeGame.get();
         int[] modules = countModules.get();
-        String nextState = modules[0] + "/" + modules[1] + " modules enabled · skidderclub.xyz";
+        String nextState = modules[0] + "/" + modules[1] + " modules enabled, skidderclub.xyz";
         if (previous == null || previous.showServer != showServer || !previous.details.equals(details)
                 || !previous.state.equals(nextState)) {
             INSTANCE.updateActivity(new Activity(details, nextState, showServer));

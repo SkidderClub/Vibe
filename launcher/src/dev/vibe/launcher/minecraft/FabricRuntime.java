@@ -183,7 +183,7 @@ public final class FabricRuntime {
         for (Library library : libraries) {
             index++;
             Path target = FileUtil.resolveInside(root().resolve("libraries"), library.path);
-            progress.update(I18n.t("Downloading Minecraft 26.4 libraries"), index + " / " + libraries.size() + "  ·  " + library.fileName,
+            progress.update(I18n.t("Downloading Minecraft 26.4 libraries"), index + " / " + libraries.size() + ": " + library.fileName,
                     (double) index / Math.max(1, libraries.size()));
             downloadLibrary(library, target);
             files.add(target);

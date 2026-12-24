@@ -68,7 +68,7 @@ final class AccountsPage extends JPanel {
             Card error = Card.column(6, 18);
             error.outline(() -> Style.alpha(Style.danger(), 90));
             ErrorCode code = controller.accountsCode() == null ? ErrorCode.ACCOUNT_VAULT : controller.accountsCode();
-            error.add(new Label(code.id() + " \u00b7 " + I18n.t("The account vault could not be read"), Style.bodyBold(), Label.Tone.DANGER));
+            error.add(new Label(code.id() + ": " + I18n.t("The account vault could not be read"), Style.bodyBold(), Label.Tone.DANGER));
             error.add(Label.small(controller.accountsError() + " " + code.hint()));
             Stack.Panel actions = Stack.row(8);
             actions.add(new FlatButton(I18n.t("How to fix"), Icons.EXTERNAL, FlatButton.Kind.SECONDARY, () -> controller.openHelp(code)));
@@ -82,7 +82,7 @@ final class AccountsPage extends JPanel {
         }
         for (AccountVault.Account account : controller.accounts()) {
             String subtitle = (account.microsoft ? I18n.t("Microsoft account") : I18n.t("Offline account"))
-                    + (account.autoLogin ? "  ·  " + I18n.t("Auto Login") : "");
+                    + (account.autoLogin ? ", " + I18n.t("Auto Login") : "");
             list.add(new Row(account, account.name, subtitle, selected != null && selected.uuid.equals(account.uuid)));
             controller.skins().load(account.uuid, account.name, account.microsoft, skin -> list.repaint());
         }

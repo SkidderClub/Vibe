@@ -567,7 +567,7 @@ public abstract class ToolScreen extends Screen {
                     ? (defaultsTab ? "Choose a built-in HUD layout"
                         : hudTab ? (profiles.isEmpty() ? "No HUD profiles saved" : "Loads HUD settings into the current session")
                         : onlineTab ? (fetchingOnline ? "Fetching online configs..." : "Active: " + VibeFabric.activeProfile())
-                        : (profiles.isEmpty() ? "No saved profiles · Active: " + VibeFabric.activeProfile() : "Active: " + VibeFabric.activeProfile()))
+                        : (profiles.isEmpty() ? "No saved profiles. Active: " + VibeFabric.activeProfile() : "Active: " + VibeFabric.activeProfile()))
                     : status;
             graphics.text(font, Glass.fit(font, footer, w - 24), x + 12, y + h - 20, Glass.MUTED, false);
         }

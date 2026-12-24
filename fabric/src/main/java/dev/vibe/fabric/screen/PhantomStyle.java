@@ -146,7 +146,7 @@ final class PhantomStyle extends PanelStyle {
             int room = w - px(24);
             String detail = option == VibeFabric.MODULES.theme ? "Theme" : label;
             String selection = option.display();
-            if (small.width(detail + " · " + selection) <= room) detail += " · " + selection;
+            if (small.width(detail + ": " + selection) <= room) detail += ": " + selection;
             else if (!option.multi()) detail = selection;
             center(g, small, small.fit(detail, room), x, y, w, h, light ? quiet : ink, false);
             arrow(g, x + w - 9 * scale, cy, !expanded, color);

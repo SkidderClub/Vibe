@@ -125,8 +125,8 @@ final class VersionsPage extends JPanel {
             }
             if (version.prerelease) title.add(new Label(I18n.t("pre-release"), Style.small(), Label.Tone.WARNING));
             text.add(title);
-            String meta = version.asset + "  ·  " + Text.bytes(version.size)
-                    + (version.published > 0 ? "  ·  " + I18n.t("published {0}", I18n.ago(version.published)) : "");
+            String meta = version.asset + ", " + Text.bytes(version.size)
+                    + (version.published > 0 ? ", " + I18n.t("published {0}", I18n.ago(version.published)) : "");
             text.add(new Label(meta, Style.small(), Label.Tone.MUTED));
             add(text, Stack.FILL);
 
@@ -167,9 +167,9 @@ final class VersionsPage extends JPanel {
             if (active) title.add(new Label(I18n.t("ACTIVE"), Style.smallBold(), Label.Tone.ACCENT));
             text.add(title);
             String meta = release.tag
-                    + (release.published > 0 ? "  ·  " + I18n.ago(release.published) : "")
-                    + (asset.size > 0 ? "  ·  " + Text.bytes(asset.size) : "")
-                    + "  ·  " + asset.name;
+                    + (release.published > 0 ? ", " + I18n.ago(release.published) : "")
+                    + (asset.size > 0 ? ", " + Text.bytes(asset.size) : "")
+                    + ", " + asset.name;
             text.add(new Label(meta, Style.small(), Label.Tone.MUTED));
             add(text, Stack.FILL);
 
