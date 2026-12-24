@@ -7,7 +7,6 @@ import dev.vibe.fabric.module.BedDefenseLayout.Material;
 import dev.vibe.fabric.module.BlockPalette;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -85,20 +84,6 @@ public final class BedDefensePreview {
             return best == null ? null : new Pick(best.getBlockPos(), best.getDirection());
         }
 
-        public Pick pickBuild(double mouseX, double mouseY, java.util.Set<BlockPos> blocks, int radius) {
-            double across = (mouseX - x) / zoom, down = (mouseY - y) / zoom;
-            double along = down * sinPitch;
-            Vec3 plane = new Vec3(across * cosYaw + along * sinYaw + .5,
-                    -down * cosPitch, -across * sinYaw + along * cosYaw + 1);
-            Vec3 start = plane.add(direction.scale(64)), end = plane.subtract(direction.scale(64));
-            var floor = AABB.clip(List.of(new AABB(-radius, -1, -radius, radius + 1, 0, radius + 1)),
-                    start, end, BlockPos.ZERO);
-            BlockHitResult best = floor == null ? null : new BlockHitResult(floor.getLocation(), floor.getDirection(),
-                    BlockPos.containing(floor.getLocation().x, -.5, floor.getLocation().z), false);
-            for (BlockPos pos : blocks) best = closer(start, end, best, pos, 1);
-            return best == null ? null : new Pick(best.getBlockPos(), best.getDirection());
-        }
-
         private static BlockHitResult closer(Vec3 start, Vec3 end, BlockHitResult best, BlockPos pos, double height) {
             var hit = AABB.clip(List.of(new AABB(0, 0, 0, 1, height, 1)), start, end, pos);
             return hit != null && (best == null || start.distanceToSqr(hit.getLocation()) < start.distanceToSqr(best.getLocation()))
@@ -152,58 +137,16 @@ public final class BedDefensePreview {
             draw(graphics, view, atlas, new Face(bounds(BlockPos.ZERO, 1), side, material.texture, 0xff000000 | material.tint, 0, 1, false));
     }
 
-    /** Schematic blocks around the origin. Ghost blocks preview the next placement. */
-    public static void build(GuiGraphicsExtractor graphics, View view, int x, int y, int width, int height,
-                             Map<BlockPos, BlockState> blocks, int radius, Map<BlockPos, BlockState> ghost) {
-        var faces = new ArrayList<Face>();
-        for (int bx = -radius; bx <= radius; bx++) for (int bz = -radius; bz <= radius; bz++) {
-            BlockPos pos = new BlockPos(bx, -1, bz);
-            if (!blocks.containsKey(pos)) collect(faces, view, bounds(pos, 1), "",
-                    (bx + bz & 1) == 0 ? 0xff5d6973 : 0xff68737c, side -> side == Direction.UP);
-        }
-        var tops = new HashMap<BlockState, Look>();
-        var sides = new HashMap<BlockState, Look>();
-        blocks.forEach((pos, state) -> buildFaces(faces, view, pos, state, 255, tops, sides, blocks));
-        ghost.forEach((pos, state) -> buildFaces(faces, view, pos, state, 150, tops, sides, ghost));
-        faces.sort(Comparator.comparingDouble(face -> view.depth(face.bounds().getCenter())));
-        graphics.enableScissor(x, y, x + width, y + height);
-        try {
-            var atlas = blockAtlas();
-            for (var face : faces) paint(graphics, view, atlas, face);
-        } finally { graphics.disableScissor(); }
-    }
-
-    private static void buildFaces(List<Face> faces, View view, BlockPos pos, BlockState state, int alpha,
-                                   Map<BlockState, Look> tops, Map<BlockState, Look> sides, Map<BlockPos, BlockState> blocks) {
-        for (var side : Direction.values()) {
-            if (!view.visible(side) || blocks.containsKey(pos.relative(side))) continue;
-            Look look = side.getAxis() == Direction.Axis.Y ? tops.computeIfAbsent(state, key -> look(key, "_top"))
-                    : sides.computeIfAbsent(state, key -> look(key, "_side"));
-            faces.add(new Face(bounds(pos, 1), side, look.texture(), look.color() & 0xffffff | alpha << 24, 0, 1, false));
-        }
-    }
-
     /** A small isometric cube, for when item models are not available. */
     public static void cube(GuiGraphicsExtractor graphics, BlockState state, int x, int y) {
         var faces = new ArrayList<Face>();
         var view = new View(x + 10.7, y + 14.6, 9.5, -.60, .54);
-        buildFaces(faces, view, BlockPos.ZERO, state, 255, new HashMap<>(), new HashMap<>(), Map.of());
+        for (var side : Direction.values()) if (view.visible(side)) {
+            Look look = look(state, side == Direction.UP ? "_top" : "_side");
+            faces.add(new Face(bounds(BlockPos.ZERO, 1), side, look.texture(), look.color(), 0, 1, false));
+        }
         var atlas = blockAtlas();
         for (var face : faces) paint(graphics, view, atlas, face);
-    }
-
-    /** The block seen from above, filling a square. */
-    public static void tile(GuiGraphicsExtractor graphics, BlockState state, int x, int y, int size, int alpha) {
-        Look look = look(state, "_top");
-        if (look.texture().isEmpty() || !state.canOcclude())
-            graphics.fill(x, y, x + size, y + size, natural(state) | (look.texture().isEmpty() ? alpha : alpha * 2 / 5) << 24);
-        if (look.texture().isEmpty()) return;
-        var atlas = blockAtlas();
-        var sprite = atlas.getSprite(Identifier.withDefaultNamespace("block/" + look.texture()));
-        var texture = atlas.getTexture();
-        ((GuiBlitAccess)graphics).vibe$blit(GuiPipeline.TEXTURED, texture.textureView(), texture.sampler(),
-                x, y, x + size, y + size, sprite.getU0(), sprite.getU1(), sprite.getV0(), sprite.getV1(),
-                look.color() & 0xffffff | alpha << 24);
     }
 
     /** Finds a face texture by name, then falls back to the model's particle texture and the map color. */

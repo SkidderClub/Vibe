@@ -105,7 +105,8 @@ public final class BuilderModule {
         this.name = name.isBlank() ? "Untitled" : name;
         var entries = new java.util.LinkedHashMap<BlockPos, BlockState>();
         blocks.forEach((p, state) -> { if (!state.isAir()) entries.put(p.immutable(), state); });
-        design = Map.copyOf(entries);
+        // Map.copyOf probes linearly, and neighboring positions hash so alike that large builds froze the game.
+        design = java.util.Collections.unmodifiableMap(entries);
         cells = design.entrySet().stream().sorted(Comparator.comparingInt((Map.Entry<BlockPos, BlockState> e) -> e.getKey().getY())
                 .thenComparingInt(e -> e.getKey().getX()).thenComparingInt(e -> e.getKey().getZ())).toList();
         var index = new java.util.HashMap<BlockPos, List<Map.Entry<BlockPos, BlockState>>>();

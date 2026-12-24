@@ -30,7 +30,7 @@ public final class BuilderSchematic {
 
     public record Design(Map<BlockPos, BlockState> blocks, String name, int auxiliaryEntries) {
         public Design {
-            blocks = Map.copyOf(blocks);
+            blocks = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(blocks));
         }
     }
 

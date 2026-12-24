@@ -47,9 +47,11 @@ public final class BuilderSmoke {
         context.waitTicks(4);
         context.runOnClient(c -> {
             var screen = (BuildManagerScreen)c.gui.screen();
-            var cell = screen.cellCenter(-1, 1);
-            screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(cell.x, cell.y,
-                    new net.minecraft.client.input.MouseButtonInfo(3, 0)), false);
+            var cell = screen.screenPosition(new net.minecraft.world.phys.Vec3(-.5, 0, 1.5));
+            var click = new net.minecraft.client.input.MouseButtonEvent(cell.x, cell.y,
+                    new net.minecraft.client.input.MouseButtonInfo(3, 0));
+            screen.mouseClicked(click, false);
+            screen.mouseReleased(click);
             var button = screen.children().stream().filter(net.minecraft.client.gui.components.AbstractButton.class::isInstance)
                     .map(net.minecraft.client.gui.components.AbstractButton.class::cast)
                     .filter(b -> b.getMessage().getString().equals("Apply")).findFirst().orElseThrow();
@@ -57,6 +59,14 @@ public final class BuilderSmoke {
                     button.getY() + button.getHeight() / 2d, new net.minecraft.client.input.MouseButtonInfo(1, 0)), false);
             if (builder.design().get(new BlockPos(-1, 0, 1)) != Blocks.STONE.defaultBlockState())
                 throw new AssertionError("The Build Manager did not add and apply a block");
+            var top = screen.screenPosition(new net.minecraft.world.phys.Vec3(-.5, 1, 1.5));
+            var remove = new net.minecraft.client.input.MouseButtonEvent(top.x, top.y,
+                    new net.minecraft.client.input.MouseButtonInfo(1, 0));
+            screen.mouseClicked(remove, false);
+            screen.mouseReleased(remove);
+            button.onPress(null);
+            if (builder.design().containsKey(new BlockPos(-1, 0, 1)) || builder.design().size() != 30)
+                throw new AssertionError("The Build Manager did not remove the clicked block");
         });
         context.takeScreenshot("builder-manager");
         context.runOnClient(c -> c.gui.screen().resize(320, 240));

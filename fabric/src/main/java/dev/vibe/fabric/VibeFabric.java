@@ -111,6 +111,7 @@ public final class VibeFabric implements ClientModInitializer {
     }
 
     @Override public void onInitializeClient() {
+        dev.vibe.fabric.render.BuildPreview.register();
         MODULES.movement.fly.rewound.registerPayloads();
         dev.vibe.fabric.miniblox.FabricMiniblox.registerPayload();
         MODULES.waifu.load(FabricLoader.getInstance().getGameDir());

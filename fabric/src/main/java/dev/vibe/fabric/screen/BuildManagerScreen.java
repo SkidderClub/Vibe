@@ -4,6 +4,7 @@ import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.BuilderModule;
 import dev.vibe.fabric.module.BuilderSchematic;
 import dev.vibe.fabric.render.BedDefensePreview;
+import dev.vibe.fabric.render.BuildPreview;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,8 +22,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
-/** Block picker, layer editor and orbit preview for arbitrary schematic blocks. */
+/** Block picker and 3D editor for arbitrary schematic blocks. */
 public final class BuildManagerScreen extends Screen {
     private static final int GAP = 8, ROW = 18, SLOT = 18, ERROR = 0xffff848b;
     private static final String HINT = "Right click adds · Left click removes";
@@ -37,16 +40,22 @@ public final class BuildManagerScreen extends Screen {
     private String path, search = "", status, summary = "";
     private boolean failed, changed;
     private BlockState brush = Blocks.STONE.defaultBlockState();
-    private int centerX, layer, centerZ;
     private int x, y, w, h, bodyY, bodyH, footerY;
     private int paletteX, paletteW, listY, listH, columns, rows, firstRow;
-    private int gridX, gridY, gridW, wellX, cell, count, previewX, previewW, wellY, wellH;
-    private double yaw = -.57, pitch = .68, zoom = 1;
-    private EditBox pathBox, searchBox, px, py, pz, cx, cy, cz;
+    private int previewX, previewW, wellY, wellH;
+    /** Blocks above the layer are hidden while slicing, and the floor moves up to it. */
+    private int layer;
+    private boolean slicing, syncing;
+    private BlockPos min = BlockPos.ZERO, max = BlockPos.ZERO;
+    private Vec3 focus = Vec3.ZERO, meshFocus = Vec3.ZERO;
+    private double yaw = -.57, pitch = .55, zoom;
+    private BuildPreview.Mesh mesh, ghost;
+    private BlockState ghostState;
+    private EditBox pathBox, searchBox, layerBox, px, py, pz;
     private final List<Field> fields = new java.util.ArrayList<>();
-    private Glass.Control start, stop;
-    private boolean orbiting, dragged, scrolling;
-    private Map<BlockPos, BlockState> previewBlocks = Map.of();
+    private Glass.Control start, stop, center;
+    private boolean moving, dragged, scrolling;
+    private double travel;
 
     public BuildManagerScreen(Screen parent, BuilderModule builder) {
         super(Component.literal("Build Manager"));
@@ -59,16 +68,7 @@ public final class BuildManagerScreen extends Screen {
         draft = new LinkedHashMap<>(builder.design());
         path = builder.file() == null ? "My build.litematic" : builder.file().toString();
         status = builder.running() ? builder.status() : HINT;
-        centerDraft();
         summarize();
-    }
-
-    private void centerDraft() {
-        var min = BuilderSchematic.minimum(draft);
-        var max = BuilderSchematic.maximum(draft);
-        centerX = min.getX() + (max.getX() - min.getX()) / 2;
-        centerZ = min.getZ() + (max.getZ() - min.getZ()) / 2;
-        layer = min.getY();
     }
 
     @Override protected void init() {
@@ -85,8 +85,8 @@ public final class BuildManagerScreen extends Screen {
         control(next, fileY, 38, "Load", false, this::load);
         control(next + 41, fileY, 38, "Save", false, this::save);
         control(next + 82, fileY, 37, "New", false, () -> {
-            builder.stop(); draft.clear(); centerDraft(); path = "My build.litematic";
-            pathBox.setValue(path); say("New draft"); resetEditorFields(); touched();
+            builder.stop(); draft.clear(); path = "My build.litematic";
+            pathBox.setValue(path); say("New draft"); touched(); showAll(); fit();
         });
         control(next + 122, fileY, 38, "Files", false, () -> {
             try { java.nio.file.Files.createDirectories(builder.folder()); VibeFabric.openFolder(builder.folder()); }
@@ -98,9 +98,8 @@ public final class BuildManagerScreen extends Screen {
         bodyH = Math.max(60, footerY - 6 - bodyY);
         paletteX = left;
         paletteW = Math.clamp(inner / 4, 72, 178);
-        gridW = (inner - paletteW - 2 * GAP) / 2;
-        wellX = left + paletteW + GAP;
-        previewX = wellX + gridW + GAP;
+        int oldW = previewW, oldH = wellH;
+        previewX = left + paletteW + GAP;
         previewW = right - previewX;
         wellY = bodyY + ROW + 4;
         wellH = bodyH - ROW - 4;
@@ -113,23 +112,18 @@ public final class BuildManagerScreen extends Screen {
         rows = Math.max(1, (listH - 6) / SLOT);
         firstRow = Math.clamp(firstRow, 0, maxRow());
 
-        int numberW = Math.max(16, (gridW - 40) / 3), layerX = wellX + 2 * (numberW + 3);
-        cx = field(wellX, bodyY, numberW, "X", "Grid center X", Integer.toString(centerX), 12);
-        cz = field(wellX + numberW + 3, bodyY, numberW, "Z", "Grid center Z", Integer.toString(centerZ), 12);
-        control(layerX, bodyY, 14, "−", false, () -> cy.setValue(Integer.toString(layer - 1)));
-        cy = field(layerX + 17, bodyY, numberW, "Y", "Layer", Integer.toString(layer), 12);
-        control(layerX + 20 + numberW, bodyY, 14, "+", false, () -> cy.setValue(Integer.toString(layer + 1)));
-        cx.setResponder(value -> centerX = parseOr(value, centerX));
-        cy.setResponder(value -> layer = parseOr(value, layer));
-        cz.setResponder(value -> centerZ = parseOr(value, centerZ));
-        int space = Math.min(gridW, wellH) - 6;
-        count = Math.clamp(space / 11 - 1 | 1, 3, 15);
-        cell = Math.max(4, space / count);
-        gridX = wellX + (gridW - cell * count) / 2;
-        gridY = wellY + (wellH - cell * count) / 2;
-
-        control(previewX, bodyY, (previewW - 4) / 2, "Rotate", false, () -> transform("right"));
-        control(previewX + (previewW + 4) / 2, bodyY, (previewW - 4) / 2, previewW < 120 ? "Mirror" : "Mirror X", false, () -> transform("mirrorx"));
+        boolean narrow = previewW < 250;
+        int numberW = narrow ? 34 : 48, allW = narrow ? 24 : 66;
+        control(previewX, bodyY, 16, "−", false, () -> slice(layer - 1));
+        layerBox = field(previewX + 19, bodyY, numberW, "Y", "Highest visible layer", Integer.toString(layer), 12);
+        layerBox.setResponder(value -> { if (!syncing) slice(parseOr(value, layer)); });
+        control(previewX + 22 + numberW, bodyY, 16, "+", false, () -> slice(layer + 1));
+        control(previewX + 41 + numberW, bodyY, allW, narrow ? "All" : "All layers", false, this::showAll);
+        int transformW = Math.min(62, (previewW - 41 - numberW - allW - 11) / 2);
+        control(right - 2 * transformW - 4, bodyY, transformW, "Rotate", false, () -> transform("right"));
+        control(right - transformW, bodyY, transformW, transformW < 56 ? "Mirror" : "Mirror X", false, () -> transform("mirrorx"));
+        center = control(right - 60, wellY + wellH - ROW - 5, 54, "Center", false, this::fit);
+        if (previewW != oldW || wellH != oldH) fit();
 
         int worldW = Math.clamp((inner - 182) / 3, 18, 76);
         px = field(left, footerY, worldW, "X", "World X", Integer.toString(builder.origin().getX()), 12);
@@ -168,25 +162,38 @@ public final class BuildManagerScreen extends Screen {
         try { return Math.clamp(Integer.parseInt(value), -30000000, 30000000); }
         catch (NumberFormatException ignored) { return previous; }
     }
-    private void resetEditorFields() {
-        cx.setValue(Integer.toString(centerX)); cy.setValue(Integer.toString(layer)); cz.setValue(Integer.toString(centerZ));
+    private void setLayer(int value) {
+        layer = value;
+        if (layerBox == null || parseOr(layerBox.getValue(), value + 1) == value) return;
+        syncing = true;
+        layerBox.setValue(Integer.toString(value));
+        syncing = false;
     }
+    private void slice(int value) { slicing = true; setLayer(value); mesh = null; }
+    private void showAll() { slicing = false; setLayer(max.getY()); mesh = null; }
     private void say(String text) { status = text; failed = false; }
     private void fail(String text) { status = text; failed = true; }
 
     private void touched() { changed = true; summarize(); }
     private void summarize() {
+        mesh = null;
+        min = BuilderSchematic.minimum(draft);
+        max = BuilderSchematic.maximum(draft);
+        if (!slicing) setLayer(max.getY());
         summary = draft.size() + (draft.size() == 1 ? " block" : " blocks");
-        if (draft.isEmpty()) return;
-        var min = BuilderSchematic.minimum(draft);
-        var max = BuilderSchematic.maximum(draft);
-        summary += " · " + (max.getX() - min.getX() + 1) + "×" + (max.getY() - min.getY() + 1) + "×" + (max.getZ() - min.getZ() + 1);
+        if (!draft.isEmpty()) summary += " · " + (max.getX() - min.getX() + 1) + "×" + (max.getY() - min.getY() + 1)
+                + "×" + (max.getZ() - min.getZ() + 1);
     }
-    private void put(BlockPos pos) { draft.put(pos, brush); touched(); }
+    private void put(BlockPos pos) {
+        draft.put(pos, brush);
+        // A block placed on top of the slice would otherwise vanish.
+        if (slicing && pos.getY() > layer) setLayer(pos.getY());
+        touched();
+    }
     private void remove(BlockPos pos) { if (draft.remove(pos) != null) touched(); }
     private void transform(String operation) {
         draft = new LinkedHashMap<>(BuilderSchematic.transform(draft, operation));
-        centerDraft(); resetEditorFields(); touched();
+        touched(); fit();
     }
 
     /** Names and IDs narrow the list. An exact state such as minecraft:oak_stairs[half=top] is picked directly. */
@@ -227,7 +234,7 @@ public final class BuildManagerScreen extends Screen {
     private void load() {
         try {
             builder.load(path); draft = new LinkedHashMap<>(builder.design());
-            centerDraft(); resetEditorFields(); summarize(); changed = false;
+            slicing = false; summarize(); fit(); changed = false;
             pathBox.setValue(builder.file().toString()); say(builder.status());
         } catch (IOException | RuntimeException e) { fail("Load: " + e.getMessage()); }
     }
@@ -245,10 +252,38 @@ public final class BuildManagerScreen extends Screen {
         } catch (NumberFormatException e) { fail("Enter three integer coordinates"); return false; }
     }
 
-    private BedDefensePreview.View view() {
-        return new BedDefensePreview.View(previewX + previewW / 2.0, wellY + wellH * .5,
-                Math.max(3, Math.min(previewW / (count * 1.62), wellH / (count * 1.1 + 1))) * zoom, yaw, pitch);
+    private AABB bounds() { return new AABB(min.getX(), min.getY(), min.getZ(), max.getX() + 1, max.getY() + 1, max.getZ() + 1); }
+    private BuildPreview.Floor floor() {
+        int margin = draft.size() < 2 ? 4 : 2;
+        return new BuildPreview.Floor(min.getX() - margin, min.getZ() - margin, max.getX() + margin, max.getZ() + margin,
+                slicing ? layer : min.getY());
     }
+    private BuildPreview.Camera camera() {
+        return new BuildPreview.Camera(focus, yaw, pitch, zoom, previewX + previewW / 2.0, wellY + wellH / 2.0);
+    }
+    /** Centers the build and zooms until it fills the view. */
+    private void fit() {
+        var floor = floor();
+        AABB box = bounds();
+        focus = box.getCenter();
+        zoom = 1;
+        box = box.minmax(new AABB(floor.minX() + 1, min.getY(), floor.minZ() + 1, floor.maxX(), min.getY(), floor.maxZ()));
+        double left = 1e9, right = -1e9, top = 1e9, bottom = -1e9;
+        var camera = camera();
+        for (int i = 0; i < 8; i++) {
+            var corner = camera.project(new Vec3((i & 1) == 0 ? box.minX : box.maxX, (i & 2) == 0 ? box.minY : box.maxY, (i & 4) == 0 ? box.minZ : box.maxZ));
+            left = Math.min(left, corner.x); right = Math.max(right, corner.x);
+            top = Math.min(top, corner.y); bottom = Math.max(bottom, corner.y);
+        }
+        focus = camera.pan(camera.centerX() - (left + right) / 2, camera.centerY() - (top + bottom) / 2);
+        zoom = Math.clamp(Math.min((previewW - 16) / (right - left), (wellH - 20) / (bottom - top)), .5, 40);
+    }
+    private BuildPreview.Pick pick(double mx, double my) {
+        return camera().pick(mx, my, draft, layer, bounds(), floor());
+    }
+    /** Screen position of a point in the build. */
+    public org.joml.Vector2f screenPosition(Vec3 point) { return camera().project(point); }
+
     @Override public void extractBackground(GuiGraphicsExtractor g) {
         if (minecraft.level == null) MenuBackdrops.draw(g);
         else g.fill(0, 0, width, height, 0x7d0a111b);
@@ -264,11 +299,8 @@ public final class BuildManagerScreen extends Screen {
             Glass.field(g, theme, left, top, field.box.getWidth() + field.inset + 4, ROW, field.box.isFocused());
             LegacyMenuFont.SMALL.aligned(g, field.prefix, left + 5, top + ROW / 2f, Glass.MUTED);
         }
-        BlockPos hovered = gridCell(mx, my);
         drawPalette(g, theme, mx, my);
-        drawGrid(g, theme, hovered);
-        BlockPos target = drawPreview(g, theme, mx, my);
-        drawHeader(g, hovered == null ? target : hovered);
+        drawHeader(g, drawPreview(g, theme, mx, my));
         super.extractRenderState(g);
     }
 
@@ -322,44 +354,26 @@ public final class BuildManagerScreen extends Screen {
         } else BedDefensePreview.cube(g, entry.block.defaultBlockState(), xx, yy);
     }
 
-    private void drawGrid(GuiGraphicsExtractor g, Glass.Theme theme, BlockPos hovered) {
-        Glass.field(g, theme, wellX, wellY, gridW, wellH, false);
-        int half = count / 2;
-        for (int z = 0; z < count; z++) for (int i = 0; i < count; i++) {
-            BlockPos pos = new BlockPos(centerX + i - half, layer, centerZ + z - half);
-            BlockState block = draft.get(pos);
-            int xx = gridX + i * cell, yy = gridY + z * cell;
-            g.fill(xx, yy, xx + cell - 1, yy + cell - 1, (i + z & 1) == 0 ? 0x5a455160 : 0x4a37424f);
-            if (block != null) BedDefensePreview.tile(g, block, xx, yy, cell - 1, 255);
-            else {
-                BlockState below = draft.get(pos.below());
-                if (below != null) BedDefensePreview.tile(g, below, xx, yy, cell - 1, 55);
-                if (pos.equals(hovered)) BedDefensePreview.tile(g, brush, xx, yy, cell - 1, 150);
-            }
-            if (i == half && z == half) g.outline(xx, yy, cell - 1, cell - 1, Glass.alpha(Glass.activeAccent(theme), 255));
-            if (pos.equals(hovered)) g.outline(xx, yy, cell - 1, cell - 1, 0xffffffff);
-        }
-    }
-
-    /** Draws the orbit view and returns the block under the pointer. */
+    /** Draws the 3D view and returns the block or empty cell under the pointer. */
     private BlockPos drawPreview(GuiGraphicsExtractor g, Glass.Theme theme, int mx, int my) {
-        var local = new LinkedHashMap<BlockPos, BlockState>();
-        int radius = count / 2 + 1;
-        for (int by = -radius; by <= radius; by++) for (int bz = -radius; bz <= radius; bz++) for (int bx = -radius; bx <= radius; bx++) {
-            BlockState state = draft.get(new BlockPos(centerX + bx, layer + by, centerZ + bz));
-            if (state != null) local.put(new BlockPos(bx, by, bz), state);
+        if (mesh == null || mesh.partial() && !moving && focus.distanceTo(meshFocus) > 8) {
+            mesh = BuildPreview.Mesh.of(draft, layer, focus);
+            meshFocus = focus;
         }
-        previewBlocks = local;
-        var view = view();
-        var pick = !dragged && overPreview(mx, my) ? view.pickBuild(mx, my, local.keySet(), radius) : null;
-        BlockPos spot = pick == null ? null : pick.pos().relative(pick.face());
+        if (ghostState != brush) {
+            ghost = BuildPreview.Mesh.of(Map.of(BlockPos.ZERO, brush), 0, Vec3.ZERO);
+            ghostState = brush;
+        }
+        var pick = !moving && overPreview(mx, my) && !center.isMouseOver(mx, my) ? pick(mx, my) : null;
+        BlockPos target = pick == null || draft.containsKey(pick.target()) ? null : pick.target();
         Glass.field(g, theme, previewX, wellY, previewW, wellH, false);
-        BedDefensePreview.build(g, view, previewX + 2, wellY + 2, previewW - 4, wellH - 4, local, radius,
-                spot == null || local.containsKey(spot) ? Map.of() : Map.of(spot, brush));
-        String text = summary + (changed ? " · edited" : "");
-        LegacyMenuFont.SMALL.aligned(g, LegacyMenuFont.SMALL.fit(text, previewW - 16), previewX + 8, wellY + wellH - 9, Glass.TEXT);
-        if (pick == null) return null;
-        return (local.containsKey(pick.pos()) ? pick.pos() : spot).offset(centerX, layer, centerZ);
+        BuildPreview.draw(g, camera(), previewX + 3, wellY + 3, previewW - 6, wellH - 6, mesh, bounds(), floor(), pick,
+                target == null ? null : ghost, target);
+        String text = summary + (changed ? " · edited" : "") + (mesh.partial() ? " · nearest part shown" : "");
+        LegacyMenuFont.SMALL.aligned(g, LegacyMenuFont.SMALL.fit(text, previewW - 78), previewX + 8, wellY + wellH - 13, Glass.TEXT);
+        LegacyMenuFont.TINY.aligned(g, LegacyMenuFont.TINY.fit("Drag to orbit · Right drag to pan · Scroll to zoom", previewW - 16),
+                previewX + 8, wellY + 10, Glass.MUTED);
+        return pick == null ? null : pick.pos();
     }
 
     private int paletteLeft() { return paletteX + Math.max(2, (paletteW - 6 - columns * SLOT) / 2); }
@@ -378,28 +392,13 @@ public final class BuildManagerScreen extends Screen {
     private boolean overPreview(double mx, double my) {
         return mx >= previewX && mx < previewX + previewW && my >= wellY && my < wellY + wellH;
     }
-    private BlockPos gridCell(double mx, double my) {
-        if (mx < gridX || mx >= gridX + count * cell || my < gridY || my >= gridY + count * cell) return null;
-        return new BlockPos(centerX + (int)((mx - gridX) / cell) - count / 2, layer, centerZ + (int)((my - gridY) / cell) - count / 2);
-    }
-    /** Screen position of a visible cell on the current layer. */
-    public org.joml.Vector2d cellCenter(int blockX, int blockZ) {
-        return new org.joml.Vector2d(gridX + (blockX - centerX + count / 2 + .5) * cell, gridY + (blockZ - centerZ + count / 2 + .5) * cell);
-    }
-
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
         double mx = event.x(), my = event.y();
-        BlockPos pos = gridCell(mx, my);
-        if (pos != null) {
-            setFocused(null);
-            if (event.isLeftMouse()) remove(pos);
-            else if (event.isRightMouse()) put(pos);
-            return true;
-        }
-        if (overPreview(mx, my)) {
+        if (overPreview(mx, my) && !center.isMouseOver(mx, my)) {
             setFocused(null);
             dragged = false;
-            orbiting = true;
+            travel = 0;
+            moving = true;
             return true;
         }
         if (overPalette(mx, my)) {
@@ -413,21 +412,28 @@ public final class BuildManagerScreen extends Screen {
     }
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (scrolling) { scrollTo(event.y()); return true; }
-        if (orbiting) {
-            dragged = true; yaw += dx * .012; pitch = Math.clamp(pitch + dy * .009, .15, 1.45); return true;
+        if (moving) {
+            // A slightly shaky click still counts as a click.
+            travel += Math.hypot(dx, dy);
+            if (!dragged && travel < 2.5) return true;
+            dragged = true;
+            if (event.isLeftMouse()) {
+                yaw += dx * .012;
+                pitch = Math.clamp(pitch + dy * .009, -1.5, 1.5);
+            } else focus = camera().pan(dx, dy);
+            return true;
         }
         return super.mouseDragged(event, dx, dy);
     }
     @Override public boolean mouseReleased(MouseButtonEvent event) {
         if (scrolling) { scrolling = false; return true; }
-        if (orbiting) {
+        if (moving) {
             boolean click = !dragged;
-            orbiting = dragged = false;
-            var pick = click ? view().pickBuild(event.x(), event.y(), previewBlocks.keySet(), count / 2 + 1) : null;
+            moving = dragged = false;
+            var pick = click ? pick(event.x(), event.y()) : null;
             if (pick != null) {
-                BlockPos pos = pick.pos().offset(centerX, layer, centerZ);
-                if (event.isLeftMouse()) remove(pos);
-                else if (event.isRightMouse()) put(pos.relative(pick.face()));
+                if (event.isLeftMouse()) remove(pick.pos());
+                else if (event.isRightMouse() && !draft.containsKey(pick.target())) put(pick.target());
             }
             return true;
         }
@@ -435,8 +441,13 @@ public final class BuildManagerScreen extends Screen {
     }
     @Override public boolean mouseScrolled(double mx, double my, double dx, double dy) {
         if (overPalette(mx, my)) { firstRow = Math.clamp(firstRow - 2 * (int)Math.signum(dy), 0, maxRow()); return true; }
-        if (overPreview(mx, my)) { zoom = Math.clamp(zoom + dy * .12, .3, 5); return true; }
-        if (gridCell(mx, my) != null) { cy.setValue(Integer.toString(layer + (int)Math.signum(dy))); return true; }
+        if (overPreview(mx, my)) {
+            // Keep the point under the pointer in place.
+            double before = zoom, x = mx - previewX - previewW / 2.0, y = my - wellY - wellH / 2.0;
+            zoom = Math.clamp(zoom * Math.pow(1.15, dy), .5, 120);
+            focus = camera().pan(x * (1 - zoom / before), y * (1 - zoom / before));
+            return true;
+        }
         return super.mouseScrolled(mx, my, dx, dy);
     }
     @Override public boolean keyPressed(KeyEvent event) {
