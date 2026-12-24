@@ -99,7 +99,7 @@ public final class KillAuraModule {
     public boolean pauseInGui(Minecraft client) {
         boolean paused = !VibeFabric.MODULES.guiMove.permitsAura(client.gui.screen());
         if (paused) {
-            MoveFix.discardOwnedState(OWNER);
+            MoveFix.release(OWNER);
             clear();
         }
         return paused;

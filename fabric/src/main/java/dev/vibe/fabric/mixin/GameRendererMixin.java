@@ -29,8 +29,6 @@ abstract class GameRendererMixin {
 
     @org.spongepowered.asm.mixin.Unique
     private final dev.vibe.fabric.render.WorldPostEffects vibe$worldEffects = new dev.vibe.fabric.render.WorldPostEffects();
-    @org.spongepowered.asm.mixin.Unique
-    private final dev.vibe.fabric.render.DepthFog vibe$depthFog = new dev.vibe.fabric.render.DepthFog();
 
     @Inject(method = "shouldRenderBlockOutline", at = @At("HEAD"), cancellable = true)
     private void vibe$blockOutline(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> ci) {
@@ -89,7 +87,7 @@ abstract class GameRendererMixin {
         var renderer = (GameRenderer)(Object)this;
         var target = renderer.mainRenderTarget();
         var camera = renderer.gameRenderState().levelRenderState.cameraRenderState;
-        vibe$depthFog.draw(target, camera);
+        dev.vibe.fabric.render.DepthFog.INSTANCE.whole(target, camera);
         dev.vibe.fabric.render.SkeletalRenderer.render(target, camera);
         VibeFabric.DECORATIONS.fireflies(target, camera);
         VibeFabric.DECORATIONS.cuteVisuals(target, camera);
@@ -107,7 +105,7 @@ abstract class GameRendererMixin {
     private void vibe$closeWorldEffects(CallbackInfo ci) {
         VibeFabric.VISUAL_FEEDBACK.closeHitMaterials();
         NanoGlow.close();
-        vibe$depthFog.close();
+        dev.vibe.fabric.render.DepthFog.INSTANCE.close();
         dev.vibe.fabric.render.HeldGlow.close();
         vibe$worldEffects.close();
     }

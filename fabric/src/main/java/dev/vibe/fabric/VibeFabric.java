@@ -249,6 +249,7 @@ public final class VibeFabric implements ClientModInitializer {
             MODULES.bambooPlanter.prepare(client);
             MODULES.combat.anchorAura.prepare(client);
             MODULES.autoFarm.prepare(client);
+            MODULES.world.inventory.chestAura.prepare(client);
             MODULES.movement.elytraSwap.tick(client);
             EXTENSIONS.tickStart();
         });
@@ -281,8 +282,8 @@ public final class VibeFabric implements ClientModInitializer {
             VISUAL_FEEDBACK.tick(client);
             if (MODULES.visuals.freeLookHold.on()) {
                 while (freeLookKey.consumeClick()) { }
-                boolean active = !freeLookKey.isUnbound() && freeLookKey.isDown() && client.player != null
-                        && client.gui.screen() == null && client.isWindowActive() && client.mouseHandler.isMouseGrabbed();
+                boolean active = client.player != null && (client.gui.screen() != null ? MODULES.visuals.freeLook.active()
+                        : !freeLookKey.isUnbound() && freeLookKey.isDown() && client.isWindowActive() && client.mouseHandler.isMouseGrabbed());
                 MODULES.visuals.freeLook.enabled().set(active ? "On" : "Off");
             }
             CAMERA.tick(client);

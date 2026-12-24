@@ -1,5 +1,25 @@
 # Vibe changelog
 
+## Unreleased
+
+### New
+
+- Crystal PVP category with Crystal Aura, Auto Totem, Anchor Aura and the new Surround module.
+- Lava lamp loading screen with the animated ghost and a dripping progress bar. It uses the colours of the active menu theme.
+- The ghost is the logo in the main menu and the window icon.
+- Chest Aura options in ChestStealer, ported from 1.8.9.
+- Copy Screen NBT button on custom screens opened by a server. The copied text works with `/dialog show`.
+
+### Improved
+
+- Target Manager shows every entity in its own square with a preview.
+
+### Fixed
+
+- Ambience's fog blur no longer blurs snow, rain, particles, water or glass in front of it.
+- Opening the inventory keeps the view direction with MoveFix, Killaura and Free Look.
+- The calculator uses the same background as the themed inventory, and its results use the menu font.
+
 ## 1.0.0
 
 11 December 2026

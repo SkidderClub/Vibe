@@ -194,7 +194,7 @@ processResources {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand(version: project.version) }
     from('../src/main/resources') {
-        include 'assets/vibe/branding/ghost-static.png', 'assets/vibe/branding/ghost-animation.png'
+        include 'assets/vibe/branding/ghost-static.png', 'assets/vibe/branding/ghost-animation.png', 'assets/vibe/branding/icon-*.png'
         include 'assets/vibe/lang/*.lang'
         include 'assets/vibe/sounds/toggle/*.ogg', 'assets/vibe/sounds/hitmarker/*.ogg'
         include 'assets/vibe/sounds/easter/pirat_token.ogg'
@@ -271,6 +271,9 @@ if (project.hasProperty('legacyServerJar') && project.hasProperty('legacyJava'))
 }
 if (project.hasProperty('flagMenusSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.flagMenusSmoke=true') }
+}
+if (project.hasProperty('startupAndScreensSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.startupAndScreensSmoke=true') }
 }
 if (project.hasProperty('targetManagerSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.targetManagerSmoke=true') }

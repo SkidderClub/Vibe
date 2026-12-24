@@ -66,10 +66,13 @@ public final class InventoryAutomationModules {
     public final Option csHighlight = Option.toggle("Highlight Items", true);
     public final Option csColor = Option.legacy(new dev.vibe.setting.ColorSetting("Highlight Color", 0xff4ce3cb,
             () -> csHighlight.on() || csPath.visible() && csPath.on()));
+    public final ChestAura chestAura = new ChestAura(() -> this.chestStealer.active());
     public final Module chestStealer = Modules.toggle("ChestStealer", "World",
             "Loot useful items and optionally open nearby chests", false,
-            csMode, csSilent, csSmart, csStartDelay, csStealDelay, csAutoClose, csTitleCheck,
-            csCloseDelay, csSelection, csMisses, csCursorSpeed, csRandomPath, csPath, csHighlight, csColor);
+            java.util.stream.Stream.concat(java.util.stream.Stream.of(
+                    csMode, csSilent, csSmart, csStartDelay, csStealDelay, csAutoClose, csTitleCheck,
+                    csCloseDelay, csSelection, csMisses, csCursorSpeed, csRandomPath, csPath, csHighlight, csColor),
+                    chestAura.options().stream()).toArray(Option[]::new));
 
     // Inventory Manager
     public final Option imMode = Option.choice("Mode", "OpenInv", "OpenInv", "Vanilla");

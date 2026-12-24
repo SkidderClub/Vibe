@@ -75,7 +75,8 @@ public final class MoveFix {
 
     public static void release(String owner) {
         if (request != null && request.owner().equals(owner)) {
-            returning = VibeFabric.MODULES.smoothReturn.on() ? new Return(owner, request.angles(), request.correction()) : null;
+            // A screen that stops a rotation module must not also turn the player back to the camera.
+            returning = VibeFabric.MODULES.smoothReturn.on() || Minecraft.getInstance().gui.screen() != null ? new Return(owner, request.angles(), request.correction()) : null;
             request = null;
             backTicks = 0;
         }
@@ -148,7 +149,7 @@ public final class MoveFix {
         previous = active();
         if (request != null && tick > request.expires()) release(request.owner());
         if (forcedMove != null && tick > forcedMove.expires()) forcedMove = null;
-        if (returning == null) return;
+        if (returning == null || client.gui.screen() != null) return;
         if (!VibeFabric.MODULES.smoothReturn.on()) { returning = null; return; }
         var limits = VibeFabric.MODULES.returnSpeed;
         float speed = (float)(limits.lower() + ThreadLocalRandom.current().nextDouble() * (limits.upper() - limits.lower()));

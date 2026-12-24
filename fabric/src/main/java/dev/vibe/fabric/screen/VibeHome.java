@@ -109,13 +109,15 @@ public final class VibeHome extends TitleScreen {
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
         Glass.Theme theme = MenuBackdrops.theme();
         Glass.panel(graphics, theme, x, y, w, h);
-        LegacyMenuFont.TITLE.draw(graphics, "Vibe", x + 16, y + 18, 0xb0000000);
-        LegacyMenuFont.TITLE.draw(graphics, "Vibe", x + 16, y + 17, 0x6e000000 | (MenuBackdrops.accent() & 0x00ffffff));
-        LegacyMenuFont.TITLE.draw(graphics, "Vibe", x + 16, y + 16, 0xfff2f3f5);
+        int logo = h >= 280 ? 40 : 28, name = x + 16 + logo;
+        HudGhosts.logo(graphics, x + 10, y + 23 - logo / 2, logo);
+        LegacyMenuFont.TITLE.draw(graphics, "Vibe", name, y + 18, 0xb0000000);
+        LegacyMenuFont.TITLE.draw(graphics, "Vibe", name, y + 17, 0x6e000000 | (MenuBackdrops.accent() & 0x00ffffff));
+        LegacyMenuFont.TITLE.draw(graphics, "Vibe", name, y + 16, 0xfff2f3f5);
         String version = "v" + FabricLoader.getInstance().getModContainer("vibe").orElseThrow()
                 .getMetadata().getVersion().getFriendlyString();
-        LegacyMenuFont.BODY.draw(graphics, version, x + 68, y + 22, 0xa0000000);
-        LegacyMenuFont.BODY.draw(graphics, version, x + 68, y + 21, Glass.TEXT);
+        LegacyMenuFont.BODY.draw(graphics, version, name + 52, y + 22, 0xa0000000);
+        LegacyMenuFont.BODY.draw(graphics, version, name + 52, y + 21, Glass.TEXT);
         String counts = VibeFabric.MODULES.all.size() + " modules and " + totalSettings + " settings loaded";
         graphics.text(font, counts, width - font.width(counts) - 9, 6, 0xffffffff, true);
         for (var widget : children()) {

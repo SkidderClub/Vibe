@@ -99,7 +99,7 @@ public final class ThemedContainers {
         if (settings.slotOutline.isEnabled()) graphics.outline(x - 1, y - 1, 18, 18, settings.slotBorder.getArgb());
     }
 
-    private void surface(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
+    void surface(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
         HudOverlays.panel(graphics, element, settings, x, y, width, height, 1);
     }
 

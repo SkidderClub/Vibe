@@ -119,8 +119,7 @@ public final class CalcPanel extends AbstractWidget {
             key(g, x, y, w, h, TITLE, true, () -> open = true);
             return;
         }
-        Glass.window(g, x, y, w, h, 9, .89f, 631);
-        if (MenuBackdrops.screenTheme() == Glass.Theme.LAVALAMP) Glass.round(g, x + 1, y + 1, w - 2, h - 2, 8, 0x70101929);
+        dev.vibe.fabric.VibeFabric.HUD.containers.surface(g, x, y, w, h);
         float titleScale = Math.min(1, (w - 30f) / font.width(TITLE));
         g.pose().pushMatrix().translate(x + 7, y + 10 - 7 * titleScale / 2).scale(titleScale);
         g.text(font, TITLE, 0, 0, Glass.TEXT, true);
@@ -156,7 +155,7 @@ public final class CalcPanel extends AbstractWidget {
     }
 
     private void arithmetic(GuiGraphicsExtractor g, int x, int y, int w, int bottom) {
-        g.text(font, Glass.fit(font, result.isEmpty() ? " " : result, w - 6), x + 3, y + 1, Glass.TEXT, true);
+        LegacyMenuFont.MENU.aligned(g, LegacyMenuFont.MENU.fit(result, w - 6), x + 3, y + 5, Glass.TEXT);
         if (mode == Mode.Programmer && !details.isEmpty()) {
             multiline(g, x + 3, y + 10, w - 6, details);
             y += 10 * details.size();
@@ -498,7 +497,7 @@ public final class CalcPanel extends AbstractWidget {
 
     private void multiline(GuiGraphicsExtractor g, int x, int y, int w, List<String> lines) {
         for (String line : lines) {
-            g.text(font, Glass.fit(font, line, w), x, y, Glass.TEXT, true);
+            LegacyMenuFont.MENU.aligned(g, LegacyMenuFont.MENU.fit(line, w), x, y + 4, Glass.TEXT);
             y += 10;
         }
     }
@@ -507,9 +506,9 @@ public final class CalcPanel extends AbstractWidget {
         boolean hover = g.mouseX() >= x && g.mouseX() < x + w && g.mouseY() >= y && g.mouseY() < y + h;
         Glass.surface(g, x, y, w, h, MenuBackdrops.lavaAccent(), primary, hover ? 1 : 0);
         if (w < 40) {
-            float scale = Math.min(1, (w - 2f) / Math.max(1, font.width(label)));
+            float scale = Math.min(1, (w - 2f) / Math.max(1, LegacyMenuFont.MENU.width(label)));
             g.pose().pushMatrix().translate(x + w * .5f, y + h * .5f).scale(scale);
-            g.text(font, label, -font.width(label) / 2, -4, Glass.TEXT, true);
+            LegacyMenuFont.MENU.centered(g, label, -50, -50, 100, 100, Glass.TEXT);
             g.pose().popMatrix();
         } else {
             String text = font.plainSubstrByWidth(label, w - 6);

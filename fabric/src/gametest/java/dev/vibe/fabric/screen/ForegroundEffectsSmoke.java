@@ -27,6 +27,7 @@ public final class ForegroundEffectsSmoke {
             server.runCommand("fill 20 -59 26 42 -59 42 minecraft:polished_deepslate");
             server.runCommand("fill 20 -58 39 42 -51 39 minecraft:deepslate_bricks");
             server.runCommand("tp @p 31.5 -58 30.5 0 7");
+            verifyWeather(context, server);
             server.runCommand("give @p minecraft:stone 64");
             context.waitFor(c -> c.player.onGround() && c.player.getBlockX() == 31, 120);
             context.runOnClient(c -> {
@@ -114,6 +115,46 @@ public final class ForegroundEffectsSmoke {
             context.takeScreenshot("china-hat-and-block-counter");
             verifyJumpGlow(context);
         }
+    }
+
+    /** Snow, particles and near water stay sharp, while far blocks and far water keep their fog. */
+    private static void verifyWeather(ClientGameTestContext context,
+                                      net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext server) {
+        var atmosphere = VibeFabric.MODULES.visuals.atmosphere;
+        server.runCommand("fillbiome 8 -62 44 55 -50 84 minecraft:snowy_plains");
+        server.runCommand("fill 24 -61 57 39 -61 60 minecraft:water");
+        server.runCommand("fill 10 -61 84 60 -61 114 minecraft:water");
+        server.runCommand("setblock 33 -60 58 minecraft:light_blue_stained_glass");
+        server.runCommand("fill 27 -60 74 29 -55 74 minecraft:red_wool");
+        server.runCommand("tp @p 31.5 -60 50.5 0 4");
+        server.runCommand("weather rain");
+        server.runCommand("time set 6000");
+        context.runOnClient(c -> {
+            var fog = atmosphere.fog;
+            fog.tint.setValue("Custom");
+            fog.color.setValue(0xff9fb4d8);
+            fog.tintOpacity.setValue(60d);
+            fog.start.setValue(0d);
+            fog.end.setValue(12d);
+            fog.strength.setValue(20d);
+            fog.blur.setEnabled(true);
+            atmosphere.effects.set("Fog");
+        });
+        context.waitTicks(120);
+        for (boolean improved : new boolean[] {false, true}) for (boolean on : new boolean[] {false, true}) {
+            context.runOnClient(c -> {
+                c.options.improvedTransparency().set(improved);
+                VibeFabric.MODULES.visuals.ambience.enabled().set(on ? "On" : "Off");
+            });
+            context.waitTicks(20);
+            server.runCommand("particle minecraft:flame 30.5 -58.5 55 .6 .6 .3 0 40 force");
+            context.waitTicks(3);
+            context.takeScreenshot("fog-snow-" + (improved ? "improved" : "classic") + (on ? "-on" : "-off"));
+        }
+        server.runCommand("weather clear");
+        context.runOnClient(c -> c.options.improvedTransparency().set(false));
+        server.runCommand("tp @p 31.5 -58 30.5 0 7");
+        context.waitTicks(40);
     }
 
     private static void verifyJumpGlow(ClientGameTestContext context) {

@@ -3,6 +3,17 @@ package dev.vibe.ui.menu;
 /** Static release notes used by the expandable main-menu changelog. */
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
+            new Entry("24.12.2026", new String[] {
+                    "+ Crystal PVP category with Crystal Aura, Auto Totem, Anchor Aura and the new Surround module",
+                    "+ Lava lamp loading screen with the ghost and a dripping progress bar",
+                    "+ The ghost is now the logo in the main menu and the window icon",
+                    "+ Chest Aura options in ChestStealer",
+                    "+ Copy Screen NBT button on custom screens opened by a server",
+                    "~ Target Manager shows every entity in its own square with a preview",
+                    "~ Ambience's fog blur no longer blurs snow, rain, particles, water or glass in front of it",
+                    "~ Opening the inventory keeps the view direction with MoveFix, Killaura and Free Look",
+                    "~ Calculator uses the inventory's background and the menu font for results"
+            }),
             new Entry("v0.0.8 - 29.11.2026", new String[] {
                     "+ Chatter BlinkPhase with a block picker, instant start and three-second duration defaults",
                     "+ AIAura V2, RawMouseInput, DebugInfo and toggleable Discord Rich Presence",

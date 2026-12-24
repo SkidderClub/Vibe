@@ -10,7 +10,8 @@ layout(location = 0) out vec4 fragColor;
 #include <vibe:hsv.glsl>
 #include <vibe:3dsimplexnoise.glsl>
 #include <vibe:rgbpukenoise.glsl>
-layout(std140) uniform FogOptions { vec4 First; vec4 Second; vec4 SVYawPitch; vec4 Clock; };
+#include <vibe:fog_layer.glsl>
+layout(std140) uniform FogOptions { vec4 First; vec4 Second; vec4 SVYawPitch; vec4 Clock; vec4 Planes; };
 
 void main() {
     vec3 scene = texture(Sampler0, uv).rgb;
@@ -21,5 +22,8 @@ void main() {
         tint = Second.a < 1.5 ? hsv2rgb(vec3(mod(d * .5 - time, 1.), SVYawPitch.xy))
             : mix(First.rgb, Second.rgb, .5 - .5 * cos((d * .5 - time) * 6.2831853));
     }
-    fragColor = vec4(mix(scene, tint, First.a), 1.);
+    // Weighting by fog keeps the colors of nearby objects from smearing into the blurred distance.
+    bool covered;
+    float weight = fogAmount(fogDepth(uv, Clock.y, covered), Planes, Clock.z);
+    fragColor = vec4(mix(scene, tint, First.a) * weight, weight);
 }

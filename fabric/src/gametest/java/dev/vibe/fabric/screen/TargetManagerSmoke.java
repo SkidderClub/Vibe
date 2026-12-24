@@ -56,7 +56,7 @@ public final class TargetManagerSmoke {
                 for (var type : TargetsModule.types(group)) {
                     context.runOnClient(c -> ((TargetManagerScreen)c.gui.screen()).show(type));
                     context.waitTicks(1);
-                    context.runOnClient(c -> expect(((TargetManagerScreen)c.gui.screen()).hasModel(), type + " has no model"));
+                    context.runOnClient(c -> expect(((TargetManagerScreen)c.gui.screen()).hasModel(type), type + " has no model"));
                     if (List.of(EntityTypes.PLAYER, EntityTypes.CREEPER, EntityTypes.ENDER_DRAGON, EntityTypes.HAPPY_GHAST, EntityTypes.COD,
                             EntityTypes.HORSE, EntityTypes.VILLAGER, EntityTypes.SPIDER, EntityTypes.ARMOR_STAND, EntityTypes.GHAST, EntityTypes.IRON_GOLEM, EntityTypes.SQUID).contains(type)) {
                         context.waitTicks(3);
@@ -71,6 +71,18 @@ public final class TargetManagerSmoke {
                 expect(modules.targets.mobs.on(), "The Mobs button selects the group");
                 press(c, "Mobs");
                 expect(!modules.targets.mobs.on(), "The Mobs button clears the group");
+            });
+            context.runOnClient(c -> {
+                var box = c.gui.screen().children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                        .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
+                box.setValue("Creeper");
+                // The first tile sits under the group title.
+                var click = new net.minecraft.client.input.MouseButtonEvent(box.getX() + 20, box.getY() + 70, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+                c.gui.screen().mouseClicked(click, false);
+                expect(modules.targets.selected(EntityTypes.CREEPER) && !modules.targets.selected(EntityTypes.ZOMBIE), "Clicking a square selects it");
+                c.gui.screen().mouseClicked(click, false);
+                expect(!modules.targets.selected(EntityTypes.CREEPER), "Clicking a square again clears it");
+                box.setValue("");
             });
             for (int[] size : new int[][]{{320, 240}, {480, 270}}) {
                 context.runOnClient(c -> c.gui.screen().resize(size[0], size[1]));

@@ -17,6 +17,13 @@ final class HudGhosts {
     final HudLayout.Element element = new HudLayout.Element("Ghosts", 12, -1, 80, 80, false, Option.legacy(settings.mode));
     final List<Option> options = settings.all.stream().filter(setting -> setting != settings.mode).map(Option::legacy).toList();
 
+    /** The animated ghost as Vibe's logo. */
+    static void logo(GuiGraphicsExtractor graphics, int x, int y, int size) {
+        int frame = GhostFrames.frame(System.nanoTime() / 1_000_000L, 12), atlas = GhostFrames.CELL * GhostFrames.COLUMNS;
+        graphics.blit(GuiPipeline.TEXTURED, SPRITES, x, y, frame % GhostFrames.COLUMNS * GhostFrames.CELL,
+                frame / GhostFrames.COLUMNS * GhostFrames.CELL, size, size, GhostFrames.CELL, GhostFrames.CELL, atlas, atlas, 0xffffffff);
+    }
+
     void updateBounds() { element.setSize(settings.size.getInt(), settings.size.getInt()); }
 
     void draw(GuiGraphicsExtractor graphics) {

@@ -92,8 +92,9 @@ public final class CameraControls {
         } else if (!OPTIONS.freeLook.active()) {
             lookPlayer = null;
         }
-        boolean wantLook = !wantFly && lookPlayer == player && client.gui.screen() == null
-                && client.mouseHandler.isMouseGrabbed();
+        // An opened screen keeps the current view instead of turning it back to the player's direction.
+        boolean wantLook = !wantFly && lookPlayer == player
+                && (client.gui.screen() == null ? client.mouseHandler.isMouseGrabbed() : looking);
         if (wantFly && !flying || wantLook && !looking) {
             position = client.gameRenderer.mainCamera().position();
             if (position.distanceToSqr(player.getEyePosition()) > 60) position = player.getEyePosition();
