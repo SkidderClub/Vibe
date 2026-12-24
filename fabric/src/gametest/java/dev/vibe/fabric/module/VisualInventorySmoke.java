@@ -2,11 +2,13 @@ package dev.vibe.fabric.module;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.rotation.MoveFix;
 import dev.vibe.fabric.screen.CalcPanel;
 import java.nio.file.Path;
 import java.util.Properties;
 import javax.imageio.ImageIO;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.input.CharacterEvent;
@@ -17,6 +19,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -176,7 +179,70 @@ public final class VisualInventorySmoke {
                 if (!(c.level.getBlockState(own).getBlock() instanceof BedBlock))
                     throw new AssertionError("BedAura broke the player's respawn bed");
             });
+
+            var planter = VibeFabric.MODULES.bambooPlanter;
+            server.runCommand("fill 14 -61 14 26 -61 26 minecraft:stone");
+            server.runCommand("setblock 22 -61 20 minecraft:dirt");
+            server.runCommand("setblock 22 -60 20 minecraft:short_grass");
+            server.runCommand("setblock 20 -61 22 minecraft:sand");
+            server.runCommand("setblock 20 -61 24 minecraft:moss_block");
+            server.runCommand("fill 20 -60 23 20 -59 23 minecraft:stone");
+            server.runCommand("gamemode survival @p");
+            server.runCommand("tp @p 20.5 -60 20.5 0 0");
+            server.runCommand("item replace entity @p hotbar.5 with minecraft:bamboo 16");
+            var dirt = new BlockPos(22, -60, 20);
+            var sand = new BlockPos(20, -60, 22);
+            var hidden = new BlockPos(20, -60, 24);
+            var stone = new BlockPos(19, -60, 20);
+            int[] placementTicks = {-1, -1};
+            boolean[] rotationObserved = {false};
+            boolean[] cameraMoved = {false};
+            context.waitFor(c -> c.player.getBlockX() == 20 && c.player.getInventory().getItem(5).is(Items.BAMBOO), 80);
+            int selected = context.computeOnClient(c -> {
+                var testLevel = c.level;
+                float yaw = c.player.getYRot(), pitch = c.player.getXRot();
+                ClientTickEvents.END_CLIENT_TICK.register(client -> {
+                    if (client.level != testLevel || client.player == null || !planter.module.active()) return;
+                    var player = client.player;
+                    if (Math.abs(Mth.wrapDegrees(player.getYRot() - yaw)) > .01f || Math.abs(player.getXRot() - pitch) > .01f)
+                        cameraMoved[0] = true;
+                    var aim = MoveFix.angles(player);
+                    if (Math.abs(Mth.wrapDegrees(aim.yaw() - yaw)) > 1 || Math.abs(aim.pitch() - pitch) > 1)
+                        rotationObserved[0] = true;
+                    if (placementTicks[0] < 0 && planted(testLevel.getBlockState(dirt))) placementTicks[0] = player.tickCount;
+                    if (placementTicks[1] < 0 && planted(testLevel.getBlockState(sand))) placementTicks[1] = player.tickCount;
+                });
+                VibeFabric.MODULES.correction.set("Silent");
+                planter.rotationSpeed.set("180");
+                planter.delay.set("0");
+                planter.raycast.set("On");
+                planter.module.enabled().set("On");
+                return c.player.getInventory().getSelectedSlot();
+            });
+            server.waitFor(s -> planted(s.overworld().getBlockState(dirt)) && planted(s.overworld().getBlockState(sand)), 120);
+            context.waitTicks(4);
+            context.runOnClient(c -> {
+                if (!c.level.getBlockState(hidden).isAir() || !c.level.getBlockState(stone).isAir()
+                        || c.player.getInventory().getSelectedSlot() != selected)
+                    throw new AssertionError("Bamboo Planter ignored soil, raycast or hotbar constraints");
+                if (!rotationObserved[0] || cameraMoved[0])
+                    throw new AssertionError("Bamboo Planter did not aim silently through MoveFix");
+                if (placementTicks[0] < 0 || placementTicks[1] < 0 || Math.abs(placementTicks[0] - placementTicks[1]) != 1)
+                    throw new AssertionError("Zero-delay bamboo placements were not on consecutive ticks: "
+                            + java.util.Arrays.toString(placementTicks));
+                planter.raycast.set("Off");
+            });
+            server.waitFor(s -> planted(s.overworld().getBlockState(hidden)), 100);
+            context.runOnClient(c -> {
+                if (cameraMoved[0]) throw new AssertionError("Bamboo Planter moved the camera with raycast off");
+                planter.module.enabled().set("Off");
+            });
         }
+    }
+
+    private static boolean planted(net.minecraft.world.level.block.state.BlockState state) {
+        return state.is(net.minecraft.world.level.block.Blocks.BAMBOO_SAPLING)
+                || state.is(net.minecraft.world.level.block.Blocks.BAMBOO);
     }
 
     private static void verifyScaffoldMaterials() {

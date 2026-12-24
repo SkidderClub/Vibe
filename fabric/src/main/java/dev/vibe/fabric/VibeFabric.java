@@ -244,6 +244,7 @@ public final class VibeFabric implements ClientModInitializer {
             MODULES.combat.autoTotem.tick(client);
             MODULES.combat.crystalAura.prepare(client);
             MODULES.builder.prepare(client);
+            MODULES.bambooPlanter.prepare(client);
             EXTENSIONS.tickStart();
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -256,6 +257,7 @@ public final class VibeFabric implements ClientModInitializer {
             MODULES.movement.tick(client);
             MODULES.targets.simulation.tick(client);
             MODULES.combat.tick(client);
+            MODULES.bambooPlanter.place(client);
             MODULES.client.tick(client);
             MODULES.autoFish.tick(client);
             MODULES.nameProtect.tick(client);

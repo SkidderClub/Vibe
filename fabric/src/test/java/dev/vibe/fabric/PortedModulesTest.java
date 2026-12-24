@@ -110,12 +110,13 @@ public class PortedModulesTest {
         assertEquals(Integer.valueOf(18), counts.get("World"));
         assertEquals(Integer.valueOf(17), counts.get("Meme"));
         assertEquals(Integer.valueOf(28), counts.get("Client"));
-        assertEquals(Integer.valueOf(5), counts.get("SMP"));
-        assertEquals(160, modules.all.size());
+        assertEquals(Integer.valueOf(6), counts.get("SMP"));
+        assertEquals(161, modules.all.size());
         assertEquals("SMP", modules.combat.autoTotem.module.category());
         assertEquals("SMP", modules.combat.crystalAura.module.category());
         assertEquals("SMP", modules.visuals.blocks.category());
         assertEquals("SMP", modules.baseFinder.module.category());
+        assertEquals("SMP", modules.bambooPlanter.module.category());
         assertTrue(keys.contains(modules.combat.autoTotem.module.key()));
         assertTrue(modules.combat.autoTotem.switching.silent());
         assertTrue(keys.contains(modules.combat.crystalAura.module.key()));
