@@ -113,7 +113,7 @@ public final class HudOverlays {
             case "Custom Chat" -> {
                 var style = VibeFabric.HUD.chatStyle;
                 int lineHeight = style.lineHeight.getInt(), top = element.baseHeight() - 2 * lineHeight - 12;
-                int textY = top + 6 + (lineHeight - 8) / 2;
+                int textY = top + 6 + (lineHeight - 7) / 2;
                 chatPanel(graphics, 0, top, element.baseWidth(), 2 * lineHeight + 12, 1);
                 int argb = ClickThemeDesign.alpha(style.text.getArgb(), Math.round(style.text.getAlpha() * style.opacity.getFloat()));
                 graphics.text(client.font, "Alex: Anyone up for a game?", 6, textY, argb, style.shadow.isEnabled());

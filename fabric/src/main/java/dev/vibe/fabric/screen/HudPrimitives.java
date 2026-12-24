@@ -55,6 +55,10 @@ final class HudPrimitives {
                     theme == Glass.Theme.LAVALAMP, 31 * (31 * element.name.hashCode() + x) + y);
         else {
             int radius = general.radius(element, theme.radius);
+            if (theme == Glass.Theme.VIBE) {
+                Glass.vibe(graphics, x, y, w, h, radius, general.background(element, 0xcc10121f), accent, general.border(element) ? 130 : 0);
+                return;
+            }
             if (general.border(element)) Glass.round(graphics, x, y, w, h, radius, Glass.alpha(accent, 85));
             Glass.round(graphics, x + 1, y + 1, w - 2, h - 2, Math.max(0, radius - 1), general.background(element, theme.control));
         }

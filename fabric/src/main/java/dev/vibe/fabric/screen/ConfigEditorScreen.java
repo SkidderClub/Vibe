@@ -327,7 +327,7 @@ public final class ConfigEditorScreen extends Screen {
             } else SkeetToolPaint.row(g, getX(), getY(), width, height, selected, active && (hot || isFocused()));
             String text = font.plainSubstrByWidth(LanguageManager.translate(message), width - 12);
             int x = center ? getX() + (width - font.width(text)) / 2 : getX() + 6;
-            g.text(font, text, x, getY() + (height - font.lineHeight) / 2, selected ? SkeetToolPaint.accent(.1f)
+            g.text(font, text, x, getY() + Glass.capTop(height), selected ? SkeetToolPaint.accent(.1f)
                     : active ? SkeetToolPaint.TEXT : SkeetToolPaint.MUTED, true);
         }
     }

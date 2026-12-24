@@ -26,6 +26,12 @@ final class SvgIconTextures {
                 RASTER_SIZE, RASTER_SIZE, RASTER_SIZE, RASTER_SIZE, tint);
     }
 
+    static void centered(GuiGraphicsExtractor graphics, String sheet, String name, float centerX, float centerY, int size, int tint) {
+        graphics.pose().pushMatrix().translate(centerX - size / 2f, centerY - size / 2f);
+        draw(graphics, sheet, name, 0, 0, size, tint);
+        graphics.pose().popMatrix();
+    }
+
     private static Identifier register(Identifier texture, String sheet, String name) {
         var image = SvgIconArt.rasterize(sheet, name, RASTER_SIZE);
         var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);

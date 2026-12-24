@@ -119,10 +119,10 @@ public final class CalcPanel extends AbstractWidget {
             key(g, x, y, w, h, TITLE, true, () -> open = true);
             return;
         }
-        LegacyMenuPaint.hudGlass(g, x, y, w, h, 9, MenuBackdrops.lavaAccent(), .89f, true, 631);
-        Glass.round(g, x + 1, y + 1, w - 2, h - 2, 8, 0x70101929);
+        Glass.window(g, x, y, w, h, 9, .89f, 631);
+        if (MenuBackdrops.screenTheme() == Glass.Theme.LAVALAMP) Glass.round(g, x + 1, y + 1, w - 2, h - 2, 8, 0x70101929);
         float titleScale = Math.min(1, (w - 30f) / font.width(TITLE));
-        g.pose().pushMatrix().translate(x + 7, y + 10 - font.lineHeight * titleScale / 2).scale(titleScale);
+        g.pose().pushMatrix().translate(x + 7, y + 10 - 7 * titleScale / 2).scale(titleScale);
         g.text(font, TITLE, 0, 0, Glass.TEXT, true);
         g.pose().popMatrix();
         key(g, x + w - 20, y + 3, 16, 14, "−", false, () -> { open = false; select(null); });
@@ -488,7 +488,7 @@ public final class CalcPanel extends AbstractWidget {
         String text = box.getValue().isEmpty() ? box.getMessage().getString() : box.getValue();
         int inset = Math.max(0, (usable - font.width(text) - 1) / 2);
         box.setX(x + padding + inset);
-        box.setY(y + (FIELD_HEIGHT - font.lineHeight) / 2);
+        box.setY(y + Glass.capTop(FIELD_HEIGHT));
         box.setWidth(usable - inset);
         // Expanding a graph must not keep the text scroll from the narrow calculator.
         if (font.width(box.getValue()) + 1 <= box.getWidth())
@@ -513,7 +513,7 @@ public final class CalcPanel extends AbstractWidget {
             g.pose().popMatrix();
         } else {
             String text = font.plainSubstrByWidth(label, w - 6);
-            g.text(font, text, x + (w - font.width(text)) / 2, y + (h - 8) / 2, Glass.TEXT, true);
+            LegacyMenuFont.MENU.centered(g, text, x, y, w, h, Glass.TEXT);
         }
         keys.add(new Key(x, y, w, h, press));
     }

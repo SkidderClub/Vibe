@@ -89,7 +89,7 @@ public final class HudTab {
         var objective = scoreboard == null || !settings.serverScores.isEnabled() ? null : scoreboard.getDisplayObjective(DisplaySlot.LIST);
         for (int i = 0; i < layout.shown; i++) {
             int row = i % layout.rows, xx = x + 6 + (i / layout.rows) * layout.columnWidth, yy = top + row * layout.rowHeight;
-            int mid = yy + (layout.rowHeight - font.lineHeight) / 2;
+            int mid = yy + Glass.capTop(layout.rowHeight);
             PlayerInfo info = i < layout.players.size() ? layout.players.get(i) : null;
             g.fill(xx, yy, xx + layout.columnWidth - 3, yy + layout.rowHeight - 1,
                     HudPrimitives.alpha((row & 1) == 0 ? 0x242a3445 : 0x1218202c, opacity));

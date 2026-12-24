@@ -175,7 +175,7 @@ public final class KeybindScreen extends Screen {
             if (centered && occupied && !checked) SkeetToolPaint.border(graphics, x, y, width, height, SkeetToolPaint.accent(.4F));
             int reserved = detail.isEmpty() ? 0 : font.width(detail) + 6;
             String label = font.plainSubstrByWidth(getMessage().getString(), Math.max(0, width - reserved - (centered ? 2 : 12)));
-            int top = y + (height - font.lineHeight) / 2;
+            int top = y + Glass.capTop(height);
             int left = centered ? x + (width - font.width(label)) / 2 : x + 6;
             graphics.text(font, label, left, top, color, true);
             if (!detail.isEmpty())

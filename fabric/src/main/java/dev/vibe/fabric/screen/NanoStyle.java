@@ -43,7 +43,7 @@ final class NanoStyle extends PanelStyle {
     }
 
     void heading(GuiGraphicsExtractor g, String name, String icon, int x, int y, boolean closed, boolean hot) {
-        int cy = y + header / 2;
+        float cy = y + header * .5f;
         icon(g, icon, x + px(20), cy, px(18), hot ? TEXT : iconTint);
         title.aligned(g, name, x + px(34), cy, TEXT);
         icon(g, closed ? "right" : "down", x + panelWidth - px(18), cy, px(15), hot ? TEXT : MUTED);
@@ -58,14 +58,17 @@ final class NanoStyle extends PanelStyle {
         if (hot) box(g, x, y + scale, w, row - 2 * scale, 7 * scale, 0x1dffffff);
         int right = x + w - px(10);
         if (settings) {
-            icon(g, expanded ? "down" : "right", right - px(2), (int)cy, px(14),
+            icon(g, expanded ? "down" : "right", right - px(2), cy, px(14),
                     hot ? TEXT : mix(0xff71717e, 0xffd5fcff, on));
             right -= px(13);
         }
-        int left = x + px(10);
+        float left = x + px(10);
         String bind = key.isEmpty() ? "" : caption.fit("[" + key + "]", w / 3);
-        int available = right - left - (bind.isEmpty() ? 0 : (int)Math.ceil(caption.width(bind)) + px(5));
-        String label = body.fit(name, available);
+        int suffix = bind.isEmpty() ? 0 : (int)Math.ceil(caption.width(bind)) + px(5);
+        String label = body.fit(name, (int)(right - left) - suffix);
+        // Centre on the whole row, but give way to the arrow when a long name needs the room.
+        float total = body.width(label) + suffix;
+        left = Math.max(left, Math.min(x + (w - total) / 2, right - total));
         int color = hot ? TEXT : mix(SOFT, TEXT, on);
         body.outlined(g, label, left, cy, color);
         if (!bind.isEmpty()) caption.outlined(g, bind, left + body.width(label) + px(4), cy, color);
@@ -111,7 +114,7 @@ final class NanoStyle extends PanelStyle {
             box(g, right - width, cy - 11 * scale, width, 22 * scale, 8 * scale,
                     expanded || hot ? 0xff383841 : 0xce2c2c34);
             small.aligned(g, small.fit(value, width - px(29)), right - width + px(9), cy, iconTint);
-            icon(g, expanded ? "right" : "down", right - px(11), (int)cy, px(14), iconTint);
+            icon(g, expanded ? "right" : "down", right - px(11), cy, px(14), iconTint);
         }
         small.aligned(g, small.fit(option.label(), labelW), x, cy, hot || on > .5f ? TEXT : SOFT);
     }

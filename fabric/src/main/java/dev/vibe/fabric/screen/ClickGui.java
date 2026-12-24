@@ -585,7 +585,7 @@ public final class ClickGui extends Screen {
         searchBox = area;
         int textLeft = searchInset();
         int textWidth = Math.max(8, area.w - textLeft - 8);
-        int textY = area.y + Math.max(3, (area.h - 12) / 2);
+        int textY = area.y + Glass.capTop(area.h);
         boolean lava = design.layout == Layout.LAVALAMP;
         boolean reuse = priorSearch != null && priorSearch.getValue().equals(query) && priorSearch.getMessage().getString().equals(hint)
                 && (priorSearch instanceof ViaFabricProtocolScreen.ProtocolSearch) == lava;
@@ -1180,7 +1180,7 @@ public final class ClickGui extends Screen {
             }
             int textInset = searchInset();
             if (design.layout == Layout.BREEZE)
-                SvgIconTextures.draw(g, "breeze", "search", searchBox.x + 6, searchBox.y + (searchBox.h - 17) / 2, 17, design.muted);
+                SvgIconTextures.centered(g, "breeze", "search", searchBox.x + 14.5f, searchBox.y + searchBox.h / 2f, 17, design.muted);
             else if (design.layout == Layout.LAVALAMP || design.layout == Layout.NEVERLOSE) {
                 int x = searchBox.x + 13, y = searchBox.y + searchBox.h / 2 - 1;
                 HudPrimitives.ring(g, x, y, 4, design.muted);

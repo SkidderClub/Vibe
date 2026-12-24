@@ -597,10 +597,10 @@ public final class HudLayout {
         HudPrimitives.surface(graphics, coordinates, 0, 0, w, h);
         if (coordinatesOutline.on() && !coordinates.theme().equals("None")) {
             var theme = Glass.Theme.from(coordinates.theme());
-            Glass.roundOutline(graphics, 0, 0, w, h, theme.radius, 1, HudPrimitives.alpha(VibeFabric.HUD.general.accent(coordinates, Glass.activeAccent(theme)), .5f));
+            if (theme != Glass.Theme.VIBE) Glass.roundOutline(graphics, 0, 0, w, h, theme.radius, 1, HudPrimitives.alpha(VibeFabric.HUD.general.accent(coordinates, Glass.activeAccent(theme)), .5f));
         }
         String text = coordinateText(client);
-        graphics.text(client.font, text, (w - client.font.width(text)) / 2, (h - 8) / 2, general.text(coordinates, Glass.TEXT), general.shadow.on());
+        graphics.text(client.font, text, (w - client.font.width(text)) / 2, Glass.capTop(h), general.text(coordinates, Glass.TEXT), general.shadow.on());
     }
 
     private static int integer(String value, int fallback) {

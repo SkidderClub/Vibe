@@ -67,7 +67,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
                 footerButtons.add(button);
             }
         }
-        search = new EditBox(font, layout.listX + 27, layout.listY - 23, layout.listW - 44, 13, Component.literal("Search servers"));
+        search = new EditBox(font, layout.listX + 27, layout.listY - 30 + Glass.capTop(24), layout.listW - 44, 13, Component.literal("Search servers"));
         search.setBordered(false);
         search.setMaxLength(128);
         search.setValue(query);
@@ -129,7 +129,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
             viaButton.setRectangle(buttonWidth, 24, buttonX, buttonY);
         }
         if (search != null) {
-            search.setRectangle(Math.max(1, searchWidth - 44), 13, layout.listX + 27, layout.listY - 23);
+            search.setRectangle(Math.max(1, searchWidth - 44), 13, layout.listX + 27, layout.listY - 30 + Glass.capTop(24));
         }
     }
 
@@ -373,13 +373,13 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         rowOffsets.values().removeIf(offset -> Math.abs(offset) < .35f);
         Glass.Theme theme = MenuBackdrops.screenTheme();
         Glass.panel(graphics, theme, layout.x, layout.y, layout.w, layout.h);
-        LegacyMenuFont.TITLE.draw(graphics, "Multiplayer", layout.x + 18, layout.y + 10, Glass.TEXT);
+        LegacyMenuFont.TITLE.aligned(graphics, "Multiplayer", layout.x + 18, layout.y + 21.5f, Glass.TEXT);
         int searchY = layout.listY - 30;
         Glass.field(graphics, theme, layout.listX, searchY, searchWidth, 24, search.isFocused());
-        LegacyMenuFont.BODY.draw(graphics, "⌕", layout.listX + 10, searchY + 7, Glass.MUTED);
+        LegacyMenuFont.BODY.aligned(graphics, "⌕", layout.listX + 10, searchY + 12, Glass.MUTED);
         if (query.isEmpty() && !search.isFocused()) {
-            LegacyMenuFont.BODY.draw(graphics, LegacyMenuFont.BODY.fit("Search servers", Math.max(0, searchWidth - 34)),
-                    layout.listX + 28, searchY + 7, Glass.MUTED);
+            LegacyMenuFont.BODY.aligned(graphics, LegacyMenuFont.BODY.fit("Search servers", Math.max(0, searchWidth - 34)),
+                    layout.listX + 28, searchY + 12, Glass.MUTED);
         }
         if (filteredEntries.isEmpty()) {
             LegacyMenuFont.BODY.draw(graphics, query.isBlank() ? "Your next world starts here" : "No matching servers",

@@ -121,11 +121,11 @@ final class HudWatermark {
         }
         var theme = Glass.Theme.from(element.theme());
         HudPrimitives.surface(graphics, element, 0, 0, element.baseWidth(), element.baseHeight());
-        if (outline.on() && theme != Glass.Theme.SKEET)
+        if (outline.on() && theme != Glass.Theme.SKEET && theme != Glass.Theme.VIBE)
             Glass.roundOutline(graphics, 0, 0, element.baseWidth(), element.baseHeight(), theme.radius, 1,
                     ClickThemeDesign.alpha(Glass.activeAccent(theme), 118));
         int lines = pieces.isEmpty() ? 1 : pieces.getLast().y / 12 + 1;
-        int top = (element.baseHeight() - (lines - 1) * 12 - (font.lineHeight - 1)) / 2;
+        int top = (element.baseHeight() - (lines - 1) * 12 - 7) / 2;
         int[] widths = new int[lines];
         for (Piece piece : pieces) widths[piece.y / 12] = piece.x + font.width(piece.text);
         for (Piece piece : pieces) {

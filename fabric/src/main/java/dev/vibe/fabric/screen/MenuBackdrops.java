@@ -245,7 +245,7 @@ public final class MenuBackdrops {
     }
 
     static void pane(GuiGraphicsExtractor graphics, int width, int height) {
-        Glass.panel(graphics, theme(), 6, 4, width - 12, height - 8);
+        Glass.panel(graphics, screenTheme(), 6, 4, width - 12, height - 8);
     }
 
     public static boolean decorateButton(GuiGraphicsExtractor graphics, net.minecraft.client.gui.components.AbstractButton button) {
@@ -254,7 +254,7 @@ public final class MenuBackdrops {
         var screen = client.gui.screen();
         if (!(screen instanceof VibeMultiplayer || screen instanceof VibeWorlds || screen instanceof VibeLanguages)) return false;
         float hover = button.isHovered() || button.isFocused() ? 1 : 0;
-        Glass.buttonFace(graphics, client.font, theme(), button.getX(), button.getY(), button.getWidth(),
+        Glass.buttonFace(graphics, client.font, screenTheme(), button.getX(), button.getY(), button.getWidth(),
                 button.getHeight(), button.getMessage().getString(), "", 0, hover, false, button.active);
         return true;
     }

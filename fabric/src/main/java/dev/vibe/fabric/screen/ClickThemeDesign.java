@@ -284,20 +284,20 @@ final class ClickThemeDesign {
             columnRow(g, label, detail, x, y, w, h, animation, hot, tint);
         } else if (layout == Layout.BREEZE && role == Role.NAV) {
             if (on || hot) Glass.round(g, x, y, w, h, 8, on ? tint : alpha(breeze.raised, 180));
-            SvgIconTextures.draw(g, "breeze", group, x + 7, y + (h - 17) / 2, 17, on ? 0xffffffff : color);
+            SvgIconTextures.centered(g, "breeze", group, x + 15.5f, y + h / 2f, 17, on ? 0xffffffff : color);
             left(g, h <= 22 ? SMALL : BODY, label, x + 26, y, w - 30, h, on ? 0xffffffff : color);
         } else if (layout == Layout.BREEZE && role == Role.ICON && !group.isEmpty()) {
             if (hot) Glass.round(g, x, y, w, h, 5, breeze.raised);
             int size = Math.min(20, Math.min(h, w) - 2);
-            if (size > 0) SvgIconTextures.draw(g, "breeze", group, x + (w - size) / 2, y + (h - size) / 2, size, color);
+            if (size > 0) SvgIconTextures.centered(g, "breeze", group, x + w / 2f, y + h / 2f, size, color);
         } else if (layout == Layout.BREEZE && role == Role.VIBE_CARD) {
             Glass.round(g, x, y, w, h, 12, hot ? breeze.raised : raised);
             g.enableScissor(x, y, x + 33, y + h);
             Glass.round(g, x, y, w, h, 12, on ? tint : breeze.raised);
             g.disableScissor();
             if (on) {
-                SvgIconTextures.draw(g, "breeze", "check-circle", x + 4, y + (h - 25) / 2, 25, text);
-            } else Glass.round(g, x + 14, y + h / 2 - 2, 4, 4, 2, muted);
+                SvgIconTextures.centered(g, "breeze", "check-circle", x + 16.5f, y + h / 2f, 25, text);
+            } else LegacyMenuPaint.espBox(g, x + 14.5f, y + h / 2f - 2, 4, 4, 2, 0, 0, muted);
             left(g, BOLD, label, x + 40, y + 3, w - 66, h / 2, text);
             left(g, SMALL, detail, x + 40, y + h / 2, w - 66, h / 2 - 2, muted);
         } else if (layout == Layout.SKEET && role == Role.MODULE) {
@@ -312,7 +312,7 @@ final class ClickThemeDesign {
             toggle(g, x + w - 30, y + (h - 13) / 2, 24, 13, animation, tint);
         } else if (layout == Layout.NEVERLOSE && role == Role.HEADER) {
             COMPACT.scroll(g, label, x + 1, y, w - 11, h, hot ? text : muted, false);
-            if (!detail.isEmpty()) chevron(g, x + w - 5, y + h / 2, detail.equals("⌃"), muted);
+            if (!detail.isEmpty()) chevron(g, x + w - 5, y + h / 2f, detail.equals("⌃"), muted);
         } else if (role == Role.TOGGLE) {
             if (layout == Layout.NEVERLOSE || layout == Layout.BREEZE || layout == Layout.DROPDOWN
                     && (theme == Glass.Theme.SUIZIDEX || theme == Glass.Theme.FAN || theme == Glass.Theme.PACKETV3 || theme == Glass.Theme.WURST)) {
@@ -430,7 +430,7 @@ final class ClickThemeDesign {
         else if (theme == Glass.Theme.ADJUST) centered(g, adjustFont(true), title, x, y, w, h, text);
         else if (theme == Glass.Theme.FUTURISTIC) nativeText(g, title.toUpperCase(java.util.Locale.ROOT), x + 10, y, w - 17, h, text);
         else centered(g, BOLD, title, x, y, w, h, text);
-        if (theme == Glass.Theme.FAN) chevron(g, x + w - 13, y + h / 2, !detail.equals("+"), muted);
+        if (theme == Glass.Theme.FAN) chevron(g, x + w - 13, y + h / 2f, !detail.equals("+"), muted);
     }
 
     private void columnRow(GuiGraphicsExtractor g, String label, String detail, int x, int y, int w, int h,
@@ -497,7 +497,7 @@ final class ClickThemeDesign {
             face.scroll(g, label, x + left, y, w - left - right, h, color, false);
         }
         if (detail.equals("⌄") || detail.equals("⌃")) {
-            if (theme != Glass.Theme.ADJUST || hot || detail.equals("⌃")) chevron(g, x + w - 12, y + h / 2, detail.equals("⌃"), muted);
+            if (theme != Glass.Theme.ADJUST || hot || detail.equals("⌃")) chevron(g, x + w - 12, y + h / 2f, detail.equals("⌃"), muted);
         }
     }
 
@@ -553,8 +553,8 @@ final class ClickThemeDesign {
             fill(g, x, y + h - 1, w, 1, border);
         }
         int size = Math.min(32, Math.max(9, h - (on ? 13 : 10)));
-        if (category.equals("SMP")) donut(g, x + (w - size) / 2, y + 2, size, on ? 0xffffffff : 0xff8c8c99);
-        else g.blit(GuiPipeline.TEXTURED, icon, x + 6, y + 2, 0, 0, size, size, 512, 512, 512, 512,
+        if (category.equals("SMP")) donut(g, x + (w - size) / 2, on ? y + 2 : y + (h - size) / 2, size, on ? 0xffffffff : 0xff8c8c99);
+        else g.blit(GuiPipeline.TEXTURED, icon, x + (w - size) / 2, on ? y + 2 : y + (h - size) / 2, 0, 0, size, size, 512, 512, 512, 512,
                 on ? 0xffffffff : 0xff8c8c99);
         if (on && h >= 19) {
             int width = Math.min(w, Minecraft.getInstance().font.width(name));
@@ -562,8 +562,9 @@ final class ClickThemeDesign {
         }
     }
 
-    static void chevron(GuiGraphicsExtractor g, int x, int y, boolean up, int color) {
+    static void chevron(GuiGraphicsExtractor g, int x, float y, boolean up, int color) {
         int offset = up ? -2 : 2;
+        y -= offset / 2f;
         HudPrimitives.line(g, x, y, x + 3, y + offset, 1, color);
         HudPrimitives.line(g, x + 3, y + offset, x + 6, y, 1, color);
     }
@@ -576,7 +577,7 @@ final class ClickThemeDesign {
     static void nativeText(GuiGraphicsExtractor g, String value, int x, int y, int w, int h, int color) {
         if (w <= 1 || value.isEmpty()) return;
         var font = Minecraft.getInstance().font;
-        g.text(font, font.plainSubstrByWidth(value, w), x, y + Math.max(0, (h - font.lineHeight) / 2), color, true);
+        g.text(font, font.plainSubstrByWidth(value, w), x, y + Glass.capTop(h), color, true);
     }
 
     private static int packetAccent(float x, int y, long now) {
@@ -679,7 +680,7 @@ final class ClickThemeDesign {
                 fill(g, cx - 3, cy - 3, 6, 6, 0xff161616);
                 fill(g, cx - 3, cy, 6, 1, color);
             }
-            default -> centered(g, BOLD, group.isEmpty() ? "?" : group.substring(0, 1), cx - 6, cy - 6, 12, 12, color);
+            default -> centered(g, BOLD, group.isEmpty() ? "?" : group.substring(0, 1), cx - 9, cy - 9, 18, 18, color);
         }
     }
 
@@ -724,8 +725,7 @@ final class ClickThemeDesign {
 
     static void left(GuiGraphicsExtractor g, LegacyMenuFont font, String label, int x, int y, int w, int h, int color) {
         if (w <= 1 || label.isEmpty()) return;
-        String display = font.fit(label, w);
-        font.draw(g, display, x, y + Math.max(0, (h - font.height(display)) / 2), color);
+        font.aligned(g, font.fit(label, w), x, y + h / 2f, color);
     }
 
     static int alpha(int c, int a) { return c & 0x00ffffff | a << 24; }

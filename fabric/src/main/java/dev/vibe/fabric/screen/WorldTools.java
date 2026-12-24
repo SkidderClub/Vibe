@@ -62,10 +62,7 @@ public final class WorldTools {
         }
         g.fill(0, 0, screen.width, screen.height, 0x60070D17);
         if (right > left) {
-            var theme = MenuBackdrops.screenTheme();
-            if (theme == Glass.Theme.LAVALAMP) LegacyMenuPaint.hudGlass(g, left - 14, top - 32, right - left + 28, bottom - top + 46,
-                    12, MenuBackdrops.lavaAccent(), 1, true, 181);
-            else Glass.panel(g, theme, left - 14, top - 32, right - left + 28, bottom - top + 46);
+            Glass.window(g, left - 14, top - 32, right - left + 28, bottom - top + 46, 12, 1, 181);
             LegacyMenuFont.TITLE.centered(g, "Game menu", left, top - 28, right - left, 24, Glass.TEXT);
         }
         for (var child : screen.children()) {

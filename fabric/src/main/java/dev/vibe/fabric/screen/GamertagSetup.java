@@ -35,7 +35,7 @@ public final class GamertagSetup extends Screen {
         h = languageY + 14 + 28 + (compact ? 12 : 16);
         y = (height - h) / 2;
         int textInset = 12;
-        gamertag = addRenderableWidget(new EditBox(font, x + 16 + textInset, y + fieldY + (fieldHeight - font.lineHeight) / 2,
+        gamertag = addRenderableWidget(new EditBox(font, x + 16 + textInset, y + fieldY + Glass.capTop(fieldHeight),
                 inner - 2 * textInset, font.lineHeight, Component.literal("Gamertag")));
         gamertag.setMaxLength(16);
         gamertag.setBordered(false);

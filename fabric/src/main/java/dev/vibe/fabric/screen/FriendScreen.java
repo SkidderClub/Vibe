@@ -235,7 +235,7 @@ public final class FriendScreen extends Screen {
             SkeetToolPaint.border(g, x, y, width, height, on ? 0xff4f7067 : 0xff35363c);
             if (on) g.fill(x + 2, y + 3, x + 3, y + height - 3, 0xff83cbb4);
             g.centeredText(font, LanguageManager.translate(text), x + width / 2,
-                    y + (height - font.lineHeight) / 2, active ? SkeetToolPaint.TEXT : SkeetToolPaint.MUTED);
+                    y + Glass.capTop(height), active ? SkeetToolPaint.TEXT : SkeetToolPaint.MUTED);
         }
     }
 }

@@ -427,7 +427,7 @@ abstract class CosmeticScreen extends Screen {
         g.fill(x, y, x + w, y + h, 0xff253330);
         SkeetToolPaint.border(g, x, y, w, h, 0xff4f7067);
         g.fill(x + 3, y + 4, x + 5, y + h - 4, 0xff83cbb4);
-        center(g, text, x, y + (h - 9) / 2, w, 0xfff2f7f5);
+        center(g, text, x, y + Glass.capTop(h), w, 0xfff2f7f5);
     }
 
     void toggle(GuiGraphicsExtractor g, int x, int y, int w, String text, boolean enabled) {

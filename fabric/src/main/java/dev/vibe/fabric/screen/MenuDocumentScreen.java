@@ -41,12 +41,12 @@ final class MenuDocumentScreen extends Screen {
         for (String line : document) {
             lines.addAll(LegacyMenuFont.BODY.wrap(line.replaceFirst("^#{1,6} ", "").replace("**", ""), w - 28));
         }
-        addRenderableWidget(new Glass.Control(MenuBackdrops.theme(), x + w - 68, y + 7, 57, 19, "Back", false, this::onClose));
+        addRenderableWidget(new Glass.Control(MenuBackdrops.screenTheme(), x + w - 68, y + 7, 57, 19, "Back", false, this::onClose));
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor g) { MenuBackdrops.draw(g); }
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
-        Glass.panel(g, MenuBackdrops.theme(), x, y, w, h);
+        Glass.panel(g, MenuBackdrops.screenTheme(), x, y, w, h);
         LegacyMenuFont.TITLE.draw(g, getTitle().getString(), x + 12, y + 10, Glass.TEXT);
         g.enableScissor(x + 8, y + 33, x + w - 8, y + h - 9);
         for (int i = scroll; i < Math.min(lines.size(), scroll + visible() + 1); i++) {

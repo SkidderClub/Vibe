@@ -100,7 +100,7 @@ public final class HypixelWeaponsScreen extends Screen {
     private boolean inside(int x,int y,int a,int b,int r,int d){return x>=a&&x<r&&y>=b&&y<d;}
     private void button(GuiGraphicsExtractor g,int x,int y,int w,int h,String s,boolean active){
         row(g,x,y,w,h,active,inside(g.mouseX(),g.mouseY(),x,y,x+w,y+h));
-        g.centeredText(font,s,x+w/2,y+(h-8)/2,active?TEXT:MUTED);
+        g.centeredText(font,s,x+w/2,y+Glass.capTop(h),active?TEXT:MUTED);
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
         window(g,font,left,top,right-left,bottom-top,"Murder Mystery",selected.size()+" selected");

@@ -33,7 +33,7 @@ import net.minecraft.network.chat.Component;
 public final class AccountsScreen extends Screen {
     private final Screen parent;
     private final List<Glass.Control> rows = new ArrayList<>();
-    private final Glass.Theme theme = MenuBackdrops.theme();
+    private final Glass.Theme theme = MenuBackdrops.screenTheme();
     private static final ExecutorService SIGN_IN = Executors.newVirtualThreadPerTaskExecutor();
     private Future<?> loginTask;
     private int loginGeneration;
@@ -176,7 +176,7 @@ public final class AccountsScreen extends Screen {
     }
 
     private EditBox textField(int x, int y, int width, String hint, int limit) {
-        EditBox input = new EditBox(font, x + 11, y + 7, width - 22, 14, Component.literal(hint));
+        EditBox input = new EditBox(font, x + 11, y + Glass.capTop(24), width - 22, 14, Component.literal(hint));
         input.setBordered(false);
         input.setMaxLength(limit);
         return addRenderableWidget(input);
@@ -498,13 +498,13 @@ public final class AccountsScreen extends Screen {
         if (name != null) {
             int inputY = page == Page.ACCOUNTS ? searchY : body + 30;
             Glass.field(graphics, theme, left, inputY, page == Page.ACCOUNTS ? listWidth : inner - 75, 24, name.isFocused());
-            if (name.getValue().isEmpty() && !name.isFocused()) LegacyMenuFont.BODY.draw(graphics,
-                    page == Page.ACCOUNTS ? "Search accounts…" : "Offline username", left + 11, inputY + 6, Glass.MUTED);
+            if (name.getValue().isEmpty() && !name.isFocused()) LegacyMenuFont.BODY.aligned(graphics,
+                    page == Page.ACCOUNTS ? "Search accounts…" : "Offline username", left + 11, inputY + 12, Glass.MUTED);
         }
         Glass.field(graphics, theme, left, statusY, inner, 27, false);
         graphics.fill(left + 9, statusY + 11, left + 13, statusY + 15, 0xff7dddc3);
         String message = page == Page.COOKIES ? FabricAccounts.cookieImporter().getStatus() : status;
-        LegacyMenuFont.SMALL.draw(graphics, LegacyMenuFont.SMALL.fit(message, inner - 28), left + 20, statusY + 10, Glass.MUTED);
+        LegacyMenuFont.SMALL.aligned(graphics, LegacyMenuFont.SMALL.fit(message, inner - 28), left + 20, statusY + 13.5f, Glass.MUTED);
         super.extractRenderState(graphics);
         if (deviceCode != null) LegacyMenuFont.TITLE.centered(graphics, deviceCode.userCode, left, body + 21, inner, 36, Glass.TEXT);
         if (loginTask != null || profiles == null) return;

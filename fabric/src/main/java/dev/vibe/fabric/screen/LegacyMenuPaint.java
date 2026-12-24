@@ -141,6 +141,10 @@ public final class LegacyMenuPaint {
         rounded(g, x, y, w, h, radius, 0, 0, left, right, null, false);
     }
 
+    static void outlineGradient(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, float thickness, int left, int right) {
+        rounded(g, x, y, w, h, radius, thickness, 0, left, right, null, false);
+    }
+
     /** One stepped panel for HudArrayList. Colours fade between the quad's four corners. */
     static void rows(GuiGraphicsExtractor g, int w, int h, float radius, TextureHandle rows,
                      int topLeft, int bottomLeft, int bottomRight, int topRight) {

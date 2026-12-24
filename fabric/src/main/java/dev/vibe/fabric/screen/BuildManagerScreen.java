@@ -118,7 +118,7 @@ public final class BuildManagerScreen extends Screen {
     }
 
     private EditBox field(int x, int y, int w, String hint, String initial, int length) {
-        var field = new EditBox(font, x + 4, y + 3, Math.max(4, w - 8), 13, Component.literal(hint));
+        var field = new EditBox(font, x + 4, y + Glass.capTop(18), Math.max(4, w - 8), 12, Component.literal(hint));
         field.setMaxLength(length); field.setBordered(false); field.setHint(Component.literal(hint)); field.setValue(initial);
         field.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(hint)));
         return addRenderableWidget(field);
@@ -187,7 +187,7 @@ public final class BuildManagerScreen extends Screen {
         Glass.panel(g, MenuBackdrops.screenTheme(), x, y, w, h);
         LegacyMenuFont.TITLE.draw(g, "Build Manager", x + 8, y + 7, Glass.TEXT);
         for (EditBox field : new EditBox[]{pathBox, brushBox, px, py, pz, cx, cy, cz})
-            Glass.field(g, MenuBackdrops.screenTheme(), field.getX() - 4, field.getY() - 3, field.getWidth() + 8, 18, field.isFocused());
+            Glass.field(g, MenuBackdrops.screenTheme(), field.getX() - 4, field.getY() - Glass.capTop(18), field.getWidth() + 8, 18, field.isFocused());
         g.text(font, "World", x + 8, y + 55, Glass.TEXT, false);
         g.text(font, "Grid", x + 8, y + 99, Glass.TEXT, false);
         int half = count / 2;

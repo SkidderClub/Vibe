@@ -56,7 +56,7 @@ public abstract class ToolScreen extends Screen {
     }
 
     protected EditBox input(int x, int y, int w, String hint, String value, int maxLength) {
-        var box = new EditBox(font, x + 5, y + 3, w - 10, 14, Component.literal(hint));
+        var box = new EditBox(font, x + 5, y + Glass.capTop(18), w - 10, 12, Component.literal(hint));
         box.setBordered(false);
         box.setHint(Glass.label(hint));
         box.setMaxLength(maxLength);
