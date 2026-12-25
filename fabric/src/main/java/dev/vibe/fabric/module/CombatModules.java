@@ -18,6 +18,8 @@ public final class CombatModules {
     public final CrystalAuraModule crystalAura = new CrystalAuraModule();
     public final AnchorAuraModule anchorAura = new AnchorAuraModule();
     public final SurroundModule surround = new SurroundModule();
+    public final SurroundBreakerModule surroundBreaker = new SurroundBreakerModule();
+    public final HoleEspModule holeEsp = new HoleEspModule();
     public final AIAuraModules aiAura = new AIAuraModules();
     public final ProjectileCombatModules projectiles = new ProjectileCombatModules();
     public final AutoBuffAndPicken buffAndPicken = new AutoBuffAndPicken();
@@ -68,6 +70,7 @@ public final class CombatModules {
         aiAura.tick(client);
         aimAssist.tick(client);
         network.tick(client);
+        holeEsp.tick(client);
     }
 
     public void input(LocalPlayer player) {
@@ -89,5 +92,7 @@ public final class CombatModules {
     public void render(Minecraft client) {
         projectiles.render();
         network.render(client);
+        surroundBreaker.render();
+        holeEsp.render(client);
     }
 }

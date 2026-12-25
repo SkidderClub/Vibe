@@ -55,6 +55,12 @@ public final class InventoryEditor {
         ROCKET("Firework Rocket", Items.FIREWORK_ROCKET),
         TORCH("Torch", Items.TORCH),
         COBWEB("Cobweb", Items.COBWEB),
+        END_CRYSTAL("End Crystal", Items.END_CRYSTAL),
+        OBSIDIAN("Obsidian", Items.OBSIDIAN),
+        RESPAWN_ANCHOR("Respawn Anchor", Items.RESPAWN_ANCHOR),
+        GLOWSTONE("Glowstone", Items.GLOWSTONE),
+        ENDER_CHEST("Ender Chest", Items.ENDER_CHEST),
+        EXPERIENCE_BOTTLE("Bottle o' Enchanting", Items.EXPERIENCE_BOTTLE),
         HELMET("Helmet", Items.DIAMOND_HELMET, false),
         CHESTPLATE("Chestplate", Items.DIAMOND_CHESTPLATE, false),
         LEGGINGS("Leggings", Items.DIAMOND_LEGGINGS, false),
@@ -78,6 +84,9 @@ public final class InventoryEditor {
                 case COBWEB -> "block/cobweb";
                 case SAND -> "block/sand";
                 case TNT -> "block/tnt_side";
+                case OBSIDIAN, ENDER_CHEST -> "block/obsidian";
+                case RESPAWN_ANCHOR -> "block/respawn_anchor_side0";
+                case GLOWSTONE -> "block/glowstone";
                 case TORCH -> "block/torch";
                 case SHIELD -> "gui/sprites/container/slot/shield";
                 case BARRIER -> "item/barrier";

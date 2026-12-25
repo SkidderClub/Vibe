@@ -22,6 +22,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -286,7 +287,7 @@ public final class SurroundModule {
     private boolean filled(BlockPos pos) { return !world.getBlockState(pos).canBeReplaced(); }
 
     /** Every cell beside the one to four cells under the player's hitbox. */
-    private static Set<BlockPos> ring(LocalPlayer player) {
+    static Set<BlockPos> ring(Player player) {
         var feet = footprint(player);
         var ring = new LinkedHashSet<BlockPos>();
         for (BlockPos cell : feet) for (Direction side : Direction.Plane.HORIZONTAL) {
@@ -296,7 +297,7 @@ public final class SurroundModule {
         return ring;
     }
 
-    private static Set<BlockPos> footprint(LocalPlayer player) {
+    static Set<BlockPos> footprint(Player player) {
         AABB box = player.getBoundingBox().deflate(1e-4);
         // Soul sand, chests and other low blocks hold the feet just below the next cell.
         int y = Mth.floor(player.getY() + .2);
@@ -387,6 +388,13 @@ public final class SurroundModule {
                 && !client.player.isSpectator() && !client.player.isUsingItem() && client.getCameraEntity() == client.player
                 && client.player.onGround() && !(standingStill.on() && moving(client))
                 && !client.gameMode.isDestroying() && !VibeFabric.MODULES.combat.shieldBreaker.busy();
+    }
+
+    /** True while the ring has a gap that can be closed now. Modules that mine let it finish first. */
+    boolean wantsTurn(Minecraft client) {
+        LocalPlayer player = client.player;
+        return module.active() && player != null && player == actor && client.level == world && player.onGround()
+                && !(standingStill.on() && moving(client)) && plan(player, ring(player)) != null;
     }
 
     private void turnOff() {

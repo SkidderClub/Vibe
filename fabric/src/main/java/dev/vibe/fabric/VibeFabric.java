@@ -248,7 +248,9 @@ public final class VibeFabric implements ClientModInitializer {
             MODULES.builder.prepare(client);
             MODULES.bambooPlanter.prepare(client);
             MODULES.combat.anchorAura.prepare(client);
+            MODULES.combat.surroundBreaker.prepare(client);
             MODULES.autoFarm.prepare(client);
+            MODULES.areaMiner.prepare(client);
             MODULES.world.inventory.chestAura.prepare(client);
             MODULES.movement.elytraSwap.tick(client);
             EXTENSIONS.tickStart();
@@ -335,12 +337,16 @@ public final class VibeFabric implements ClientModInitializer {
         LevelRenderEvents.BEFORE_GIZMOS.register(CAMERA::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(DECORATIONS::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(context -> {
-            MODULES.movement.render();
-            MODULES.autoFarm.render();
-            MODULES.combat.render(Minecraft.getInstance());
-            MODULES.world.render();
-            MODULES.hypixel.renderWorld();
-            MODULES.targets.render();
+            // Without a collector of its own, this frame's shapes are dropped.
+            try (var collector = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
+                MODULES.movement.render();
+                MODULES.autoFarm.render();
+                MODULES.areaMiner.render(Minecraft.getInstance());
+                MODULES.combat.render(Minecraft.getInstance());
+                MODULES.world.render();
+                MODULES.hypixel.renderWorld();
+                MODULES.targets.render();
+            }
             EXTENSIONS.renderWorld(context);
         });
         LOGGER.info("Vibe {} loaded", FabricLoader.getInstance().getModContainer("vibe").orElseThrow().getMetadata().getVersion().getFriendlyString());

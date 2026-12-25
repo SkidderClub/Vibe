@@ -53,15 +53,14 @@ final class WorldModulesMixin {
         @WrapOperation(method = "handleKeybinds", at = @At(value = "INVOKE",
                 target = "Lnet/minecraft/client/Minecraft;startAttack()Z"))
         private boolean vibe$debugManualAttack(Minecraft client, Operation<Boolean> original) {
+            if (VibeFabric.MODULES.areaMiner.markCorner(client)) return false;
             return VibeFabric.MODULES.combat.leftClicker.hitDebug.withInput(
                     client, LocalHitDebug.Input.MANUAL, () -> original.call(client));
         }
 
         @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method = "continueAttack")
         private void vibe$toolMining(boolean held, Operation<Void> original) {
-            if (!held && (VibeFabric.MODULES.world.bed.ownsMining((Minecraft)(Object)this)
-                    || VibeFabric.MODULES.builder.ownsMining((Minecraft)(Object)this)
-                    || VibeFabric.MODULES.autoFarm.ownsMining((Minecraft)(Object)this))) return;
+            if (!held && VibeFabric.MODULES.ownsMining((Minecraft)(Object)this)) return;
             VibeFabric.MODULES.world.autoToolAndWater.withTool(() -> original.call(held));
         }
 
@@ -132,8 +131,10 @@ final class WorldModulesMixin {
             VibeFabric.MODULES.combat.surround.input(client);
             VibeFabric.MODULES.combat.crystalAura.input(client);
             VibeFabric.MODULES.combat.anchorAura.input(client);
+            VibeFabric.MODULES.combat.surroundBreaker.input(client);
             VibeFabric.MODULES.builder.input(client);
             VibeFabric.MODULES.autoFarm.input(client);
+            VibeFabric.MODULES.areaMiner.input(client);
             VibeFabric.MODULES.world.inventory.chestAura.input(client);
             VibeFabric.MODULES.world.interactAura.tick(client, rightClickDelay > 0);
         }
@@ -141,6 +142,7 @@ final class WorldModulesMixin {
         @ModifyArg(method = "handleKeybinds", at = @At(value = "INVOKE",
                 target = "Lnet/minecraft/client/Minecraft;continueAttack(Z)V"))
         private boolean vibe$assistMining(boolean manual) {
+            if (VibeFabric.MODULES.areaMiner.blocksAttack((Minecraft)(Object)this)) return false;
             return VibeFabric.MODULES.combat.leftClicker.continueMining((Minecraft)(Object)this, manual);
         }
 

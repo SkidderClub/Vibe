@@ -33,9 +33,12 @@ final class NativeInput {
      * One tick of holding the attack key on a block. Vanilla's own methods run, so the start, stop,
      * swing and 26.4 punch packets keep their native order.
      */
-    static boolean mine(Minecraft client, BlockHitResult hit) {
+    static boolean mine(Minecraft client, BlockHitResult hit) { return mine(client, hit, false); }
+
+    /** A key that is still held from the last block waits out vanilla's pause instead of clicking again. */
+    static boolean mine(Minecraft client, BlockHitResult hit, boolean held) {
         if (client.player.isHandsBusy()) return false;
-        boolean started = client.gameMode.isDestroying();
+        boolean started = held || client.gameMode.isDestroying();
         if (!started && client.missTime > 0) return false;
         var previousHit = client.hitResult;
         var previousPick = client.crosshairPickEntity;

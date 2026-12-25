@@ -18,6 +18,8 @@ import net.minecraft.world.item.ItemStack;
 /** Legacy's placeholder palette, inventory, armor toggles and expanding drop bin. */
 public final class InventoryEditorScreen extends Screen {
     private static final int WIDTH = 510, HEIGHT = 344, SLOT = 20;
+    /** Nine rows of placeholders fit in their panel. */
+    private static final int PALETTE_TOP = 58, PALETTE_ROW = 30;
     private static final Type[] TYPES = Type.values();
     private static final Type[] ARMOR = {Type.HELMET, Type.CHESTPLATE, Type.LEGGINGS, Type.BOOTS};
     private static final String[] ARMOR_LABELS = {"H", "C", "L", "B"};
@@ -58,7 +60,7 @@ public final class InventoryEditorScreen extends Screen {
             int visible = 0;
             for (Type type : TYPES) {
                 if (!available(type)) continue;
-                int x = 10 + visible % 5 * 30, y = 60 + visible / 5 * 31;
+                int x = 10 + visible % 5 * 30, y = PALETTE_TOP + visible / 5 * PALETTE_ROW;
                 boolean hot = inside(mx, my, x, y, 26, 29);
                 SkeetToolPaint.row(graphics, x, y, 26, 29, false, hot);
                 icon(graphics, type, x + 5, y + 3);
@@ -164,7 +166,7 @@ public final class InventoryEditorScreen extends Screen {
             int visible = 0;
             for (Type type : TYPES) {
                 if (!available(type)) continue;
-                int x = 10 + visible % 5 * 30, y = 60 + visible++ / 5 * 31;
+                int x = 10 + visible % 5 * 30, y = PALETTE_TOP + visible++ / 5 * PALETTE_ROW;
                 if (inside(mx, my, x, y, 26, 29)) { dragging = type; return true; }
             }
             for (int i = 0; i < ARMOR.length; i++) {

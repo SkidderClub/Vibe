@@ -13,6 +13,7 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.ServerExplosion;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -26,6 +27,11 @@ final class CrystalBlast {
         return damage(player, player.position().distanceTo(center), DIAMETER, () -> ServerExplosion.getSeenPercent(center, player));
     }
 
+    /** Crystal damage as if one block were already mined. */
+    static double damageWithout(Player player, Vec3 center, BlockPos removed) {
+        return damage(player, player.position().distanceTo(center), DIAMETER, () -> seenPast(player, center, removed));
+    }
+
     /** The anchor is removed before it explodes, so it never shields anyone from its own blast. */
     static double anchorDamage(Player player, BlockPos anchor) {
         Vec3 center = Vec3.atCenterOf(anchor);
@@ -37,7 +43,7 @@ final class CrystalBlast {
         return damage(player, player.position().distanceTo(Vec3.atCenterOf(anchor)), ANCHOR_DIAMETER, () -> 1);
     }
 
-    /** ServerExplosion.getSeenPercent, ignoring the block at the centre. */
+    /** ServerExplosion.getSeenPercent, ignoring one block. */
     private static double seenPast(Player player, Vec3 center, BlockPos ignored) {
         var box = player.getBoundingBox();
         double stepX = 1 / (box.getXsize() * 2 + 1), stepY = 1 / (box.getYsize() * 2 + 1), stepZ = 1 / (box.getZsize() * 2 + 1);
@@ -47,10 +53,19 @@ final class CrystalBlast {
             Vec3 from = new Vec3(Mth.lerp(x, box.minX, box.maxX) + offsetX, Mth.lerp(y, box.minY, box.maxY),
                     Mth.lerp(z, box.minZ, box.maxZ) + offsetZ);
             var hit = player.level().clip(new ClipContext(from, center, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-            if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(ignored)) seen++;
+            if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(ignored) && clearBehind(player, from, center, ignored)) seen++;
             total++;
         }
         return total == 0 ? 0 : seen / (double)total;
+    }
+
+    private static boolean clearBehind(Player player, Vec3 from, Vec3 center, BlockPos ignored) {
+        var exit = new AABB(ignored).clip(center, from).orElse(null);
+        // An empty result means the blast starts inside the ignored block.
+        if (exit == null || exit.distanceToSqr(center) < 1e-6) return true;
+        var hit = player.level().clip(new ClipContext(exit.add(center.subtract(from).normalize().scale(.001)), center,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+        return hit.getType() == HitResult.Type.MISS;
     }
 
     private static double damage(Player player, double distance, double diameter, DoubleSupplier exposure) {

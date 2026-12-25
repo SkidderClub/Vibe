@@ -6,6 +6,7 @@ import dev.vibe.easter.HolidayTimeline;
 import dev.vibe.fabric.FriendRoster;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.easter.FabricEasterEggs;
+import dev.vibe.fabric.module.AreaMinerModule;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.render.FabricModels;
@@ -35,7 +36,7 @@ public final class FabricCommands {
             ".toggle", ".t", ".bind", ".b", ".binds", ".config", ".c", ".onlineconfig",
             ".ign", ".waifu", ".friend", ".f", ".target", ".pos", ".pos1", ".pos2",
             ".vomit", ".clear", ".clearinv", ".clearinventory", ".notebot",
-            ".models", ".model", ".build", ".extensions", ".source", ".help");
+            ".models", ".model", ".build", ".area", ".extensions", ".source", ".help");
     private static final List<String> NOTEBOT_ACTIONS = List.of("play", "preview", "stop", "list", "openFolder");
     private static final Map<String, String> KEY_ALIASES = buildKeyAliases();
 
@@ -99,6 +100,8 @@ public final class FabricCommands {
             models(parts);
         } else if (".build".equals(command)) {
             builder(client, parts, trimmed);
+        } else if (".area".equals(command)) {
+            area(client, parts);
         } else if (".extensions".equals(command)) {
             List<String> status = VibeFabric.extensionStatus();
             if (status.isEmpty()) say("No Vibe extensions loaded. Put extension JARs in vibe/extensions-jar and restart.");
@@ -145,6 +148,10 @@ public final class FabricCommands {
             if (parts.length == 2) addTokens(results, input, List.of("manager", "pos", "rotate", "start", "stop", "load", "save", "status"), needle);
             else if (parts.length == 3 && parts[1].equalsIgnoreCase("rotate"))
                 addTokens(results, input, List.of("right", "left", "180", "flip", "mirrorx", "mirrory", "mirrorz"), needle);
+            return results;
+        }
+        if (".area".equals(root)) {
+            if (parts.length == 2) addTokens(results, input, List.of("pos1", "pos2", "clear"), needle);
             return results;
         }
         if (".pos".equals(root) || ".pos1".equals(root) || ".pos2".equals(root)) {
@@ -461,6 +468,25 @@ public final class FabricCommands {
                 + (targets.targetArea.on() ? "." : ". Enable Target Area in Targets to use it."));
     }
 
+    private void area(Minecraft client, String[] parts) {
+        var miner = VibeFabric.MODULES.areaMiner;
+        String action = parts.length < 2 ? "" : parts[1].toLowerCase(Locale.ROOT);
+        boolean first = action.equals("pos1");
+        if (action.equals("clear") && parts.length == 2) {
+            miner.clear();
+            say("Area cleared.");
+        } else if ((first || action.equals("pos2")) && (parts.length == 2 || parts.length == 5)) {
+            if (client.player == null || client.level == null) {
+                say("Join a world to mark an area.");
+                return;
+            }
+            BlockPos pos = parts.length == 2 ? AreaMinerModule.lookedAt(client)
+                    : parseCoords(java.util.Arrays.copyOfRange(parts, 1, 5));
+            if (pos != null) miner.setCorner(client, first, pos);
+            else if (parts.length == 2) say("Look at a block first.");
+        } else say("Usage: .area <pos1|pos2|clear> [x y z]");
+    }
+
     private BlockPos parseCoords(String[] parts) {
         try {
             int x = Integer.parseInt(parts[1]);
@@ -645,6 +671,7 @@ public final class FabricCommands {
         say("§b.vomit§7 — drop all inventory items, including armor; aliases: §b.clear§7, §b.clearinv§7, §b.clearinventory");
         say("§b.pos [x y z]§7 — set AutoWalk's destination or patrol center; without coordinates, use your current block");
         say("§b.pos1 / .pos2 [x y z]§7 — set the block corners of Targets' 3D area");
+        say("§b.area <pos1|pos2|clear> [x y z]§7 — mark the corners for Area Miner; without coordinates, use the block you look at");
         say("§b.extensions§7 — list loaded extensions and load errors");
         say("§b.source§7 — source archive, repository and GPLv3/AGPLv3 licenses");
         say("§b.t <module>§7 — toggle a module");

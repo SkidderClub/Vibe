@@ -161,6 +161,7 @@ public final class Modules {
     public final BuilderModule builder = new BuilderModule();
     public final BambooPlanter bambooPlanter = new BambooPlanter();
     public final AutoFarmModule autoFarm = new AutoFarmModule();
+    public final AreaMinerModule areaMiner = new AreaMinerModule();
     // Keep the relative order of ported modules from Legacy's ModuleManager.
     public final List<Module> all = new java.util.concurrent.CopyOnWriteArrayList<>(List.of(
             combat.projectiles.projectileDodge, combat.critAndReset.criticals, world.autoToolAndWater.autoWater, movement.targetStrafe.module,
@@ -183,7 +184,8 @@ public final class Modules {
             sprint, movement.autoWalk.module, movement.elytraSwap.module, movement.teleport.module,
             guiMove.module, movement.antiAfk.module, noSlow.module, moveFix,
             combat.killAura.module, combat.aiAura.aiAura, combat.aiAura.aiAuraV2, combat.autoTotem.module, combat.pearlBind.module,
-            combat.crystalAura.module, combat.anchorAura.module, combat.surround.module, baseFinder.module, builder.module, bambooPlanter.module, autoFarm.module,
+            combat.crystalAura.module, combat.anchorAura.module, combat.surround.module, combat.surroundBreaker.module, combat.holeEsp.module,
+            baseFinder.module, builder.module, bambooPlanter.module, autoFarm.module, areaMiner.module,
             movement.speed.module, movement.fly.module, visuals.freecam, movement.longJump.module, movement.noFall.module,
             client.blur, waifu.module, meme.dab, meme.wheel, nes.module, boardGames.chess, boardGames.ticTacToe, boardGames.fourWins,
             client.statistics, client.flagDetector, guiParticles.module, client.debug, debugInfo.module, language, discord.module,
@@ -203,6 +205,12 @@ public final class Modules {
 
     public void unregisterDynamic(Module module) {
         if (module != null) all.remove(module);
+    }
+
+    /** True while a module mines a block that vanilla must not cancel. */
+    public boolean ownsMining(net.minecraft.client.Minecraft client) {
+        return world.bed.ownsMining(client) || builder.ownsMining(client) || autoFarm.ownsMining(client)
+                || areaMiner.ownsMining(client) || combat.surroundBreaker.ownsMining(client);
     }
 
     public Module killsayModule() { return killsay.module; }

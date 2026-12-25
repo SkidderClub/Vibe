@@ -3,6 +3,7 @@ package dev.vibe.fabric.module;
 import java.util.List;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
+import net.minecraft.gizmos.GizmoStyle;
 
 /** Native Fabric settings for the world and camera renderers. */
 public final class VisualModules {
@@ -144,6 +145,15 @@ public final class VisualModules {
             opacity = Option.number("Fill opacity", 23, 0, 100, 1);
             colorMode = Option.choice("Color mode", "Static", "Static", "Fade", "Rainbow");
             module = Modules.toggle(name, category, description, false, color, colorMode, style, throughWalls, width, opacity);
+        }
+
+        public GizmoStyle gizmo(int color) {
+            int fill = Math.round((color >>> 24) * opacity.number() / 100f) << 24 | color & 0xffffff;
+            return switch (style.value()) {
+                case "Fill" -> GizmoStyle.fill(fill);
+                case "Both" -> GizmoStyle.strokeAndFill(color, width.number(), fill);
+                default -> GizmoStyle.stroke(color, width.number());
+            };
         }
 
         public int color(double phase) {

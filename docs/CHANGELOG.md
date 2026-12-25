@@ -5,6 +5,10 @@
 ### New
 
 - Crystal PVP category with Crystal Aura, Auto Totem, Anchor Aura and the new Surround module.
+- Surround Breaker mines the block at an enemy's feet that exposes them most to crystals.
+- Hole ESP marks nearby holes that are safe from crystals, coloured by bedrock or obsidian.
+- Area Miner digs out everything between two corners. Turn it on and click both corners, or use `.area pos1` and `.area pos2`.
+- Inventory Editor slots for end crystals, obsidian, respawn anchors, glowstone, ender chests and bottles o' enchanting.
 - Lava lamp loading screen with the animated ghost and a dripping progress bar. It uses the colours of the active menu theme.
 - The ghost is the logo in the main menu and the window icon.
 - Chest Aura options in ChestStealer, ported from 1.8.9.

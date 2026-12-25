@@ -617,7 +617,12 @@ public final class InventoryAutomationModules {
     }
 
     private static boolean matchesSlot(InventorySlots<Type> layout, ItemStack stack, Type desired) {
-        return matchesType(stack, desired) && (desired != Type.BLOCK
+        // Crystal blocks fill a general block slot only while they have no slot of their own.
+        Type own = classify(stack);
+        if (desired == Type.BLOCK && crystalBlock(own)) {
+            if (layout.isAssigned(own)) return false;
+        } else if (!matchesType(stack, desired)) return false;
+        return (desired != Type.BLOCK
                 || !layout.matchesDropRule(rule -> rule != Type.BLOCK && matchesType(stack, rule)));
     }
 
@@ -656,6 +661,12 @@ public final class InventoryAutomationModules {
         return InventoryMenu.isHotbarSlot(slot) ? slot - InventoryMenu.USE_ROW_SLOT_START : -1;
     }
 
+    private static boolean crystalBlock(Type type) {
+        return type == Type.OBSIDIAN || type == Type.RESPAWN_ANCHOR || type == Type.GLOWSTONE || type == Type.ENDER_CHEST;
+    }
+
+    private static boolean isBlock(Type type) { return type == Type.BLOCK || crystalBlock(type); }
+
     static boolean isBinItem(InventorySlots<Type> layout, ItemStack stack) {
         return layout.matchesDropRule(rule -> matchesType(stack, rule));
     }
@@ -670,7 +681,7 @@ public final class InventoryAutomationModules {
             if (uniqueGear(type)) bestOwned.merge(type, gearValue(type, stack, legacyMelee), Math::max);
         }
         long foodSlots = storage.stream().filter(slot -> isFood(classify(slot.getItem()))).count();
-        long blockSlots = storage.stream().filter(slot -> classify(slot.getItem()) == Type.BLOCK).count();
+        long blockSlots = storage.stream().filter(slot -> isBlock(classify(slot.getItem()))).count();
         var bestGear = new EnumMap<Type, Slot>(Type.class);
         var wanted = new ArrayList<Slot>();
         for (Slot slot : chest) {
@@ -708,7 +719,7 @@ public final class InventoryAutomationModules {
 
     private static boolean isFood(Type type) { return type == Type.FOOD || type == Type.GOLDEN_APPLE || type == Type.SOUP; }
     private static int supplyLimit(Type type, int food, int blocks) {
-        return isFood(type) ? food : type == Type.BLOCK ? blocks : Integer.MAX_VALUE;
+        return isFood(type) ? food : isBlock(type) ? blocks : Integer.MAX_VALUE;
     }
 
     private static boolean uniqueGear(Type type) { return type != null && (!type.repeatable() || type == Type.SHIELD); }
@@ -822,6 +833,12 @@ public final class InventoryAutomationModules {
         if (stack.is(Items.FIREWORK_ROCKET)) return Type.ROCKET;
         if (stack.is(Items.TORCH) || stack.is(Items.SOUL_TORCH)) return Type.TORCH;
         if (stack.is(Items.COBWEB)) return Type.COBWEB;
+        if (stack.is(Items.END_CRYSTAL)) return Type.END_CRYSTAL;
+        if (stack.is(Items.OBSIDIAN)) return Type.OBSIDIAN;
+        if (stack.is(Items.RESPAWN_ANCHOR)) return Type.RESPAWN_ANCHOR;
+        if (stack.is(Items.GLOWSTONE)) return Type.GLOWSTONE;
+        if (stack.is(Items.ENDER_CHEST)) return Type.ENDER_CHEST;
+        if (stack.is(Items.EXPERIENCE_BOTTLE)) return Type.EXPERIENCE_BOTTLE;
         var equipment = stack.get(DataComponents.EQUIPPABLE);
         if (equipment != null && !stack.is(Items.PLAYER_HEAD) && !(stack.getItem() instanceof BlockItem)) {
             switch (equipment.slot()) {

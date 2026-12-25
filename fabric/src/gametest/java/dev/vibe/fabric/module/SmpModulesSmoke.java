@@ -60,6 +60,8 @@ public final class SmpModulesSmoke {
             otherCrops(context, server);
             anchor(context, server, "Silent", 200, 2);
             anchor(context, server, "Basic", 230, 1);
+            areaMiner(context, server, "Silent", 300);
+            areaMiner(context, server, "Basic", 330);
         }
     }
 
@@ -108,6 +110,99 @@ public final class SmpModulesSmoke {
             });
         }
         VibeFabric.LOGGER.info("Elytra Swap {}/{}/{} swapped both ways, updated the editor and turned off", method, switching, inventory);
+    }
+
+    /** A buried pit with a cave below, a chest and a lava pocket, then a block on a pillar that is out of reach. */
+    private static void areaMiner(ClientGameTestContext context, TestServerContext server, String mode, int x) {
+        server.runCommand("clear @a");
+        server.runCommand("tp @a " + (x - 6.5) + " -60 38.5 180 0");
+        context.waitFor(c -> Math.abs(c.player.getX() - x + 6.5) < .1 && c.player.onGround(), 200);
+        server.waitFor(s -> s.overworld().isLoaded(new BlockPos(x - 4, -61, 36)) && s.overworld().isLoaded(new BlockPos(x + 12, -61, 52))
+                && s.overworld().isLoaded(new BlockPos(x + 12, -61, 36)) && s.overworld().isLoaded(new BlockPos(x - 4, -61, 52)), 200);
+        server.runCommand("fill " + (x - 4) + " -61 36 " + (x + 12) + " -53 52 minecraft:stone");
+        server.runCommand("fill " + (x + 1) + " -53 42 " + (x + 3) + " -53 44 minecraft:dirt");
+        server.runCommand("setblock " + (x + 6) + " -55 46 minecraft:chest");
+        server.runCommand("setblock " + (x + 8) + " -54 40 minecraft:lava");
+        server.runCommand("setblock " + (x + 3) + " -44 43 minecraft:stone");
+        server.runCommand("tp @a " + (x - 1.5) + " -52 38.5 180 0");
+        server.runCommand("item replace entity @a weapon.mainhand with minecraft:stick");
+        server.runCommand("item replace entity @a hotbar.2 with minecraft:netherite_pickaxe[enchantments={efficiency:5}]");
+        server.runCommand("item replace entity @a hotbar.3 with minecraft:netherite_shovel[enchantments={efficiency:5}]");
+        context.waitFor(c -> Math.abs(c.player.getX() - x + 1.5) < .1 && c.player.onGround()
+                && c.player.getInventory().getItem(3).is(Items.NETHERITE_SHOVEL)
+                && c.level.getBlockState(new BlockPos(x + 3, -44, 43)).is(Blocks.STONE), 200);
+        var miner = VibeFabric.MODULES.areaMiner;
+        // Two real clicks mark the corners. They must not break anything.
+        context.runOnClient(c -> {
+            miner.switching.mode.setValue(mode);
+            miner.pauseFull.set("Off");
+            miner.module.enabled().set("On");
+            c.player.setYRot(180);
+            c.player.setXRot(90);
+        });
+        context.waitTicks(3);
+        context.getInput().holdKeyFor(options -> options.keyAttack, 5);
+        context.waitTicks(3);
+        BlockPos clicked = new BlockPos(x - 2, -53, 38);
+        server.runOnServer(s -> {
+            if (!s.overworld().getBlockState(clicked).is(Blocks.STONE)) throw new AssertionError("Marking a corner broke the block");
+        });
+        context.runOnClient(c -> {
+            if (!miner.module.active() || !miner.blocksAttack(c)) throw new AssertionError("Area Miner isn't waiting for the second corner");
+            miner.clear();
+            miner.setCorner(c, true, new BlockPos(x, -53, 40));
+            miner.setCorner(c, false, new BlockPos(x + 8, -56, 46));
+            c.player.setYRot(-60);
+            c.player.setXRot(35);
+        });
+        int ticks = 0;
+        boolean pictured = false;
+        while (context.computeOnClient(c -> miner.module.active())) {
+            context.waitTicks(5);
+            ticks += 5;
+            if (!pictured && ticks > 60) {
+                pictured = true;
+                context.takeScreenshot("area-miner-" + mode.toLowerCase());
+            }
+            if (ticks > 6000) {
+                context.takeScreenshot("area-miner-stuck");
+                throw new AssertionError("Area Miner " + mode + " did not finish. " + areaLeft(server, x));
+            }
+        }
+        context.waitTicks(5);
+        String left = areaLeft(server, x);
+        server.runOnServer(s -> {
+            var level = s.overworld();
+            var lava = new BlockPos(x + 8, -54, 40);
+            for (BlockPos pos : BlockPos.betweenClosed(x, -56, 40, x + 8, -53, 46)) {
+                boolean kept = pos.equals(new BlockPos(x + 6, -55, 46)) || pos.distManhattan(lava) <= 1 && !pos.equals(lava.above());
+                if (!kept && !level.getBlockState(pos).isAir()) throw new AssertionError("Area Miner " + mode + " left " + left);
+            }
+            if (!level.getBlockState(lava).is(Blocks.LAVA)) throw new AssertionError("Area Miner released the lava");
+            if (!level.getBlockState(new BlockPos(x + 6, -55, 46)).is(Blocks.CHEST)) throw new AssertionError("Area Miner broke the chest");
+            for (BlockPos pos : BlockPos.betweenClosed(x - 1, -57, 39, x + 9, -53, 47))
+                if ((pos.getX() < x || pos.getX() > x + 8 || pos.getZ() < 40 || pos.getZ() > 46 || pos.getY() < -56)
+                        && level.getBlockState(pos).isAir()) throw new AssertionError("Area Miner dug outside at " + pos);
+            if (self(s).getInventory().getSelectedSlot() != 0) throw new AssertionError("Area Miner kept another slot");
+        });
+        VibeFabric.LOGGER.info("Area Miner {} cleared the pit in {} ticks and left {}", mode, ticks, left);
+        // Unreachable blocks end the run instead of stalling it.
+        context.runOnClient(c -> {
+            miner.setCorner(c, true, new BlockPos(x + 3, -44, 43));
+            miner.setCorner(c, false, new BlockPos(x + 3, -44, 43));
+            miner.module.enabled().set("On");
+        });
+        context.waitFor(c -> !miner.module.active(), 400);
+    }
+
+    private static String areaLeft(TestServerContext server, int x) {
+        return server.computeOnServer(s -> {
+            var out = new StringBuilder("player " + self(s).position() + ": ");
+            for (BlockPos pos : BlockPos.betweenClosed(x, -56, 40, x + 8, -53, 46))
+                if (!s.overworld().getBlockState(pos).isAir())
+                    out.append(pos.toShortString()).append('=').append(s.overworld().getBlockState(pos).getBlock()).append(' ');
+            return out.toString();
+        });
     }
 
     private static void farm(ClientGameTestContext context, TestServerContext server, String mode, int x) {

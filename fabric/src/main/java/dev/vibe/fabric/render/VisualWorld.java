@@ -323,12 +323,7 @@ public final class VisualWorld {
     }
 
     static GizmoStyle style(Paint paint, int color) {
-        int fill = alpha(color, paint.opacity.number() / 100f);
-        return switch (paint.style.value()) {
-            case "Fill" -> GizmoStyle.fill(fill);
-            case "Both" -> GizmoStyle.strokeAndFill(color, paint.width.number(), fill);
-            default -> GizmoStyle.stroke(color, paint.width.number());
-        };
+        return paint.gizmo(color);
     }
 
     static int blend(int first, int second, float amount) {

@@ -86,6 +86,10 @@ public final class CrystalCombatSmoke {
             verifyCrystalAura(context, server, "Basic", 30);
             verifyCrystalAura(context, server, "Silent", 46);
             verifySurround(context, server);
+            verifySurroundBreaker(context, server, "Silent", 200, "west");
+            verifySurroundBreaker(context, server, "Basic", 230, "north");
+            verifyHoles(context, server);
+            verifyEditorItems(context, server);
         }
     }
 
@@ -222,6 +226,136 @@ public final class CrystalCombatSmoke {
             if (surround.module.active()) throw new AssertionError("Surround stayed on after a jump");
         });
         VibeFabric.LOGGER.info("Surround refilled its ring, cleared a crystal and turned off on jump");
+    }
+
+    /** Every wall is obsidian, but a crystal only fits outside the one with an obsidian floor. */
+    private static void verifySurroundBreaker(ClientGameTestContext context, TestServerContext server, String mode, int x, String weak) {
+        server.runCommand("clear @a");
+        server.runCommand("fill " + (x - 4) + " -61 26 " + (x + 4) + " -61 34 minecraft:stone");
+        server.runCommand("fill " + (x - 1) + " -60 29 " + (x + 1) + " -60 31 minecraft:obsidian");
+        server.runCommand("setblock " + x + " -60 30 minecraft:air");
+        var expected = weak.equals("west") ? new BlockPos(x - 1, -60, 30) : new BlockPos(x, -60, 29);
+        server.runCommand("setblock " + expected.getX() + " -61 " + expected.getZ() + " minecraft:obsidian");
+        server.runCommand("tp @a " + (x - 1.5) + " -60 27.5 -90 0");
+        server.runCommand("item replace entity @a weapon.mainhand with minecraft:stick");
+        server.runCommand("item replace entity @a hotbar.4 with minecraft:netherite_pickaxe[enchantments={efficiency:5}]");
+        var target = server.computeOnServer(s -> {
+            var profile = new GameProfile(UUID.randomUUID(), "Hole" + mode);
+            var player = new ServerPlayer(s, s.overworld(), profile, ClientInformation.createDefault());
+            var connection = new ServerGamePacketListenerImpl(s, new Connection(PacketFlow.SERVERBOUND), player,
+                    CommonListenerCookie.createInitial(profile, false));
+            new ServerboundPlayerLoadedPacket().handle(connection);
+            player.gameMode.changeGameModeForPlayer(GameType.SURVIVAL);
+            player.setPos(x + .5, -60, 30.5);
+            s.getPlayerList().broadcastAll(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(player)));
+            s.overworld().addNewPlayer(player);
+            return player;
+        });
+        var modules = VibeFabric.MODULES;
+        var breaker = modules.combat.surroundBreaker;
+        try {
+            context.waitFor(c -> c.level.getPlayerByUUID(target.getUUID()) != null && Math.abs(c.player.getX() - x + 1.5) < .01
+                    && c.player.getInventory().getItem(4).is(Items.NETHERITE_PICKAXE), 120);
+            context.waitTicks(10);
+            context.runOnClient(c -> {
+                modules.targets.players.set("On");
+                breaker.switching.mode.setValue(mode);
+                breaker.disableAfter.set("On");
+                breaker.module.enabled().set("On");
+            });
+            context.waitTicks(15);
+            context.takeScreenshot("surround-breaker-" + mode.toLowerCase(java.util.Locale.ROOT));
+            context.waitFor(c -> !breaker.module.active(), 200);
+            context.waitTicks(5);
+            server.runOnServer(s -> {
+                for (BlockPos wall : List.of(new BlockPos(x - 1, -60, 30), new BlockPos(x + 1, -60, 30),
+                        new BlockPos(x, -60, 29), new BlockPos(x, -60, 31)))
+                    if (s.overworld().getBlockState(wall).isAir() != wall.equals(expected))
+                        throw new AssertionError("Surround Breaker " + mode + " should only have opened " + expected + ", but " + wall
+                                + " is " + s.overworld().getBlockState(wall));
+                if (s.getPlayerList().getPlayers().getFirst().getInventory().getSelectedSlot() != 0)
+                    throw new AssertionError("Surround Breaker did not restore the server slot");
+            });
+            context.runOnClient(c -> {
+                if (Math.abs(net.minecraft.util.Mth.wrapDegrees(c.player.getYRot()) + 90) > .001f || c.player.getXRot() != 0)
+                    throw new AssertionError("Surround Breaker moved the camera");
+            });
+            VibeFabric.LOGGER.info("Surround Breaker {} opened the weak side", mode);
+        } finally {
+            context.runOnClient(c -> breaker.module.enabled().set("Off"));
+            server.runOnServer(s -> target.discard());
+        }
+    }
+
+    private static void verifyHoles(ClientGameTestContext context, TestServerContext server) {
+        int x = 260;
+        server.runCommand("tp @a " + (x + .5) + " -58 24.5 0 35");
+        server.runCommand("fill " + (x - 6) + " -61 24 " + (x + 6) + " -59 36 minecraft:stone");
+        // Bedrock, obsidian, mixed, a double hole, one with a stone wall and one that is covered.
+        String[] walls = {"bedrock", "obsidian", "bedrock", "obsidian", "obsidian", "obsidian"};
+        int[][] cells = {{x - 4, 28}, {x, 28}, {x + 4, 28}, {x - 4, 33}, {x + 1, 33}, {x + 4, 33}};
+        for (int i = 0; i < cells.length; i++) {
+            int cx = cells[i][0], cz = cells[i][1], end = i == 3 ? cx + 1 : cx;
+            server.runCommand("fill " + (cx - 1) + " -60 " + (cz - 1) + " " + (end + 1) + " -59 " + (cz + 1) + " minecraft:" + walls[i]);
+            server.runCommand("fill " + cx + " -59 " + cz + " " + end + " -59 " + cz + " minecraft:air");
+        }
+        server.runCommand("setblock " + (x + 4) + " -59 27 minecraft:obsidian");
+        server.runCommand("setblock " + x + " -59 33 minecraft:stone");
+        server.runCommand("setblock " + (x + 4) + " -57 33 minecraft:stone");
+        var esp = VibeFabric.MODULES.combat.holeEsp;
+        context.runOnClient(c -> {
+            esp.range.set("16");
+            esp.module.enabled().set("On");
+        });
+        context.waitFor(c -> Math.abs(c.player.getX() - x - .5) < .01
+                && c.level.getBlockState(new BlockPos(x + 4, -57, 33)).is(Blocks.STONE), 100);
+        context.waitTicks(20);
+        context.takeScreenshot("hole-esp");
+        context.runOnClient(c -> {
+            var found = esp.holes();
+            var bedrock = found.stream().filter(HoleEspModule.Hole::bedrock).toList();
+            if (found.size() != 4 || bedrock.size() != 1 || !bedrock.getFirst().cells().equals(new AABB(new BlockPos(x - 4, -59, 28)))
+                    || found.stream().noneMatch(hole -> hole.cells().getXsize() == 2 && hole.cells().minX == x - 4))
+                throw new AssertionError("Hole ESP found " + found);
+            esp.module.enabled().set("Off");
+        });
+        VibeFabric.LOGGER.info("Hole ESP separated bedrock, obsidian, double, breakable and covered holes");
+    }
+
+    private static void verifyEditorItems(ClientGameTestContext context, TestServerContext server) {
+        var items = java.util.Map.of(InventoryEditor.Type.END_CRYSTAL, "end_crystal", InventoryEditor.Type.OBSIDIAN, "obsidian",
+                InventoryEditor.Type.RESPAWN_ANCHOR, "respawn_anchor", InventoryEditor.Type.GLOWSTONE, "glowstone",
+                InventoryEditor.Type.ENDER_CHEST, "ender_chest", InventoryEditor.Type.EXPERIENCE_BOTTLE, "experience_bottle");
+        var types = List.copyOf(items.keySet());
+        server.runCommand("clear @a");
+        for (int i = 0; i < types.size(); i++)
+            server.runCommand("item replace entity @a inventory." + i + " with minecraft:" + items.get(types.get(i)) + " 4");
+        context.waitFor(c -> c.player.getInventory().getItem(9 + types.size() - 1).getCount() == 4, 100);
+        context.runOnClient(c -> {
+            var editor = VibeFabric.MODULES.inventoryEditor;
+            String saved = editor.layout().encode();
+            var layout = new InventorySlots<InventoryEditor.Type>(InventoryEditor.Type::repeatable);
+            // A general block slot must leave the crystal blocks to their own slots.
+            layout.set(8, InventoryEditor.Type.BLOCK);
+            for (int i = 0; i < types.size(); i++) layout.set(i, types.get(i));
+            var plan = InventoryAutomationModules.inventoryPlan(c.player, layout, false);
+            for (int i = 0; i < types.size(); i++) {
+                int from = 9 + i, to = 36 + i;
+                if (plan.moves().stream().noneMatch(move -> move.source() == from && move.destination() == to))
+                    throw new AssertionError(types.get(i) + " wasn't moved to its slot: " + plan);
+            }
+            if (plan.moves().size() != types.size()) throw new AssertionError("Unexpected moves: " + plan);
+            var general = new InventorySlots<InventoryEditor.Type>(InventoryEditor.Type::repeatable);
+            general.set(8, InventoryEditor.Type.BLOCK);
+            if (InventoryAutomationModules.inventoryPlan(c.player, general, false).moves().size() != 1)
+                throw new AssertionError("A general block slot no longer takes obsidian");
+            editor.save(layout);
+            c.gui.setScreen(new dev.vibe.fabric.screen.InventoryEditorScreen(null));
+            VibeFabric.LOGGER.info("Inventory Editor sorted the crystal items, previous layout {}", saved);
+        });
+        context.waitTicks(5);
+        context.takeScreenshot("inventory-editor-crystal-items");
+        context.runOnClient(c -> c.gui.screen().onClose());
     }
 
     private static void ring(ClientGameTestContext context, TestServerContext server, String mode, double x, double z,

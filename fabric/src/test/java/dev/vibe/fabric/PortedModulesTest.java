@@ -110,9 +110,9 @@ public class PortedModulesTest {
         assertEquals(Integer.valueOf(18), counts.get("World"));
         assertEquals(Integer.valueOf(17), counts.get("Meme"));
         assertEquals(Integer.valueOf(28), counts.get("Client"));
-        assertEquals(Integer.valueOf(5), counts.get("SMP"));
-        assertEquals(Integer.valueOf(4), counts.get("Crystal PVP"));
-        assertEquals(165, modules.all.size());
+        assertEquals(Integer.valueOf(6), counts.get("SMP"));
+        assertEquals(Integer.valueOf(6), counts.get("Crystal PVP"));
+        assertEquals(168, modules.all.size());
         assertEquals("Crystal PVP", modules.combat.autoTotem.module.category());
         assertEquals("Crystal PVP", modules.combat.crystalAura.module.category());
         assertEquals("SMP", modules.visuals.blocks.category());
@@ -121,6 +121,9 @@ public class PortedModulesTest {
         assertEquals("SMP", modules.autoFarm.module.category());
         assertEquals("Crystal PVP", modules.combat.anchorAura.module.category());
         assertEquals("Crystal PVP", modules.combat.surround.module.category());
+        assertEquals("Crystal PVP", modules.combat.surroundBreaker.module.category());
+        assertEquals("Crystal PVP", modules.combat.holeEsp.module.category());
+        assertEquals("SMP", modules.areaMiner.module.category());
         assertEquals("Movement", modules.movement.elytraSwap.module.category());
         assertTrue(keys.contains(modules.combat.autoTotem.module.key()));
         assertTrue(modules.combat.autoTotem.switching.silent());
