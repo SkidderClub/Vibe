@@ -2,6 +2,8 @@ package dev.vibe.fabric.mixin;
 
 import dev.vibe.fabric.VibeFabric;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -53,11 +55,12 @@ final class MovementCollisionMixin {
 
     @Mixin(LiquidBlock.class)
     abstract static class LiquidShape {
-        @Inject(method = "getCollisionShape", at = @At("RETURN"), cancellable = true)
-        private void vibe$jesusCollision(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context,
-                CallbackInfoReturnable<VoxelShape> cir) {
-            VoxelShape updated = VibeFabric.MODULES.movement.jesus.liquidCollision(pos, cir.getReturnValue());
-            if (updated != cir.getReturnValue()) cir.setReturnValue(updated);
+        // ViaFabricPlus returns early from the head of this method for 1.15.2 and older, which skips
+        // every injection at the return. Wrapping the whole method sees that result too.
+        @WrapMethod(method = "getCollisionShape")
+        private VoxelShape vibe$jesusCollision(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context,
+                Operation<VoxelShape> original) {
+            return VibeFabric.MODULES.movement.jesus.liquidCollision(pos, original.call(state, level, pos, context));
         }
     }
 

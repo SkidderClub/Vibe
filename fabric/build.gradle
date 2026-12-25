@@ -360,3 +360,6 @@ if (project.hasProperty('grimServerDirectory')) {
         systemProperty 'vibe.bundledExtensions', bundled.asPath
     }
 }
+if (project.hasProperty('petsAndSkySmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.petsAndSkySmoke=' + project.property('petsAndSkySmoke')) }
+}

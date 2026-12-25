@@ -164,6 +164,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             dev.vibe.fabric.module.SmpModulesSmoke.verify(context);
             return;
         }
+        if (System.getProperty("vibe.petsAndSkySmoke") != null) {
+            dev.vibe.fabric.screen.PetsAndSkySmoke.verify(context, System.getProperty("vibe.petsAndSkySmoke"));
+            return;
+        }
         if (Boolean.getBoolean("vibe.baseFinderSmoke")) {
             dev.vibe.fabric.render.BaseFinderSmoke.verify(context);
             return;

@@ -4,6 +4,14 @@ package dev.vibe.ui.menu;
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
             new Entry("25.12.2026", new String[] {
+                    "+ Pocket Pets: Anton the dog on a leash, Carl the baby pig, and several pets at once",
+                    "~ Polar lights cover the whole sky with moving curtains and fine rays",
+                    "~ Redrawn star, ball, heart, cross and snowflake particles",
+                    "~ N an o ClickGUI search also finds settings and modes",
+                    "~ ChestESP shaders fade with distance",
+                    "~ Jesus works on ViaFabricPlus versions up to 1.15.2",
+                    "~ Blocking animations show items at their 1.8 size again",
+                    "~ China Hat follows the serverside rotation, Copy NBT buttons keep their size",
                     "+ Surround Breaker mines the block at an enemy's feet that exposes them most to crystals",
                     "+ Hole ESP marks holes that are safe from crystals, coloured by bedrock or obsidian",
                     "+ Area Miner digs out everything between two corners you click",

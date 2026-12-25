@@ -188,7 +188,7 @@ final class Glass {
 
     static int alpha(int color, int alpha) { return (color & 0x00ffffff) | (alpha << 24); }
 
-    static final class Control extends AbstractButton {
+    static class Control extends AbstractButton {
         private final Runnable action;
         private final Theme theme;
         private final boolean emphasis;
@@ -215,16 +215,20 @@ final class Glass {
         @Override public void onPress(InputWithModifiers input) { action.run(); }
 
         @Override protected void extractContents(GuiGraphicsExtractor graphics) {
+            paint(graphics, getX(), getY(), width, height);
+        }
+
+        final void paint(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
             long now = System.nanoTime();
             float frame = Math.min(.05f, (now - previousFrame) / 1e9f);
             previousFrame = now;
             hover += ((active && (isHovered() || isFocused()) ? 1 : 0) - hover) * (float)(1 - Math.exp(-frame * 22));
             String label = title == null ? getMessage().getString() : title;
             if (compactFace != null && theme == Theme.LAVALAMP && detail.isEmpty()) {
-                LegacyMenuPaint.glass(graphics, getX(), getY(), width, height, activeAccent(theme), false,
+                LegacyMenuPaint.glass(graphics, x, y, width, height, activeAccent(theme), false,
                         active ? Math.max(emphasis ? .28f : 0f, hover) : 0f);
-                compactFace.centered(graphics, compactFace.fit(label, width - 5), getX(), getY(), width, height, active ? TEXT : MUTED);
-            } else buttonFace(graphics, Minecraft.getInstance().font, theme, getX(), getY(), width, height,
+                compactFace.centered(graphics, compactFace.fit(label, width - 5), x, y, width, height, active ? TEXT : MUTED);
+            } else buttonFace(graphics, Minecraft.getInstance().font, theme, x, y, width, height,
                     label, detail, inset, hover, emphasis, active);
         }
 

@@ -634,11 +634,12 @@ public final class ClickGui extends Screen {
         boolean favorite = group.equals("Favorite");
         boolean all = group.equals("All") || favorite || !term.isEmpty() && design.layout != Layout.DROPDOWN;
         var stream = modules.all.stream().filter(module -> (all || module.category().equals(group)) && (!favorite || state.favorites.contains(module)));
-        if (!term.isEmpty()) stream = stream.filter(module -> panelsActive()
+        boolean ranked = design.layout == Layout.LAVALAMP || panelsActive() && design.theme == Glass.Theme.NANO;
+        if (!term.isEmpty()) stream = stream.filter(module -> panelsActive() && !ranked
                 ? dev.vibe.fabric.module.ModuleNames.nameScore(module, term) != Integer.MAX_VALUE
                 : dev.vibe.fabric.module.ModuleNames.score(module, term) != Integer.MAX_VALUE);
         if (modules.moduleSorting.value().equals("Alphabetic")) stream = stream.sorted(Comparator.comparing(Module::name, String.CASE_INSENSITIVE_ORDER));
-        if (!term.isEmpty() && design.layout == Layout.LAVALAMP)
+        if (!term.isEmpty() && ranked)
             stream = stream.sorted(Comparator.comparingInt(module -> dev.vibe.fabric.module.ModuleNames.score(module, term)));
         return stream.toList();
     }

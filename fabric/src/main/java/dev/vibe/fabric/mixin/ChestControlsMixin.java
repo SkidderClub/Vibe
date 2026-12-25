@@ -25,7 +25,8 @@ abstract class ChestControlsMixin extends Screen {
         if (vibe$controls != null) vibe$controls.widgets().forEach(this::addRenderableWidget);
     }
 
-    @Inject(method = "extractRenderState", at = @At("HEAD"))
+    // The inventory replaces extractRenderState, but every container draws its contents through this method.
+    @Inject(method = "extractContents", at = @At("HEAD"))
     private void vibe$layoutControls(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         if (vibe$controls != null) vibe$controls.backdrop(graphics);
     }

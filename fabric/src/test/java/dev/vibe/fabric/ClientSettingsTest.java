@@ -40,6 +40,22 @@ public class ClientSettingsTest {
         }
     }
 
+    @Test public void singlePetFromOldProfilesStaysSelected() throws Exception {
+        var modules = new Modules();
+        var store = new ClientSettings(temporary.getRoot().toPath(), new dev.vibe.fabric.screen.HudLayout(modules.client));
+        Files.createDirectories(store.directory());
+        Files.writeString(store.directory().resolve("Pets.json"), """
+            {"modules":[{"id":"%s","settings":{"Pet":"Rubber Duck"}}]}
+            """.formatted(modules.pets.module.key()));
+        assertTrue(store.loadProfile(modules, "Pets"));
+        assertEquals(java.util.Set.of("Rubber Duck"), modules.pets.pet.getValue());
+        modules.pets.pet.toggle("Anton the Dog");
+        store.save(modules);
+        var restored = new Modules();
+        store.load(restored);
+        assertEquals(java.util.Set.of("Rubber Duck", "Anton the Dog"), restored.pets.pet.getValue());
+    }
+
     @Test public void hudProfileRestoresOnlyHudAndArrayVisibility() throws Exception {
         var directory = temporary.getRoot().toPath();
         var modules = new Modules();

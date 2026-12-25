@@ -80,6 +80,16 @@ public class NanoEspTest {
         assertEquals(0xffdfe701, ShaderEsp.appearance(players, false, "Friends", 20));
     }
 
+    @Test public void chestMasksCarryTheirDistanceFade() {
+        var chests = new Modules().chests;
+        chests.modes.set("N an o");
+        int mask = ShaderEsp.appearance(chests, false, "Players", 10);
+        assertEquals(0xffc0e703, mask);
+        assertEquals(mask, ShaderEsp.faded(mask, 1));
+        assertEquals(0xffc0d803, ShaderEsp.faded(mask, .5));
+        assertEquals(0, ShaderEsp.faded(mask, 0));
+    }
+
     @Test public void editorAndSavedProfilesShareTheThreeGradients() throws Exception {
         var settings = new ClientSettings(temporary.getRoot().toPath(), new HudLayout());
         var modules = new Modules();

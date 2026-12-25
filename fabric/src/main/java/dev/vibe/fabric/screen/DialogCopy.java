@@ -3,6 +3,7 @@ package dev.vibe.fabric.screen;
 import dev.vibe.fabric.VibeFabric;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.NbtOps;
@@ -12,13 +13,13 @@ import net.minecraft.server.dialog.Dialog;
 
 /** Copies a server's custom screen in the form that /dialog show accepts. */
 public final class DialogCopy {
-    private static final int WIDTH = 120, HEIGHT = 20, MARGIN = 8;
+    private static final int WIDTH = 120;
 
     private DialogCopy() { }
 
     public static AbstractWidget button(Dialog dialog) {
-        var button = new Glass.Control[1];
-        button[0] = new Glass.Control(MenuBackdrops.screenTheme(), 0, MARGIN, WIDTH, HEIGHT, "Copy Screen NBT", false, () -> {
+        var button = new CornerButton[1];
+        button[0] = new CornerButton(WIDTH, "Copy Screen NBT", () -> {
             boolean copied = false;
             try {
                 Minecraft.getInstance().keyboardHandler.setClipboard(encode(dialog).toString());
@@ -29,8 +30,8 @@ public final class DialogCopy {
         return button[0];
     }
 
-    public static void place(AbstractWidget button, int screenWidth) {
-        button.setPosition(Math.max(0, screenWidth - WIDTH - MARGIN), MARGIN);
+    public static void place(AbstractWidget button, Screen screen) {
+        ((CornerButton)button).place(screen, CornerButton.MARGIN);
     }
 
     static Tag encode(Dialog dialog) {

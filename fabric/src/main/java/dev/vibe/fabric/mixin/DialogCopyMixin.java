@@ -24,11 +24,11 @@ abstract class DialogCopyMixin extends Screen {
     @Inject(method = "init", at = @At("RETURN"))
     private void vibe$addCopy(CallbackInfo ci) {
         vibe$copy = addRenderableWidget(DialogCopy.button(dialog));
-        DialogCopy.place(vibe$copy, width);
+        DialogCopy.place(vibe$copy, this);
     }
 
     @Inject(method = "repositionElements", at = @At("RETURN"))
     private void vibe$placeCopy(CallbackInfo ci) {
-        if (vibe$copy != null) DialogCopy.place(vibe$copy, width);
+        if (vibe$copy != null) DialogCopy.place(vibe$copy, this);
     }
 }

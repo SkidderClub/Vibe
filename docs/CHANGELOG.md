@@ -4,6 +4,7 @@
 
 ### New
 
+- Pocket Pets has Anton, a dog on a leash, and Carl, a baby pig. Several pets can follow you at once, and each one keeps its own spot.
 - Crystal PVP category with Crystal Aura, Auto Totem, Anchor Aura and the new Surround module.
 - Surround Breaker mines the block at an enemy's feet that exposes them most to crystals.
 - Hole ESP marks nearby holes that are safe from crystals, coloured by bedrock or obsidian.
@@ -16,10 +17,18 @@
 
 ### Improved
 
+- Polar lights in Ambience are moving curtains with fine rays that cover the whole sky.
+- Stars, balls, hearts, crosses and snowflakes in Particles are redrawn with smooth edges, shading and a soft glow.
+- Searching the N an o ClickGUI also finds modules by their settings and modes.
+- "Fade Alpha At Max" in ChestESP also fades the shader outlines.
 - Target Manager shows every entity in its own square with a preview.
 
 ### Fixed
 
+- Jesus works on ViaFabricPlus versions up to 1.15.2. Rewound and RewoundNovoline no longer sink into the water first, and RewoundAdjust stands on it.
+- Items in the blocking animations have their 1.8 size and angle again.
+- The China Hat follows the rotation the server sees with MoveFix.
+- The Copy NBT and disable buttons keep their size at every GUI scale and inventory scale. The module list no longer shows through them in the inventory.
 - Ambience's fog blur no longer blurs snow, rain, particles, water or glass in front of it.
 - Opening the inventory keeps the view direction with MoveFix, Killaura and Free Look.
 - The calculator uses the same background as the themed inventory, and its results use the menu font.

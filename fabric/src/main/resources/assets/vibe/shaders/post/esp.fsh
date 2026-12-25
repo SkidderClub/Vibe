@@ -19,7 +19,7 @@ layout(location = 0) out vec4 fragColor;
 bool encoded(vec4 color) {
     ivec3 data = ivec3(color.rgb * 255.0 + .5);
     return color.a > .45 && ((data.g == 231 && data.r >= 65 && data.r < 128 && (data.r & 15) > 0)
-            || ((data.g == 231 || data.g == 232) && data.r >= 128 && (data.b & 7) < 5 && (data.r & 95) != 0));
+            || ((data.g == 231 || data.g == 232 || (data.b & 7) == 3 && data.g > 200 && data.g < 231) && data.r >= 128 && (data.b & 7) < 5 && (data.r & 95) != 0));
 }
 
 void main() {
@@ -79,6 +79,8 @@ void main() {
         }
         code.b &= 7;
         fragColor = legacyEsp(code,texCoord,time,inside > .5,distancePx);
+        // Chests keep their distance fade in the green marker.
+        if (code.b == 3) fragColor.a *= clamp(float(code.g - 200) / 31.0, 0.0, 1.0);
         return;
     }
     vec3 refracted = vec3(0.0);

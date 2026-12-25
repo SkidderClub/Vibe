@@ -6,6 +6,7 @@ import dev.vibe.fabric.module.Modules.Option;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -28,7 +29,7 @@ public final class JesusModule {
         LocalPlayer player = client.player;
         if (player.isPassenger() || player.isShiftKeyDown()) return;
         String m = mode.value();
-        if ("RewoundNovoline".equals(m) && (player.isInWater() || player.isInLava())) {
+        if ("RewoundNovoline".equals(m) && (touchesWater(player) || player.isInLava())) {
             BlockState state = player.level().getBlockState(player.blockPosition());
             if (state.getBlock() instanceof LiquidBlock) {
                 int level = state.getValue(LiquidBlock.LEVEL);
@@ -36,6 +37,7 @@ public final class JesusModule {
                 if (level < maxLevel) {
                     Vec3 v = player.getDeltaMovement();
                     player.setDeltaMovement(v.x, 0.12, v.z);
+                    player.resetFallDistance();
                 }
             }
         } else if ("RewoundAdjust".equals(m)) {
@@ -53,7 +55,7 @@ public final class JesusModule {
 
     public Vec3 move(LocalPlayer player, Vec3 movement) {
         if (!module.active() || !mode.value().equals("Rewound") || player == null || !player.isAlive()
-                || player.isSpectator() || player.isPassenger() || !player.isInWater() || player.onGround()) {
+                || player.isSpectator() || player.isPassenger() || player.onGround() || !touchesWater(player)) {
             return movement;
         }
         var client = Minecraft.getInstance();
@@ -83,7 +85,25 @@ public final class JesusModule {
         }
         double y = 1.0E-5;
         player.setDeltaMovement(x, y, z);
+        // The game does this itself wherever it reports water.
+        player.resetFallDistance();
         return new Vec3(x, y, z);
+    }
+
+    /**
+     * ViaFabricPlus applies the 1.12.2 rule on older versions, where the game reports water only once the feet are
+     * 0.4 blocks below it. The player then sank before Jesus took over, so the surface is checked here as well.
+     */
+    private static boolean touchesWater(LocalPlayer player) {
+        if (player.isInWater()) return true;
+        var box = player.getBoundingBox().deflate(.001);
+        var level = player.level();
+        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY, box.minZ),
+                BlockPos.containing(box.maxX, box.minY, box.maxZ))) {
+            var fluid = level.getFluidState(pos);
+            if (fluid.is(FluidTags.WATER) && pos.getY() + fluid.getHeight(level, pos) > box.minY) return true;
+        }
+        return false;
     }
 
     public VoxelShape liquidCollision(BlockPos pos, VoxelShape vanilla) {

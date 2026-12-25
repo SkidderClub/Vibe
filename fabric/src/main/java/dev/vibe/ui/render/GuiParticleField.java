@@ -2,25 +2,26 @@ package dev.vibe.ui.render;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 
-/** Legacy GUI particle motion and glyphs shared by Forge and Fabric. */
+/** Legacy GUI particle motion. The screen decides how each look is drawn. */
 public final class GuiParticleField {
-    private static final Map<String, String[]> GLYPHS = glyphs();
     private static final List<String> DEFAULT_MODES = Collections.singletonList("Dots");
     private final Random random = new Random();
     private final List<Particle> particles = new ArrayList<>();
     private long lastFrame;
 
-    @FunctionalInterface public interface PixelSink { void fill(int x, int y, int right, int bottom, int color); }
+    /** Dots are single pixels. Every other look has a radius, a rotation in turns and an age in seconds. */
+    public interface Sink {
+        void dot(int x, int y, int color);
+        void shape(String mode, float x, float y, float radius, float turn, float age, int color);
+    }
 
     public void reset() { particles.clear(); lastFrame = 0; }
 
     public void draw(int width, int height, int wanted, float speed, float forceStrength, int primary, int secondary,
-                     List<String> modes, float mouseX, float mouseY, boolean attract, boolean repel, long now, PixelSink pixels) {
+                     List<String> modes, float mouseX, float mouseY, boolean attract, boolean repel, long now, Sink sink) {
         if (width <= 11 || height <= 11) return;
         if (modes.isEmpty()) modes = DEFAULT_MODES;
         while (particles.size() < wanted) particles.add(newParticle(width, height, modes));
@@ -80,7 +81,16 @@ public final class GuiParticleField {
                 particle.y = height - radius - 1;
                 particle.vy = -Math.abs(particle.vy);
             }
-            drawParticle(pixels, Math.round(particle.x), Math.round(particle.y), particle.mode, color);
+            if ("Dots".equals(particle.mode)) {
+                // A dot is intentionally a single physical GUI pixel. This keeps
+                // the high-count ambient mode inexpensive and visually crisp.
+                sink.dot(Math.round(particle.x), Math.round(particle.y), color);
+                continue;
+            }
+            float age = (now % 3600000L) / 1000.0F + particle.seed * 97.0F;
+            // The seed also spreads the sizes, so a screen of one look does not repeat itself.
+            float size = 3.4F + 2.6F * ((particle.seed * 7.31F) % 1.0F);
+            sink.shape(particle.mode, particle.x, particle.y, size, turn(particle.mode, particle.seed, age), age, color);
         }
     }
 
@@ -94,39 +104,11 @@ public final class GuiParticleField {
     /** Assign one selected look once per particle; mixed modes stay stable while moving. */
     private String selectMode(List<String> modes) { return modes.get(random.nextInt(modes.size())); }
 
-    private static Map<String, String[]> glyphs() {
-        Map<String, String[]> masks = new LinkedHashMap<>();
-        masks.put("Stars", new String[] {"    .    ", " .  +  . ", "  .+#+.  ", "+++###+++", " .#####. ", "+++###+++", "  .+#+.  ", " .  +  . ", "    .    "});
-        masks.put("Balls", new String[] {"  .....  ", " .+++++. ", ".++###++.", ".+#####.+", ".+#####.+", ".+#####.+", ".++###++.", " .+++++. ", "  .....  "});
-        masks.put("Hearts", new String[] {" .+. .+. ", ".+##+##+.", "+#######+", "+#######+", " .#####. ", "  .###.  ", "   .#.   ", "    .    ", "         "});
-        masks.put("Cross", new String[] {"   .#.   ", "   +#+   ", "   +#+   ", ".++###++.", "+++###+++", ".++###++.", "   +#+   ", "   +#+   ", "   .#.   "});
-        masks.put("Snowflake", new String[] {".   #   .", " .  #  . ", "  . # .  ", "+++###+++", " .+###+. ", "+++###+++", "  . # .  ", " .  #  . ", ".   #   ."});
-        return Collections.unmodifiableMap(masks);
-    }
-
-    private void drawParticle(PixelSink pixels, int x, int y, String mode, int color) {
-        if ("Dots".equals(mode)) {
-            // A dot is intentionally a single physical GUI pixel. This keeps
-            // the high-count ambient mode inexpensive and visually crisp.
-            pixels.fill(x, y, x + 1, y + 1, color);
-            return;
-        }
-        // Nine-pixel glyphs keep every selection at a common visual scale,
-        // but give the curves and diagonals enough detail to read as actual
-        // stars, hearts and flakes rather than blocky symbols. '.' is a soft
-        // edge, '+' a mid-tone, '#' the bright core.
-        String[] mask = GLYPHS.get(mode);
-        for (int row = 0; row < mask.length; row++) {
-            String line = mask[row];
-            for (int column = 0; column < line.length(); column++) {
-                char pixel = line.charAt(column);
-                if (pixel == ' ') continue;
-                int alpha = pixel == '#' ? 255 : pixel == '+' ? 190 : 86;
-                int sourceAlpha = (color >>> 24) & 255;
-                int composedAlpha = Math.round(alpha * sourceAlpha / 255.0F);
-                pixels.fill(x - 4 + column, y - 4 + row, x - 3 + column, y - 3 + row, (composedAlpha << 24) | (color & 0x00ffffff));
-            }
-        }
+    private static float turn(String mode, float seed, float age) {
+        float direction = seed < 0.5F ? -1.0F : 1.0F;
+        // Hearts and balls sway around upright, the symmetrical shapes keep turning.
+        if ("Hearts".equals(mode) || "Balls".equals(mode)) return 0.045F * (float) Math.sin(age * 1.3F);
+        return (seed + direction * age * (0.025F + 0.04F * seed)) % 1.0F;
     }
 
     private static int blend(int first, int second, float amount) {

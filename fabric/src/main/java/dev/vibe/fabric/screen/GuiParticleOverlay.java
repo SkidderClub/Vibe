@@ -40,7 +40,12 @@ public final class GuiParticleOverlay {
         field.draw(graphics.guiWidth(), graphics.guiHeight(), settings.count.number(), (float)settings.speed.decimal(),
                 (float)settings.force.decimal(), settings.primary.argb(), settings.secondary.argb(), modes,
                 graphics.mouseX(), graphics.mouseY(), (buttons & SDLMouse.SDL_BUTTON_LMASK) != 0,
-                (buttons & SDLMouse.SDL_BUTTON_RMASK) != 0, System.currentTimeMillis(), graphics::fill);
+                (buttons & SDLMouse.SDL_BUTTON_RMASK) != 0, System.currentTimeMillis(), new GuiParticleField.Sink() {
+                    @Override public void dot(int x, int y, int color) { graphics.fill(x, y, x + 1, y + 1, color); }
+                    @Override public void shape(String mode, float x, float y, float radius, float turn, float age, int color) {
+                        LegacyMenuPaint.particle(graphics, mode, x, y, radius, turn, age, color);
+                    }
+                });
     }
 
     static boolean selected(Screen screen, Option targets) {

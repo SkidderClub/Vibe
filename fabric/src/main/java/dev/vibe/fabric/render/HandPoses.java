@@ -11,6 +11,7 @@ public final class HandPoses {
     private final PoseStack pose;
     private final float side, swingProgress;
     private final boolean sneaking;
+    private boolean handTransform;
 
     public HandPoses(AnimationSettings module, String style, PoseStack pose, float side, float swingProgress, boolean sneaking) {
         this.module = module;
@@ -31,6 +32,16 @@ public final class HandPoses {
     private static float sqrt(double n) { return (float)Math.sqrt(Math.max(0, n)); }
 
     public void apply(float equip) {
+        pose(equip);
+        // 1.8 drew item models at 1.7 times their size, turned by -135 degrees, on top of this hand transform.
+        // Current item models already carry the hand's scale of 0.4 and its 45 degrees, so take those back out.
+        if (handTransform) {
+            scale(2.5F, 2.5F, 2.5F);
+            rotate(-45, 0, 1, 0);
+        }
+    }
+
+    private void pose(float equip) {
         if (AnimationSettings.simpleStyle(style)) { simple(); return; }
         if (style.startsWith("Adjust ")) { adjust(equip); return; }
         if (style.endsWith("Diablo")) { diablo(); return; }
@@ -154,6 +165,7 @@ public final class HandPoses {
     }
 
     private void transformFirstPersonItem(float equipProgress, float swingProgress) {
+        handTransform = true;
         translate(0.56F, -0.52F, -0.71999997F);
         translate(0.0F, equipProgress * -0.6F, 0.0F);
         rotate(45.0F, 0.0F, 1.0F, 0.0F);

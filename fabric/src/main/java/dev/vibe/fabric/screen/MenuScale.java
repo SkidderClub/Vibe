@@ -33,6 +33,12 @@ public final class MenuScale {
     /** Size of one HUD unit in the units of the open screen. */
     static float hudRatio() { return hud() / (float)window().getGuiScale(); }
 
+    /** Size of one unit of Vibe's own menus in the units of the open screen. */
+    static float menuRatio() { return menu() / (float)window().getGuiScale(); }
+
+    /** Width of the window in the units of Vibe's own menus. */
+    static int menuWidth() { return window().getWidth() / menu(); }
+
     public static void apply(Screen screen) {
         int scale = of(screen);
         if (window().getGuiScale() != scale) window().setGuiScale(scale);

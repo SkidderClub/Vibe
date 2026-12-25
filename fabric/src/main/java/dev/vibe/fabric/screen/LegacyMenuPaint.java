@@ -47,6 +47,7 @@ public final class LegacyMenuPaint {
     private static final GuiPipeline ARC = ShaderManager.fragment("menu/progress_arc", ARC_SHADER);
     private static final GuiPipeline ARC_HALO = ShaderManager.fragment("menu/progress_arc_halo", ARC_SHADER, "SOFT_HALO");
     private static final GuiPipeline PHANTOM = ShaderManager.fragment("menu/phantom", PHANTOM_SHADER);
+    private static final GuiPipeline PARTICLE = ShaderManager.fragment("menu/particle", "menu/particle");
     private static final GuiPipeline WHEEL = ShaderManager.fragment("menu/phantom_wheel", PHANTOM_SHADER, "WHEEL");
     private static final GuiPipeline ROUNDED = ShaderManager.program("menu/rounded", ROUNDED_SHADER, ROUNDED_SHADER);
     private static final GuiPipeline ROWS = ShaderManager.program("menu/rows", GLASS_SHADER, "menu/rows", "SILHOUETTE");
@@ -116,6 +117,18 @@ public final class LegacyMenuPaint {
         float u = Math.round(phase * 256) + .25f, v = Math.floorMod(Math.round(y * 4), 1024) + .25f;
         g.pose().pushMatrix().translate(x, y).scale(w, h);
         g.blit(wheel ? WHEEL : PHANTOM, QUAD, 0, 0, 2 * u, 2 * v, 1, 1, 1, 1, 2, 2, color);
+        g.pose().popMatrix();
+    }
+
+    private static final java.util.List<String> PARTICLES = java.util.List.of("Stars", "Balls", "Hearts", "Cross", "Snowflake");
+
+    /** One ambient particle with its glow. The integer UV tiles carry the shape, rotation and age. */
+    static void particle(GuiGraphicsExtractor g, String shape, float x, float y, float radius, float turn, float age, int color) {
+        float reach = radius * 2;
+        float u = Math.floorMod(Math.round(turn * 512), 512) + 512 * Math.max(0, PARTICLES.indexOf(shape)) + .25f;
+        float v = Math.floorMod(Math.round(age * 32), 2048) + .25f;
+        g.pose().pushMatrix().translate(x - reach, y - reach).scale(2 * reach);
+        g.blit(PARTICLE, QUAD, 0, 0, 2 * u, 2 * v, 1, 1, 1, 1, 2, 2, color);
         g.pose().popMatrix();
     }
 

@@ -25,9 +25,9 @@ import net.minecraft.world.ItemStackWithSlot;
 
 /** Legacy's glass corner buttons for chests and the player inventory. */
 public final class ChestControls {
-    private static final int WIDTH = 140, HEIGHT = 20, STEP = 24, MARGIN = 8;
+    private static final int WIDTH = 140;
 
-    private record Entry(Glass.Control button, BooleanSupplier available) { }
+    private record Entry(CornerButton button, BooleanSupplier available) { }
 
     private final AbstractContainerScreen<?> screen;
     private final List<Entry> entries;
@@ -54,24 +54,19 @@ public final class ChestControls {
 
     /** Hidden buttons leave no gap, and a module switched off elsewhere removes its button at once. */
     public void layout() {
-        int width = Math.min(WIDTH, Math.max(0, screen.width - MARGIN * 2)), y = MARGIN;
+        int y = CornerButton.MARGIN;
         for (Entry entry : entries) {
-            boolean shown = width > 0 && entry.available().getAsBoolean();
+            boolean shown = entry.available().getAsBoolean();
             entry.button().shown(shown);
-            entry.button().setWidth(width);
-            entry.button().setPosition(screen.width - width - MARGIN, y);
-            if (shown) y += STEP;
+            entry.button().place(screen, y);
+            if (shown) y += CornerButton.STEP;
         }
     }
 
     /** The HUD's module list uses the same corner, so its text would show through the glass. */
     public void backdrop(GuiGraphicsExtractor graphics) {
         layout();
-        for (Entry entry : entries) {
-            var button = entry.button();
-            if (button.isVisible()) Glass.round(graphics, button.getX(), button.getY(), button.getWidth(), button.getHeight(),
-                    HEIGHT / 2, 0xE6141C2B);
-        }
+        for (Entry entry : entries) entry.button().backdrop(graphics);
     }
 
     /** Handled before the container, which could otherwise throw a carried stack on the same click. */
@@ -89,7 +84,7 @@ public final class ChestControls {
     }
 
     private Entry entry(String label, BooleanSupplier available, Runnable action) {
-        var button = new Glass.Control(MenuBackdrops.screenTheme(), 0, MARGIN, WIDTH, HEIGHT, label, false, () -> {
+        var button = new CornerButton(WIDTH, label, () -> {
             action.run();
             layout();
         });

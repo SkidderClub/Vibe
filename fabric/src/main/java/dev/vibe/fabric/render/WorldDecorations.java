@@ -354,8 +354,10 @@ public final class WorldDecorations {
     }
 
     private static void hat(LevelSubmitContext context, Minecraft client, Vec3 player, float partial, long now) {
-        float pitch = EFFECTS.followHeadPitch.isEnabled() ? client.player.getViewXRot(partial) : 0;
-        float yaw = client.player.getViewYRot(partial);
+        // MoveFix turns the player model to the angles the server sees, so the hat has to use them as well.
+        var model = dev.vibe.fabric.rotation.MoveFix.rendered(client.player, partial);
+        float yaw = model == null ? client.player.getViewYRot(partial) : model.yaw();
+        float pitch = !EFFECTS.followHeadPitch.isEnabled() ? 0 : model == null ? client.player.getViewXRot(partial) : model.pitch();
         Vec3 front = Vec3.directionFromRotation(pitch, yaw), flat = Vec3.directionFromRotation(0, yaw);
         Vec3 right = new Vec3(flat.z, 0, -flat.x), up = front.cross(right).normalize();
         double pivot = 1.5078125 * .9375;
@@ -419,30 +421,6 @@ public final class WorldDecorations {
                     if (stars.glow.getFloat() > 0)
                         Gizmos.line(first, end, ambienceAlpha(color, fade * .19f * stars.glow.getFloat()), width * 2.8f);
                     Gizmos.line(first, end, ambienceAlpha(color, fade), width * (1 - i * .055f));
-                }
-            }
-        }
-        var aurora = ATMOSPHERE.aurora;
-        if (ATMOSPHERE.has(Ambience.AURORA) && (night || !aurora.nightOnly.isEnabled())) {
-            Vec3 p = context.levelState().cameraRenderState.pos;
-            Vec3 anchor = new Vec3(Math.floor(p.x / 96) * 96, p.y + 35 * aurora.height.getDouble(), Math.floor(p.z / 96) * 96);
-            float direction = (float)Math.toRadians(aurora.direction.getDouble());
-            int segments = switch (aurora.quality.getValue()) { case "Low" -> 16; case "High" -> 48; default -> 28; };
-            double strip = 2.25 * aurora.height.getDouble();
-            for (int run = 0; run < 3; run++) {
-                Vec3 prev = null;
-                for (int i = 0; i <= segments; i++) {
-                    double along = i * 28.0 / segments;
-                    double stage = now * aurora.speed.getDouble() / 1630.0 + along * .25 + run * .66;
-                    var edge = anchor.add(new Vec3(-56 + along * 4, Math.cos(stage * .63) * 3,
-                            -77 + run * 7 + Math.sin(stage) * 8).yRot(direction));
-                    if (prev != null) for (int band = 0; band < 5; band++) {
-                        int tint = band <= 2 ? aurora.lower.getArgb() : aurora.upper.getArgb();
-                        float strength = (1 - band / 5f) * .17f * aurora.brightness.getFloat() * (float)(.65 + .35 * Math.sin(stage));
-                        Gizmos.rect(prev.add(0, band * strip, 0), edge.add(0, band * strip, 0), edge.add(0, (band + 1) * strip, 0),
-                                prev.add(0, (band + 1) * strip, 0), GizmoStyle.fill(ambienceAlpha(tint, strength)));
-                    }
-                    prev = edge;
                 }
             }
         }

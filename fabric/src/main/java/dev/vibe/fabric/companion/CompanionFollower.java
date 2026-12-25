@@ -21,12 +21,20 @@ public final class CompanionFollower {
     private Level world;private PathTerrain terrain;private WalkPathfinder.Search search;
     private BlockPos searchGoal;private List<Vec3> route=Collections.emptyList();private int cursor;
     private double height=1.72;
+    /** The block being walked to. Followers sharing an owner never pick the same one. */
+    private BlockPos claimed;
+    private Collection<CompanionFollower> others=List.of();
     private boolean knocked;private int impactTicks,recoveryTicks;
-    public void clear(){world=null;terrain=null;active=false;knocked=false;impactTicks=recoveryTicks=0;vx=vy=vz=0;search=null;route=Collections.emptyList();cursor=stuck=ticks=0;limbSwing=walkAmount=previousWalkAmount=0;}
+    public void clear(){world=null;claimed=null;terrain=null;active=false;knocked=false;impactTicks=recoveryTicks=0;vx=vy=vz=0;search=null;route=Collections.emptyList();cursor=stuck=ticks=0;limbSwing=walkAmount=previousWalkAmount=0;}
     public void impact(double motionX,double motionY,double motionZ){if(!active)return;vx=motionX;vy=motionY;vz=motionZ;knocked=true;impactTicks=10;search=null;route=Collections.emptyList();stuck=0;}
     public double motionX(){return vx;}public double motionY(){return vy;}public double motionZ(){return vz;}
     public AABB bounds(){return box(x,y,z);}
     public void tick(Level next,Player player,double distance,double radius,double speed,double scale){
+        tick(next,player,distance,.4,radius,speed,scale,List.of());
+    }
+    /** @param side blocks to the player's right, seen in the direction of travel; negative is left */
+    public void tick(Level next,Player player,double distance,double side,double radius,double speed,double scale,Collection<CompanionFollower> group){
+        others=group;
         if(next==null||player==null){clear();return;}if(world!=next){clear();world=next;heading=player.getYRot();}
         height=1.8*scale;ticks++;
         if(recoveryTicks>0)recoveryTicks--;
@@ -34,7 +42,7 @@ public final class CompanionFollower {
         // Looking back must not move the follow anchor around the player. Only travel changes it.
         if(pdx*pdx+pdz*pdz>.0004)heading=angle(heading,(float)Math.toDegrees(Math.atan2(-pdx,pdz)),12);
         double a=Math.toRadians(heading);
-        double idealX=player.getX()+Math.sin(a)*distance-Math.cos(a)*.4,idealZ=player.getZ()-Math.cos(a)*distance-Math.sin(a)*.4;
+        double idealX=player.getX()+Math.sin(a)*distance-Math.cos(a)*side,idealZ=player.getZ()-Math.cos(a)*distance-Math.sin(a)*side;
         if(active&&(!loaded(box(x,y,z))||!collisions(box(x,y,z)).isEmpty()))active=false;
         double separation=sq(x-player.getX())+sq(y-player.getY())+sq(z-player.getZ());
         if(!active||!knocked&&separation>(recoveryTicks>0?(radius+12)*(radius+12):radius*radius)||stuck>35){
@@ -52,7 +60,7 @@ public final class CompanionFollower {
             double moved=Math.sqrt(sq(x-previousX)+sq(z-previousZ));walkAmount+=(Math.min(1,(float)moved*4)-walkAmount)*.4F;limbSwing+=walkAmount*.75F;return;
         }
         if(ticks%5==0||terrain==null){
-            terrain=new PathTerrain(world,player);BlockPos start=terrain.grounded(BlockPos.containing(x,y+.05,z)),goal=goal(player,idealX,idealZ,terrain);
+            terrain=new PathTerrain(world,player);BlockPos start=terrain.grounded(BlockPos.containing(x,y+.05,z)),goal=claimed=goal(player,idealX,idealZ,terrain);
             if(start!=null&&goal!=null){
                 if(terrain.canMove(start,goal)){route=Collections.singletonList(new Vec3(goal.getX()+.5,terrain.standingY(goal),goal.getZ()+.5));cursor=0;search=null;}
                 else if(search==null||!goal.equals(searchGoal)){search=new WalkPathfinder.Search(terrain,start,goal,10,768,6,true,3,true);searchGoal=goal;}
@@ -68,6 +76,13 @@ public final class CompanionFollower {
         if(toPlayer<.75)velocity=0;
         vx+=(length<.001?0:dx/length*velocity-vx)*.42;vz+=(length<.001?0:dz/length*velocity-vz)*.42;
         if(length<.1){vx*=.5;vz*=.5;}
+        for(CompanionFollower other:others){
+            if(other==this||!other.active||Math.abs(other.y-y)>1.5)continue;
+            double ox=x-other.x,oz=z-other.z,gap=Math.sqrt(ox*ox+oz*oz);if(gap>=.8)continue;
+            // Two companions on the exact same point still need a direction to part in.
+            if(gap<.001){ox=other.hashCode()<hashCode()?1:-1;oz=0;gap=1;}
+            double push=.09*(1-Math.min(gap,.8)/.8)+.02;vx+=ox/gap*push;vz+=oz/gap*push;
+        }
         boolean water=world.hasChunkAt(BlockPos.containing(x,y+.6,z))&&world.getBlockState(BlockPos.containing(x,y+.6,z)).getFluidState().is(FluidTags.WATER);
         boolean flying=player.getAbilities().flying;
         if(flying){if(loaded(box(x,y,z).expandTowards(idealX-x,player.getY()-y,idealZ-z))&&collisions(box(x,y,z).expandTowards(idealX-x,player.getY()-y,idealZ-z)).isEmpty()){vx+=(Math.clamp(idealX-x,-.35,.35)-vx)*.4;vz+=(Math.clamp(idealZ-z,-.35,.35)-vz)*.4;}vy=Math.clamp((player.getY()-y)*.25,-.3,.3);}
@@ -85,15 +100,19 @@ public final class CompanionFollower {
         BlockPos best=null;double score=Double.POSITIVE_INFINITY;BlockPos base=BlockPos.containing(ix,player.getY()+.05,iz);
         for(int r=0;r<=2;r++)for(int xx=-r;xx<=r;xx++)for(int zz=-r;zz<=r;zz++){
             if(r>0&&Math.abs(xx)!=r&&Math.abs(zz)!=r)continue;
-            for(int yy=1;yy>=-2;yy--){BlockPos p=base.offset(xx,yy,zz);if(!t.canStand(p))continue;
+            for(int yy=1;yy>=-2;yy--){BlockPos p=base.offset(xx,yy,zz);if(!t.canStand(p)||taken(p))continue;
                 double distance=sq(p.getX()+.5-player.getX())+sq(p.getZ()+.5-player.getZ());if(distance<.64)continue;
                 double value=sq(p.getX()+.5-ix)+sq(p.getZ()+.5-iz)+sq(t.standingY(p)-player.getY())*2;if(value<score){score=value;best=p;}
             }
             if(best!=null&&r==0)return best;
         }return best;
     }
+    private boolean taken(BlockPos p){
+        for(CompanionFollower other:others)if(other!=this&&other.active&&p.equals(other.claimed))return true;
+        return false;
+    }
     private Vec3 placement(Player player,double ix,double iz){
-        PathTerrain t=new PathTerrain(world,player);BlockPos p=goal(player,ix,iz,t);
+        PathTerrain t=new PathTerrain(world,player);BlockPos p=claimed=goal(player,ix,iz,t);
         if(p!=null)return new Vec3(p.getX()+.5,t.standingY(p),p.getZ()+.5);
         // Flight/teleports have no nearby ground. Keep the local companion close in clear loaded air.
         AABB b=box(ix,player.getY(),iz);return loaded(b)&&collisions(b).isEmpty()?new Vec3(ix,player.getY(),iz):null;

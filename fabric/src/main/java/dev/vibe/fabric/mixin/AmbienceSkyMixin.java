@@ -2,6 +2,7 @@ package dev.vibe.fabric.mixin;
 
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Ambience;
+import dev.vibe.fabric.render.AuroraSky;
 import dev.vibe.fabric.render.CelestialSky;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.commands.RenderPass;
@@ -38,6 +39,17 @@ abstract class AmbienceSkyMixin {
 
     @Shadow private Matrix4f applyCelestialBodyTransform(PoseStack pose, float distance, float radius) {
         throw new AssertionError();
+    }
+
+    @Inject(method = "renderSunMoonAndStars", at = @At("RETURN"))
+    private void vibe$aurora(RenderPass pass, PoseStack pose, float sunAngle, float moonAngle, float starAngle,
+            MoonPhase phase, float rainBrightness, float starBrightness, CallbackInfo ci) {
+        var v = VibeFabric.MODULES.visuals;
+        if (!v.ambience.active() || !v.atmosphere.has(Ambience.AURORA)) return;
+        var aurora = v.atmosphere.aurora;
+        // Fade in with the stars instead of appearing from one tick to the next.
+        float night = aurora.nightOnly.isEnabled() ? Math.clamp((starBrightness - .05f) / .3f, 0f, 1f) : 1;
+        AuroraSky.draw(pass, aurora, night * rainBrightness);
     }
 
     @Inject(method = "renderSun", at = @At("HEAD"), cancellable = true)

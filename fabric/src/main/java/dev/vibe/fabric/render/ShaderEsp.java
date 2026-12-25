@@ -41,7 +41,23 @@ public final class ShaderEsp {
         if (!enabled(settings)) return 0;
         var level = Minecraft.getInstance().level;
         if (level == null || !settings.chest.enabled(dev.vibe.fabric.module.ChestAppearance.type(level.getBlockState(pos)))) return 0;
-        return mask(settings, Vec3.atCenterOf(pos), "Players");
+        Vec3 point = Vec3.atCenterOf(pos);
+        int mask = mask(settings, point, "Players");
+        if (mask == 0 || !settings.chest.fadeAlpha.on()) return mask;
+        // Each effect ends at its own range, usually before the module's maximum. Fade to whichever comes first.
+        double reach = 0;
+        var shaders = settings.effects.shaders("Players");
+        for (var effect : dev.vibe.fabric.module.EspEffects.ShaderEffect.MENU_ORDER)
+            if (shaders.selected(effect)) reach = Math.max(reach, shaders.get(effect).range.getDouble());
+        reach = Math.min(reach, settings.chest.distance.number());
+        double distance = Minecraft.getInstance().gameRenderer.mainCamera().position().distanceTo(point);
+        return faded(mask, 1 - distance / reach);
+    }
+
+    /** Chests carry their opacity in the green marker, from 200 (invisible) to the usual 231. */
+    public static int faded(int mask, double opacity) {
+        int level = (int)Math.round(Math.clamp(opacity, 0, 1) * 31);
+        return level == 0 ? 0 : mask & ~0xff00 | 200 + level << 8;
     }
 
     private static int mask(Esp settings, Vec3 point, String kind) {
