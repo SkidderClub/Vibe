@@ -19,6 +19,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.KeyEvent;
@@ -35,6 +36,7 @@ final class PanelClickView {
     private State state;
     private boolean phantom;
     private PanelMotion motion;
+    private final ModuleHint moduleHint = new ModuleHint();
     private String hoveredHint, lastHint;
     private long hintSince;
     private final ClickGui host;
@@ -211,7 +213,9 @@ final class PanelClickView {
     private boolean filtering() { return !search.getValue().isBlank(); }
 
     void finish(GuiGraphicsExtractor g) {
-        if (!(style instanceof PhantomStyle p) || moving != null || slide != null || scrolling != null) return;
+        boolean busy = moving != null || motion != null || slide != null || scrolling != null;
+        moduleHint.draw(g, style.hint(), busy);
+        if (!(style instanceof PhantomStyle p) || busy) return;
         if (!java.util.Objects.equals(hoveredHint, lastHint)) {
             hintSince = System.nanoTime();
             lastHint = hoveredHint;
@@ -293,7 +297,7 @@ final class PanelClickView {
         void mount() {
             new Button(group, new Box(frame.x, frame.y, frame.w, style.header), this, this::collapse, (g, hot) -> {
                 style.surface(g, frame.x, frame.y, frame.w, frame.h, moving != null && moving.name.equals(group));
-                style.heading(g, group, java.util.Objects.requireNonNullElseGet(ClickThemeDesign.symbol(group), () -> group.toLowerCase(Locale.ROOT)),
+                style.heading(g, group, PanelStyle.categoryIcon(group),
                         frame.x, frame.y, closed, hot);
                 if (limit > 0) {
                     int y = clip.y + (clip.h - thumb) * scroll / limit;
@@ -346,7 +350,7 @@ final class PanelClickView {
                 });
                 if (hasSettings) button.secondary = open;
                 if (module.enabled() != null) button.middle = () -> host.captureKey(module);
-                button.hint(module.description());
+                button.module = module;
                 return;
             }
             int x = area.x + style.px(phantom ? 6 : 24), w = area.w - style.px(phantom ? 12 : 44), y = area.y, h = area.h;
@@ -624,6 +628,7 @@ final class PanelClickView {
         Option slider;
         Box track;
         String hint;
+        Module module;
 
         void hint(String value) {
             if (phantom) hint = value;
@@ -646,10 +651,15 @@ final class PanelClickView {
         }
 
         @Override public void onPress(InputWithModifiers input) { primary.run(); }
-        @Override protected void updateWidgetNarration(NarrationElementOutput out) { defaultButtonNarrationText(out); }
+        @Override protected void updateWidgetNarration(NarrationElementOutput out) {
+            defaultButtonNarrationText(out);
+            if (module != null) out.add(NarratedElementType.HINT, Component.literal(module.description()));
+        }
         @Override protected void extractContents(GuiGraphicsExtractor g) {
             boolean hot = active && isMouseOver(g.mouseX(), g.mouseY());
             if (hot && hint != null) hoveredHint = hint;
+            if (hot && module != null && !host.capturingKey(module))
+                moduleHint.over(module, panel.frame.x, getY(), panel.frame.w, getHeight(), true);
             if (panel != null && !header) {
                 if (panel.bending() && (getY() < panel.clip.y || getY() + getHeight() > panel.clip.bottom())) return;
                 panel.paintRow(g, () -> paint.draw(g, hot));

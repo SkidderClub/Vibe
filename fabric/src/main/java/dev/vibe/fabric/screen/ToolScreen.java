@@ -23,7 +23,6 @@ import net.minecraft.resources.Identifier;
 /** Vibe's shared tool panels and their native settings. */
 public abstract class ToolScreen extends Screen {
     public static Screen profilesScreen(Screen parent) { return new ConfigEditorScreen(parent); }
-    public static Screen hudProfilesScreen(Screen parent) { return new Profiles(parent, true); }
     public static Screen statisticsScreen(Screen parent) { return new Activity(parent, false); }
     protected final Screen parent;
     protected int x, y, w, h, scroll;
@@ -350,37 +349,28 @@ public abstract class ToolScreen extends Screen {
         private EditBox nameBox;
         private String name = "", selected, status = "";
         private boolean onlineTab;
-        private boolean hudTab;
-        private boolean defaultsTab;
-        private HudPresets selectedPreset;
         private boolean loadKeybinds;
         private boolean loadVisuals = true;
         private List<String> profiles = List.of();
         private List<String> onlineEntries = List.of();
         private boolean fetchingOnline;
 
-        Profiles(Screen parent) { this(parent, false); }
-
-        Profiles(Screen parent, boolean hudTab) {
-            super(parent, "Config Profiles");
-            this.hudTab = hudTab;
-        }
+        Profiles(Screen parent) { super(parent, "Config Profiles"); }
 
         @Override protected void build() {
             int tabWidth = Math.min(92, (w - 32) / 3);
-            button(x + 12, y + 32, tabWidth, "Local", !onlineTab && !hudTab, () -> changeTab(false, false));
-            button(x + 16 + tabWidth, y + 32, tabWidth, "Online", onlineTab, () -> changeTab(true, false));
-            button(x + 20 + tabWidth * 2, y + 32, tabWidth, "HUD Profiles", hudTab, () -> changeTab(false, true));
-            if (!hudTab) {
-                button(x + 12, y + 56, tabWidth, "Keys: " + (loadKeybinds ? "On" : "Off"), loadKeybinds, () -> {
-                    loadKeybinds = !loadKeybinds;
-                    rebuildWidgets();
-                });
-                button(x + 16 + tabWidth, y + 56, tabWidth, "Visuals: " + (loadVisuals ? "On" : "Off"), loadVisuals, () -> {
-                    loadVisuals = !loadVisuals;
-                    rebuildWidgets();
-                });
-            }
+            button(x + 12, y + 32, tabWidth, "Local", !onlineTab, () -> openEditor(false));
+            button(x + 16 + tabWidth, y + 32, tabWidth, "Online", onlineTab, () -> openEditor(true));
+            button(x + 20 + tabWidth * 2, y + 32, tabWidth, "HUD Presets", false,
+                    () -> minecraft.gui.setScreen(new HudPresetScreen(this)));
+            button(x + 12, y + 56, tabWidth, "Keys: " + (loadKeybinds ? "On" : "Off"), loadKeybinds, () -> {
+                loadKeybinds = !loadKeybinds;
+                rebuildWidgets();
+            });
+            button(x + 16 + tabWidth, y + 56, tabWidth, "Visuals: " + (loadVisuals ? "On" : "Off"), loadVisuals, () -> {
+                loadVisuals = !loadVisuals;
+                rebuildWidgets();
+            });
             if (onlineTab) {
                 button(x + 20 + tabWidth * 2, y + 56, tabWidth, "Refresh", false, () -> refreshOnline(true));
                 onlineEntries = VibeFabric.onlineConfigs().getEntries().stream()
@@ -400,27 +390,16 @@ public abstract class ToolScreen extends Screen {
                 }
                 return;
             }
-            if (defaultsTab) {
-                buildHudDefaults();
-                return;
-            }
-            try { profiles = hudTab ? VibeFabric.hudProfiles() : VibeFabric.profiles(); }
+            try { profiles = VibeFabric.profiles(); }
             catch (IOException error) { status = "Could not read the profiles folder"; }
             int field = y + nameFieldTop();
-            nameBox = input(x + 12, field, w - (hudTab ? 203 : 125), hudTab ? "HUD profile name" : "Profile name", name, 48);
+            nameBox = input(x + 12, field, w - 125, "Profile name", name, 48);
             nameBox.setResponder(text -> name = text);
-            button(x + w - 105, field, 93, hudTab ? "Save HUD" : "Save current", true, this::save);
-            if (hudTab) button(x + w - 183, field, 74, "Defaults", false, () -> {
-                defaultsTab = true;
-                selectedPreset = null;
-                scroll = 0;
-                status = "";
-                rebuildWidgets();
-            });
+            button(x + w - 105, field, 93, "Save current", true, this::save);
             scroll = Math.clamp(scroll, 0, Math.max(0, profiles.size() - localCapacity()));
             int row = field + 26;
             for (String profile : profiles.stream().skip(scroll).limit(localCapacity()).toList()) {
-                String label = !hudTab && profile.equalsIgnoreCase(VibeFabric.activeProfile()) ? "●  " + profile : profile;
+                String label = profile.equalsIgnoreCase(VibeFabric.activeProfile()) ? "●  " + profile : profile;
                 button(x + 12, row, w - 24, label, profile.equals(selected), () -> {
                     selected = profile;
                     name = profile;
@@ -431,18 +410,15 @@ public abstract class ToolScreen extends Screen {
             int bottomY = y + h - 45;
             int bx = x + 12;
             if (selected != null && profiles.contains(selected)) {
-                boolean wideHudButton = hudTab && w >= 320;
-                int loadWidth = wideHudButton ? 82 : 64;
-                button(bx, bottomY, loadWidth, wideHudButton ? "Load HUD" : "Load", true, () -> run("Loaded " + selected, () -> {
-                    if (hudTab) VibeFabric.loadHudProfile(selected);
-                    else if (!VibeFabric.loadProfile(selected, loadKeybinds, loadVisuals)) throw new IOException("Invalid config");
+                button(bx, bottomY, 64, "Load", true, () -> run("Loaded " + selected, () -> {
+                    if (!VibeFabric.loadProfile(selected, loadKeybinds, loadVisuals)) throw new IOException("Invalid config");
                 }));
-                bx += loadWidth + 5;
+                bx += 69;
                 button(bx, bottomY, 68, "Rename", false, () -> {
                     String next = name.strip();
                     if (next.isEmpty() || next.equals(selected)) { status = "Type a new name above to rename."; rebuildWidgets(); return; }
                     run("Renamed to " + next, () -> {
-                        if (!(hudTab ? VibeFabric.renameHudProfile(selected, next) : VibeFabric.renameProfile(selected, next)))
+                        if (!VibeFabric.renameProfile(selected, next))
                             throw new IOException("Rename failed");
                         selected = next;
                     });
@@ -450,54 +426,22 @@ public abstract class ToolScreen extends Screen {
                 bx += 73;
                 button(bx, bottomY, 64, "Delete", false, () -> confirm("Delete " + selected + "?",
                         () -> run("Deleted " + selected, () -> {
-                            if (hudTab) VibeFabric.deleteHudProfile(selected);
-                            else VibeFabric.deleteProfile(selected);
+                            VibeFabric.deleteProfile(selected);
                             selected = null;
                         })));
                 bx += 69;
             }
             button(bx, bottomY, 84, "Open folder", false, () -> {
-                boolean opened = hudTab ? VibeFabric.openHudProfilesDirectory() : VibeFabric.openConfigDirectory();
+                boolean opened = VibeFabric.openConfigDirectory();
                 status = opened ? "Opened profiles folder." : "Could not open profiles folder.";
                 rebuildWidgets();
             });
         }
 
-        private void buildHudDefaults() {
-            nameBox = null;
-            button(x + 12, y + 56, 90, "My HUDs", false, () -> changeTab(false, true));
-            var presets = List.of(HudPresets.values());
-            scroll = Math.clamp(scroll, 0, Math.max(0, presets.size() - defaultsCapacity()));
-            int row = y + nameFieldTop() + 26;
-            for (var preset : presets.stream().skip(scroll).limit(defaultsCapacity()).toList()) {
-                button(x + 12, row, w - 24, preset.title, preset == selectedPreset, () -> {
-                    selectedPreset = preset;
-                    status = preset.description;
-                    rebuildWidgets();
-                });
-                row += 20;
-            }
-            if (selectedPreset != null)
-                button(x + 12, y + h - 45, 98, "Load HUD", true, () ->
-                        run("Loaded " + selectedPreset.title, () -> VibeFabric.loadHudPreset(selectedPreset)));
-        }
-
-        private void changeTab(boolean online, boolean hud) {
-            if (!hud) {
-                ConfigEditorScreen screen = parent instanceof ConfigEditorScreen editor ? editor : new ConfigEditorScreen(parent);
-                minecraft.gui.setScreen(screen);
-                screen.showTab(online);
-                return;
-            }
-            onlineTab = online;
-            hudTab = hud;
-            defaultsTab = false;
-            scroll = 0;
-            selected = null;
-            name = "";
-            status = "";
-            if (online && onlineEntries.isEmpty() && !fetchingOnline) refreshOnline(false);
-            rebuildWidgets();
+        private void openEditor(boolean online) {
+            ConfigEditorScreen screen = parent instanceof ConfigEditorScreen editor ? editor : new ConfigEditorScreen(parent);
+            minecraft.gui.setScreen(screen);
+            screen.showTab(online);
         }
 
         private void refreshOnline(boolean force) {
@@ -530,15 +474,13 @@ public abstract class ToolScreen extends Screen {
         }
 
         private int capacity() { return Math.max(1, (h - 130) / 20); }
-        private int nameFieldTop() { return hudTab ? 56 : 80; }
+        private int nameFieldTop() { return 80; }
         private int localCapacity() { return Math.max(1, (h - nameFieldTop() - 77) / 20); }
-        private int defaultsCapacity() { return Math.max(1, (h - 126) / 20); }
 
         private void save() {
             String entered = name.strip();
             Runnable action = () -> run("Saved " + entered, () -> {
-                if (hudTab) VibeFabric.saveHudProfile(entered);
-                else VibeFabric.saveProfile(entered);
+                VibeFabric.saveProfile(entered);
                 selected = profiles.stream().filter(entered::equalsIgnoreCase).findFirst().orElse(entered);
             });
             if (profiles.stream().anyMatch(entered::equalsIgnoreCase)) confirm("Replace " + entered + "?", action);
@@ -561,12 +503,10 @@ public abstract class ToolScreen extends Screen {
 
         @Override protected void decorate(GuiGraphicsExtractor graphics) {
             if (!onlineTab && nameBox != null) {
-                Glass.field(graphics, MenuBackdrops.screenTheme(), x + 12, y + nameFieldTop(), w - (hudTab ? 203 : 125), 18, nameBox.isFocused());
+                Glass.field(graphics, MenuBackdrops.screenTheme(), x + 12, y + nameFieldTop(), w - 125, 18, nameBox.isFocused());
             }
             String footer = status.isEmpty()
-                    ? (defaultsTab ? "Choose a built-in HUD layout"
-                        : hudTab ? (profiles.isEmpty() ? "No HUD profiles saved" : "Loads HUD settings into the current session")
-                        : onlineTab ? (fetchingOnline ? "Fetching online configs..." : "Active: " + VibeFabric.activeProfile())
+                    ? (onlineTab ? (fetchingOnline ? "Fetching online configs..." : "Active: " + VibeFabric.activeProfile())
                         : (profiles.isEmpty() ? "No saved profiles. Active: " + VibeFabric.activeProfile() : "Active: " + VibeFabric.activeProfile()))
                     : status;
             graphics.text(font, Glass.fit(font, footer, w - 24), x + 12, y + h - 20, Glass.MUTED, false);
@@ -574,7 +514,6 @@ public abstract class ToolScreen extends Screen {
 
         @Override public boolean mouseScrolled(double mx, double my, double dx, double dy) {
             if (onlineTab) wheel(onlineEntries.size(), capacity(), dy);
-            else if (defaultsTab) wheel(HudPresets.values().length, defaultsCapacity(), dy);
             else wheel(profiles.size(), localCapacity(), dy);
             return true;
         }

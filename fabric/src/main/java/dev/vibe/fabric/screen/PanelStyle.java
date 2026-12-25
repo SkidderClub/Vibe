@@ -42,7 +42,20 @@ abstract class PanelStyle {
         espBox(g, x, y, w, h, radius, 0, 0, color);
     }
 
-    void icon(GuiGraphicsExtractor g, String name, float cx, float cy, int size, int tint) {
+    static String categoryIcon(String category) {
+        String symbol = ClickThemeDesign.symbol(category);
+        return symbol == null ? category.toLowerCase(java.util.Locale.ROOT) : symbol;
+    }
+
+    static void categoryIcon(GuiGraphicsExtractor g, String category, float cx, float cy, int size, int tint) {
+        icon(g, categoryIcon(category), cx, cy, size, tint);
+    }
+
+    final ModuleHint.Look hint(int surface, float radius, int end) {
+        return new ModuleHint.Look(title, small, caption, scale, radius * scale, surface, iconTint, end, TEXT, SOFT);
+    }
+
+    static void icon(GuiGraphicsExtractor g, String name, float cx, float cy, int size, int tint) {
         String sheet = switch (name) {
             case "smp", "crystal", "hud", "tools", "themes", "close" -> "codex";
             default -> "nano";
@@ -50,6 +63,7 @@ abstract class PanelStyle {
         SvgIconTextures.centered(g, sheet, name, cx, cy, size, ClickThemeDesign.symbolTint(name, tint));
     }
 
+    abstract ModuleHint.Look hint();
     abstract void surface(GuiGraphicsExtractor g, int x, int y, int w, int h, boolean focus);
     abstract void heading(GuiGraphicsExtractor g, String name, String icon, int x, int y, boolean closed, boolean hot);
     abstract void module(GuiGraphicsExtractor g, int x, int y, int w, String name, String key,

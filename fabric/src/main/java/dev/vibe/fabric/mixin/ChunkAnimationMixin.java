@@ -14,7 +14,7 @@ abstract class ChunkAnimationMixin {
     @WrapOperation(method = "extractSectionDrawGroups", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection;getVisibility(JJ)F"))
     private float vibe$animateSection(RenderSection section, long now, long duration, Operation<Float> original) {
-        return ChunkMotion.visibility(original.call(section, now, duration), ((UploadTime) section).vibe$uploadedTime());
+        return ChunkMotion.visibility(original.call(section, now, duration), ((UploadTime) section).vibe$uploadedTime(), section.getSectionNode());
     }
 
     @Mixin(RenderSection.class)

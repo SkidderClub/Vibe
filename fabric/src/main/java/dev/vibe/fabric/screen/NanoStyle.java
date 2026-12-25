@@ -10,6 +10,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 final class NanoStyle extends PanelStyle {
     private final EspGradient gradient;
+    private final int end;
 
     static int primary() {
         var modules = VibeFabric.MODULES;
@@ -23,13 +24,15 @@ final class NanoStyle extends PanelStyle {
     NanoStyle(int width) {
         super(width, primary(), 30, 34, 6, 17, 17.5f, 15);
         var modules = VibeFabric.MODULES;
-        int end = switch (modules.nanoAccent.value()) {
+        end = switch (modules.nanoAccent.value()) {
             case "Custom" -> modules.secondaryColor.argb();
             case "Violet" -> 0xff561ab9;
             default -> 0xff0aa1b7;
         };
         gradient = new EspGradient(accent, end);
     }
+
+    ModuleHint.Look hint() { return hint(0xff16161c, 11, mix(end, TEXT, .35f)); }
 
     void surface(GuiGraphicsExtractor g, int x, int y, int w, int h, boolean focus) {
         float r = Math.min(h * .42f, 14 * scale);

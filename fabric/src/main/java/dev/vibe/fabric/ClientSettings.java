@@ -17,7 +17,6 @@ import dev.vibe.fabric.module.VisualModules;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.screen.HudLayout;
-import dev.vibe.fabric.screen.HudPresets;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -60,6 +59,7 @@ public final class ClientSettings {
     private final Path legacyProfiles;
     private final Path configsDir;
     private final Path hudProfilesDir;
+    private JsonObject beforePreview;
     private final Path sessionFile;
     private final Path activeProfileFile;
     private final HudLayout hud;
@@ -157,6 +157,7 @@ public final class ClientSettings {
 
     /** Saves current working state to session.json (and mirrors legacy client.properties for compatibility). */
     public void save(Modules modules) {
+        if (beforePreview != null) return;
         saveSession(modules);
         try {
             writeProperties(modules, legacyPath);
@@ -166,7 +167,7 @@ public final class ClientSettings {
     }
 
     public synchronized boolean saveSession(Modules modules) {
-        if (loading || modules == null) return false;
+        if (loading || modules == null || beforePreview != null) return false;
         JsonObject root = snapshot(modules, previousSession);
         root.addProperty("sessionVersion", 1);
         root.addProperty("profile", activeName);
@@ -209,9 +210,13 @@ public final class ClientSettings {
         return names.stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
     }
 
+    /** While another HUD is previewed, this saves the one the player still uses. */
     public void saveHudProfile(Modules modules, String name) throws IOException {
         if (hud == null) throw new IOException("HUD is unavailable");
-        Path file = hudProfilePath(name);
+        writeAtomic(hudProfilePath(name), PRETTY.toJson(beforePreview != null ? beforePreview : hudProfile(modules)));
+    }
+
+    private JsonObject hudProfile(Modules modules) {
         var root = new JsonObject();
         root.addProperty("hudProfileVersion", 1);
         root.add("hud", hud.toJson());
@@ -223,15 +228,32 @@ public final class ClientSettings {
         var music = new JsonObject();
         for (Option option : hud.musicOverlayOptions()) music.add(option.label(), writeOption(option));
         root.add("musicOverlay", music);
-        writeAtomic(file, PRETTY.toJson(root));
+        return root;
     }
 
     public void loadHudProfile(Modules modules, String name) throws IOException {
-        applyHudProfile(modules, readObject(hudProfilePath(name)));
+        applyHudProfile(modules, readHudProfile(name));
+        saveSession(modules);
     }
 
-    public void loadHudPreset(Modules modules, HudPresets preset) throws IOException {
-        applyHudProfile(modules, preset.profile());
+    public JsonObject readHudProfile(String name) throws IOException { return readObject(hudProfilePath(name)); }
+
+    /** Shows a HUD without saving it. Every preview starts from the player's own HUD, so nothing of the previous one stays. */
+    public synchronized void previewHud(Modules modules, JsonObject profile) throws IOException {
+        if (beforePreview == null) beforePreview = hudProfile(modules);
+        applyHudProfile(modules, beforePreview);
+        applyHudProfile(modules, profile);
+    }
+
+    public synchronized void endHudPreview(Modules modules, boolean keep) {
+        if (beforePreview == null) return;
+        try {
+            if (!keep) applyHudProfile(modules, beforePreview);
+        } catch (IOException error) {
+            LOGGER.warn("Could not restore the HUD", error);
+        }
+        beforePreview = null;
+        save(modules);
     }
 
     private void applyHudProfile(Modules modules, JsonObject root) throws IOException {
@@ -250,7 +272,6 @@ public final class ClientSettings {
         } finally {
             loading = wasLoading;
         }
-        saveSession(modules);
     }
 
     public void deleteHudProfile(String name) throws IOException {

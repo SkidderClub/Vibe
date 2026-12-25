@@ -66,10 +66,10 @@ public final class ConfigEditorScreen extends Screen {
         button(212, 328, 56, "New", () -> false, this::newProfile);
         button(panelWidth - 105, 328, 91, "Open folder", () -> false, () ->
                 status = VibeFabric.openConfigDirectory() ? "Opened profiles folder." : "Could not open profiles folder.");
-        button(panelWidth - 225, 27, 105, "HUD Profiles", () -> false, () -> {
+        button(panelWidth - 225, 27, 105, "HUD Presets", () -> false, () -> {
             ++request;
             fetching = false;
-            minecraft.gui.setScreen(ToolScreen.hudProfilesScreen(this));
+            minecraft.gui.setScreen(new HudPresetScreen(this));
         });
         button(panelWidth - 71, 27, 57, "Back", () -> false, this::onClose);
         readConfigs();

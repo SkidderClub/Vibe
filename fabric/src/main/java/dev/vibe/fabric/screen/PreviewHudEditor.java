@@ -58,8 +58,8 @@ final class PreviewHudEditor extends HudEditor {
         addSearch(searchArea.x + 8, searchArea.y + Glass.capTop(searchArea.h),
                 searchArea.w - 16, () -> listScroll = 0);
         button(window.right() - 62, window.y + (compact ? 10 : 15), 48, 24, "Close", "Close", false, this::onClose);
-        button(window.right() - 147, window.y + (compact ? 10 : 15), 79, 24, "HUD Profiles", "HUD Profiles", false,
-                () -> minecraft.gui.setScreen(ToolScreen.hudProfilesScreen(this)));
+        button(window.right() - 147, window.y + (compact ? 10 : 15), 79, 24, "HUD Presets", "HUD Presets", false,
+                () -> minecraft.gui.setScreen(new HudPresetScreen(this)));
         boolean firstOpen = matchingElements == null;
         matchingElements = matchingElements();
         if (firstOpen) revealSelection();

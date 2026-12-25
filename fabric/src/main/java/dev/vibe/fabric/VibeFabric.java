@@ -201,7 +201,10 @@ public final class VibeFabric implements ClientModInitializer {
             dev.vibe.phone.FabricPhoneRenderer.INSTANCE.close(client);
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(dev.vibe.fabric.render.EspMaterials::close);
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> CONFIG.saveSession(MODULES));
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            CONFIG.endHudPreview(MODULES, false);
+            CONFIG.saveSession(MODULES);
+        });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             EXTENSIONS.shutdown();
             EXTENSIONS.close();
@@ -366,12 +369,13 @@ public final class VibeFabric implements ClientModInitializer {
     public static java.util.List<String> profiles() throws java.io.IOException { return CONFIG.profiles(); }
     public static java.util.List<String> hudProfiles() throws java.io.IOException { return CONFIG.hudProfiles(); }
     public static void saveHudProfile(String name) throws java.io.IOException { CONFIG.saveHudProfile(MODULES, name); }
-    public static void loadHudProfile(String name) throws java.io.IOException {
-        CONFIG.loadHudProfile(MODULES, name);
+    public static com.google.gson.JsonObject hudProfile(String name) throws java.io.IOException { return CONFIG.readHudProfile(name); }
+    public static void previewHud(com.google.gson.JsonObject profile) throws java.io.IOException {
+        CONFIG.previewHud(MODULES, profile);
         Minecraft.getInstance().gui.hud.getChat().rescaleChat();
     }
-    public static void loadHudPreset(dev.vibe.fabric.screen.HudPresets preset) throws java.io.IOException {
-        CONFIG.loadHudPreset(MODULES, preset);
+    public static void endHudPreview(boolean keep) {
+        CONFIG.endHudPreview(MODULES, keep);
         Minecraft.getInstance().gui.hud.getChat().rescaleChat();
     }
     public static void deleteHudProfile(String name) throws java.io.IOException { CONFIG.deleteHudProfile(name); }

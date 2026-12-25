@@ -54,8 +54,8 @@ final class FullHudEditor extends HudEditor {
         w -= 2 * PAD;
 
         addRenderableWidget(new Action("Close", "×", window.right() - 15, window.y + 3, 11, 11, false, this::onClose));
-        addRenderableWidget(new Action("HUD Profiles", "Profiles", window.right() - 50, window.y + 3, 33, 11, false,
-                () -> minecraft.gui.setScreen(ToolScreen.hudProfilesScreen(this))));
+        addRenderableWidget(new Action("HUD Presets", "Presets", window.right() - 50, window.y + 3, 33, 11, false,
+                () -> minecraft.gui.setScreen(new HudPresetScreen(this))));
         int tabs = window.y + HEADER;
         addRenderableWidget(new Action("General", "General", x, tabs, w / 2 - 1, TABS - 2, general, () -> open(true, null)));
         addRenderableWidget(new Action("Elements", "Elements", x + w / 2 + 1, tabs, w / 2 - 1, TABS - 2, !general, () -> open(false, null)));

@@ -170,8 +170,8 @@ public final class HudLayout {
             element.shown.set(data.getProperty(key + ".shown", element.shown.value()));
             readTheme(element, data.getProperty(key + ".theme", element.style.value()));
             element.scale.set(data.getProperty(key + ".scale", element.scale.value()));
-            element.x = integer(data.getProperty(key + ".x"), element.x);
-            element.y = integer(data.getProperty(key + ".y"), element.y);
+            element.x = offset(data.getProperty(key + ".x"), element.x, element.horizontal != null);
+            element.y = offset(data.getProperty(key + ".y"), element.y, element.vertical != null);
             JsonObject saved = new JsonObject();
             for (String name : data.stringPropertyNames()) {
                 if (name.startsWith(key + ".")) saved.addProperty(name.substring(key.length() + 1), data.getProperty(name));
@@ -271,8 +271,8 @@ public final class HudLayout {
                 readTheme(element, item.get("theme").getAsString());
             }
             if (item.has("scale") && item.get("scale").isJsonPrimitive()) element.scale.set(item.get("scale").getAsString());
-            if (item.has("x") && item.get("x").isJsonPrimitive()) element.x = integer(item.get("x").getAsString(), element.x);
-            if (item.has("y") && item.get("y").isJsonPrimitive()) element.y = integer(item.get("y").getAsString(), element.y);
+            if (item.has("x") && item.get("x").isJsonPrimitive()) element.x = offset(item.get("x").getAsString(), element.x, element.horizontal != null);
+            if (item.has("y") && item.get("y").isJsonPrimitive()) element.y = offset(item.get("y").getAsString(), element.y, element.vertical != null);
             if (item.has("options") && item.get("options").isJsonObject()) {
                 readOptions(element, item.getAsJsonObject("options"), item.has("theme"));
             }
@@ -603,9 +603,12 @@ public final class HudLayout {
         graphics.text(client.font, text, (w - client.font.width(text)) / 2, Glass.capTop(h), general.text(coordinates, Glass.TEXT), general.shadow.on());
     }
 
-    private static int integer(String value, int fallback) {
+    private static int integer(String value, int fallback) { return offset(value, fallback, false); }
+
+    /** An anchored element can sit left of or above its anchor. Without an anchor, negative values are markers. */
+    private static int offset(String value, int fallback, boolean anchored) {
         if (value == null) return fallback;
-        try { return Math.clamp(Integer.parseInt(value), -2, 16384); }
+        try { return Math.clamp(Integer.parseInt(value), anchored ? -16384 : -2, 16384); }
         catch (NumberFormatException ignored) { return fallback; }
     }
 

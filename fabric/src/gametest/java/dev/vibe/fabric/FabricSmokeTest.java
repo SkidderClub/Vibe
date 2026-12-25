@@ -196,6 +196,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         }
         if (Boolean.getBoolean("vibe.hudProfilesSmoke")) {
             hudProfilesAndInteract(context);
+            dev.vibe.fabric.screen.HudPresetSmoke.verify(context);
             return;
         }
         if (Boolean.getBoolean("vibe.cosmeticsSmoke")) {
@@ -2661,6 +2662,8 @@ public final class FabricSmokeTest implements FabricClientGameTest {
     }
 
     private static void hudProfilesAndInteract(ClientGameTestContext context) {
+        context.runOnClient(c -> c.getWindow().setWindowed(1280, 720));
+        context.waitFor(c -> c.getWindow().getWidth() >= 1200, 100);
         context.runOnClient(c -> {
             var layout = new java.util.Properties();
             layout.setProperty("hud.custom_chat.shown", "On");
@@ -2668,16 +2671,17 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             VibeFabric.HUD.load(layout);
             c.gui.setScreen(HudEditor.create(c.gui.screen()));
         });
-        click(context, "HUD Profiles");
+        click(context, "HUD Presets");
         setInput(context, "Mining");
-        click(context, "Save HUD");
+        click(context, "Save current HUD");
         context.runOnClient(c -> {
             var changes = new java.util.Properties();
             changes.setProperty("hud.custom_chat.shown", "Off");
             changes.setProperty("hud.custom_chat.scale", "80");
             VibeFabric.HUD.load(changes);
         });
-        click(context, "Load HUD");
+        click(context, "Mining");
+        click(context, "Apply");
         context.runOnClient(c -> {
             if (!VibeFabric.HUD.chat.enabled() || Math.abs(VibeFabric.HUD.chat.scale() - 1.15f) > .001f)
                 throw new AssertionError("HUD profile did not restore the saved layout");
@@ -2685,35 +2689,25 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         long settleAfter = System.nanoTime() + 400_000_000L;
         context.waitFor(c -> System.nanoTime() >= settleAfter, 120);
         context.takeScreenshot("vibe-hud-profiles");
-        click(context, "Defaults");
-        click(context, "Explorer");
-        click(context, "Load HUD");
+        click(context, "Survival");
         context.runOnClient(c -> {
-            var layout = VibeFabric.HUD.toJson();
-            var radar = layout.getAsJsonObject("hud.radar");
+            var radar = VibeFabric.HUD.toJson().getAsJsonObject("hud.radar");
             if (!radar.get("shown").getAsBoolean()
                     || !"Map".equals(radar.getAsJsonObject("options").get("Radar View").getAsString())
-                    || VibeFabric.HUD.chat.enabled()) throw new AssertionError("Explorer HUD did not apply");
-            for (var preset : dev.vibe.fabric.screen.HudPresets.values()) preset.profile();
-        });
-        context.waitTicks(4);
-        context.takeScreenshot("vibe-hud-presets");
-        click(context, "My HUDs");
-        click(context, "Mining");
-        click(context, "Load HUD");
-        context.runOnClient(c -> {
+                    || VibeFabric.HUD.chat.enabled()) throw new AssertionError("The preset is not previewed");
             c.gui.screen().onClose();
+            if (!VibeFabric.HUD.chat.enabled()) throw new AssertionError("Closing kept a preset that was not applied");
             c.gui.screen().onClose();
         });
         try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
             context.waitFor(c -> c.player != null && c.level != null && c.gui.screen() == null, 300);
             espRenderState(context);
             context.runOnClient(c -> {
-                var profile = dev.vibe.fabric.screen.HudPresets.EXPLORER.profile();
+                var profile = dev.vibe.fabric.screen.HudPresets.SURVIVAL.profile();
                 VibeFabric.HUD.fromJson(profile.getAsJsonObject("hud"));
             });
             context.waitTicks(10);
-            context.takeScreenshot("vibe-hud-explorer");
+            context.takeScreenshot("vibe-hud-survival");
             context.runOnClient(c -> {
                 var layout = new java.util.Properties();
                 layout.setProperty("hud.custom_chat.shown", "On");

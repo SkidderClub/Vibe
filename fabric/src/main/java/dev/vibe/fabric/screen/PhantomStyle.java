@@ -53,6 +53,8 @@ final class PhantomStyle extends PanelStyle {
         }
     }
 
+    @Override ModuleHint.Look hint() { return hint(0xff0c0b11, 4, iconTint); }
+
     @Override void surface(GuiGraphicsExtractor g, int x, int y, int w, int h, boolean focus) {
         for (int i = 3; i >= 1; i--) {
             float r = i * 1.5f * scale;

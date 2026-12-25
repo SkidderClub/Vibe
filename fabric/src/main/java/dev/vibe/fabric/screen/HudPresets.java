@@ -1,61 +1,94 @@
 package dev.vibe.fabric.screen;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Built-in layouts use the same anchored coordinates and format as user HUD profiles. */
 public enum HudPresets {
-    MINIMAL("Minimal", "Watermark and coordinates", "Novoline",
-            topLeft("Watermark", 8, 8, 85), topRight("Coordinates", 8, 8, 85)),
-    GLASS("Glasswork", "LiquidGlass panels and a themed hotbar", "LiquidGlass",
-            topLeft("Watermark", 10, 10, 95), topRight("Array List", 10, 10, 90),
-            topLeft("Clock", 10, 40, 90), bottom("Custom Hotbar", "CENTER", 0, 7, 95),
-            bottom("Notifications", "RIGHT", 10, 42, 90)),
-    EXPLORER("Explorer", "Map, coordinates and equipment", "Lavalamp",
-            topLeft("Watermark", 10, 9, 90), topLeft("Coordinates", 10, 38, 90),
-            topRight("Radar", 10, 9, 76), bottom("Armor", "RIGHT", 10, 10, 85),
-            bottom("Notifications", "RIGHT", 10, 48, 80)),
-    ARENA("Arena", "Skeet keystrokes, effects and target HUD", "Skeet",
-            topLeft("Watermark", 9, 9, 90), topRight("Array List", 9, 9, 85),
-            topLeft("Keystrokes", 9, 40, 80), bottom("Effects", "RIGHT", 9, 12, 72),
-            new Widget("Target HUD", "CENTER", "CENTER_TOP", 0, 35, 83, "Skeet")),
-    STUDIO("Studio", "A centered island, session panel and inventory tray", "Vibe",
-            new Widget("Dynamic Island", "CENTER", "TOP", 0, 9, 95, "LiquidGlass"),
-            topLeft("Session Info", 12, 14, 88), topRight("Clock", 12, 14, 87),
-            bottom("Inventory", "RIGHT", 12, 48, 86), bottom("Custom Hotbar", "CENTER", 0, 7, 95));
+    /** Read from a saved profile, the others are described here. */
+    VIBE("Vibe", null),
+    MINIMAL("Minimal", "Vibe",
+            at("Watermark", "LEFT", "TOP", 6, 6, 90).theme("Novoline").set("Watermark Details", "FPS"),
+            at("Array List", "RIGHT", "TOP", 6, 6, 90).set("Array Font", "Smooth").set("Array Background Shape", "None")
+                    .set("Array Accent Rail", "None").set("ArrayList Outline", "Off").set("Array Color Mode", "Static")
+                    .set("ArrayList Primary Color", "#F0F3F9FF"),
+            at("Coordinates", "LEFT", "BOTTOM", 6, 6, 80),
+            at("Effects", "LEFT", "CENTER", 6, 0, 75)),
+    GLASS("Glass", "LiquidGlass",
+            at("Dynamic Island", "CENTER", "TOP", 0, 8, 100),
+            at("Clock", "LEFT", "TOP", 10, 10, 100),
+            at("Array List", "RIGHT", "TOP", 10, 10, 95).set("Array Font", "Smooth Bold").set("Array Color Mode", "Gradient")
+                    .set("ArrayList Primary Color", "#FFFFFFFF").set("ArrayList Secondary Color", "#8FD3FFFF")
+                    .set("Array Accent Rail", "None"),
+            at("Effects", "LEFT", "CENTER", 10, 0, 90),
+            at("Scoreboard", "RIGHT", "CENTER", 10, 0, 100),
+            at("Block Counter", "CENTER", "CENTER_TOP", 0, 36, 90),
+            at("Custom Chat", "LEFT", "BOTTOM", 10, 10, 90).set("Chat Width", "260").set("Chat Height", "110"),
+            at("Custom Health", "CENTER", "BOTTOM", 0, 46, 100),
+            at("Custom Hotbar", "CENTER", "BOTTOM", 0, 6, 100).set("Hotbar Selection Style", "Fill")),
+    PVP("PvP", "Skeet",
+            at("Watermark", "LEFT", "TOP", 8, 8, 95),
+            at("Array List", "RIGHT", "TOP", 8, 8, 95).set("Array Color Mode", "Gradient")
+                    .set("ArrayList Primary Color", "#FF4D6DFF").set("ArrayList Secondary Color", "#FFB347FF"),
+            at("Keystrokes", "LEFT", "TOP", 8, 40, 90),
+            at("CPS", "LEFT", "TOP", 8, 146, 90),
+            at("Effects", "LEFT", "CENTER", 8, 0, 80),
+            at("Scoreboard", "RIGHT", "CENTER", 8, 0, 95),
+            at("Health", "CENTER", "CENTER_TOP", 0, 18, 100),
+            at("Target HUD", "CENTER", "CENTER_TOP", 140, 24, 100).theme("Rise"),
+            at("Armor", "CENTER", "BOTTOM", 146, 4, 90),
+            at("Notifications", "RIGHT", "BOTTOM", 8, 8, 85)),
+    SURVIVAL("Survival", "Vibe",
+            at("Radar", "LEFT", "TOP", 8, 8, 85).set("Radar View", "Map"),
+            at("Coordinates", "LEFT", "TOP", 8, 136, 95),
+            at("Clock", "RIGHT", "TOP", 8, 8, 100),
+            at("Array List", "RIGHT", "TOP", 8, 38, 90).set("Array Color Mode", "Gradient")
+                    .set("ArrayList Primary Color", "#7BE495FF").set("ArrayList Secondary Color", "#3FB8AFFF"),
+            at("Effects", "LEFT", "CENTER", 8, 0, 80),
+            at("Scoreboard", "RIGHT", "CENTER", 8, 0, 95),
+            at("Armor", "CENTER", "BOTTOM", 146, 4, 90),
+            at("Inventory", "RIGHT", "BOTTOM", 8, 8, 90),
+            at("Notifications", "RIGHT", "BOTTOM", 8, 74, 85));
 
     public final String title;
-    public final String description;
     private final String theme;
     private final List<Widget> widgets;
 
-    HudPresets(String title, String description, String theme, Widget... widgets) {
+    HudPresets(String title, String theme, Widget... widgets) {
         this.title = title;
-        this.description = description;
         this.theme = theme;
         this.widgets = List.of(widgets);
     }
 
     public JsonObject profile() {
-        var defaults = new HudLayout();
-        defaults.general.theme.set(theme);
-        var layout = defaults.toJson();
-        for (var element : defaults.elements) layout.getAsJsonObject(element.key()).addProperty("shown", false);
+        if (this == VIBE) return read("vibe.json");
+        var hud = new HudLayout();
+        hud.general.theme.set(theme);
+        for (var element : hud.elements) element.shown.set("Off");
         for (Widget widget : widgets) {
-            String key = "hud." + widget.element().toLowerCase(Locale.ROOT).replace(' ', '_');
-            var item = layout.getAsJsonObject(key);
-            item.addProperty("shown", true);
-            item.addProperty("horizontalAnchor", widget.horizontal());
-            item.addProperty("verticalAnchor", widget.vertical());
-            item.addProperty("x", widget.x());
-            item.addProperty("y", widget.y());
-            item.addProperty("scale", widget.scale());
-            String style = widget.theme() == null ? theme : widget.theme();
-            var element = defaults.elements.stream().filter(e -> e.key().equals(key)).findFirst().orElseThrow();
-            if (element.style.choices().contains(style)) item.addProperty("theme", style);
+            var element = widget.element(hud);
+            element.shown.set("On");
+            element.scale.set(Integer.toString(widget.scale));
+            widget.options.forEach((label, value) -> hud.options(element).stream()
+                    .filter(option -> option.label().equals(label)).findFirst().orElseThrow().set(value));
+            if (widget.theme != null) element.style.set(widget.theme);
         }
-        if (this == EXPLORER) layout.getAsJsonObject("hud.radar").getAsJsonObject("options").addProperty("Radar View", "Map");
+        hud.general.keepDifferences();
+        var layout = hud.toJson();
+        for (Widget widget : widgets) {
+            var item = layout.getAsJsonObject(widget.element(hud).key());
+            item.addProperty("horizontalAnchor", widget.horizontal);
+            item.addProperty("verticalAnchor", widget.vertical);
+            item.addProperty("x", widget.x);
+            item.addProperty("y", widget.y);
+        }
         var root = new JsonObject();
         root.addProperty("hudProfileVersion", 1);
         root.addProperty("hudEnabled", true);
@@ -63,17 +96,32 @@ public enum HudPresets {
         return root;
     }
 
-    private static Widget topLeft(String name, int x, int y, int scale) {
-        return new Widget(name, "LEFT", "TOP", x, y, scale, null);
+    private static JsonObject read(String file) {
+        try (var stream = HudPresets.class.getResourceAsStream("/assets/vibe/hud-presets/" + file);
+             var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+            return JsonParser.parseReader(reader).getAsJsonObject();
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
     }
 
-    private static Widget topRight(String name, int x, int y, int scale) {
-        return new Widget(name, "RIGHT", "TOP", x, y, scale, null);
+    private static Widget at(String name, String horizontal, String vertical, int x, int y, int scale) {
+        return new Widget(name, horizontal, vertical, x, y, scale, null, Map.of());
     }
 
-    private static Widget bottom(String name, String horizontal, int x, int y, int scale) {
-        return new Widget(name, horizontal, "BOTTOM", x, y, scale, null);
-    }
+    private record Widget(String name, String horizontal, String vertical, int x, int y, int scale, String theme,
+                          Map<String, String> options) {
+        Widget theme(String value) { return new Widget(name, horizontal, vertical, x, y, scale, value, options); }
 
-    private record Widget(String element, String horizontal, String vertical, int x, int y, int scale, String theme) { }
+        Widget set(String label, String value) {
+            var next = new java.util.LinkedHashMap<>(options);
+            next.put(label, value);
+            return new Widget(name, horizontal, vertical, x, y, scale, theme, next);
+        }
+
+        HudLayout.Element element(HudLayout hud) {
+            String key = "hud." + name.toLowerCase(Locale.ROOT).replace(' ', '_');
+            return hud.elements.stream().filter(e -> e.key().equals(key)).findFirst().orElseThrow();
+        }
+    }
 }

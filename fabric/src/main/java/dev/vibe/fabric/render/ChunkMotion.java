@@ -2,7 +2,10 @@ package dev.vibe.fabric.render;
 
 import dev.vibe.fabric.VibeFabric;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.SectionPos;
 import net.minecraft.util.Util;
 
 /** Snapshot Legacy's terrain settings once per frame for every render layer. */
@@ -11,11 +14,15 @@ public final class ChunkMotion {
     private static long now, enabledAt;
     private static int mode;
     private static float inverseDuration = 1f / 600, distance = 16;
+    private static LocalPlayer spawned;
+    private static boolean settling;
+    private static int spawnX, spawnZ;
     private ChunkMotion() {}
 
     public static void frame() {
         var client = Minecraft.getInstance();
         var visuals = VibeFabric.MODULES.visuals;
+        trackSpawn();
         boolean running = client.level != null && visuals.chunkAnimation.active();
         now = Util.getMillis();
         if (world != client.level || running != (mode != 0)) {
@@ -37,9 +44,29 @@ public final class ChunkMotion {
     public static float distance() { return distance; }
     public static float enabledMillis() { return Math.max(0, now - enabledAt); }
 
-    public static float visibility(float original, long uploadedAt) {
+    /** The server can still move a new player while the loading screen is up, so the chunk is final once it closes. */
+    private static void trackSpawn() {
+        var client = Minecraft.getInstance();
+        if (client.player == null) return;
+        if (client.player != spawned) {
+            spawned = client.player;
+            settling = true;
+        }
+        if (!settling) return;
+        spawnX = client.player.chunkPosition().x();
+        spawnZ = client.player.chunkPosition().z();
+        settling = client.gui.screen() instanceof LevelLoadingScreen;
+    }
+
+    /** The chunk the player spawned in and the four that share a side with it stay in place. */
+    public static boolean still(int chunkX, int chunkZ) {
+        trackSpawn();
+        return spawned != null && Math.abs(chunkX - spawnX) + Math.abs(chunkZ - spawnZ) <= 1;
+    }
+
+    public static float visibility(float original, long uploadedAt, long section) {
         if (mode == 0) return original;
-        if (uploadedAt <= 0 || uploadedAt < enabledAt) return 1f;
+        if (uploadedAt <= 0 || uploadedAt < enabledAt || still(SectionPos.x(section), SectionPos.z(section))) return 1f;
         float remaining = 1 - Math.clamp((now - uploadedAt) * inverseDuration, 0, 1);
         remaining = remaining * remaining * remaining;
         if (remaining <= 0) return 1f;

@@ -100,6 +100,13 @@ final class ClickThemeDesign {
         };
     }
 
+    ModuleHint.Look hint() {
+        boolean light = theme == Glass.Theme.SUIZIDEX && !VibeFabric.MODULES.suizideDark.on();
+        int fill = light ? 0xfff4f7f6 : theme == Glass.Theme.LAVALAMP ? 0xff101a26 : surface | 0xff000000;
+        return new ModuleHint.Look(LegacyMenuFont.SMALL_BOLD, LegacyMenuFont.COMPACT, LegacyMenuFont.TINY, .6f, Math.min(theme.radius, 7),
+                fill, accent, border, light ? 0xff20272b : text, light ? 0xff5c686c : muted);
+    }
+
     int columnWidth(int viewport, int categories) {
         return switch (theme) {
             case DIABLO, NOVOLINE -> 100;

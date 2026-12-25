@@ -26,6 +26,7 @@ import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.InputWithModifiers;
@@ -46,6 +47,7 @@ public final class ClickGui extends Screen {
     private final Screen parent;
     private final CodexClickView codex = new CodexClickView(this);
     private final PanelClickView panelView = new PanelClickView(this);
+    private final ModuleHint moduleHint = new ModuleHint();
     private final Modules modules = VibeFabric.MODULES;
     private final List<Caption> labels = new ArrayList<>();
     private final List<Gauge> gauges = new ArrayList<>();
@@ -410,7 +412,7 @@ public final class ClickGui extends Screen {
                         x + 7, top, cardW - 14, 18, false, false, module.category(), () -> showModule(module));
                 header.right = () -> showModule(module);
                 if (module.enabled() != null) header.middle = () -> { bindCapture = module; rebuildWidgets(); };
-                header.setTooltip(Tooltip.create(Component.literal(module.description())));
+                header.hint = module;
             }
             if (lane.row(top + 19, 28)) {
                 if (module.enabled() != null) {
@@ -696,8 +698,7 @@ public final class ClickGui extends Screen {
         row.right = () -> showModule(module);
         if (module.enabled() != null) row.middle = () -> { bindCapture = module; rebuildWidgets(); };
         row.motionKey = module;
-        row.setTooltip(Tooltip.create(Component.literal(module.description() + (module.aliases().isEmpty()
-                ? "" : "\nAliases: " + String.join(", ", module.aliases())))));
+        row.hint = module;
         if (design.theme == Glass.Theme.ADJUST && module.enabled() != null) {
             int hit = Math.max(12, ClickThemeDesign.adjustSize(20));
             var eye = control(ICON, "Show in Array List", "", x + w - hit * 2, y, hit, h,
@@ -1135,6 +1136,9 @@ public final class ClickGui extends Screen {
         }
         super.extractRenderState(g);
         if (panelsActive() && picker == null) panelView.finish(g);
+        else moduleHint.draw(g, design.hint(), panelsActive() || choosingTheme || picker != null || modePopup != null || bindCapture != null
+                || draggingPanel != null || draggingScrollbar != null || draggingGauge != null || inlineDrag != null
+                || dragPan || moveFrame || resizeFrame);
         if (picker != null) {
             g.nextStratum();
             picker.draw(g, design);
@@ -1635,6 +1639,7 @@ public final class ClickGui extends Screen {
         final boolean selected, on;
         final Runnable action;
         Runnable right, middle;
+        Module hint;
         Object motionKey;
         Option swatch;
         Control eye;
@@ -1663,9 +1668,14 @@ public final class ClickGui extends Screen {
             }
             return super.mouseClicked(event, doubleClick);
         }
-        @Override protected void updateWidgetNarration(NarrationElementOutput output) { defaultButtonNarrationText(output); }
+        @Override protected void updateWidgetNarration(NarrationElementOutput output) {
+            defaultButtonNarrationText(output);
+            if (hint != null) output.add(NarratedElementType.HINT, Component.literal(hint.description()));
+        }
 
         @Override protected void extractContents(GuiGraphicsExtractor g) {
+            if (hint != null && design.layout != Layout.BREEZE && isMouseOver(g.mouseX(), g.mouseY()))
+                moduleHint.over(hint, getX(), getY(), width, height, design.layout == Layout.DROPDOWN);
             if (clip == null) paintContents(g);
             else {
                 g.enableScissor(clip.x, clip.y, clip.right(), clip.bottom());

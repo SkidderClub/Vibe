@@ -4,6 +4,9 @@ package dev.vibe.ui.menu;
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
             new Entry("25.12.2026", new String[] {
+                    "+ Five HUD presets and a new picker with a live preview",
+                    "~ Hovering a module shows a card with its name, key and description",
+                    "~ Chunk Animation leaves out the chunk you spawn in and the four next to it",
                     "+ Pocket Pets: Anton the dog on a leash, Carl the baby pig, and several pets at once",
                     "~ Polar lights cover the whole sky with moving curtains and fine rays",
                     "~ Redrawn star, ball, heart, cross and snowflake particles",

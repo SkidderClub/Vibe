@@ -4,6 +4,7 @@
 
 ### New
 
+- Five built-in HUD presets: Vibe, Minimal, Glass, PvP and Survival.
 - Pocket Pets has Anton, a dog on a leash, and Carl, a baby pig. Several pets can follow you at once, and each one keeps its own spot.
 - Crystal PVP category with Crystal Aura, Auto Totem, Anchor Aura and the new Surround module.
 - Surround Breaker mines the block at an enemy's feet that exposes them most to crystals.
@@ -17,6 +18,9 @@
 
 ### Improved
 
+- The HUD preset picker shows a small map of every HUD and a live preview of the one you pick. Only Apply keeps it. Your own saved HUDs are in the same list, and online configs are no longer part of it.
+- Hovering a module in the ClickGUI shows a card in the colours of the theme with its name, key and description.
+- Chunk Animation leaves out the chunk you spawn in and the four chunks next to it.
 - Polar lights in Ambience are moving curtains with fine rays that cover the whole sky.
 - Stars, balls, hearts, crosses and snowflakes in Particles are redrawn with smooth edges, shading and a soft glow.
 - Searching the N an o ClickGUI also finds modules by their settings and modes.

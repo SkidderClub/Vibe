@@ -168,4 +168,38 @@ public class HudInspectorTest {
         assertTrue(modules.client.music.active());
         assertFalse(m.hud.isEnabled());
     }
+
+    @Test public void presetsKeepTheirSettingsAndPreviewsLeaveNothingBehind() throws Exception {
+        var modules = new Modules();
+        var hud = new HudLayout(modules.client);
+        var store = new ClientSettings(temporary.getRoot().toPath(), hud);
+        modules.client.glassOpacity.set("0.9");
+        String own = hud.toJson().toString();
+        var hidden = modules.hiddenArray.value();
+        for (var preset : HudPresets.values()) {
+            var profile = preset.profile();
+            store.previewHud(modules, profile);
+            var wanted = profile.getAsJsonObject("hud");
+            var shown = hud.toJson();
+            for (var element : hud.elements) {
+                if (element == hud.music.element) continue;
+                var saved = wanted.getAsJsonObject(element.key());
+                var used = shown.getAsJsonObject(element.key());
+                for (String field : List.of("shown", "theme", "scale", "x", "y"))
+                    assertEquals(preset + " " + element.name + " " + field, saved.get(field), used.get(field));
+                assertEquals(preset + " " + element.name, saved.get("options"), used.get("options"));
+            }
+            assertFalse("A preview was saved", store.saveSession(modules));
+        }
+        store.saveHudProfile(modules, "Mine");
+        store.endHudPreview(modules, false);
+        assertEquals(own, hud.toJson().toString());
+        assertEquals(.9, modules.client.glassOpacity.decimal(), .001);
+        assertEquals(hidden, modules.hiddenArray.value());
+        assertEquals("The saved HUD must be the player's own", own, store.readHudProfile("Mine").getAsJsonObject("hud").toString());
+        store.previewHud(modules, HudPresets.VIBE.profile());
+        store.endHudPreview(modules, true);
+        assertEquals(.5, modules.client.glassOpacity.decimal(), .001);
+        assertTrue(store.saveSession(modules));
+    }
 }
