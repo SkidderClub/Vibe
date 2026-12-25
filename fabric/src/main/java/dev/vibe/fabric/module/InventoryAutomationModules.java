@@ -118,7 +118,7 @@ public final class InventoryAutomationModules {
         }
         if (!chestStealer.active() || !csSilent.on() || current != null || client.player == null
                 || client.level == null || !client.player.isAlive() || client.player.isSpectator()
-                || RewoundPitModule.reservesActions() || !(next instanceof ContainerScreen screen)
+                || RewoundPitModule.reservesActions() || VibeFabric.MODULES.autoSeller.busy() || !(next instanceof ContainerScreen screen)
                 || !(screen.getMenu() instanceof ChestMenu) || !eligibleTitle(screen)) return next;
         silentScreen = screen;
         silentPlayer = client.player;
@@ -160,7 +160,7 @@ public final class InventoryAutomationModules {
     private final CraftingController crafting = new CraftingController(this);
 
     public void tick(Minecraft client) {
-        if (RewoundPitModule.reservesActions() || VibeFabric.MODULES.movement.elytraSwap.busy()) {
+        if (RewoundPitModule.reservesActions() || VibeFabric.MODULES.movement.elytraSwap.busy() || VibeFabric.MODULES.autoSeller.busy()) {
             activeChest = null;
             route.clear();
             sortingMenu = null;

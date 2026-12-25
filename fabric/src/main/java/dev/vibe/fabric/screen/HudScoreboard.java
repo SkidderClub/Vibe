@@ -13,11 +13,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.numbers.StyledFormat;
-import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.PlayerScoreEntry;
 import net.minecraft.world.scores.PlayerTeam;
-import net.minecraft.world.scores.TeamColor;
 
 final class HudScoreboard {
     private static final String DOMAIN = "bipas.gay";
@@ -45,15 +43,7 @@ final class HudScoreboard {
     }
 
     void measurePreview(Minecraft client, int width) {
-        Objective objective = null;
-        if (client.level != null && client.player != null) {
-            var board = client.level.getScoreboard();
-            var team = board.getPlayersTeam(client.player.getScoreboardName());
-            var slot = team == null ? null : team.getColor().map(TeamColor::displaySlot).orElse(null);
-            if (slot != null) objective = board.getDisplayObjective(slot);
-            if (objective == null) objective = board.getDisplayObjective(DisplaySlot.SIDEBAR);
-        }
-        measure(client.font, objective, width, true);
+        measure(client.font, SidebarMoney.objective(client), width, true);
     }
 
     private void measure(Font font, Objective objective, int viewport, boolean preview) {

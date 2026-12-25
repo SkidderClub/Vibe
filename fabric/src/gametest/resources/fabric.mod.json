@@ -7,6 +7,7 @@
     "client": ["dev.vibe.fabric.FabricSmokeTest::disableDiscord"],
     "fabric-client-gametest": ["dev.vibe.fabric.FabricSmokeTest"]
   },
+  "mixins": ["vibe-test.mixins.json"],
   "depends": {
     "vibe": "*"
   }

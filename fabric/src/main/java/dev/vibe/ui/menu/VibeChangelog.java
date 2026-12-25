@@ -18,6 +18,8 @@ public final class VibeChangelog {
                     "+ Surround Breaker mines the block at an enemy's feet that exposes them most to crystals",
                     "+ Hole ESP marks holes that are safe from crystals, coloured by bedrock or obsidian",
                     "+ Area Miner digs out everything between two corners you click",
+                    "+ AutoSeller buys ingredients in the auction house, crafts them and sells the result",
+                    "+ Money Graph HUD element with your balance from the scoreboard",
                     "+ Inventory Editor slots for end crystals, obsidian, respawn anchors, glowstone, ender chests and XP bottles"
             }),
             new Entry("24.12.2026", new String[] {

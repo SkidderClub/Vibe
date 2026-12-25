@@ -48,6 +48,8 @@ final class HudExtras {
     final Element network = new Element("Network Graph", 12, 218, 210, 74, false);
     private final DashboardSettings graph = new DashboardSettings(setting -> setting, network.name);
     private final List<Option> graphOptions = graph.all.stream().map(Option::legacy).toList();
+    private final HudMoney money = new HudMoney();
+    final Element moneyGraph = money.element;
     final Element health = new Element("Health", -1, 110, 63, 18, false);
     final Element cps = new Element("CPS", -1, 37, 92, 18, false);
     final Element cpsGraph = new Element("CPS Graph", 9, 190, 196, 64, false);
@@ -75,6 +77,7 @@ final class HudExtras {
         if (element == target) return targetOptions;
         if (element == scoreboard) return sidebar.options;
         if (element == network) return graphOptions;
+        if (element == moneyGraph) return money.options;
         if (element == health) return List.of(healthMaximum, healthMinimum, healthAbsorption, absorptionColor, healthHideFull);
         if (element == notifications) return noticeOptions;
         return List.of();
@@ -83,6 +86,7 @@ final class HudExtras {
     private long lingerMillis() { return Math.round(targetStyle.linger.getDouble() * 1000); }
 
     void updateBounds() {
+        money.updateBounds();
         network.setSize(graph.width.getInt(), graph.height.getInt());
         notifications.setSize(noticeStyle.width.getInt(), notifications.theme().equals("Novoline") ? 24 : noticeStyle.height.getInt());
     }
@@ -132,6 +136,7 @@ final class HudExtras {
         if (!cards.isEmpty()) target.setSize(cardWidth, Math.max(1, (int)Math.ceil(offset - cards.getLast().pop * gap)));
     }
     void tick(Minecraft client, HudSession journal) {
+        money.tick(client, millis());
         if (world != client.level) {
             attacks.clear();
             queue.clear();
@@ -205,6 +210,7 @@ final class HudExtras {
         else if (element == notifications) queue.draw(graphics, client.font, notifications, noticeStyle, preview);
         else if (element == scoreboard && preview) sidebar.draw(graphics, client.font);
         else if (element == network) drawNetwork(graphics, client, preview);
+        else if (element == moneyGraph) money.draw(graphics, client, preview, millis());
         else if (element == cps || element == cpsGraph) drawCps(graphics, client.font, element, preview);
         else if (element == health) drawHealth(graphics, client, preview);
     }

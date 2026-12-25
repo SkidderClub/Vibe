@@ -21,6 +21,7 @@
     "LoadingOverlayMixin",
     "WindowIconMixin",
     "DialogCopyMixin",
+    "DialogAccess",
     "HotbarGlowStateMixin",
     "HotbarItemGlowMixin",
     "BackgroundFramerateMixin",

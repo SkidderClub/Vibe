@@ -72,7 +72,7 @@ public final class HudLayout {
             instruments.bar, island.element,
             effects.element,
             containers.element, keystrokes.element,
-            radar.element, extras.network, dashboard.killFeed, dashboard.timeline,
+            radar.element, extras.network, extras.moneyGraph, dashboard.killFeed, dashboard.timeline,
             instruments.candle, instruments.bindList, instruments.countdown
         );
         array.element.position(9, 9, Horizontal.RIGHT, Vertical.TOP);

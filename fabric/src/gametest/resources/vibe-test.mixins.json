@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.vibe.fabric.testmixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": ["DialogActionMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

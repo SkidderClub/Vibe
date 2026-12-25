@@ -103,7 +103,7 @@ public final class ChestAura {
                 && client.player.containerMenu == client.player.inventoryMenu
                 && !client.player.isUsingItem() && !client.player.isHandsBusy() && !client.player.isSecondaryUseActive()
                 && !client.options.keyAttack.isDown() && !client.options.keyUse.isDown() && !client.gameMode.isDestroying()
-                && !RewoundPitModule.reservesActions() && !modules.movement.elytraSwap.busy()
+                && !RewoundPitModule.reservesActions() && !modules.movement.elytraSwap.busy() && !modules.autoSeller.busy()
                 && !modules.world.bed.ownsMining(client) && !modules.builder.ownsMining(client)
                 && !modules.world.scaffoldAndBlockIn.scaffold.active() && !modules.combat.shieldBreaker.busy()
                 && !(pauseCombat.on() && modules.combat.auraHasTarget());

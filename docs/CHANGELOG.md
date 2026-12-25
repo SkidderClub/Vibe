@@ -10,6 +10,8 @@
 - Surround Breaker mines the block at an enemy's feet that exposes them most to crystals.
 - Hole ESP marks nearby holes that are safe from crystals, coloured by bedrock or obsidian.
 - Area Miner digs out everything between two corners. Turn it on and click both corners, or use `.area pos1` and `.area pos2`.
+- AutoSeller buys ingredients in the auction house, crafts them at a crafting table next to you and lists the result. Beds are the default, and other recipes can be chosen or typed in. It never lists below what the ingredients cost plus tax. Min Sell Price takes one amount such as `10K`, or one for each item such as `white bed: 10K, chest: 2K`.
+- Money Graph HUD element with the balance from the server's scoreboard.
 - Inventory Editor slots for end crystals, obsidian, respawn anchors, glowstone, ender chests and bottles o' enchanting.
 - Lava lamp loading screen with the animated ghost and a dripping progress bar. It uses the colours of the active menu theme.
 - The ghost is the logo in the main menu and the window icon.

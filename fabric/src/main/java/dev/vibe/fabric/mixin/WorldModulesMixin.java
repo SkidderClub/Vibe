@@ -135,6 +135,7 @@ final class WorldModulesMixin {
             VibeFabric.MODULES.builder.input(client);
             VibeFabric.MODULES.autoFarm.input(client);
             VibeFabric.MODULES.areaMiner.input(client);
+            VibeFabric.MODULES.autoSeller.input(client);
             VibeFabric.MODULES.world.inventory.chestAura.input(client);
             VibeFabric.MODULES.world.interactAura.tick(client, rightClickDelay > 0);
         }

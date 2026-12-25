@@ -128,6 +128,24 @@ public abstract class OverlaySettings {
             high=super.color("Full Health",0xFF6BE58A);low=super.color("Low Health",0xFFFF5968);shield=super.color("Absorption Color",0xFF65B6FF);empty=super.color("Empty Bar",0x90333B47);
             barGlow=add(new BooleanSetting("Custom Health Bar Glow",true,()->mode.is("Fortnite")));barGlowStrength=add(new NumberSetting("Custom Health Bar Glow Strength",.8,0,2,.05,()->mode.is("Fortnite")&&barGlow.isEnabled()));}
     }
+    public static final class MoneyGraph extends OverlaySettings {
+        public final NumberSetting width, height, minutes, thickness;
+        public final BooleanSetting fill, change, limits;
+        public final ColorSetting gain, loss;
+        public MoneyGraph(Function<Setting<?>, Setting<?>> register) {
+            super(register, "Money Graph");
+            width = number("Width", 180, 110, 400, 1);
+            height = number("Height", 84, 56, 260, 1);
+            minutes = number("Time Span (min)", 15, 1, 240, 1);
+            thickness = number("Line Thickness", 1.4, .5, 4, .1);
+            fill = bool("Fill", true);
+            limits = bool("Show Highest And Lowest", true);
+            change = bool("Show Change", true);
+            gain = add(new ColorSetting("Money Graph Gain Color", 0xFF6BE58A, change::isEnabled));
+            loss = add(new ColorSetting("Money Graph Loss Color", 0xFFFF7D72, change::isEnabled));
+            accent.setValue(0xFF6BE58A);
+        }
+    }
     public static final class Tab extends OverlaySettings {
         public final BooleanSetting toggle,heads,ping,header,footer,serverScores;
         public final NumberSetting columns,rows,rowHeight,width;

@@ -221,6 +221,7 @@ public final class VibeFabric implements ClientModInitializer {
             if (!overlay) {
                 HUD.gameMessage(Minecraft.getInstance(), message);
                 MODULES.hypixel.receiveChat(message.getString());
+                MODULES.autoSeller.onMessage(message.getString());
                 MODULES.boardGames.receive(message.getString());
             }
         });
@@ -232,6 +233,7 @@ public final class VibeFabric implements ClientModInitializer {
             dev.vibe.fabric.screen.PracticeServer.disconnected(handler.getServerData());
             MODULES.boardGames.disconnect();
             MODULES.autoFish.disconnected();
+            MODULES.autoSeller.disconnected();
         });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "hud"), HUD::render);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vibe", "phone"), dev.vibe.phone.FabricPhoneRenderer.INSTANCE::render);
@@ -254,6 +256,7 @@ public final class VibeFabric implements ClientModInitializer {
             MODULES.combat.surroundBreaker.prepare(client);
             MODULES.autoFarm.prepare(client);
             MODULES.areaMiner.prepare(client);
+            MODULES.autoSeller.prepare(client);
             MODULES.world.inventory.chestAura.prepare(client);
             MODULES.movement.elytraSwap.tick(client);
             EXTENSIONS.tickStart();
@@ -271,6 +274,7 @@ public final class VibeFabric implements ClientModInitializer {
             MODULES.bambooPlanter.place(client);
             MODULES.client.tick(client);
             MODULES.autoFish.tick(client);
+            MODULES.autoSeller.tick(client);
             MODULES.nameProtect.tick(client);
             MODULES.debugInfo.tick(client);
             SERVER_HISTORY.tick(client);

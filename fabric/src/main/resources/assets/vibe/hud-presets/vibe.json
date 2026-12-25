@@ -763,6 +763,30 @@
       "horizontalAnchor": "LEFT",
       "verticalAnchor": "TOP"
     },
+    "hud.money_graph": {
+      "shown": false,
+      "theme": "LiquidGlass",
+      "scale": "100",
+      "x": 9,
+      "y": 110,
+      "options": {
+        "Money Graph Background": "#141B27C4",
+        "Money Graph Accent": "#6BE58AFF",
+        "Money Graph Text": "#F0F3F9FF",
+        "Money Graph Corner Radius": "6",
+        "Money Graph Text Shadow": "On",
+        "Money Graph Border": "On",
+        "Money Graph Width": "180",
+        "Money Graph Height": "84",
+        "Money Graph Time Span (min)": "15",
+        "Money Graph Line Thickness": "1.4",
+        "Money Graph Fill": "On",
+        "Money Graph Show Highest And Lowest": "On",
+        "Money Graph Show Change": "On",
+        "Money Graph Gain Color": "#6BE58AFF",
+        "Money Graph Loss Color": "#FF7D72FF"
+      }
+    },
     "hud.kill_feed": {
       "shown": false,
       "theme": "CounterStrike",
