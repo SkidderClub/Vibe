@@ -3,8 +3,11 @@ package dev.vibe.fabric.render;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.TargetEspSettings;
 import static dev.vibe.fabric.module.TargetEspSettings.*;
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.gizmos.GizmoPrimitives;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.phys.Vec3;
@@ -12,9 +15,14 @@ import net.minecraft.world.phys.Vec3;
 final class TargetEspRenderer {
     private static final TargetEspSettings SETTINGS = VibeFabric.MODULES.visuals.target;
 
+    private static final int SIGMA_SEGMENTS = 96, SIGMA_STEPS = 14;
+    /** How far the light reaches above and below the ring, in blocks. */
+    private static final double SIGMA_GLOW = .3;
+
     private TargetEspRenderer() {}
 
-    static void draw(Minecraft client, float partial) {
+    static void draw(Minecraft client, LevelSubmitContext context) {
+        float partial = context.levelState().cameraRenderState.cameraEntityPartialTicks;
         var target = VibeFabric.MODULES.combat.currentTarget();
         if (target == null || !target.isAlive() || target.isRemoved() || target.level() != client.level) return;
         Vec3 at = target.getPosition(partial);
@@ -22,6 +30,7 @@ final class TargetEspRenderer {
         long now = System.currentTimeMillis();
         double time = now % 9000L / 1000.0 * SETTINGS.speed.getDouble();
         float width = SETTINGS.lineWidth.getFloat();
+        if (SETTINGS.modes.isSelected(SIGMA)) sigma(context, at, height, target.getBbWidth(), time, width);
         Gizmos.addGizmo((out, opacity) -> {
             if (SETTINGS.modes.isSelected(CIRCLE)) ring(out, CIRCLE, at.add(0, .04, 0), .72, 0, 0, 1, width, 72);
             if (SETTINGS.modes.isSelected(HELIX)) {
@@ -34,7 +43,6 @@ final class TargetEspRenderer {
                 }
             }
             if (SETTINGS.modes.isSelected(SIMS)) sims(out, at.add(0, height + .34 + Math.sin(time * 2.2) * .07, 0), time, width);
-            if (SETTINGS.modes.isSelected(SIGMA)) sigma(out, at, height, time, width);
             if (SETTINGS.modes.isSelected(TIRE)) {
                 for (int i = 0; i < 12; i++) {
                     double theta = Math.TAU * i / 12;
@@ -75,30 +83,38 @@ final class TargetEspRenderer {
         }
     }
 
-    private static void sigma(GizmoPrimitives out, Vec3 at, float height, double time, float width) {
-        double lead = (.5 + .5 * Math.sin(time * 2.1)) * Math.max(.25, height - .05);
-        for (int i = 19; i >= 0; i--) {
-            double tail = i / 20.0;
-            double y = lead - tail * .72;
-            if (y < .02) continue;
-            double radius = .66 + Math.sin(time * 3 - tail * 4.2) * .055 + tail * .05;
-            ring(out, SIGMA, at.add(0, y, 0), radius, time * .32, tail * .28,
-                    (1 - tail) * (1 - tail) * .78, width, 72);
-        }
-        for (int i = 0; i < 72; i++) {
-            double angle = Math.TAU * i / 72 + time * .32;
-            double next = angle + Math.TAU / 72;
-            for (int j = 0; j < 5; j++) {
-                out.addQuad(sigmaPoint(at, lead, time, angle, j / 5.0), sigmaPoint(at, lead, time, next, j / 5.0),
-                        sigmaPoint(at, lead, time, next, (j + 1) / 5.0), sigmaPoint(at, lead, time, angle, (j + 1) / 5.0),
-                        color(SIGMA, i / 72.0 + j * .04, (.44 - j * .082)));
+    /** One ring whose light fades out above and below it. Colours blend between vertices, so no steps show. */
+    private static void sigma(LevelSubmitContext context, Vec3 at, float height, float bodyWidth, double time, float width) {
+        Vec3 camera = context.levelState().cameraRenderState.pos;
+        double y = at.y - camera.y + .06 + (.5 + .5 * Math.sin(time * 2.1)) * Math.max(.2, height - .12);
+        double x = at.x - camera.x, z = at.z - camera.z;
+        double radius = bodyWidth * .5 + .2, core = width * .004;
+        context.submitNodeCollector().submitCustomGeometry(new PoseStack(), RenderTypes.debugQuads(), (matrix, out) -> {
+            for (int i = 0; i < SIGMA_SEGMENTS; i++) {
+                double a = Math.TAU * i / SIGMA_SEGMENTS, b = Math.TAU * (i + 1) / SIGMA_SEGMENTS;
+                float ax = (float)(x + Math.cos(a) * radius), az = (float)(z + Math.sin(a) * radius);
+                float bx = (float)(x + Math.cos(b) * radius), bz = (float)(z + Math.sin(b) * radius);
+                double first = (double)i / SIGMA_SEGMENTS + time * .15, second = first + 1.0 / SIGMA_SEGMENTS;
+                for (int step = -SIGMA_STEPS; step < SIGMA_STEPS; step++) {
+                    float low = (float)(y + sigmaOffset(step, core)), high = (float)(y + sigmaOffset(step + 1, core));
+                    double lowAlpha = sigmaAlpha(step), highAlpha = sigmaAlpha(step + 1);
+                    out.addVertex(matrix, ax, low, az).setColor(color(SIGMA, first, lowAlpha));
+                    out.addVertex(matrix, bx, low, bz).setColor(color(SIGMA, second, lowAlpha));
+                    out.addVertex(matrix, bx, high, bz).setColor(color(SIGMA, second, highAlpha));
+                    out.addVertex(matrix, ax, high, az).setColor(color(SIGMA, first, highAlpha));
+                }
             }
-        }
+        });
     }
 
-    private static Vec3 sigmaPoint(Vec3 at, double lead, double time, double angle, double t) {
-        double radius = .66 + t * .07 + Math.sin(angle * 3 + time * 4) * .035;
-        return polar(at.add(0, lead + (Math.max(.02, lead - .78) - lead) * t, 0), radius, angle);
+    private static double sigmaOffset(int step, double core) {
+        return step == 0 ? 0 : Math.signum(step) * (core + SIGMA_GLOW * (Math.abs(step) - 1) / (SIGMA_STEPS - 1));
+    }
+
+    private static double sigmaAlpha(int step) {
+        if (step == 0) return 1;
+        double fade = 1 - (Math.abs(step) - 1.0) / (SIGMA_STEPS - 1);
+        return fade * fade * fade * .9;
     }
 
     private static void sims(GizmoPrimitives out, Vec3 at, double time, float width) {

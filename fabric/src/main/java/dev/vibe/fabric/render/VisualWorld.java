@@ -183,7 +183,7 @@ public final class VisualWorld {
                 draw(Gizmos.cuboid(entry.getKey(), style(OPTIONS.change, color)), OPTIONS.change);
             }
             if (OPTIONS.tntEsp.active()) for (TntPrediction tnt : detonations.values()) renderTnt(tnt);
-            if (OPTIONS.targetEsp.active()) TargetEspRenderer.draw(client, context.levelState().cameraRenderState.cameraEntityPartialTicks);
+            if (OPTIONS.targetEsp.active()) TargetEspRenderer.draw(client, context);
             if (OPTIONS.breakProgress.active()) mining(client);
             if (OPTIONS.trajectories.active()) projectile.draw(client, trails.values(),
                     context.levelState().cameraRenderState.cameraEntityPartialTicks);
