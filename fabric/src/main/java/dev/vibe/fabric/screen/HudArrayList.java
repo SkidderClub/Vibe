@@ -31,7 +31,7 @@ final class HudArrayList {
     private static final LegacyMenuFont BOLD = LegacyMenuFont.arrayFace(java.awt.Font.BOLD);
     private static final FontDescription PIXEL = new FontDescription.Resource(Identifier.fromNamespaceAndPath("vibe", "novoline"));
     final HudLayout.Element element = new HudLayout.Element("Array List", -2, 9, 94, 92, true, "Vibe",
-            "Vibe", "Skeet", "LiquidGlass", "Lavalamp");
+            "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
     private final Map<Setting<?>, Option> bindings = new LinkedHashMap<>();
     private final BooleanSetting outline = new BooleanSetting("ArrayList Outline", true);
     private final ColorSetting background = new ColorSetting("Array Background", 0xd9141e34);
@@ -164,12 +164,15 @@ final class HudArrayList {
     void draw(GuiGraphicsExtractor graphics) {
         if (rows.isEmpty()) return;
         long now = System.currentTimeMillis();
-        for (int i = 0; i < rows.size(); i++) rows.get(i).color = color(i, 0, now);
+        boolean metro = Metro.on(element);
+        for (int i = 0; i < rows.size(); i++) rows.get(i).color = metro ? 0xffffffff : color(i, 0, now);
+        if (metro && !style.background.is("None")) tiles(graphics);
         if (silhouetteDirty) uploadSilhouette();
-        if (!style.background.is("None")) background(graphics);
-        if (outline.isEnabled() && style.outline.is("Rows")) outlineRows(graphics);
+        if (!metro && !style.background.is("None")) background(graphics);
+        if (metro) { /* Flat tiles have neither outline nor rail. */ }
+        else if (outline.isEnabled() && style.outline.is("Rows")) outlineRows(graphics);
         else if (outline.isEnabled()) perimeter(graphics, style.outline.is("Rectangle"), style.outlineWidth.getFloat() * textScale, false);
-        if (style.rail.is("Full")) perimeter(graphics, false,
+        if (!metro && style.rail.is("Full")) perimeter(graphics, false,
                 style.railWidth.getFloat() * textScale, true);
         float rail = style.railWidth.getFloat() * textScale;
         // Center the capitals, not the space for descenders, and keep the text on whole screen pixels.
@@ -178,13 +181,14 @@ final class HudArrayList {
                 * net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
-            if (style.rail.is("Both") || style.rail.is("Outer"))
+            if (!metro && (style.rail.is("Both") || style.rail.is("Outer")))
                 rail(graphics, i, right, rail, true);
-            if (style.rail.is("Both") || style.rail.is("Inner"))
+            if (!metro && (style.rail.is("Both") || style.rail.is("Inner")))
                 rail(graphics, i, !right, rail, false);
             float x = right ? row.x + row.width - (padding + row.textWidth) * textScale : row.x + padding * textScale;
             // Center in the space the accent rail leaves free.
-            if (style.rail.is("Outer")) x += right ? -rail / 2 : rail / 2;
+            if (metro) { /* Nothing to make room for. */ }
+            else if (style.rail.is("Outer")) x += right ? -rail / 2 : rail / 2;
             else if (style.rail.is("Inner")) x += right ? rail / 2 : -rail / 2;
             float y = Math.round((row.y + (rowHeight - capHeight * textScale) / 2) * pixels) / pixels;
             drawRun(graphics, row.name, x, y, i, false, now);
@@ -225,6 +229,15 @@ final class HudArrayList {
         int top = tint(color, rows.getFirst()), bottom = tint(color, rows.getLast());
         LegacyMenuPaint.rows(graphics, width, height, radius, silhouette,
                 right ? color : top, right ? color : bottom, right ? bottom : color, right ? top : color);
+    }
+
+    /** Windows 8 gives each module its own coloured tile. */
+    private void tiles(GuiGraphicsExtractor graphics) {
+        for (Row row : rows) {
+            int color = ArrayListStyle.alpha(Metro.color(row.label.name), Math.max(.85f, style.opacity.getFloat()));
+            rect(graphics, row.x, row.y, row.width, rowHeight, color);
+            rect(graphics, right ? row.x : row.x + row.width - 1, row.y, 1, rowHeight, 0x26ffffff);
+        }
     }
 
     private int tint(int color, Row row) {
@@ -304,7 +317,7 @@ final class HudArrayList {
                 if (pass == 0 && !style.textGlow.isEnabled() || pass == 1 && !style.shadow.isEnabled()) continue;
                 for (Glyph text : run.glyphs) {
                     float cursor = text.x;
-                    int color = fullColor ? text.x == 0 ? rows.get(row).color : color(row, text.phase, now)
+                    int color = Metro.on(element) ? fullColor ? 0xffffffff : 0xd0ffffff : fullColor ? text.x == 0 ? rows.get(row).color : color(row, text.phase, now)
                             : ArrayListStyle.alpha(style.suffixColor.getArgb(), ArrayListStyle.fade(style, row, rows.size()));
                     if (pass == 0) {
                         float radius = Math.min(1.25f, style.textGlowRadius.getFloat() * .35f);

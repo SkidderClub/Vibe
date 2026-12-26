@@ -19,7 +19,7 @@ public final class HudHotbar {
     private final OverlaySettings.Hotbar settings = new OverlaySettings.Hotbar(setting -> setting);
     final List<Option> options = settings.all.stream().map(Option::legacy).toList();
     final HudLayout.Element element = new HudLayout.Element("Custom Hotbar", -1, -1, 182, 22, false,
-            "Vibe", "Minecraft", "Fortnite", "Skeet", "Vibe", "LiquidGlass", "Lavalamp");
+            "Vibe", "Minecraft", "Fortnite", "Skeet", "Vibe", "LiquidGlass", "Lavalamp", "Windows 8");
     private final HudTween selectionTween = new HudTween();
     private Player owner;
     private float selection;

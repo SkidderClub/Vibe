@@ -39,7 +39,7 @@ final class HudSession {
     }
 
     final HudLayout.Element killFeed = new HudLayout.Element("Kill Feed", -2, 9, 174, 76, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "CounterStrike", "Fortnite");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "CounterStrike", "Fortnite");
     final HudLayout.Element timeline = new HudLayout.Element("Session Timeline", 8, 132, 155, 70, false);
     final HudLayout.Element session = new HudLayout.Element("Session Info", 9, 96, 154, 56, false);
     final HudLayout.Element stalker = new HudLayout.Element("Stalker", 9, 192, 212, 50, false);
@@ -338,12 +338,12 @@ final class HudSession {
         String walked = walked(client);
         HudPrimitives.surface(graphics, session, 0, 0, w, session.baseHeight());
         graphics.text(font, dev.vibe.language.LanguageManager.translate("Statistics"), 8, 8, dev.vibe.fabric.VibeFabric.HUD.general.text(session, Glass.TEXT), true);
-        graphics.text(font, dev.vibe.language.LanguageManager.translate("Session"), 8, 24, 0xff9ba8b9, true);
+        graphics.text(font, dev.vibe.language.LanguageManager.translate("Session"), 8, 24, Metro.soft(session, 0xff9ba8b9), true);
         graphics.text(font, time, w - 8 - font.width(time), 24, 0xffe7eff9, true);
-        graphics.text(font, dev.vibe.language.LanguageManager.translate("Kills"), 8, 40, 0xff9ba8b9, true);
-        graphics.text(font, Integer.toString(confirmedKills), killsX(font), 40, 0xff79d8ff, true);
-        graphics.text(font, dev.vibe.language.LanguageManager.translate("Walked"), walkedX(font), 40, 0xff9ba8b9, true);
-        graphics.text(font, walked, w - 8 - font.width(walked), 40, 0xff79d8ff, true);
+        graphics.text(font, dev.vibe.language.LanguageManager.translate("Kills"), 8, 40, Metro.soft(session, 0xff9ba8b9), true);
+        graphics.text(font, Integer.toString(confirmedKills), killsX(font), 40, Metro.accent(session, 0xff79d8ff), true);
+        graphics.text(font, dev.vibe.language.LanguageManager.translate("Walked"), walkedX(font), 40, Metro.soft(session, 0xff9ba8b9), true);
+        graphics.text(font, walked, w - 8 - font.width(walked), 40, Metro.accent(session, 0xff79d8ff), true);
     }
 
     private void drawStalker(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
@@ -363,10 +363,11 @@ final class HudSession {
         int w = stalker.baseWidth(), accent = target ? 0xffff5b6e : 0xff5be8a6;
         float hp = player == null ? 20 : VibeFabric.MODULES.targets.health(player);
         float ratio = player == null ? 1 : Math.clamp(hp / Math.max(1f, player.getMaxHealth()), 0f, 1f);
-        if (stalker.theme().equals("LiquidGlass") || stalker.theme().equals("Lavalamp"))
+        if (stalker.theme().equals("LiquidGlass") || stalker.theme().equals("Lavalamp") || Metro.on(stalker))
             HudPrimitives.surface(g, stalker, 0, y, w, 48);
         else g.fill(0, y, w, y + 48, 0xbc141b27);
-        g.outline(0, y, w, 48, accent);
+        if (!Metro.on(stalker)) g.outline(0, y, w, 48, accent);
+        else g.fill(0, y, 2, y + 48, accent);
         var profile = player == null ? client.getGameProfile() : player.getGameProfile();
         PlayerFaceExtractor.extractRenderState(g, ResolvableProfile.createResolved(profile), 4, y + 8, 32);
         g.text(client.font, client.font.plainSubstrByWidth(name, w - 70) + (target ? " [T]" : " [F]"), 41, y + 5, accent, true);

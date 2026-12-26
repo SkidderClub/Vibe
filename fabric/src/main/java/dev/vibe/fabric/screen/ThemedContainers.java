@@ -18,7 +18,7 @@ import net.minecraft.world.item.Items;
 /** Styles only native drawing operations. Slot widgets, menus, tooltips and clicks stay vanilla. */
 public final class ThemedContainers {
     final HudLayout.Element element = new HudLayout.Element("Custom GUIs", -1, -2, 176, 166, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
     private final OverlaySettings.Containers settings = new OverlaySettings.Containers(setting -> setting);
     private static final String TEXTURES = "textures/gui/container/";
 

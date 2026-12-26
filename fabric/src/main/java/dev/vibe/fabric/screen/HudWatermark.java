@@ -23,7 +23,7 @@ final class HudWatermark {
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
     private static final LegacyMenuFont NOVOLINE = LegacyMenuFont.asset("novoline/SF.ttf", 10);
     final HudLayout.Element element = new HudLayout.Element("Watermark", 9, 9, 115, 26, true, "Vibe",
-            "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Novoline");
+            "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Novoline");
     private final Option outline = Option.toggle("Watermark Outline", true);
     private final Option details = Option.multi("Watermark Details",
             List.of("Version", "FPS", "TPS", "Speed", "Coordinates", "Date", "Time", "Username"), List.of("Version", "FPS"));
@@ -121,7 +121,7 @@ final class HudWatermark {
         }
         var theme = Glass.Theme.from(element.theme());
         HudPrimitives.surface(graphics, element, 0, 0, element.baseWidth(), element.baseHeight());
-        if (outline.on() && theme != Glass.Theme.SKEET && theme != Glass.Theme.VIBE)
+        if (outline.on() && theme != Glass.Theme.SKEET && theme != Glass.Theme.METRO && theme != Glass.Theme.VIBE)
             Glass.roundOutline(graphics, 0, 0, element.baseWidth(), element.baseHeight(), theme.radius, 1,
                     ClickThemeDesign.alpha(Glass.activeAccent(theme), 118));
         int lines = pieces.isEmpty() ? 1 : pieces.getLast().y / 12 + 1;
@@ -131,7 +131,10 @@ final class HudWatermark {
         for (Piece piece : pieces) {
             int x = (element.baseWidth() - widths[piece.y / 12]) / 2 + piece.x, y = top + piece.y;
             if (piece.kind == Kind.TITLE) {
-                style.client.draw(font::width, (glyph, gx, gy, color) -> {
+                style.client.draw(font::width, (glyph, gx, gy, ink) -> {
+                    // The animated colours vanish on a coloured tile. The dark shadow pass stays as it is.
+                    boolean shadow = Math.max(Math.max(ink >> 16 & 255, ink >> 8 & 255), ink & 255) < 0x48;
+                    int color = shadow ? ink : Metro.accent(element, ink);
                     var pose = graphics.pose();
                     pose.pushMatrix().translate(gx, gy);
                     graphics.text(font, glyph, 0, 0, color, false);

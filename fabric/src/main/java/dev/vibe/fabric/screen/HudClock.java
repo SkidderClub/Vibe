@@ -13,7 +13,7 @@ final class HudClock {
     private final ClockSettings settings = new ClockSettings(setting -> setting);
     final List<Option> options = settings.all.stream().map(Option::legacy).toList();
     final HudLayout.Element element = new HudLayout.Element("Clock", 9, 70, 68, 24, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Transparent");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Transparent");
 
     void updateBounds() {
         var client = Minecraft.getInstance();
@@ -42,7 +42,7 @@ final class HudClock {
                 center(graphics, font, ClockFace.date(now), width / 2f, 24, settings.dateText.getArgb(), true);
             return;
         }
-        boolean lava = theme.equals("Lavalamp");
+        boolean lava = theme.equals("Lavalamp") || Metro.on(element);
         if (lava || theme.equals("LiquidGlass")) HudPrimitives.surface(graphics, element, 0, 0, width, height);
         ClockFace.draw(settings, new ClockFace.Painter() {
             @Override public void circle(float x, float y, float diameter, int color) {

@@ -85,7 +85,8 @@ public final class HudPresetSmoke {
         int w = HudEditor.hudWidth(), h = HudEditor.hudHeight();
         var seen = new ArrayList<HudLayout.Element>();
         for (var element : VibeFabric.HUD.elements) {
-            if (!element.enabled()) continue;
+            // Container colours have a place in the editor but not on the HUD.
+            if (!element.enabled() || element == VibeFabric.HUD.containers.element) continue;
             for (var other : seen)
                 // The hotbar's area includes the space for the item name, where the hearts belong.
                 if (!(element == VibeFabric.HUD.health && other == VibeFabric.HUD.hotbar)

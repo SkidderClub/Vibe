@@ -12,7 +12,7 @@ final class HudKeystrokes {
     private final OverlaySettings.Keystrokes settings = new OverlaySettings.Keystrokes(setting -> setting);
     final List<Option> options = settings.all.stream().map(Option::legacy).toList();
     final HudLayout.Element element = new HudLayout.Element("Keystrokes", 9, 200, 78, 105, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
     private final float[] pressed = new float[7];
     private long previousFrame;
 
@@ -58,8 +58,8 @@ final class HudKeystrokes {
         HudOverlays.panel(graphics, element, settings, x, y, w, h, 1);
         float amount = preview ? index == 0 || index == 4 ? 1 : 0 : pressed[index];
         if (amount > .001f)
-            Glass.round(graphics, x + 1, y + 1, w - 2, h - 2, Math.min(settings.radius.getInt(), h / 2) - 1,
-                    HudPrimitives.alpha(settings.pressed.getArgb(), amount));
+            Glass.round(graphics, x + 1, y + 1, w - 2, h - 2, Metro.on(element) ? 0 : Math.min(settings.radius.getInt(), h / 2) - 1,
+                    HudPrimitives.alpha(Metro.on(element) ? 0x66ffffff : settings.pressed.getArgb(), amount));
         String label = switch (index) {
             case 4 -> "LMB";
             case 5 -> "RMB";

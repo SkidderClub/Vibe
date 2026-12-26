@@ -47,6 +47,7 @@ public final class ClickGui extends Screen {
     private final Screen parent;
     private final CodexClickView codex = new CodexClickView(this);
     private final PanelClickView panelView = new PanelClickView(this);
+    private final MetroClickView metro = new MetroClickView(this);
     private final ModuleHint moduleHint = new ModuleHint();
     private final Modules modules = VibeFabric.MODULES;
     private final List<Caption> labels = new ArrayList<>();
@@ -109,6 +110,10 @@ public final class ClickGui extends Screen {
         }
         if (codexActive()) {
             codex.init(minecraft);
+            return;
+        }
+        if (metroActive()) {
+            metro.init(minecraft);
             return;
         }
         if (panelsActive()) {
@@ -1013,6 +1018,7 @@ public final class ClickGui extends Screen {
     void captureKey(Module module) { bindCapture = module; rebuildWidgets(); }
     boolean capturingKey(Module module) { return bindCapture == module; }
     private boolean codexActive() { return !choosingTheme && design != null && design.theme == Glass.Theme.CODEX; }
+    private boolean metroActive() { return !choosingTheme && design != null && design.theme == Glass.Theme.METRO; }
     private boolean panelsActive() { return !choosingTheme && design != null && (design.theme == Glass.Theme.NANO || design.theme == Glass.Theme.PHANTOM); }
 
     private void themePicker() {
@@ -1069,6 +1075,10 @@ public final class ClickGui extends Screen {
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor graphics) {
+        if (metroActive()) {
+            metro.background(graphics);
+            return;
+        }
         if (panelsActive() && design.theme == Glass.Theme.PHANTOM) {
             if (minecraft.level == null) MenuBackdrops.draw(graphics);
             graphics.fill(0, 0, width, height, panelView.searching() ? 0xe0000000 : 0x98040508);
@@ -1120,6 +1130,7 @@ public final class ClickGui extends Screen {
         motionStep = (float)(1 - Math.exp(-16 * elapsed));
         motionAt = now;
         if (choosingTheme) Glass.panel(g, design.theme, frame.x, frame.y, frame.w, frame.h);
+        else if (metroActive()) metro.draw(g);
         else if (panelsActive()) panelView.draw(g);
         else paintLayout(g);
         for (Caption c : labels) {
@@ -1136,6 +1147,7 @@ public final class ClickGui extends Screen {
         }
         super.extractRenderState(g);
         if (panelsActive() && picker == null) panelView.finish(g);
+        else if (metroActive() && picker == null) metro.finish(g, design.hint());
         else moduleHint.draw(g, design.hint(), panelsActive() || choosingTheme || picker != null || modePopup != null || bindCapture != null
                 || draggingPanel != null || draggingScrollbar != null || draggingGauge != null || inlineDrag != null
                 || dragPan || moveFrame || resizeFrame);
@@ -1376,6 +1388,7 @@ public final class ClickGui extends Screen {
     }
 
     @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        if (metroActive()) return picker != null || metro.scroll(x, y, vertical != 0 ? vertical : -horizontal);
         if (panelsActive()) return picker != null || panelView.scroll(x, y, vertical != 0 ? vertical : -horizontal);
         if (codexActive()) return codex.scroll(x, y, vertical) || super.mouseScrolled(x, y, horizontal, vertical);
         if (choosingTheme) return super.mouseScrolled(x, y, horizontal, vertical);
@@ -1442,6 +1455,7 @@ public final class ClickGui extends Screen {
             }
             return true;
         }
+        if (metroActive()) return metro.press(event) || super.mouseClicked(event, doubleClick);
         if (panelsActive()) return panelView.press(event) || super.mouseClicked(event, doubleClick);
         if (!choosingTheme && event.buttonInfo().isLeftMouse()) {
             if (design.layout != Layout.DROPDOWN && !state.maximized && resizeGrip().contains(mx, my)) {
@@ -1508,6 +1522,7 @@ public final class ClickGui extends Screen {
 
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (codexActive()) return codex.drag(event) || super.mouseDragged(event, dx, dy);
+        if (metroActive() && picker == null) return metro.drag(event) || super.mouseDragged(event, dx, dy);
         if (panelsActive() && picker == null) return panelView.drag(event) || super.mouseDragged(event, dx, dy);
         if (draggingScrollbar != null) {
             scrollTo(event.y());
@@ -1554,6 +1569,7 @@ public final class ClickGui extends Screen {
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
         if (codexActive()) return codex.release(event) || super.mouseReleased(event);
+        if (metroActive() && picker == null) return metro.release(event) || super.mouseReleased(event);
         if (panelsActive() && picker == null) return panelView.release(event) || super.mouseReleased(event);
         if (draggingScrollbar != null || resizeFrame) {
             draggingScrollbar = null;
@@ -1588,6 +1604,8 @@ public final class ClickGui extends Screen {
     }
 
     @Override public boolean charTyped(net.minecraft.client.input.CharacterEvent event) {
+        if (metroActive() && picker == null && bindCapture == null && !(getFocused() instanceof EditBox)
+                && metro.directSearch(event)) return true;
         if (panelsActive() && picker == null && bindCapture == null && !(getFocused() instanceof EditBox)
                 && panelView.directSearch(event)) return true;
         return super.charTyped(event);
@@ -1595,6 +1613,7 @@ public final class ClickGui extends Screen {
 
     @Override public boolean keyPressed(KeyEvent event) {
         if (codexActive() && codex.keyPressed(event)) return true;
+        if (metroActive() && bindCapture == null && picker == null && metro.keyPressed(event)) return true;
         if (panelsActive() && bindCapture == null && picker == null && panelView.keyPressed(event)) return true;
         boolean escape = event.key() == InputConstants.KEY_ESCAPE;
         if (bindCapture == null && (escape && (modePopup != null || expanded != null)
@@ -1831,8 +1850,9 @@ public final class ClickGui extends Screen {
             }
             if (lava) LegacyMenuPaint.glass(g, area.x, area.y, area.w, 164, design.accent, false, 0);
             if (!inline) {
-                Glass.round(g, area.x, area.y, area.w, area.h, 8, design.border);
-                Glass.round(g, area.x + 1, area.y + 1, area.w - 2, area.h - 2, 7, 0xff141922);
+                boolean metro = design.theme == Glass.Theme.METRO;
+                Glass.round(g, area.x, area.y, area.w, area.h, metro ? 0 : 8, metro ? 0xffa6a6a6 : design.border);
+                Glass.round(g, area.x + 1, area.y + 1, area.w - 2, area.h - 2, metro ? 0 : 7, metro ? design.surface | 0xff000000 : 0xff141922);
                 left(g, SMALL, option.label(), area.x + 8, area.y + 3, area.w - 16, 16, design.text);
             }
             Area sat = saturationArea(), hue = hueArea();

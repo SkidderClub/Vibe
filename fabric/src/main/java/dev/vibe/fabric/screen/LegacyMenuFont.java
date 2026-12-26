@@ -64,6 +64,12 @@ final class LegacyMenuFont {
         return new LegacyMenuFont(font, size, true);
     }
 
+    /** Segoe UI Light, or the plain bundled face on systems without it. */
+    static LegacyMenuFont light(int size) {
+        var font = new Font("Segoe UI Light", Font.PLAIN, size);
+        return font.getFamily(java.util.Locale.ROOT).startsWith("Segoe UI") ? new LegacyMenuFont(font, size) : asset("codex/Inter-Regular.ttf", size);
+    }
+
     static LegacyMenuFont arrayFace(int style) {
         return new LegacyMenuFont(new Font(Font.SANS_SERIF, style, 18), 9);
     }

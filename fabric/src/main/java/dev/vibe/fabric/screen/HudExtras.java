@@ -35,13 +35,13 @@ final class HudExtras {
     private final HudScoreboard sidebar = new HudScoreboard();
     final Element scoreboard = sidebar.element;
     final Element notifications = new Element("Notifications", -2, -1, 190, 38, true,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Novoline");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Novoline");
     private final NotificationSettings noticeStyle = new NotificationSettings(setting -> {});
     private final List<Option> noticeOptions = noticeStyle.all.stream().map(setting -> {
         var option = Option.legacy(setting);
-        if (setting == noticeStyle.radius) option.when(() -> !notifications.theme().equals("Skeet"));
+        if (setting == noticeStyle.radius) option.when(() -> !notifications.theme().equals("Skeet") && !Metro.on(notifications));
         if (setting == noticeStyle.background) option.when(() -> !notifications.theme().equals("Lavalamp")
-                && !notifications.theme().equals("LiquidGlass"));
+                && !notifications.theme().equals("LiquidGlass") && !Metro.on(notifications));
         return option;
     }).toList();
     private final HudNotifications queue = new HudNotifications();
@@ -95,7 +95,7 @@ final class HudExtras {
         frameTime = millis();
         if (preview || cps.enabled()) {
             cpsText = "[" + ClickStats.leftCps() + " | " + ClickStats.rightCps() + "]";
-            int padding = cps.theme().equals("Lavalamp") ? 12 : 0;
+            int padding = cps.theme().equals("Lavalamp") || Metro.on(cps) ? 12 : 0;
             cps.setSize(client.font.width(cpsText) + padding, 8 + padding + 2);
         }
         if (preview || notifications.enabled()) queue.measure(notifications, noticeStyle, width, height, preview, frameTime);
@@ -238,10 +238,11 @@ final class HudExtras {
         String absorption = absorptionText(client);
         if (!preview && healthHideFull.on() && current >= maximum && absorption.isEmpty()) return;
         String text = healthText(client);
-        if (health.theme().equals("Lavalamp")) surface(graphics, health, 0, 0, health.baseWidth(), health.baseHeight());
+        if (health.theme().equals("Lavalamp") || Metro.on(health)) surface(graphics, health, 0, 0, health.baseWidth(), health.baseHeight());
         int tint = ClickThemeDesign.mix(healthMinimum.argb(), healthMaximum.argb(), Math.clamp(current / maximum, 0, 1));
+        tint = Metro.accent(health, tint);
         graphics.text(client.font, text, 2, 5, tint, true);
-        if (!absorption.isEmpty()) graphics.text(client.font, absorption, 2 + client.font.width(text), 5, absorptionColor.argb(), true);
+        if (!absorption.isEmpty()) graphics.text(client.font, absorption, 2 + client.font.width(text), 5, Metro.accent(health, absorptionColor.argb()), true);
     }
 
     private String absorptionText(Minecraft client) {
@@ -278,7 +279,7 @@ final class HudExtras {
         double tps = client.getConnection() == null ? Double.NaN : ServerTickRate.value(client.getConnection(), millis());
         String header = "Ping " + number(ping, " ms") + (graph.jitter.isEnabled() ? "   Jitter " + number(jitter, " ms") : "");
         graphics.text(client.font, client.font.plainSubstrByWidth(header, width - 14), 7, 7, graph.text.getArgb(), graph.shadow.isEnabled());
-        graphics.text(client.font, "TPS estimate " + number(tps, ""), 7, height - 15, 0xff9caab8, graph.shadow.isEnabled());
+        graphics.text(client.font, "TPS estimate " + number(tps, ""), 7, height - 15, Metro.soft(network, 0xff9caab8), graph.shadow.isEnabled());
 
         int bottom = height - 20, count = preview ? 60 : samples.count;
         float stride = (width - 14f) / Math.max(1, count - 1);
@@ -286,7 +287,7 @@ final class HudExtras {
         for (double value : samples.ping) if (Double.isFinite(value)) max = Math.max(max, value * 1.1);
         for (int pass = 0; pass < (graph.jitter.isEnabled() ? 2 : 1); pass++) {
             double[] values = pass == 0 ? samples.ping : samples.jitter;
-            int color = pass == 0 ? graph.accent.getArgb() : graph.friends.getArgb();
+            int color = pass == 0 ? Metro.accent(network, graph.accent.getArgb()) : Metro.on(network) ? 0xffffe08a : graph.friends.getArgb();
             float last = Float.NaN;
             for (int i = 0; i < count; i++) {
                 double value = preview ? 35 + Math.sin(i * .25) * (pass == 0 ? 12 : 3) : values[samples.at(i)];
@@ -309,19 +310,22 @@ final class HudExtras {
     }
     private void drawCps(GuiGraphicsExtractor graphics, Font font, Element element, boolean preview) {
         if (element == cps) {
-            int padding = cps.theme().equals("Lavalamp") ? 6 : 0;
+            int padding = cps.theme().equals("Lavalamp") || Metro.on(cps) ? 6 : 0;
             if (padding != 0) surface(graphics, cps, 0, 0, cps.baseWidth(), cps.baseHeight());
             graphics.text(font, cpsText, padding, padding + 1, dev.vibe.fabric.VibeFabric.HUD.general.text(cps, Glass.TEXT), true);
             return;
         }
         surface(graphics, element, 0, 0, element.baseWidth(), element.baseHeight());
         graphics.text(font, dev.vibe.language.LanguageManager.translate("CPS GRAPH"), 7, 7, dev.vibe.fabric.VibeFabric.HUD.general.text(element, Glass.TEXT), true);
-        graphics.text(font, "L", 7, 18, LEFT_CLICK_INK, true);
-        graphics.text(font, "R", 19, 18, RIGHT_CLICK_INK, true);
-        graphics.fill(7, 56, 189, 57, 0x557fa1bd);
-        drawClicks(graphics, leftClicks, LEFT_CLICK_INK);
-        drawClicks(graphics, rightClicks, RIGHT_CLICK_INK);
+        graphics.text(font, "L", 7, 18, leftInk(), true);
+        graphics.text(font, "R", 19, 18, rightInk(), true);
+        graphics.fill(7, 56, 189, 57, Metro.soft(element, 0x557fa1bd));
+        drawClicks(graphics, leftClicks, leftInk());
+        drawClicks(graphics, rightClicks, rightInk());
     }
+
+    private int leftInk() { return Metro.accent(cpsGraph, LEFT_CLICK_INK); }
+    private int rightInk() { return Metro.on(cpsGraph) ? 0xffffe08a : RIGHT_CLICK_INK; }
 
     private void drawClicks(GuiGraphicsExtractor graphics, int[] samples, int color) {
         float stride = 182f / (CLICK_SAMPLES - 1), previous = 0;

@@ -30,6 +30,7 @@ final class Glass {
         CODEX(0xff1a1b29, 0xff252639, 0xffb5c3ff, 6),
         NANO(0xe41b1b22, 0xff303038, 0xff0cf4f7, 6),
         PHANTOM(0xff020203, 0xff141217, 0xff5522b7, 2),
+        METRO(0xf71d1d1d, 0xff2b2b2b, 0xff2d7fe0, 0),
         LIQUIDGLASS(0xb11e3747, 0xb4223e50, 0xff8ad9f8, 8),
         MINIMALISTIC(0xde171d26, 0xea27313c, 0xffc7d7e4, 4);
 
@@ -42,6 +43,7 @@ final class Glass {
         }
 
         static Theme from(String value) {
+            if (Metro.NAME.equals(value)) return METRO;
             return "N an o".equals(value) ? NANO : valueOf(value.toUpperCase(java.util.Locale.ROOT));
         }
     }
@@ -85,6 +87,17 @@ final class Glass {
                 String subtitle = LegacyMenuFont.SMALL.fit(detail, width - 24 - inset);
                 LegacyMenuFont.BODY.aligned(graphics, value, x + 12 + inset, y + height / 2f - 6.5f, color);
                 LegacyMenuFont.SMALL.aligned(graphics, subtitle, x + 12 + inset, y + height / 2f + 7.5f, MUTED);
+            }
+            return;
+        }
+        if (theme == Theme.METRO) {
+            Metro.button(graphics, x, y, width, height, primary, active ? hover : 0, active);
+            int color = active ? TEXT : MUTED;
+            var face = LegacyMenuFont.SMALL;
+            if (detail.isEmpty()) face.centered(graphics, face.fit(label, width - inset - 8), x + inset, y, width - inset, height, color);
+            else {
+                face.aligned(graphics, face.fit(label, width - 24 - inset), x + 12 + inset, y + height / 2f - 5.5f, color);
+                LegacyMenuFont.COMPACT.aligned(graphics, LegacyMenuFont.COMPACT.fit(detail, width - 24 - inset), x + 12 + inset, y + height / 2f + 5.5f, 0xffc8c8c8);
             }
             return;
         }
@@ -136,6 +149,11 @@ final class Glass {
             vibe(graphics, x, y, width, height, theme.radius, theme.control, theme.accent, focused ? 210 : 70);
             return;
         }
+        if (theme == Theme.METRO) {
+            graphics.fill(x, y, x + width, y + height, theme.control);
+            Metro.border(graphics, x, y, width, height, focused ? theme.accent : 0x50ffffff);
+            return;
+        }
         round(graphics, x, y, width, height, theme.radius, alpha(activeAccent(theme), focused ? 180 : 85));
         round(graphics, x + 1, y + 1, width - 2, height - 2, theme.radius - 1, theme.control);
     }
@@ -162,6 +180,11 @@ final class Glass {
         if (theme == Theme.VIBE) {
             for (int i = 4; i > 0; i--) round(graphics, x - i, y - i + 2, width + 2 * i, height + 2 * i, 10 + i, 0x14000000);
             vibe(graphics, x, y, width, height, 10, theme.canvas, theme.accent, 150);
+            return;
+        }
+        if (theme == Theme.METRO) {
+            graphics.fill(x, y, x + width, y + height, theme.canvas);
+            graphics.fill(x, y, x + width, y + 2, theme.accent);
             return;
         }
         round(graphics, x, y, width, height, theme.radius, alpha(activeAccent(theme), 92));

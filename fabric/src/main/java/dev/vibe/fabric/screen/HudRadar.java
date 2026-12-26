@@ -30,7 +30,7 @@ final class HudRadar {
     private static final GuiPipeline TERRAIN = ShaderManager.program("menu/radar_map", "menu/glass", "menu/radar_map");
 
     final HudLayout.Element element = new HudLayout.Element("Radar", 12, 60, 144, 144, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Transparent");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Transparent");
     private final DashboardSettings settings = new DashboardSettings(setting -> setting, element.name);
     private final List<Option> options = settings.all.stream().map(Option::legacy).toList();
 
@@ -127,7 +127,7 @@ final class HudRadar {
         var center = client.player == null ? null : client.player.getPosition(partial);
         float yaw = client.player == null ? 180 : client.player.getViewYRot(partial);
         float angle = settings.rotate.isEnabled() ? (float)Math.toRadians(180 - yaw) : 0;
-        if (!map) HudOverlays.panel(g, element, settings, 0, 0, w, h, 1);
+        if (!map || Metro.on(element)) HudOverlays.panel(g, element, settings, 0, 0, w, h, 1);
         else if (settings.border.isEnabled() && !element.theme().equals("Transparent"))
             Glass.roundOutline(g, 0, 0, w, h, Math.round(Math.min(w, h) * settings.mapCorners.getFloat() / 200),
                     1, ClickThemeDesign.alpha(settings.accent.getArgb(), 90));
@@ -149,7 +149,7 @@ final class HudRadar {
                     double dz = (position.z - center.z) * pixels;
                     if (dx * dx + dz * dz > cutoff * cutoff) continue;
                     if (++drawn > 128) break;
-                    int color = settings.accent.getArgb();
+                    int color = Metro.accent(element, settings.accent.getArgb());
                     if (entity instanceof Player other) {
                         String name = other.getGameProfile().name();
                         color = VibeFabric.FRIENDS.find(name) != null ? settings.friends.getArgb()
@@ -163,7 +163,7 @@ final class HudRadar {
                 marker(g, cx + 36, cy + 12, settings.targets.getArgb(), null, (float)Math.toRadians(210));
             }
             float heading = settings.rotate.isEnabled() ? 180 : yaw;
-            marker(g, cx, cy, settings.accent.getArgb(), null, (float)Math.toRadians(heading));
+            marker(g, cx, cy, Metro.accent(element, settings.accent.getArgb()), null, (float)Math.toRadians(heading));
         } finally { g.disableScissor(); }
     }
 
@@ -184,16 +184,16 @@ final class HudRadar {
 
     private void grid(GuiGraphicsExtractor g, int w, int h) {
         int cx = w / 2, cy = h / 2, size = Math.min(w, h);
-        g.fill(4, cy, w - 4, cy + 1, 0x253f607b);
-        g.fill(cx, 4, cx + 1, h - 4, 0x253f607b);
-        for (int ring = 1; ring <= 3; ring++) HudPrimitives.ring(g, cx, cy, Math.round(size * .145f * ring), 0x383e607d);
+        g.fill(4, cy, w - 4, cy + 1, Metro.soft(element, 0x253f607b));
+        g.fill(cx, 4, cx + 1, h - 4, Metro.soft(element, 0x253f607b));
+        for (int ring = 1; ring <= 3; ring++) HudPrimitives.ring(g, cx, cy, Math.round(size * .145f * ring), Metro.soft(element, 0x383e607d));
         if (!settings.sweep.isEnabled()) return;
         double angle = System.nanoTime() * .8e-9;
         float radius = size * .47f;
         for (int i = 0; i <= 32; i++) {
             double sweep = angle - .65 + i * .65 / 32;
             HudPrimitives.line(g, cx, cy, cx + (float)Math.cos(sweep) * radius, cy + (float)Math.sin(sweep) * radius,
-                    Math.max(1f, radius * .021f), ClickThemeDesign.alpha(settings.accent.getArgb(), i * 48 / 32));
+                    Math.max(1f, radius * .021f), ClickThemeDesign.alpha(Metro.accent(element, settings.accent.getArgb()), i * 48 / 32));
         }
     }
 

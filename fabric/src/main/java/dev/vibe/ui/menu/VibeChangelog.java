@@ -4,6 +4,7 @@ package dev.vibe.ui.menu;
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
             new Entry("26.12.2026", new String[] {
+                    "+ Windows 8 look for the main menu, the ClickGUI and the HUD",
                     "+ IQ zellen plays every sound five times at half volume",
                     "+ Advancements appear as Vibe notifications in five designs",
                     "~ Vanilla effects are hidden while Effects is on in the HUD"

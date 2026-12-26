@@ -21,7 +21,7 @@ public final class HudLayout {
     final Option chatWidth = chatOptions.stream().filter(option -> option.label().equals("Chat Width")).findFirst().orElseThrow();
     final Option chatHeight = chatOptions.stream().filter(option -> option.label().equals("Chat Height")).findFirst().orElseThrow();
     public final Element chat = new Element("Custom Chat", 4, -1, 320, 150, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Transparent");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Transparent");
     final HudHotbar customHotbar = new HudHotbar();
     public final Element hotbar = customHotbar.element;
     final HudHealth customHealth = new HudHealth();
@@ -601,7 +601,7 @@ public final class HudLayout {
         HudPrimitives.surface(graphics, coordinates, 0, 0, w, h);
         if (coordinatesOutline.on() && !coordinates.theme().equals("None")) {
             var theme = Glass.Theme.from(coordinates.theme());
-            if (theme != Glass.Theme.VIBE) Glass.roundOutline(graphics, 0, 0, w, h, theme.radius, 1, HudPrimitives.alpha(VibeFabric.HUD.general.accent(coordinates, Glass.activeAccent(theme)), .5f));
+            if (theme != Glass.Theme.VIBE && theme != Glass.Theme.METRO) Glass.roundOutline(graphics, 0, 0, w, h, theme.radius, 1, HudPrimitives.alpha(VibeFabric.HUD.general.accent(coordinates, Glass.activeAccent(theme)), .5f));
         }
         String text = coordinateText(client);
         graphics.text(client.font, text, (w - client.font.width(text)) / 2, Glass.capTop(h), general.text(coordinates, Glass.TEXT), general.shadow.on());
@@ -627,7 +627,7 @@ public final class HudLayout {
         private Vertical vertical;
 
         Element(String name, int x, int y, int width, int height, boolean shown) {
-            this(name, x, y, width, height, shown, "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp");
+            this(name, x, y, width, height, shown, "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
         }
 
         Element(String name, int x, int y, int width, int height, boolean shown, String initial, String... themes) {
@@ -805,13 +805,13 @@ public final class HudLayout {
             float latest = layout.speedHistory[Math.floorMod(layout.speedCursor - 1, layout.speedHistory.length)];
             String speed = String.format(Locale.ROOT, "%.2f b/s", latest);
             graphics.text(client.font, dev.vibe.language.LanguageManager.translate("MOTION GRAPH"), 7, 7, layout.general.text(this, Glass.TEXT), true);
-            graphics.text(client.font, speed, width - 7 - client.font.width(speed), 7, 0xff8fe8ff, true);
-            graphics.fill(7, 56, width - 7, 57, 0x557fa1bd);
+            graphics.text(client.font, speed, width - 7 - client.font.width(speed), 7, Metro.soft(this, 0xff8fe8ff), true);
+            graphics.fill(7, 56, width - 7, 57, Metro.soft(this, 0x557fa1bd));
             float stride = (width - 14f) / (layout.speedHistory.length - 1), prev = 0;
             for (int i = 0; i < layout.speedHistory.length; i++) {
                 float value = layout.speedHistory[(layout.speedCursor + i) % layout.speedHistory.length];
                 float y = 57 - Math.clamp(value, 0f, 12f) / 12 * 34;
-                if (i > 0) HudPrimitives.line(graphics, 7 + (i - 1) * stride, prev, 7 + i * stride, y, 1.5f, 0xf22ee3c7);
+                if (i > 0) HudPrimitives.line(graphics, 7 + (i - 1) * stride, prev, 7 + i * stride, y, 1.5f, Metro.accent(this, 0xf22ee3c7));
                 prev = y;
             }
         }

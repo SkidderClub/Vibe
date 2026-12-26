@@ -299,6 +299,9 @@ if (project.hasProperty('legacyVisualsSmoke')) {
 if (project.hasProperty('mouseScrollSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.mouseScrollSmoke=true') }
 }
+if (project.hasProperty('metroSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.metroSmoke=true') }
+}
 if (project.hasProperty('phantomSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.phantomSmoke=true') }
 }

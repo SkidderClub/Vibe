@@ -69,6 +69,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             dev.vibe.fabric.screen.MouseScrollSmoke.verify(context);
             return;
         }
+        if (Boolean.getBoolean("vibe.metroSmoke")) {
+            dev.vibe.fabric.screen.MetroSmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.phantomSmoke")) {
             dev.vibe.fabric.screen.PhantomSmoke.verify(context);
             return;

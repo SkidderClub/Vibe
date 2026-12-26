@@ -58,7 +58,7 @@ final class ClickThemeDesign {
             case AUGUSTUS -> alpha(0x181818, VibeFabric.MODULES.augustusAlpha.number());
             case XANAX -> 0xff141414;
             case BREEZE -> alpha(breeze.background, 229);
-            case CODEX, NANO, PHANTOM -> theme.canvas;
+            case CODEX, NANO, PHANTOM, METRO -> theme.canvas;
             default -> 0xff161616;
         };
         raised = switch (theme) {
@@ -67,7 +67,7 @@ final class ClickThemeDesign {
             case AUGUSTUS -> 0xff222222;
             case XANAX -> 0xff202020;
             case ADJUST -> 0xff18181c;
-            case CODEX, NANO, PHANTOM -> theme.control;
+            case CODEX, NANO, PHANTOM, METRO -> theme.control;
             default -> 0xff1b1b1e;
         };
         border = switch (theme) {
@@ -93,7 +93,7 @@ final class ClickThemeDesign {
             case FUTURISTIC, SKEET -> VibeFabric.MODULES.primaryColor.argb();
             case ADJUST -> VisualModules.tint(VibeFabric.MODULES.primaryColor.value());
             case LAVALAMP -> MenuBackdrops.accent();
-            case CODEX -> theme.accent;
+            case CODEX, METRO -> theme.accent;
             case NANO -> NanoStyle.primary();
             case PHANTOM -> VibeFabric.MODULES.phantomAccent.argb();
             default -> 0xffa2bd68;

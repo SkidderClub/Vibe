@@ -72,7 +72,7 @@ final class TargetThemes {
         return switch (s.mode.getValue()) {
             case "Adjust" -> 24;
             case "Tenacity" -> 42;
-            case "Rise", "Lavalamp", "LiquidGlass" -> 46;
+            case "Rise", "Lavalamp", "LiquidGlass", Metro.NAME -> 46;
             case "Zeroday" -> 76;
             case "Diablo" -> 45;
             case "ThunderHack" -> (int)Math.ceil(50 * scale);
@@ -94,6 +94,7 @@ final class TargetThemes {
             case "Adjust" -> adjust(g, d, w, s, effects);
             case "Novoline" -> novoline(g, f, d, w, color, effects);
             case "Tenacity", "Rise", "LiquidGlass", "Lavalamp" -> compact(g, f, s, d, w);
+            case Metro.NAME -> metro(g, s, d, w, effects);
             case "Zeroday" -> zeroday(g, f, d, w, s);
             case "LiquidBounce" -> liquidBounce(g, d, w, s);
             default -> {
@@ -162,6 +163,27 @@ final class TargetThemes {
         if (d.absorption > 0) g.fill(2, 20, 2 + Math.round((w - 4) * Math.min(1, d.absorption / d.max)), 22,
                 new java.awt.Color(c, true).brighter().brighter().getRGB());
         equipment(g, d, 20, 10, true, .5f, 8, 1);
+    }
+
+    /** The face fills the left end of the tile. The tile turns red once the opponent is ahead. */
+    private static void metro(GuiGraphicsExtractor g, TargetHudSettings s, Data d, int w, Effects effects) {
+        int h = height(s), left = h + 8, right = w - 8, text = s.text.getArgb();
+        int picked = s.health.getArgb() | 0xff000000;
+        int color = picked != 0xffec78dd ? picked : d.verdict().equals("Losing") ? Metro.CRIMSON : d.verdict().equals("Winning") ? Metro.GREEN : Metro.BLUE;
+        Metro.tile(g, 0, 0, w, h, color, .94f);
+        face(g, d, 0, 0, h, 1, s.damageTint.isEnabled());
+        String ping = s.ping.isEnabled() ? d.latency() : "";
+        float pingWidth = ping.isEmpty() ? 0 : LegacyMenuFont.COMPACT.width(ping) + 6;
+        Metro.HEADING.aligned(g, Metro.HEADING.fit(d.name, Math.max(1, right - left - Math.round(pingWidth))), left, 11, text);
+        if (!ping.isEmpty()) LegacyMenuFont.COMPACT.aligned(g, ping, right - pingWidth + 6, 11, 0xe0ffffff);
+        g.fill(left, 21, right, 26, 0x50000000);
+        g.fill(left, 21, left + Math.round((right - left) * d.ratio), 26, 0xffffffff);
+        int filled = Math.round((right - left) * d.ratio);
+        int extra = Math.min(right - left - filled, Math.round((right - left) * d.absorption / d.max));
+        if (extra > 0) g.fill(left + filled, 21, left + filled + extra, 26, 0xffffe08a);
+        REGULAR.aligned(g, d.health(false) + " hp", left, 36, text);
+        String verdict = d.verdict();
+        LegacyMenuFont.COMPACT.aligned(g, verdict, right - LegacyMenuFont.COMPACT.width(verdict), 36, 0xe0ffffff);
     }
 
     private static void compact(GuiGraphicsExtractor g, Font f, TargetHudSettings s, Data d, int w) {

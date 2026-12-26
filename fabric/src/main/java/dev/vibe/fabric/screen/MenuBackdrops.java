@@ -154,6 +154,10 @@ public final class MenuBackdrops {
     }
 
     private static boolean fallback(GuiGraphicsExtractor graphics) {
+        if (theme() == Glass.Theme.METRO) {
+            Metro.background(graphics, graphics.guiWidth(), graphics.guiHeight(), Metro.DARK);
+            return false;
+        }
         int top = theme() == Glass.Theme.SKEET ? 0xff171717 : 0xff101724;
         int bottom = theme() == Glass.Theme.SKEET ? 0xff242424 : 0xff263447;
         graphics.fillGradient(0, 0, graphics.guiWidth(), graphics.guiHeight(), top, bottom);

@@ -113,15 +113,16 @@ final class HudMusic {
         if (!preview && module.hideIdle.isEnabled() && !track.playing) return;
         String key = track.title + "\n" + track.artist;
         if (!trackKey.equals(key)) { trackKey = key; changedAt = System.currentTimeMillis(); }
-        boolean lava = element.theme().equals("Lavalamp");
+        boolean metro = Metro.on(element), lava = element.theme().equals("Lavalamp") || metro;
         int width = module.hudWidth.getInt();
         graphics.pose().pushMatrix().scale(scale);
         try {
-            if (lava) HudPrimitives.surface(graphics, element, 0, 4, width, HEIGHT - 8);
+            if (metro) HudPrimitives.surface(graphics, element, 0, 0, width, HEIGHT);
+            else if (lava) HudPrimitives.surface(graphics, element, 0, 4, width, HEIGHT - 8);
             boolean thumbnail = track.artwork != null && !module.radio.isEnabled();
             boolean cover = module.cover.isEnabled() || thumbnail;
             var style = new CoverStyle(track.artwork, width, module.background.getArgb(), module.accent.getArgb(),
-                    cover, !lava && (module.coverBackground.isEnabled() || thumbnail), thumbnail, lava);
+                    cover, !lava && (module.coverBackground.isEnabled() || thumbnail), thumbnail, lava, metro);
             if (!style.equals(cached)) upload(client, style);
             graphics.blit(GuiPipeline.TEXTURED, COVER, 0, 0, 0, 0, width, HEIGHT, width * 2, HEIGHT * 2, width * 2, HEIGHT * 2);
             int x = cover ? HEIGHT + 12 : 14, available = width - x - 14;
@@ -139,7 +140,7 @@ final class HudMusic {
 
     private void timeline(GuiGraphicsExtractor graphics, MediaTrack track, int x, int width) {
         int muted = opacity(module.text.getArgb(), .68f);
-        int accent = module.accent.getArgb();
+        int accent = Metro.accent(element, module.accent.getArgb());
         long position = track.position();
         String timing = track.live ? (track.playing ? "LIVE RADIO" : track.status)
                 : track.durationMs > 0 ? time(position) + " / " + time(track.durationMs)
@@ -186,11 +187,11 @@ final class HudMusic {
     }
 
     private record CoverStyle(BufferedImage image, int width, int background, int accent, boolean cover,
-                              boolean backdrop, boolean thumbnail, boolean lava) { }
+                              boolean backdrop, boolean thumbnail, boolean lava, boolean square) { }
 
     private void upload(Minecraft client, CoverStyle style) {
         BufferedImage image = MusicArtwork.bake(style.image, style.width, style.background, style.accent,
-                style.cover, style.backdrop, style.thumbnail, style.lava);
+                style.cover, style.backdrop, style.thumbnail, style.lava, style.square);
         try (NativeImage pixels = new NativeImage(image.getWidth(), image.getHeight(), false)) {
             for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++)
                 pixels.setPixel(x, y, image.getRGB(x, y));

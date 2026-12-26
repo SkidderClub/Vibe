@@ -47,6 +47,10 @@ final class HudPrimitives {
 
     static void surface(GuiGraphicsExtractor graphics, HudLayout.Element element, int x, int y, int w, int h) {
         if (element.theme().equals("None")) return;
+        if (Metro.on(element)) {
+            Metro.hud(graphics, element, dev.vibe.fabric.VibeFabric.HUD.general.accent(element, Metro.DEFAULT_ACCENT), x, y, w, h, 1);
+            return;
+        }
         var theme = Glass.Theme.from(element.theme());
         var general = dev.vibe.fabric.VibeFabric.HUD.general;
         int accent = general.accent(element, Glass.activeAccent(theme));

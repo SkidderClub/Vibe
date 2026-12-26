@@ -55,7 +55,21 @@ public enum HudPresets {
             at("Scoreboard", "RIGHT", "CENTER", 8, 0, 95),
             at("Armor", "CENTER", "BOTTOM", 146, 4, 90),
             at("Inventory", "RIGHT", "BOTTOM", 8, 8, 90),
-            at("Notifications", "RIGHT", "BOTTOM", 8, 74, 85));
+            at("Notifications", "RIGHT", "BOTTOM", 8, 74, 85)),
+    WINDOWS("Windows 8", "Windows 8",
+            at("Watermark", "LEFT", "TOP", 8, 8, 100),
+            at("Radar", "LEFT", "TOP", 8, 38, 65),
+            at("Coordinates", "LEFT", "TOP", 8, 136, 95),
+            at("Clock", "CENTER", "TOP", 0, 8, 100),
+            at("Array List", "RIGHT", "TOP", 8, 8, 90).set("Array Font", "Smooth"),
+            at("Effects", "LEFT", "CENTER", 8, 24, 75),
+            at("Scoreboard", "RIGHT", "CENTER", 8, 0, 95),
+            at("Target HUD", "CENTER", "CENTER_TOP", 140, 24, 100),
+            at("Custom Chat", "LEFT", "BOTTOM", 8, 8, 90).set("Chat Width", "260").set("Chat Height", "100"),
+            at("Custom GUIs", "CENTER", "CENTER", 0, 0, 100),
+            at("Custom Health", "CENTER", "BOTTOM", 0, 46, 100).theme("Windows 8"),
+            at("Custom Hotbar", "CENTER", "BOTTOM", 0, 6, 100).set("Hotbar Selection Style", "Fill"),
+            at("Notifications", "RIGHT", "BOTTOM", 8, 8, 90));
 
     public final String title;
     private final String theme;

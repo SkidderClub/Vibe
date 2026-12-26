@@ -96,6 +96,10 @@ public final class HudOverlays {
                       int x, int y, int w, int h, float opacity) {
         String theme = element.theme();
         if (theme.equals("Transparent")) return;
+        if (Metro.on(element)) {
+            Metro.hud(graphics, element, settings.accent.getArgb(), x, y, w, h, opacity);
+            return;
+        }
         int radius = theme.equals("Skeet") ? 1 : settings.radius.getInt();
         if (theme.equals("Lavalamp") || theme.equals("LiquidGlass"))
             LegacyMenuPaint.hudGlass(graphics, x, y, w, h, radius, settings.accent.getArgb(), opacity,

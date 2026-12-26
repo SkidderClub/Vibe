@@ -46,7 +46,7 @@ public final class HudHealth {
         int food = player == null ? 17 : player.getFoodData().getFoodLevel();
         int hearts = Math.min(100, (int)Math.ceil(max / 2)), extra = Math.min(20, (int)Math.ceil(absorption / 2));
         int armorHeight = armor > 0 ? 11 : 0;
-        boolean fortnite = settings.mode.is("Fortnite");
+        boolean fortnite = settings.mode.is("Fortnite") || metro();
         int width = fortnite ? settings.width.getInt() : 182;
         int height = fortnite ? settings.height.getInt() * 2 + 17 + armorHeight
                 : ((hearts + extra + 9) / 10) * 10 + (armorHeight > 0 ? 10 : 0);
@@ -72,7 +72,12 @@ public final class HudHealth {
         int empty = grade(settings.empty.getArgb(), graded), shield = grade(settings.shield.getArgb(), graded);
         int textColor = grade(settings.text.getArgb(), graded);
         int base = stats.height - 9;
-        if (settings.mode.is("Fortnite")) {
+        if (metro()) {
+            int y = stats.armorHeight, bar = settings.height.getInt();
+            metroBar(g, y, stats.width, bar, preview ? absRatio : absorptionFraction, Metro.BLUE);
+            metroBar(g, y + bar + 3, stats.width, bar, preview ? hpRatio : healthFraction, hpRatio > .5f ? Metro.GREEN : hpRatio > .25f ? Metro.ORANGE : Metro.CRIMSON);
+            if (settings.numbers.isEnabled()) text(g, client, stats.hp, 4, y + bar + 3 + (bar - 7) / 2, textColor);
+        } else if (settings.mode.is("Fortnite")) {
             int y = stats.armorHeight, bar = settings.height.getInt();
             int shieldWidth = Math.round(stats.width * (preview ? absRatio : absorptionFraction));
             int healthWidth = Math.round(stats.width * (preview ? hpRatio : healthFraction));
@@ -108,6 +113,17 @@ public final class HudHealth {
             int armor = stats.armor - i * 2;
             icon(g, armor >= 2 ? "armor_full" : armor == 1 ? "armor_half" : "armor_empty", i * 8, 0, tint);
         }
+    }
+
+    /** The plain look also stands in for the vanilla hearts while the whole HUD uses Windows 8. */
+    private boolean metro() {
+        return settings.mode.is(Metro.NAME) || settings.mode.is("Fancy") && element.generalStyle.on()
+                && VibeFabric.HUD.general.theme.value().equals(Metro.NAME);
+    }
+
+    private static void metroBar(GuiGraphicsExtractor g, int y, int width, int height, float amount, int color) {
+        g.fill(0, y, width, y + height, 0xd01d1d1d);
+        Metro.tile(g, 0, y, Math.round(width * amount), height, color, 1);
     }
 
     private void text(GuiGraphicsExtractor graphics, Minecraft client, float health, int x, int y, int color) {

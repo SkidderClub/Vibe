@@ -73,13 +73,13 @@ final class HudMoney {
             String text = (change > 0 ? "+" : "") + Money.format(change);
             int x = right - font.width(text);
             if (change != 0 && x > left + font.width(balance) + 4)
-                graphics.text(font, text, x, PADDING, (change > 0 ? style.gain : style.loss).getArgb(), shadow);
+                graphics.text(font, text, x, PADDING, Metro.accent(element, (change > 0 ? style.gain : style.loss).getArgb()), shadow);
         }
         if (style.limits.isEnabled()) {
             String high = Money.format(highest), low = Money.format(lowest);
             left += Math.max(font.width(high), font.width(low)) + 5;
-            graphics.text(font, high, PADDING, top, MUTED, shadow);
-            if (highest > lowest) graphics.text(font, low, PADDING, bottom - 8, MUTED, shadow);
+            graphics.text(font, high, PADDING, top, Metro.soft(element, MUTED), shadow);
+            if (highest > lowest) graphics.text(font, low, PADDING, bottom - 8, Metro.soft(element, MUTED), shadow);
             points = values.sample(from, to, Math.max(2, right - left + 1));
         }
         graphics.fill(left, bottom, right, bottom + 1, 0x307fa1bd);
@@ -93,10 +93,10 @@ final class HudMoney {
             if (y == previous && !last) continue;
             // One flat piece for as long as the balance stayed the same, then a step to the new one.
             if (!Float.isNaN(previous)) {
-                if (style.fill.isEnabled()) graphics.fill(left + start, Math.round(previous), left + i, bottom, fade(style.accent.getArgb()));
-                HudPrimitives.line(graphics, left + start, previous, left + i, previous, style.thickness.getFloat(), style.accent.getArgb());
+                if (style.fill.isEnabled()) graphics.fill(left + start, Math.round(previous), left + i, bottom, fade(Metro.accent(element, style.accent.getArgb())));
+                HudPrimitives.line(graphics, left + start, previous, left + i, previous, style.thickness.getFloat(), Metro.accent(element, style.accent.getArgb()));
                 if (!Float.isNaN(y) && y != previous)
-                    HudPrimitives.line(graphics, left + i, previous, left + i, y, style.thickness.getFloat(), style.accent.getArgb());
+                    HudPrimitives.line(graphics, left + i, previous, left + i, y, style.thickness.getFloat(), Metro.accent(element, style.accent.getArgb()));
             }
             start = i;
             previous = y;

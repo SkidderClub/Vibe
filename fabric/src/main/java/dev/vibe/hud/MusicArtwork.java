@@ -23,12 +23,18 @@ public final class MusicArtwork {
 
     public static BufferedImage bake(BufferedImage next, int width, int background, int accent, boolean cover,
                                      boolean backdrop, boolean thumbnail, boolean customSurface) {
+        return bake(next, width, background, accent, cover, backdrop, thumbnail, customSurface, false);
+    }
+
+    public static BufferedImage bake(BufferedImage next, int width, int background, int accent, boolean cover,
+                                     boolean backdrop, boolean thumbnail, boolean customSurface, boolean square) {
+        int arc = square ? 0 : 16, inner = square ? 0 : 15;
         BufferedImage tile = next == null ? vinyl(accent) : next;
         BufferedImage canvas = new BufferedImage(width * 2, HEIGHT * 2, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = canvas.createGraphics();
         try {
             quality(g); g.scale(2, 2);
-            RoundRectangle2D body = new RoundRectangle2D.Float(0, 4, width, HEIGHT - 8, 16, 16);
+            RoundRectangle2D body = new RoundRectangle2D.Float(0, 4, width, HEIGHT - 8, arc, arc);
             g.setColor(new Color(customSurface ? 0 : background, true)); g.fill(body); g.setClip(body);
             if (backdrop) {
                 g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_ATOP, thumbnail ? .85f : .48f));
@@ -47,10 +53,10 @@ public final class MusicArtwork {
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_ATOP, .08f));
             g.setPaint(new GradientPaint(0, 4, Color.WHITE, 0, HEIGHT - 4, new Color(0, true)));
             g.setStroke(new BasicStroke(1));
-            g.draw(new RoundRectangle2D.Float(.5f, 4.5f, width - 1, HEIGHT - 9, 15, 15));
+            if (!square) g.draw(new RoundRectangle2D.Float(.5f, 4.5f, width - 1, HEIGHT - 9, inner, inner));
             g.setComposite(AlphaComposite.SrcOver); g.setClip(null);
             if (cover) {
-                RoundRectangle2D outline = new RoundRectangle2D.Float(0, 0, HEIGHT, HEIGHT, 16, 16);
+                RoundRectangle2D outline = new RoundRectangle2D.Float(0, 0, HEIGHT, HEIGHT, arc, arc);
                 g.setColor(new Color(0xFF101318, true)); g.fill(outline); g.setClip(outline);
                 // Keep the whole video thumbnail visible, including widescreen covers.
                 double scale = HEIGHT / (double) Math.max(tile.getWidth(), tile.getHeight());
@@ -58,7 +64,7 @@ public final class MusicArtwork {
                 g.drawImage(tile, (HEIGHT - w) / 2, (HEIGHT - h) / 2, w, h, null);
                 g.setPaint(new GradientPaint(0, 0, new Color(0x28FFFFFF, true), HEIGHT, HEIGHT, new Color(0x04FFFFFF, true)));
                 g.setStroke(new BasicStroke(.75f));
-                g.draw(new RoundRectangle2D.Float(.5f, .5f, HEIGHT - 1, HEIGHT - 1, 15, 15));
+                g.draw(new RoundRectangle2D.Float(.5f, .5f, HEIGHT - 1, HEIGHT - 1, inner, inner));
             }
         } finally { g.dispose(); }
         return canvas;

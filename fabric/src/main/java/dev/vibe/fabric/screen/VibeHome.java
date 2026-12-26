@@ -22,6 +22,7 @@ import net.minecraft.world.item.component.ResolvableProfile;
 
 /** Vibe's Legacy title layout over native 26.4 world and server selection. */
 public final class VibeHome extends TitleScreen {
+    private int startX, startY, startStep;
     private int x, y, w, h, totalSettings, headX, headY, headSize;
     private int drawerX, drawerWidth, drawerOffset, drawerHeight, dragOffset;
     private boolean drawerOpen, drawerOverlay, draggingDrawer;
@@ -43,6 +44,10 @@ public final class VibeHome extends TitleScreen {
     }
 
     @Override protected void init() {
+        if (MenuBackdrops.theme() == Glass.Theme.METRO) {
+            startScreen();
+            return;
+        }
         w = Math.min(360, width - 24);
         h = Math.min(height >= 300 ? 300 : 252, height - 20);
         x = (width - w) / 2;
@@ -97,8 +102,94 @@ public final class VibeHome extends TitleScreen {
         if (drawerOpen) toggleDrawer(true);
         add("Language", 8, height - 32, 34, 24, false,
                 () -> minecraft.gui.setScreen(new VibeLanguages(this))).title("");
+        countSettings();
+    }
+
+    private void countSettings() {
         totalSettings = 0;
         VibeFabric.MODULES.visitSettings(setting -> totalSettings++);
+    }
+
+    /** The Windows 8 layout: three groups of tiles below a large heading, the account in the upper right corner. */
+    private void startScreen() {
+        x = y = 0;
+        w = width;
+        h = height;
+        int gap = 4, between = 16, header = Math.clamp(height / 4, 44, 96);
+        int unit = Math.clamp(Math.min((height - header - 34 - 2 * gap) / 3, (width - 32 - 2 * between - 3 * gap) / 6), 28, 86);
+        int wide = 2 * unit + gap, total = 3 * wide + 2 * between;
+        startX = Math.max(8, Math.min(width / 12, (width - total) / 2));
+        startY = header + 14;
+        startStep = wide + between;
+        int row = unit + gap, second = startX + startStep, third = second + startStep;
+        tile(startX, startY, wide, unit, "Singleplayer", "Your worlds, ready to explore", "play", Metro.GREEN,
+                () -> minecraft.gui.setScreen(new VibeWorlds(this)));
+        tile(startX, startY + row, wide, unit, "Multiplayer", "Find your next server", "globe", Metro.BLUE, () ->
+                minecraft.gui.setScreen(minecraft.options.skipMultiplayerWarning
+                        ? new VibeMultiplayer(this) : new SafetyScreen(this))).active = minecraft.allowsMultiplayer();
+        tile(startX, startY + 2 * row, unit, unit, "Options", "", "gear", Metro.INDIGO,
+                () -> minecraft.gui.setScreen(new OptionsScreen(this, minecraft.options)));
+        tile(startX + row, startY + 2 * row, unit, unit, "Quit", "", "power", Metro.CRIMSON, minecraft::stop);
+
+        countSettings();
+        addRenderableWidget(new Metro.Tile(second, startY, wide, unit, "Vibe", "", "gear", Metro.PURPLE,
+                () -> minecraft.gui.setScreen(new ClickGui(this))) {
+            @Override void content(GuiGraphicsExtractor g, int x, int y) {
+                int logo = Math.round(height * .72f), left = x + logo + 10, room = width - logo - 14;
+                HudGhosts.logo(g, x + 5, y + (height - logo) / 2, logo);
+                Metro.LARGE.aligned(g, "Vibe", left, y + height * .24f, Metro.TEXT);
+                String version = "v" + FabricLoader.getInstance().getModContainer("vibe").orElseThrow().getMetadata().getVersion().getFriendlyString();
+                var lines = height < 52 ? List.of(version, VibeFabric.MODULES.all.size() + " modules")
+                        : List.of(version, VibeFabric.MODULES.all.size() + " modules", totalSettings + " settings");
+                float step = height * .52f / lines.size();
+                for (int i = 0; i < lines.size(); i++)
+                    Metro.label(g, lines.get(i), left, Math.round(y + height * .42f + (i + .5f) * step) - 5, room);
+            }
+        });
+        tile(second, startY + row, unit, unit, "HUD Editor", "", "hud", Metro.TEAL, () -> minecraft.gui.setScreen(HudEditor.create(this)));
+        tile(second + row, startY + row, unit, unit, "Themes", "", "brush", Metro.ORANGE,
+                () -> minecraft.gui.setScreen(new MenuThemeScreen(this)));
+        tile(second, startY + 2 * row, wide, unit, "Changelog", "Latest & previous updates", "list", Metro.NAVY, () -> toggleDrawer(!drawerOpen));
+
+        tile(third, startY, unit, unit, "Discord", "", "chat", Metro.INDIGO,
+                () -> ConfirmLinkScreen.confirmLinkNow(this, URI.create("https://dsc.gg/vibe-skidder-club")));
+        tile(third + row, startY, unit, unit, "Mods", "", "puzzle", Metro.GREEN,
+                () -> minecraft.gui.setScreen(new MenuDocumentScreen(this, "Mods", null)));
+        tile(third, startY + row, wide, unit, "Alt Manager", "Switch between your accounts", "people", Metro.CRIMSON,
+                () -> minecraft.gui.setScreen(new AccountsScreen(this)));
+        tile(third, startY + 2 * row, unit, unit, "Licenses", "", "page", Metro.TEAL,
+                () -> minecraft.gui.setScreen(new MenuDocumentScreen(this, "Licences", "THIRD_PARTY_NOTICES.md")));
+        addRenderableWidget(new Metro.Tile(third + row, startY + 2 * row, unit, unit, "Language", "", "globe", Metro.BLUE,
+                () -> minecraft.gui.setScreen(new VibeLanguages(this))) {
+            @Override void content(GuiGraphicsExtractor g, int x, int y) {
+                LanguageFlagTextures.draw(g, LanguageManager.selectedLanguage(), x + width / 2 - 12, y + Math.round(height * .42f) - 8);
+                Metro.label(g, LanguageManager.displayName(LanguageManager.selectedLanguage()), x + 5, y + height - 13, width - 9);
+            }
+        });
+
+        headSize = Math.clamp(header * 2 / 5, 20, 32);
+        headX = width - Math.max(12, startX) - headSize;
+        headY = (header - headSize) / 2;
+        String name = minecraft.getUser().getName();
+        int nameWidth = (int)Math.ceil(Metro.LARGE.width(name));
+        addRenderableWidget(new Metro.Tile(headX - nameWidth - 14, headY - 4, nameWidth + headSize + 18, headSize + 8, "Playing as " + name, "", "person", 0,
+                () -> minecraft.gui.setScreen(new AccountsScreen(this))) {
+            @Override protected void extractContents(GuiGraphicsExtractor g) {
+                if (isHovered() || isFocused()) g.fill(getX(), getY(), getX() + width, getY() + height, 0x26ffffff);
+                Metro.LARGE.aligned(g, name, getX() + 5, headY + headSize / 2f, Metro.TEXT);
+            }
+        });
+        drawerOverlay = true;
+        drawerWidth = Math.clamp(width * 2 / 5, 190, 320);
+        drawerX = width - drawerWidth;
+        drawerClose = add("Close", drawerX + drawerWidth - 60, y + 12, 46, 24, false, () -> toggleDrawer(false));
+        drawerClose.shown(drawerOpen);
+        notes.clear();
+        if (drawerOpen) toggleDrawer(true);
+    }
+
+    private Metro.Tile tile(int x, int y, int w, int h, String label, String detail, String icon, int color, Runnable action) {
+        return addRenderableWidget(new Metro.Tile(x, y, w, h, label, detail, icon, color, action));
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor graphics) {
@@ -108,6 +199,17 @@ public final class VibeHome extends TitleScreen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
         Glass.Theme theme = MenuBackdrops.theme();
+        if (theme == Glass.Theme.METRO) {
+            Metro.HUGE.aligned(graphics, "Start", startX, headY + headSize / 2f, Metro.TEXT);
+            String[] groups = {"Play", "Vibe", "More"};
+            for (int i = 0; i < groups.length; i++) Metro.HEADING.aligned(graphics, groups[i], startX + i * startStep, startY - 10, Metro.SOFT);
+            for (var widget : children())
+                if (widget != drawerClose && widget instanceof Renderable renderable) renderable.extractRenderState(graphics);
+            PlayerFaceExtractor.extractRenderState(graphics, ResolvableProfile.createResolved(minecraft.getGameProfile()),
+                    headX, headY, headSize);
+            drawDrawer(graphics);
+            return;
+        }
         Glass.panel(graphics, theme, x, y, w, h);
         int logo = h >= 280 ? 40 : 28, name = x + 16 + logo;
         HudGhosts.logo(graphics, x + 10, y + 23 - logo / 2, logo);

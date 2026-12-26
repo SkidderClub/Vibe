@@ -16,7 +16,7 @@ final class HudBlockCounter {
     private final OverlaySettings.BlockCounter settings = new OverlaySettings.BlockCounter(setting -> setting);
     final List<Option> options = settings.all.stream().map(Option::legacy).toList();
     final HudLayout.Element element = new HudLayout.Element("Block Counter", 9, 145, 78, 28, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
     private final HudTween amount = new HudTween(), bar = new HudTween(), visibility = new HudTween();
     private ClientLevel level;
     private int baseline;
@@ -86,10 +86,16 @@ final class HudBlockCounter {
         if (data == null || data.opacity < .02f) return;
         int w = element.baseWidth(), h = element.baseHeight();
         HudOverlays.panel(graphics, element, settings, 0, 0, w, h, data.opacity);
+        boolean metro = Metro.on(element);
         int red = Math.min(settings.redAt.getInt(), settings.yellowAt.getInt());
         int yellow = Math.max(settings.redAt.getInt(), settings.yellowAt.getInt());
         boolean warn = settings.warning.isEnabled() && data.count <= yellow;
         int textColor = warn ? data.count <= red ? settings.red.getArgb() : settings.yellow.getArgb() : settings.text.getArgb();
+        if (metro && warn) {
+            // The whole tile warns, its lettering stays white.
+            Metro.tile(graphics, 0, 0, w, h, data.count <= red ? Metro.CRIMSON : Metro.ORANGE, data.opacity);
+            textColor = settings.text.getArgb();
+        }
         int reserve = settings.bar.isEnabled() && !data.circle ? 4 : 0;
         if (data.icon > 0 && data.opacity > .35f && !data.sample.isEmpty())
             graphics.item(data.sample, data.pad, (h - reserve - 16) / 2);
@@ -97,8 +103,8 @@ final class HudBlockCounter {
         graphics.text(client.font, data.text, data.pad + data.icon, textY, HudPrimitives.alpha(textColor, data.opacity), settings.shadow.isEnabled());
         if (!settings.bar.isEnabled()) return;
 
-        int barColor = HudPrimitives.alpha(warn ? textColor : settings.barColor.getArgb(), data.opacity);
-        int empty = HudPrimitives.alpha(settings.barEmpty.getArgb(), data.opacity);
+        int barColor = HudPrimitives.alpha(warn && !metro ? textColor : Metro.accent(element, settings.barColor.getArgb()), data.opacity);
+        int empty = HudPrimitives.alpha(metro ? 0x40000000 : settings.barEmpty.getArgb(), data.opacity);
         String theme = element.theme();
         float glow = settings.barGlow.isEnabled() && (data.circle || theme.equals("Lavalamp") || theme.equals("LiquidGlass"))
                 ? settings.barGlowStrength.getFloat() : 0;

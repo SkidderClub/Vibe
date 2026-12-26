@@ -122,7 +122,7 @@ public abstract class OverlaySettings {
         public final BooleanSetting numbers,absorption,armor,smooth;
         public final NumberSetting speed;
         public final ColorSetting high,low,shield,empty;
-        public Health(Function<Setting<?>,Setting<?>> r){super(r,"Custom Health");grading=new HealthColorGrading(this::add);mode=super.add(new ModeSetting("Custom Health Mode","Fancy","Fancy","Recolor","Fortnite"));
+        public Health(Function<Setting<?>,Setting<?>> r){super(r,"Custom Health");grading=new HealthColorGrading(this::add);mode=super.add(new ModeSetting("Custom Health Mode","Fancy","Fancy","Recolor","Fortnite","Windows 8"));
             width=super.number("Width",182,90,360,1);height=super.number("Bar Height",8,5,20,1);numbers=super.bool("Show Values",false);absorption=super.bool("Absorption",true);armor=super.bool("Armor",true);
             smooth=super.bool("Smooth Bars",true);speed=super.number("Animation Speed",12,2,30,1);
             high=super.color("Full Health",0xFF6BE58A);low=super.color("Low Health",0xFFFF5968);shield=super.color("Absorption Color",0xFF65B6FF);empty=super.color("Empty Bar",0x90333B47);

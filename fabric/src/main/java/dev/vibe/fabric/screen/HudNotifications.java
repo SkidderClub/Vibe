@@ -77,7 +77,7 @@ final class HudNotifications {
             var entry = visible.get(i);
             float opacity = animate ? entry.visibility(frameTime) : 1;
             float slot = animate ? entry.slot(frameTime) : visible.size() - i - 1;
-            int slide = Math.round((1 - opacity) * 12);
+            int slide = Math.round((1 - opacity) * (Metro.on(element) ? element.baseWidth() * .4f : 12));
             int y = element.baseHeight() - cardHeight - Math.round(slot * stride);
             drawCard(graphics, font, element, settings, entry, slide, y, opacity, frameTime);
         }
@@ -89,6 +89,10 @@ final class HudNotifications {
         var theme = Glass.Theme.from(element.theme());
         if (theme == Glass.Theme.NOVOLINE) {
             drawNovoline(g, font, s, entry, x, y, w, opacity, now);
+            return;
+        }
+        if (theme == Glass.Theme.METRO) {
+            drawMetro(g, s, entry, x, y, w, h, opacity, now);
             return;
         }
         boolean square = theme == Glass.Theme.SKEET;
@@ -176,6 +180,35 @@ final class HudNotifications {
                     tint(ClickThemeDesign.mix(s.text.getArgb(), accent, .22f), opacity), "H");
         }
         if (s.progress.isEnabled()) drawProgress(g, entry, x, y, w, h, square ? 4 : 11, accent, opacity, now);
+    }
+
+    /** Toast: one coloured tile per module with its icon, grey once the module is off. */
+    private static void drawMetro(GuiGraphicsExtractor g, NotificationSettings s, ModuleNotifications.Entry entry,
+                                  int x, int y, int w, int h, float opacity, long now) {
+        var award = entry.award instanceof AwardBadge earned ? earned : null;
+        float surface = opacity * s.opacity.getFloat();
+        if (s.shadow.isEnabled()) g.fill(x + 2, y + 2, x + w + 2, y + h + 2, tint(0x40000000, surface));
+        int color = award != null ? Metro.INDIGO : entry.enabled ? Metro.color(entry.name) : 0xff464646;
+        Metro.tile(g, x, y, w, h, color, surface);
+        float center = y + h / 2f;
+        if (award != null) {
+            drawAward(g, s, entry, award, x, y, w, h, 0, center, opacity, now, false);
+            return;
+        }
+        int left = x + 12;
+        if (s.icons.isEnabled()) {
+            g.fill(x, y, x + h, y + h, tint(0x26000000, surface));
+            Metro.icon(g, entry.message ? "bell" : Metro.icon(entry.name, ""), x + h / 2f, center, Math.round(h * .56f), tint(0xffffffff, opacity));
+            left = x + h + 9;
+        }
+        String detail = entry.message ? entry.detail
+                : s.status.isEnabled() ? dev.vibe.language.LanguageManager.translate(entry.enabled ? "Enabled" : "Disabled") : "";
+        var title = s.font.is("Regular") ? LegacyMenuFont.SMALL : LegacyMenuFont.SMALL_BOLD;
+        int room = Math.max(0, x + w - 8 - left);
+        title.aligned(g, title.fit(entry.name, room), left, center - (detail.isEmpty() ? 0 : 5.5f), tint(s.text.getArgb(), opacity));
+        if (!detail.isEmpty())
+            LegacyMenuFont.COMPACT.aligned(g, LegacyMenuFont.COMPACT.fit(detail, room), left, center + 6, tint(0xe0ffffff, opacity));
+        if (s.progress.isEnabled()) g.fill(x, y + h - 2, x + Math.round(w * entry.remaining(now)), y + h, tint(0xb0ffffff, opacity));
     }
 
     private static void drawProgress(GuiGraphicsExtractor g, ModuleNotifications.Entry entry, int x, int y, int w, int h,

@@ -101,6 +101,7 @@ final class MenuThemeScreen extends Screen {
             if (chooseShader == null) {
                 all.add(MenuTheme.builtin("Minimalistic"));
                 all.add(MenuTheme.builtin("Skeet"));
+                all.add(MenuTheme.builtin(Metro.NAME));
             }
             for (String file : shaders) all.add(FabricMenuThemes.automatic(file));
         }
@@ -343,7 +344,12 @@ final class MenuThemeScreen extends Screen {
             int px = x + 7, py = y + 25, pw = width - 14, ph = height - 32;
             if (ph <= 2) return;
             TextureTarget texture = thumbnails.get(theme.shader);
-            if (!theme.background) {
+            if (theme.menuStyle.equals(Metro.NAME)) {
+                graphics.fill(px, py, px + pw, py + ph, Metro.DARK);
+                int size = Math.max(2, (ph - 14) / 2), columns = Math.max(1, (pw - 8) / (size + 2));
+                for (int i = 0; i < 2 * columns; i++)
+                    Metro.tile(graphics, px + 5 + i % columns * (size + 2), py + 6 + i / columns * (size + 2), size, size, Metro.color("Preview", i + i / columns), 1);
+            } else if (!theme.background) {
                 Glass.round(graphics, px, py, pw, ph, 4, theme.menuStyle.equals("Skeet") ? 0xff181818 : 0xff171c24);
                 graphics.fill(px + 8, py + 7, px + pw - 8, py + 8, accent);
                 for (int column = 0; column < 3; column++)

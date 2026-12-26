@@ -25,7 +25,7 @@ final class HudEffects {
     private final OverlaySettings.Effects settings = new OverlaySettings.Effects(setting -> setting);
     final List<Option> options = settings.all.stream().map(Option::legacy).toList();
     final HudLayout.Element element = new HudLayout.Element("Effects", -2, 60, 154, 98, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
     private final Map<Holder<MobEffect>, Integer> durations = new HashMap<>();
     private Player player;
 
@@ -75,6 +75,7 @@ final class HudEffects {
             int y = (upwards ? count - 1 - i : i) * (row + gap);
             HudOverlays.panel(graphics, element, settings, 0, y, w, row, 1);
             int textX = 7, color = settings.potionColors.isEnabled() ? color(effect.getEffect()) : settings.accent.getArgb();
+            color = Metro.accent(element, color);
             if (settings.icons.isEnabled()) {
                 var key = BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value());
                 if (key != null) graphics.blitSprite(GuiPipeline.TEXTURED, key.withPrefix("mob_effect/"),
@@ -97,7 +98,7 @@ final class HudEffects {
                     : Math.clamp(effect.getDuration() / (float)(preview ? 1600 : durations.getOrDefault(effect.getEffect(), 1)), 0, 1);
             int size = Math.max(1, settings.barHeight.getInt()), lineY = y + row - size - 2;
             int fill = Math.round((w - 10) * fraction);
-            Glass.round(graphics, 5, lineY, w - 10, size, size / 2, 0x483b4758);
+            Glass.round(graphics, 5, lineY, w - 10, size, size / 2, Metro.on(element) ? 0x40000000 : 0x483b4758);
             if (fill <= 0) continue;
             String theme = element.theme();
             if (settings.barGlow.isEnabled() && (theme.equals("Lavalamp") || theme.equals("LiquidGlass")))

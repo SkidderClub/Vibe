@@ -27,11 +27,11 @@ final class HudInstruments {
     boolean progressOnChest(Minecraft client) { return progress.onChestScreen(client); }
     void measureProgress(Minecraft client) { progress.measure(client, false); }
     final HudLayout.Element candle = new HudLayout.Element("Candle", 12, 190, 60, 88, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Transparent");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Transparent");
     final HudLayout.Element bindList = new HudLayout.Element("Keybind List", 12, 290, 210, 45, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
     final HudLayout.Element countdown = new HudLayout.Element("Match Countdowns", 12, 110, 164, 82, false,
-            "Skeet", "Skeet", "Vibe", "Lavalamp", "LiquidGlass", "Adjust");
+            "Skeet", "Skeet", "Vibe", "Lavalamp", "LiquidGlass", "Adjust", "Windows 8");
 
     private final DashboardSettings wax = new DashboardSettings(s -> s, candle.name);
     private final DashboardSettings binds = new DashboardSettings(s -> s, bindList.name);
@@ -154,7 +154,7 @@ final class HudInstruments {
     }
 
     private void drawBinds(GuiGraphicsExtractor g, Minecraft client, boolean preview) {
-        int w = bindList.baseWidth(), ink = binds.text.getArgb(), accent = binds.accent.getArgb();
+        int w = bindList.baseWidth(), ink = binds.text.getArgb(), accent = Metro.accent(bindList, binds.accent.getArgb());
         boolean shadow = binds.shadow.isEnabled();
         var font = client.font;
         HudOverlays.panel(g, bindList, binds, 0, 0, w, bindList.baseHeight(), 1);
@@ -164,7 +164,7 @@ final class HudInstruments {
         g.fill(9, 21, w - 9, 22, ClickThemeDesign.alpha(accent, 0x65));
         if (bound.isEmpty()) {
             g.text(font, Glass.fit(font, preview ? "Bound modules appear here" : "No active keybinds", w - 20),
-                    10, 30, 0xff9ca9ab, shadow);
+                    10, 30, Metro.soft(bindList, 0xff9ca9ab), shadow);
         }
         for (int i = 0; i < Math.min(binds.bindLimit.getInt(), bound.size()); i++) {
             Module module = bound.get(i);
@@ -172,12 +172,12 @@ final class HudInstruments {
             if (binds.bindStatus.isEnabled()) {
                 String status = module.active() ? "On" : "Off";
                 right -= font.width(status);
-                g.text(font, status, right, y + 2, module.active() ? accent : 0xff84909e, shadow);
+                g.text(font, status, right, y + 2, module.active() ? accent : Metro.soft(bindList, 0xff84909e), shadow);
                 right -= 10;
             }
             var key = Glass.fit(font, VibeFabric.moduleKeyLabel(module), Math.max(12, right - 50));
             int kw = font.width(key) + 10;
-            Glass.round(g, right - kw, y - 1, kw, 14, bindList.theme().equals("Skeet") ? 1 : 4, 0x403d4b60);
+            Glass.round(g, right - kw, y - 1, kw, 14, bindList.theme().equals("Skeet") ? 1 : Metro.on(bindList) ? 0 : 4, Metro.on(bindList) ? 0x40000000 : 0x403d4b60);
             g.text(font, key, right - kw + 5, y + 2, ink, shadow);
             g.text(font, font.plainSubstrByWidth(module.name(), Math.max(8, right - kw - 20)), 10, y + 2, ink, shadow);
         }
@@ -188,7 +188,7 @@ final class HudInstruments {
         var font = client.font;
         boolean adjust = countdown.theme().equals("Adjust"), shadow = clock.shadow.isEnabled();
         int w = countdown.baseWidth(), h = countdown.baseHeight(), header = adjust ? 20 : 24, step = adjust ? 15 : 18;
-        int accent = clock.accent.getArgb(), ink = clock.text.getArgb(), rail = ClickThemeDesign.alpha(accent, 80);
+        int accent = Metro.accent(countdown, clock.accent.getArgb()), ink = clock.text.getArgb(), rail = ClickThemeDesign.alpha(accent, 80);
         HudOverlays.panel(g, countdown, clock, 0, 0, w, h, 1);
         int x = (w - font.width(countdown.name) - 14) / 2, cy = (header - 2) / 2;
         Glass.roundOutline(g, x, cy - 4, 8, 8, 4, 1, accent);
