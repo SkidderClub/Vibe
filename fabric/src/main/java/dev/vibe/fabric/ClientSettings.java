@@ -245,6 +245,16 @@ public final class ClientSettings {
         applyHudProfile(modules, profile);
     }
 
+    /** Shows a HUD only while the action runs. Neither the current HUD nor a running preview changes. */
+    public synchronized void withHud(Modules modules, JsonObject profile, Runnable action) throws IOException {
+        JsonObject current = hudProfile(modules);
+        try {
+            applyHudProfile(modules, beforePreview == null ? current : beforePreview);
+            applyHudProfile(modules, profile);
+            action.run();
+        } finally { applyHudProfile(modules, current); }
+    }
+
     public synchronized void endHudPreview(Modules modules, boolean keep) {
         if (beforePreview == null) return;
         try {

@@ -26,7 +26,7 @@
 ### Improved
 
 - The vanilla effect icons and the inventory effect list are hidden while Effects is on in the HUD.
-- The HUD preset picker shows a small map of every HUD and a live preview of the one you pick. Only Apply keeps it. Your own saved HUDs are in the same list, and online configs are no longer part of it.
+- The HUD preset picker shows a picture of every HUD, with its real elements on your current game screen, and a live preview of the one you pick. Only Apply keeps it. Your own saved HUDs are in the same list, and online configs are no longer part of it.
 - Hovering a module in the ClickGUI shows a card in the colours of the theme with its name, key and description.
 - Chunk Animation leaves out the chunk you spawn in and the four chunks next to it.
 - Polar lights in Ambience are moving curtains with fine rays that cover the whole sky.

@@ -37,19 +37,28 @@ public final class MenuCompositor {
     private static final long RESIZE_DURATION = 160_000_000L;
     public static final Identifier WINDOW_MARK = id("menu/window_boundary");
     public static final Identifier CONTENT_MARK = id("menu/content_boundary");
+    public static final Identifier THUMBNAIL_MARK = id("menu/thumbnail_start");
+    public static final Identifier THUMBNAIL_END_MARK = id("menu/thumbnail_end");
+    private static final GuiPipeline THUMBNAIL_MARKER = marker(THUMBNAIL_MARK);
+    private static final GuiPipeline THUMBNAIL_END_MARKER = marker(THUMBNAIL_END_MARK);
     private static final GuiPipeline WINDOW_MARKER = marker(WINDOW_MARK);
     private static final GuiPipeline CONTENT_MARKER = marker(CONTENT_MARK);
     private static final BindGroupLayout PARAMS = BindGroupLayout.builder()
             .withUniform("MenuParams", UniformType.UNIFORM_BUFFER).build();
     private static final RenderPipeline FROST = pass("menu/frost", BindGroupLayouts.SAMPLER0, ColorTargetState.DEFAULT);
     private static final RenderPipeline CANVAS = pass("menu/hud_canvas", BindGroupLayouts.SAMPLER0, ColorTargetState.DEFAULT);
+    private static final RenderPipeline THUMBNAIL = pass("menu/thumbnail", BindGroupLayouts.SAMPLER0, ColorTargetState.DEFAULT);
     private static final RenderPipeline COMPOSITE = pass("menu/composite", BindGroupLayouts.SAMPLER0_SAMPLER1,
             new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA));
     private static final Vector4f TRANSPARENT = new Vector4f(0, 0, 0, 0);
+    private static final Vector4f CANVAS_COLOR = new Vector4f(.04f, .075f, .115f, 1);
 
     private static TextureTarget frostX, frostY, controls, previous, hudScene;
     private static TextureTarget hudBackdrop;
     private static Rectangle hudCanvas;
+    private static TextureTarget thumbnailLayer;
+    private static Thumbnail thumbnail;
+    private static Rectangle thumbnailArea;
     private static boolean hudRequested, hudCaptured;
     private static Screen frameScreen, previousScreen;
     private static Rectangle frameWindow, previousWindow, from;
@@ -194,6 +203,79 @@ public final class MenuCompositor {
                 x, y, x + w, y + h, 0, 1, 1, 0, 0xffffffff);
     }
 
+    /** A small picture of a HUD. It keeps its last content until the next capture. */
+    static final class Thumbnail {
+        private TextureTarget texture;
+        private boolean fresh;
+
+        boolean fresh() { return fresh; }
+        void refresh() { fresh = false; }
+
+        void draw(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
+            if (texture != null) ((GuiBlitAccess)graphics).vibe$blit(GuiPipeline.TEXTURED, texture.getColorTextureView(), linear(),
+                    x, y, x + w, y + h, 0, 1, 1, 0, 0xffffffff);
+        }
+
+        void close() {
+            if (texture != null) texture.destroyBuffers();
+            texture = null;
+            fresh = false;
+        }
+    }
+
+    /**
+     * Everything drawn until {@link #endThumbnail} lands on a hidden copy of the screen instead, whose given area
+     * then becomes the picture. Call it once per frame, before the window, with the area the live preview uses.
+     */
+    static void beginThumbnail(GuiGraphicsExtractor graphics, Thumbnail picture, int x, int y, int w, int h, int width, int height) {
+        if (picture.texture == null || picture.texture.width != width || picture.texture.height != height) {
+            picture.close();
+            picture.texture = new TextureTarget("Vibe HUD thumbnail", width, height, GpuFormat.RGBA8_UNORM, null);
+            RenderSystem.getDevice().createCommandEncoder().clearColorTexture(picture.texture.getColorTexture(), CANVAS_COLOR);
+        }
+        thumbnail = picture;
+        thumbnailArea = new Rectangle(x, y, w, h);
+        mark(graphics, THUMBNAIL_MARKER);
+    }
+
+    static void endThumbnail(GuiGraphicsExtractor graphics) { mark(graphics, THUMBNAIL_END_MARKER); }
+
+    public static RenderTarget thumbnailLayer(RenderTarget main) {
+        var format = main.getColorTexture().getFormat();
+        if (thumbnailLayer == null || thumbnailLayer.width != main.width || thumbnailLayer.height != main.height
+                || thumbnailLayer.getColorTexture().getFormat() != format) {
+            if (thumbnailLayer != null) thumbnailLayer.destroyBuffers();
+            thumbnailLayer = new TextureTarget("Vibe HUD thumbnail layer", main.width, main.height, format, null);
+        }
+        var encoder = RenderSystem.getDevice().createCommandEncoder();
+        encoder.clearColorTexture(thumbnailLayer.getColorTexture(), CANVAS_COLOR);
+        if (thumbnail != null && Minecraft.getInstance().level != null) {
+            float[] area = thumbnailBounds(main);
+            run(encoder, CANVAS, thumbnailLayer, main.getColorTextureView(), null, area[0], area[1], area[2], area[3]);
+        }
+        return thumbnailLayer;
+    }
+
+    public static void captureThumbnail() {
+        if (thumbnail == null || thumbnail.texture == null) return;
+        float[] area = thumbnailBounds(thumbnailLayer);
+        run(RenderSystem.getDevice().createCommandEncoder(), THUMBNAIL, thumbnail.texture, thumbnailLayer.getColorTextureView(), null,
+                area[0], area[1], area[2], area[3]);
+        thumbnail.fresh = true;
+    }
+
+    private static float[] thumbnailBounds(RenderTarget target) {
+        int scale = Math.max(1, Minecraft.getInstance().gameRenderer.gameRenderState().windowRenderState.guiScale);
+        float sx = scale / (float)target.width, sy = scale / (float)target.height;
+        var area = thumbnailArea;
+        return new float[] {area.x * sx, 1 - (area.y + area.height) * sy, area.width * sx, area.height * sy};
+    }
+
+    private static void releaseThumbnailLayer() {
+        if (thumbnailLayer != null) thumbnailLayer.destroyBuffers();
+        thumbnailLayer = null;
+    }
+
     public static RenderTarget beginControls() {
         RenderSystem.getDevice().createCommandEncoder().clearColorTexture(controls.getColorTexture(), TRANSPARENT);
         return controls;
@@ -219,6 +301,8 @@ public final class MenuCompositor {
 
     public static void finishFrame() {
         hudRequested = hudCaptured = false;
+        if (thumbnail == null) releaseThumbnailLayer();
+        thumbnail = null;
         if (hudCanvas == null) releasePreview();
         hudCanvas = null;
         previousScreen = rendered ? frameScreen : null;
@@ -239,6 +323,7 @@ public final class MenuCompositor {
     }
 
     public static void close() {
+        releaseThumbnailLayer();
         if (controls != null) {
             frostX.destroyBuffers();
             frostY.destroyBuffers();

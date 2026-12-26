@@ -25,6 +25,20 @@ abstract class MenuCompositorMixin {
     private void vibe$splitMenu(GuiRenderer renderer, Supplier<String> label, RenderTarget main, GpuBufferSlice transforms,
                                 int first, int end, Operation<Void> draw) {
         MenuCompositor.captureHud(main);
+        int picture = -1;
+        for (int i = first; i < end; i++) {
+            var id = ((GuiDrawAccess)draws.get(i)).vibe$pipeline().getLocation();
+            if (id.equals(MenuCompositor.THUMBNAIL_MARK)) picture = i;
+            if (picture < 0 || !id.equals(MenuCompositor.THUMBNAIL_END_MARK)) continue;
+            // Copied first, while the frame has the world without the HUD that is in use.
+            var layer = MenuCompositor.thumbnailLayer(main);
+            if (first < picture) draw.call(renderer, label, main, transforms, first, picture);
+            if (picture + 1 < i) draw.call(renderer, label, layer, transforms, picture + 1, i);
+            MenuCompositor.captureThumbnail();
+            first = i + 1;
+            if (first == end) return;
+            break;
+        }
         if (MenuCompositor.pending()) {
             int window = -1, content = -1;
             for (int i = first; i < end; i++) {

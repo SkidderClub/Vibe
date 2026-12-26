@@ -379,6 +379,9 @@ public final class VibeFabric implements ClientModInitializer {
         CONFIG.previewHud(MODULES, profile);
         Minecraft.getInstance().gui.hud.getChat().rescaleChat();
     }
+    public static void withHud(com.google.gson.JsonObject profile, Runnable action) throws java.io.IOException {
+        CONFIG.withHud(MODULES, profile, action);
+    }
     public static void endHudPreview(boolean keep) {
         CONFIG.endHudPreview(MODULES, keep);
         Minecraft.getInstance().gui.hud.getChat().rescaleChat();
