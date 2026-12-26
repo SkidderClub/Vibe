@@ -15,7 +15,7 @@ import java.util.function.Function;
  */
 final class HudGeneral {
     static final String KEY = "hud.general";
-    final Option theme = Option.choice("Theme", "Lavalamp", "Lavalamp", "LiquidGlass", "Vibe", "Skeet", XpTheme.NAME, Metro.NAME);
+    final Option theme = Option.choice("Theme", "Lavalamp", "Lavalamp", "LiquidGlass", "Vibe", "Skeet", XpTheme.NAME, Metro.NAME, Wii.NAME);
     final Option scale = Option.number("Scale", 100, 50, 200, 1);
     final Option accent = Option.legacy(new ColorSetting("Accent", 0xFF79BFFF));
     final Option background = Option.legacy(new ColorSetting("Background", 0xC4141B27));

@@ -18,7 +18,7 @@ import net.minecraft.world.item.Items;
 /** Styles only native drawing operations. Slot widgets, menus, tooltips and clicks stay vanilla. */
 public final class ThemedContainers {
     final HudLayout.Element element = new HudLayout.Element("Custom GUIs", -1, -2, 176, 166, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii");
     private final OverlaySettings.Containers settings = new OverlaySettings.Containers(setting -> setting);
     private static final String TEXTURES = "textures/gui/container/";
 
@@ -79,6 +79,8 @@ public final class ThemedContainers {
         if (containers.element.xp()) {
             graphics.fill(x, y, x + width, y + height, 0xff17386d);
             XpTheme.bevel(graphics, x, y, width, height, false);
+        } else if (Wii.on(containers.element)) {
+            Wii.channel(graphics, x, y, width, height, Wii.SLATE, 1);
         } else HudOverlays.panel(graphics, containers.element, containers.settings, x, y, width, height, 1);
         return true;
     }
@@ -86,7 +88,7 @@ public final class ThemedContainers {
     public static int textColor(int color) {
         int rgb = color & 0x00ffffff;
         if (!active(Minecraft.getInstance().gui.screen())) return color;
-        if (VibeFabric.HUD.containers.element.xp()) return color;
+        if (VibeFabric.HUD.containers.element.xp() || Wii.on(VibeFabric.HUD.containers.element)) return color;
         var settings = VibeFabric.HUD.containers.settings;
         return switch (rgb) {
             case 0x404040 -> settings.text.getArgb();
@@ -104,6 +106,10 @@ public final class ThemedContainers {
             XpTheme.slot(graphics, x, y);
             return;
         }
+        if (Wii.on(element)) {
+            Wii.slot(graphics, x - 1, y - 1, 18);
+            return;
+        }
         Glass.round(graphics, x - 1, y - 1, 18, 18, 2, settings.slots.getArgb());
         if (settings.slotOutline.isEnabled()) graphics.outline(x - 1, y - 1, 18, 18, settings.slotBorder.getArgb());
     }
@@ -113,13 +119,17 @@ public final class ThemedContainers {
             XpTheme.window(graphics, title, x - XpTheme.BORDER, y - XpTheme.TITLE, width, height, true);
             return;
         }
+        if (Wii.on(element)) {
+            Wii.panel(graphics, x, y, width, height);
+            return;
+        }
         HudOverlays.panel(graphics, element, settings, x, y, width, height, 1);
     }
 
     void calculator(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
         if (element.xp())
             XpTheme.window(graphics, "Calculator", x - XpTheme.BORDER, y - XpTheme.TITLE, width, height, true);
-        else HudOverlays.panel(graphics, element, settings, x, y, width, height, 1);
+        else surface(graphics, x, y, width, height, "");
     }
 
     void preview(GuiGraphicsExtractor graphics, Minecraft client) {
@@ -129,7 +139,7 @@ public final class ThemedContainers {
         for (int row = 0; row < 4; row++) drawSlot(graphics, 8, 8 + row * 18);
         for (int row = 0; row < 2; row++) for (int col = 0; col < 2; col++) drawSlot(graphics, 88 + col * 18, 26 + row * 18);
         drawSlot(graphics, 144, 36);
-        graphics.text(client.font, "Crafting", 86, 10, element.xp() ? XpTheme.INK : settings.text.getArgb(), !element.xp() && settings.shadow.isEnabled());
+        graphics.text(client.font, "Crafting", 86, 10, element.xp() ? XpTheme.INK : Wii.on(element) ? Wii.INK : settings.text.getArgb(), !element.xp() && !Wii.on(element) && settings.shadow.isEnabled());
         int color = settings.accent.getArgb();
         HudPrimitives.line(graphics, 131, 42, 140, 42, 1.5f, color);
         if (client.level != null) {

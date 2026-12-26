@@ -27,11 +27,11 @@ final class HudInstruments {
     boolean progressOnChest(Minecraft client) { return progress.onChestScreen(client); }
     void measureProgress(Minecraft client) { progress.measure(client, false); }
     final HudLayout.Element candle = new HudLayout.Element("Candle", 12, 190, 60, 88, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Transparent");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii", "Transparent");
     final HudLayout.Element bindList = new HudLayout.Element("Keybind List", 12, 290, 210, 45, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii");
     final HudLayout.Element countdown = new HudLayout.Element("Match Countdowns", 12, 110, 164, 82, false,
-            "Skeet", "Skeet", "Vibe", "Lavalamp", "LiquidGlass", "Adjust", "Windows 8");
+            "Skeet", "Skeet", "Vibe", "Lavalamp", "LiquidGlass", "Adjust", "Windows 8", "Wii");
 
     private final DashboardSettings wax = new DashboardSettings(s -> s, candle.name);
     private final DashboardSettings binds = new DashboardSettings(s -> s, bindList.name);
@@ -181,7 +181,7 @@ final class HudInstruments {
             }
             var key = Glass.fit(font, VibeFabric.moduleKeyLabel(module), Math.max(12, right - 50));
             int kw = font.width(key) + 10;
-            Glass.round(g, right - kw, y - 1, kw, 14, bindList.theme().equals("Skeet") ? 1 : Metro.on(bindList) ? 0 : 4, Metro.on(bindList) ? 0x40000000 : 0x403d4b60);
+            Glass.round(g, right - kw, y - 1, kw, 14, bindList.theme().equals("Skeet") ? 1 : Metro.on(bindList) && !Wii.on(bindList) ? 0 : 4, Metro.on(bindList) ? 0x40000000 : 0x403d4b60);
             g.text(font, key, right - kw + 5, y + 2, ink, shadow);
             g.text(font, font.plainSubstrByWidth(module.name(), Math.max(8, right - kw - 20)), 10, y + 2, ink, shadow);
         }

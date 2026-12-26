@@ -34,6 +34,9 @@ final class Glass {
         XP(0xffece9d8, 0xff193b75, 0xff316ac5, 1),
         /** Windows XP for menus, whose labels are light. */
         LUNA(0xff17386d, 0xff102b57, 0xff8fbcff, 3),
+        /** The HUD side of the Wii look, whose editors print light text. */
+        WII(0xf23a4049, 0xff4b525d, Wii.CYAN, 8),
+        WIIMENU(0xffeff0f2, 0xffffffff, 0xff1f9fd2, 8),
         LIQUIDGLASS(0xb11e3747, 0xb4223e50, 0xff8ad9f8, 8),
         MINIMALISTIC(0xde171d26, 0xea27313c, 0xffc7d7e4, 4);
 
@@ -94,11 +97,24 @@ final class Glass {
             }
             return;
         }
+        if (theme == Theme.WIIMENU) {
+            Wii.button(graphics, x, y, width, height, primary, active ? hover : 0, active);
+            int color = active ? Wii.INK : 0xffa9adb3;
+            var face = Wii.BODY;
+            // A low button has no room for a second line.
+            if (detail.isEmpty() || height < 21) face.centered(graphics, face.fit(label, width - inset - 8), x + inset, y, width - inset, height, color);
+            else {
+                face.aligned(graphics, face.fit(label, width - 24 - inset), x + 12 + inset, y + height / 2f - 5.5f, color);
+                Wii.SMALL.aligned(graphics, Wii.SMALL.fit(detail, width - 24 - inset), x + 12 + inset, y + height / 2f + 5.5f, Wii.SOFT);
+            }
+            return;
+        }
         if (theme == Theme.METRO) {
             Metro.button(graphics, x, y, width, height, primary, active ? hover : 0, active);
             int color = active ? TEXT : MUTED;
             var face = LegacyMenuFont.SMALL;
-            if (detail.isEmpty()) face.centered(graphics, face.fit(label, width - inset - 8), x + inset, y, width - inset, height, color);
+            // A low button has no room for a second line.
+            if (detail.isEmpty() || height < 21) face.centered(graphics, face.fit(label, width - inset - 8), x + inset, y, width - inset, height, color);
             else {
                 face.aligned(graphics, face.fit(label, width - 24 - inset), x + 12 + inset, y + height / 2f - 5.5f, color);
                 LegacyMenuFont.COMPACT.aligned(graphics, LegacyMenuFont.COMPACT.fit(detail, width - 24 - inset), x + 12 + inset, y + height / 2f + 5.5f, 0xffc8c8c8);
@@ -163,6 +179,10 @@ final class Glass {
             vibe(graphics, x, y, width, height, theme.radius, theme.control, theme.accent, focused ? 210 : 70);
             return;
         }
+        if (theme == Theme.WIIMENU) {
+            Wii.field(graphics, x, y, width, height, focused);
+            return;
+        }
         if (theme == Theme.METRO) {
             graphics.fill(x, y, x + width, y + height, theme.control);
             Metro.border(graphics, x, y, width, height, focused ? theme.accent : 0x50ffffff);
@@ -199,6 +219,10 @@ final class Glass {
         if (theme == Theme.VIBE) {
             for (int i = 4; i > 0; i--) round(graphics, x - i, y - i + 2, width + 2 * i, height + 2 * i, 10 + i, 0x14000000);
             vibe(graphics, x, y, width, height, 10, theme.canvas, theme.accent, 150);
+            return;
+        }
+        if (theme == Theme.WIIMENU) {
+            Wii.panel(graphics, x, y, width, height);
             return;
         }
         if (theme == Theme.METRO) {

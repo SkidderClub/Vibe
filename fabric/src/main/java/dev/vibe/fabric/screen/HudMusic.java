@@ -124,7 +124,7 @@ final class HudMusic {
             boolean thumbnail = track.artwork != null && !module.radio.isEnabled();
             boolean cover = module.cover.isEnabled() || thumbnail;
             var style = new CoverStyle(track.artwork, width, module.background.getArgb(), module.accent.getArgb(),
-                    cover, !lava && (module.coverBackground.isEnabled() || thumbnail), thumbnail, lava, metro);
+                    cover, !lava && (module.coverBackground.isEnabled() || thumbnail), thumbnail, lava, metro && !Wii.on(element));
             if (!style.equals(cached)) upload(client, style);
             graphics.blit(GuiPipeline.TEXTURED, COVER, 0, 0, 0, 0, width, HEIGHT, width * 2, HEIGHT * 2, width * 2, HEIGHT * 2);
             int x = cover ? HEIGHT + 12 : 14, available = width - x - 14;

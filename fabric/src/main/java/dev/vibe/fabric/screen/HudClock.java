@@ -13,7 +13,7 @@ final class HudClock {
     private final ClockSettings settings = new ClockSettings(setting -> setting);
     final List<Option> options = settings.all.stream().map(Option::legacy).toList();
     final HudLayout.Element element = new HudLayout.Element("Clock", 9, 70, 68, 24, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Transparent");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii", "Transparent");
 
     void updateBounds() {
         var client = Minecraft.getInstance();
@@ -39,6 +39,12 @@ final class HudClock {
             if (element.xp()) {
                 XpTheme.BOLD.centered(graphics, ClockFace.time(settings, now), 0, 0, width, 24, XpTheme.INK);
                 if (settings.date.isEnabled()) XpTheme.TEXT.centered(graphics, ClockFace.date(now), 0, 21, width, 14, XpTheme.INK);
+                return;
+            }
+            if (Wii.on(element)) {
+                Wii.paper(graphics, 0, 0, width, height, 1);
+                Wii.lcd(graphics, ClockFace.time(settings, now), width / 2f, settings.date.isEnabled() ? 12 : height / 2f, 10, Wii.SOFT);
+                if (settings.date.isEnabled()) Wii.TINY.centered(graphics, ClockFace.date(now), 0, 21, width, 12, Wii.SOFT);
                 return;
             }
             if (!transparent) HudPrimitives.surface(graphics, element, 0, 0, width, height);

@@ -160,6 +160,7 @@ final class LegacyMenuFont {
 
     private void draw(GuiGraphicsExtractor graphics, String value, float x, float y, int color, String baselineSample, boolean outline) {
         if (value.isBlank()) return;
+        color = Wii.ink(color);
         int guiScale = scale();
         float projectedScale = (float)Math.hypot(graphics.pose().m00(), graphics.pose().m01());
         int rasterScale = Math.clamp(Math.round(guiScale * Math.max(1f, projectedScale)), 1, 12);

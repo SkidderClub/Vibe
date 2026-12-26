@@ -49,7 +49,7 @@ public final class HudHealth {
         int food = player == null ? 17 : player.getFoodData().getFoodLevel();
         int hearts = Math.min(100, (int)Math.ceil(max / 2)), extra = Math.min(20, (int)Math.ceil(absorption / 2));
         int armorHeight = armor > 0 ? 11 : 0;
-        boolean fortnite = settings.mode.is("Fortnite") || metro();
+        boolean fortnite = settings.mode.is("Fortnite") || metro() || wii();
         int width = fortnite ? settings.width.getInt() : 182;
         int height = fortnite ? settings.height.getInt() * 2 + 17 + armorHeight
                 : ((hearts + extra + 9) / 10) * 10 + (armorHeight > 0 ? 10 : 0);
@@ -75,7 +75,13 @@ public final class HudHealth {
         int empty = grade(settings.empty.getArgb(), graded), shield = grade(settings.shield.getArgb(), graded);
         int textColor = grade(settings.text.getArgb(), graded);
         int base = stats.height - 9;
-        if (metro()) {
+        if (wii()) {
+            int y = stats.armorHeight, bar = settings.height.getInt();
+            float hp = preview ? hpRatio : healthFraction;
+            Wii.bar(g, 0, y, stats.width, bar, preview ? absRatio : absorptionFraction, Wii.CYAN);
+            Wii.bar(g, 0, y + bar + 3, stats.width, bar, hp, hpRatio > .5f ? Wii.GREEN : hpRatio > .25f ? Wii.ORANGE : Wii.RED);
+            if (settings.numbers.isEnabled()) text(g, client, stats.hp, 6, y + bar + 3 + (bar - 7) / 2, textColor);
+        } else if (metro()) {
             int y = stats.armorHeight, bar = settings.height.getInt();
             metroBar(g, y, stats.width, bar, preview ? absRatio : absorptionFraction, Metro.BLUE);
             metroBar(g, y + bar + 3, stats.width, bar, preview ? hpRatio : healthFraction, hpRatio > .5f ? Metro.GREEN : hpRatio > .25f ? Metro.ORANGE : Metro.CRIMSON);
@@ -118,10 +124,13 @@ public final class HudHealth {
         }
     }
 
-    /** The plain look also stands in for the vanilla hearts while the whole HUD uses Windows 8. */
-    private boolean metro() {
-        return settings.mode.is(Metro.NAME) || settings.mode.is("Fancy") && element.generalStyle.on()
-                && VibeFabric.HUD.general.theme.value().equals(Metro.NAME);
+    /** The plain look also stands in for the vanilla hearts while the whole HUD uses the same theme. */
+    private boolean metro() { return look(Metro.NAME); }
+    private boolean wii() { return look(Wii.NAME); }
+
+    private boolean look(String name) {
+        return settings.mode.is(name) || settings.mode.is("Fancy") && element.generalStyle.on()
+                && VibeFabric.HUD.general.theme.value().equals(name);
     }
 
     private static void metroBar(GuiGraphicsExtractor g, int y, int width, int height, float amount, int color) {

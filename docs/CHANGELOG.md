@@ -4,6 +4,7 @@
 
 ### New
 
+- Wii look for the whole client. The main menu is the channel screen with its silver bar, clock and round buttons. As a ClickGUI theme every module is a channel on pages that turn sideways, and enabled ones light up. As a HUD theme the elements become glossy channels, with white message cards, a silver hotbar and rounded bars. "Wii" is also a HUD preset.
 - Windows 8 look for the whole client. As a ClickGUI theme it is a start screen: every module is a coloured tile, wide tiles flip to the description, a tick marks what is on, and settings slide in on the right. As a menu theme it turns the main menu into tiles. As a HUD theme every element, from the radar to the notifications, becomes a flat tile. "Windows 8" is also a HUD preset.
 - LocalGrim extension with a LocalGrim module in Client. It runs the Grim anticheat inside your game, checks everything you send and shows the flags in chat. It works on any server and never changes what the server gets. Switch it on under Extensions in Vibe Launcher 2.4.0.
 - IQ zellen in Meme plays every Minecraft and Vibe sound five times in quick succession, each at half volume.
@@ -11,7 +12,7 @@
 - Windows XP theme for the ClickGUI, the HUD, Target HUD and container screens.
 - Notifications in the Windows XP theme are separate message boxes that rise into view, each with its own title bar, icon and progress bar.
 - Windows XP main menu theme with a desktop, a taskbar and a start menu.
-- Seven built-in HUD presets: Vibe, Minimal, Glass, PvP, Survival, Windows XP and Windows 8.
+- Eight built-in HUD presets: Vibe, Minimal, Glass, PvP, Survival, Windows XP, Windows 8 and Wii.
 - Pocket Pets has Anton, a dog on a leash, and Carl, a baby pig. Several pets can follow you at once, and each one keeps its own spot.
 - Crystal PVP category with Crystal Aura, Auto Totem, Anchor Aura and the new Surround module.
 - Surround Breaker mines the block at an enemy's feet that exposes them most to crystals.

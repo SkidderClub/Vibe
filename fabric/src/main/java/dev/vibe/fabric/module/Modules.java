@@ -15,13 +15,13 @@ public final class Modules {
 
     public final Option menuBackground = Option.choice("Background", "Prestige", "Prestige", "Blue Fog", "Galaxy",
             "Purple Water", "Retrowave", "Liquid Lava", "Bubbles", "Panorama");
-    public final Option menuStyle = Option.choice("Style", "Lavalamp", "Lavalamp", "Minimalistic", "Skeet", "Windows XP", "Windows 8");
+    public final Option menuStyle = Option.choice("Style", "Lavalamp", "Lavalamp", "Minimalistic", "Skeet", "Windows XP", "Windows 8", "Wii");
     public final Option menuColor = Option.choice("Accent", "Automatic", "Automatic", "Ozean", "Lavender", "Mint", "Rose", "Amber", "Graphite");
     public final Option menuColorMode = Option.choice("Color", "Solid", "Solid", "Fade", "Rainbow");
     public final List<Option> menu = List.of(menuBackground, menuStyle, menuColor, menuColorMode);
 
     public final Option theme = Option.choice("Theme", "Skeet", "Skeet", "Futuristic", "NeverLose", "Augustus",
-            "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Lavalamp", "Wurst", "Diablo", "Adjust", "Fan", "Codex", "N an o", "Phantom", "Windows XP", "Windows 8");
+            "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Lavalamp", "Wurst", "Diablo", "Adjust", "Fan", "Codex", "N an o", "Phantom", "Windows XP", "Windows 8", "Wii");
     public final Option phantomPanel = Option.color("Phantom Primary Color", "#020203").when(() -> theme.value().equals("Phantom"));
     public final Option phantomAccent = Option.color("Phantom Secondary Color", "#5522B7").when(phantomPanel::visible);
     public final Option phantomText = Option.color("Phantom Font Color", "#FFFFFF").when(phantomPanel::visible);
@@ -29,7 +29,7 @@ public final class Modules {
     public final Option phantomGlow = Option.decimal("Glow Speed", 1.5, 0, 3, .1).when(phantomPanel::visible);
     public final Option phantomBend = Option.toggle("Bend Effect", true).when(phantomPanel::visible);
     public final Option phantomSearch = Option.toggle("Direct Search", true)
-            .when(() -> phantomPanel.visible() || theme.value().equals("Windows 8"));
+            .when(() -> phantomPanel.visible() || theme.value().equals("Windows 8") || theme.value().equals("Wii"));
     public final Option metroBackground = Option.color("Start Screen Color", "#1D1D1D").when(() -> theme.value().equals("Windows 8"));
     public final Option metroLive = Option.toggle("Live Tiles", true).when(metroBackground::visible);
     public final Option nanoAccent = Option.choice("N an o Accent", "Cyan", "Cyan", "Violet", "Custom")

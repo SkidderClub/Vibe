@@ -35,7 +35,7 @@ final class HudExtras {
     private final HudScoreboard sidebar = new HudScoreboard();
     final Element scoreboard = sidebar.element;
     final Element notifications = new Element("Notifications", -2, -1, 190, 38, true,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Novoline");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii", "Novoline");
     private final NotificationSettings noticeStyle = new NotificationSettings(setting -> {});
     private final List<Option> noticeOptions = noticeStyle.all.stream().map(setting -> {
         var option = Option.legacy(setting);

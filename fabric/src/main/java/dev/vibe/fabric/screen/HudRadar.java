@@ -30,7 +30,7 @@ final class HudRadar {
     private static final GuiPipeline TERRAIN = ShaderManager.program("menu/radar_map", "menu/glass", "menu/radar_map");
 
     final HudLayout.Element element = new HudLayout.Element("Radar", 12, 60, 144, 144, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Transparent");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii", "Transparent");
     private final DashboardSettings settings = new DashboardSettings(setting -> setting, element.name);
     private final List<Option> options = settings.all.stream().map(Option::legacy).toList();
 

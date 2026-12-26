@@ -87,7 +87,8 @@ final class Metro {
         SvgIconTextures.centered(g, "metro", name, cx, cy, size, tint);
     }
 
-    static boolean on(HudLayout.Element element) { return NAME.equals(element.theme()); }
+    /** Whether an element stands on a coloured tile, square or as a Wii channel. */
+    static boolean on(HudLayout.Element element) { return NAME.equals(element.theme()) || Wii.on(element); }
 
     /** A changed accent recolours the whole tile. Dark tiles use it for their details instead. */
     static int color(HudLayout.Element element, int accent) {
@@ -128,7 +129,8 @@ final class Metro {
     }
 
     static void hud(GuiGraphicsExtractor g, HudLayout.Element element, int accent, int x, int y, int w, int h, float opacity) {
-        tile(g, x, y, w, h, color(element, accent), opacity * .94f);
+        if (Wii.on(element)) Wii.hud(g, element, accent, x, y, w, h, opacity);
+        else tile(g, x, y, w, h, color(element, accent), opacity * .94f);
     }
 
     /** Selection frame around a hovered tile. */

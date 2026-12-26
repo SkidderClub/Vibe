@@ -18,7 +18,7 @@ final class HudIsland {
     private enum View { IDLE, TAB, NOTE, TARGET }
     private final OverlaySettings.DynamicIsland settings = new OverlaySettings.DynamicIsland(setting -> setting);
     final HudLayout.Element element = new HudLayout.Element("Dynamic Island", -1, 8, 108, 28, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii");
     private final List<Option> options = settings.all.stream().map(Option::legacy).toList();
     private final HudTween width = new HudTween(), height = new HudTween(), transition = new HudTween(), health = new HudTween();
     private boolean tabDown, tabLocked, wasPreview;

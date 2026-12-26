@@ -31,7 +31,7 @@ final class HudArrayList {
     private static final LegacyMenuFont BOLD = LegacyMenuFont.arrayFace(java.awt.Font.BOLD);
     private static final FontDescription PIXEL = new FontDescription.Resource(Identifier.fromNamespaceAndPath("vibe", "novoline"));
     final HudLayout.Element element = new HudLayout.Element("Array List", -2, 9, 94, 92, true, "Vibe",
-            "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
+            "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii");
     private final Map<Setting<?>, Option> bindings = new LinkedHashMap<>();
     private final BooleanSetting outline = new BooleanSetting("ArrayList Outline", true);
     private final ColorSetting background = new ColorSetting("Array Background", 0xd9141e34);
@@ -179,7 +179,7 @@ final class HudArrayList {
         }
         long now = System.currentTimeMillis();
         boolean metro = Metro.on(element);
-        for (int i = 0; i < rows.size(); i++) rows.get(i).color = metro ? 0xffffffff : color(i, 0, now);
+        for (int i = 0; i < rows.size(); i++) rows.get(i).color = metro ? Wii.on(element) ? Wii.INK : 0xffffffff : color(i, 0, now);
         if (metro && !style.background.is("None")) tiles(graphics);
         if (silhouetteDirty) uploadSilhouette();
         if (!metro && !style.background.is("None")) background(graphics);
@@ -245,8 +245,16 @@ final class HudArrayList {
                 right ? color : top, right ? color : bottom, right ? bottom : color, right ? top : color);
     }
 
-    /** Windows 8 gives each module its own coloured tile. */
+    /** Windows 8 gives each module its own coloured tile, the Wii a white strip with a cyan edge. */
     private void tiles(GuiGraphicsExtractor graphics) {
+        if (Wii.on(element)) {
+            for (int i = 0; i < rows.size(); i++) {
+                Row row = rows.get(i);
+                rect(graphics, row.x, row.y, row.width, rowHeight, ArrayListStyle.alpha((i & 1) == 0 ? 0xfffbfcfd : 0xffeceef1, Math.max(.9f, style.opacity.getFloat())));
+                rect(graphics, right ? row.x : row.x + row.width - 1.5f, row.y, 1.5f, rowHeight, Wii.CYAN);
+            }
+            return;
+        }
         for (Row row : rows) {
             int color = ArrayListStyle.alpha(Metro.color(row.label.name), Math.max(.85f, style.opacity.getFloat()));
             rect(graphics, row.x, row.y, row.width, rowHeight, color);
@@ -328,10 +336,10 @@ final class HudArrayList {
         try {
             boolean fullColor = !suffix || style.suffixAccent.isEnabled();
             for (int pass = 0; pass < 3; pass++) {
-                if (pass == 0 && !style.textGlow.isEnabled() || pass == 1 && !style.shadow.isEnabled()) continue;
+                if (pass == 0 && !style.textGlow.isEnabled() || pass == 1 && !style.shadow.isEnabled() || pass < 2 && Wii.on(element)) continue;
                 for (Glyph text : run.glyphs) {
                     float cursor = text.x;
-                    int color = Metro.on(element) ? fullColor ? 0xffffffff : 0xd0ffffff : fullColor ? text.x == 0 ? rows.get(row).color : color(row, text.phase, now)
+                    int color = Wii.on(element) ? fullColor ? Wii.INK : 0xff1f9fd2 : Metro.on(element) ? fullColor ? 0xffffffff : 0xd0ffffff : fullColor ? text.x == 0 ? rows.get(row).color : color(row, text.phase, now)
                             : ArrayListStyle.alpha(style.suffixColor.getArgb(), ArrayListStyle.fade(style, row, rows.size()));
                     if (pass == 0) {
                         float radius = Math.min(1.25f, style.textGlowRadius.getFloat() * .35f);

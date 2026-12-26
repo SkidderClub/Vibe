@@ -72,7 +72,7 @@ final class TargetThemes {
         return switch (s.mode.getValue()) {
             case "Adjust" -> 24;
             case "Tenacity", XpTheme.NAME -> 42;
-            case "Rise", "Lavalamp", "LiquidGlass", Metro.NAME -> 46;
+            case "Rise", "Lavalamp", "LiquidGlass", Metro.NAME, Wii.NAME -> 46;
             case "Zeroday" -> 76;
             case "Diablo" -> 45;
             case "ThunderHack" -> (int)Math.ceil(50 * scale);
@@ -95,6 +95,7 @@ final class TargetThemes {
             case "Novoline" -> novoline(g, f, d, w, color, effects);
             case "Tenacity", "Rise", "LiquidGlass", "Lavalamp" -> compact(g, f, s, d, w);
             case Metro.NAME -> metro(g, s, d, w, effects);
+            case Wii.NAME -> wii(g, s, d, w);
             case XpTheme.NAME -> desktop(g, s, d, w);
             case "Zeroday" -> zeroday(g, f, d, w, s);
             case "LiquidBounce" -> liquidBounce(g, d, w, s);
@@ -164,6 +165,25 @@ final class TargetThemes {
         if (d.absorption > 0) g.fill(2, 20, 2 + Math.round((w - 4) * Math.min(1, d.absorption / d.max)), 22,
                 new java.awt.Color(c, true).brighter().brighter().getRGB());
         equipment(g, d, 20, 10, true, .5f, 8, 1);
+    }
+
+    private static void wii(GuiGraphicsExtractor g, TargetHudSettings s, Data d, int w) {
+        int h = height(s), left = h + 4, right = w - 9;
+        Wii.paper(g, 0, 0, w, h, .97f);
+        Glass.roundOutline(g, 0, 0, w, h, Wii.radius(w, h), 1.5f, Wii.CYAN);
+        face(g, d, 7, 7, h - 14, 1, s.damageTint.isEnabled());
+        Glass.roundOutline(g, 6, 6, h - 12, h - 12, 2, 1, Wii.RIM);
+        String ping = s.ping.isEnabled() ? d.latency() : "";
+        float pingWidth = ping.isEmpty() ? 0 : Wii.TINY.width(ping) + 6;
+        Wii.BODY.aligned(g, Wii.BODY.fit(d.name, Math.max(1, right - left - Math.round(pingWidth))), left, 11, Wii.INK);
+        if (!ping.isEmpty()) Wii.TINY.aligned(g, ping, right - pingWidth + 6, 11, Wii.SOFT);
+        int picked = s.health.getArgb() | 0xff000000;
+        Wii.bar(g, left, 20, right - left, 7, d.ratio, picked != 0xffec78dd ? picked : d.ratio > .5f ? Wii.GREEN : d.ratio > .25f ? Wii.ORANGE : Wii.RED);
+        int extra = Math.min(right - left, Math.round((right - left) * d.absorption / d.max));
+        if (extra > 0) Glass.round(g, left, 28, extra, 2, 1, 0xffe8b52e);
+        Wii.SMALL.aligned(g, d.health(false) + " hp", left, 37, Wii.INK);
+        String verdict = d.verdict();
+        Wii.TINY.aligned(g, verdict, right - Wii.TINY.width(verdict), 37, verdict.equals("Losing") ? Wii.RED : verdict.equals("Winning") ? Wii.GREEN : Wii.SOFT);
     }
 
     /** The face fills the left end of the tile. The tile turns red once the opponent is ahead. */

@@ -4,6 +4,7 @@ package dev.vibe.ui.menu;
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
             new Entry("26.12.2026", new String[] {
+                    "+ Wii look for the main menu, the ClickGUI and the HUD",
                     "+ Windows 8 look for the main menu, the ClickGUI and the HUD",
                     "+ Windows XP theme for the ClickGUI, HUD, Target HUD and containers, with its own HUD preset",
                     "+ Windows XP main menu with a desktop and start menu, found in Themes",

@@ -60,6 +60,7 @@ public final class VibeHome extends TitleScreen {
             case "Changelog" -> toggleDrawer(!drawerOpen);
             case "Language" -> minecraft.gui.setScreen(new VibeLanguages(this));
             case "Click GUI" -> minecraft.gui.setScreen(new ClickGui(this));
+            case "Tools" -> minecraft.gui.setScreen(new ToolScreen.Index(this));
             case "HUD Editor" -> minecraft.gui.setScreen(HudEditor.create(this));
             case "Quit" -> minecraft.stop();
             default -> throw new IllegalArgumentException(name);
@@ -96,6 +97,11 @@ public final class VibeHome extends TitleScreen {
 
     @Override protected void init() {
         xp = MenuBackdrops.theme() == Glass.Theme.LUNA;
+        if (MenuBackdrops.theme() == Glass.Theme.WIIMENU) {
+            channels();
+            finishInit();
+            return;
+        }
         if (MenuBackdrops.theme() == Glass.Theme.METRO) {
             startScreen();
             finishInit();
@@ -230,6 +236,76 @@ public final class VibeHome extends TitleScreen {
         drawerClose = add("Close", drawerX + drawerWidth - 60, y + 12, 46, 24, false, () -> toggleDrawer(false));
     }
 
+    /** The Wii layout: twelve channels, and below them the silver bar with the clock and two round buttons. */
+    private void channels() {
+        int bar = Wii.barHeight(height), gap = Math.clamp(height / 70, 3, 8), top = Math.clamp(height / 14, 8, 40);
+        int ch = (height - bar - top - 2 * gap - gap / 2) / 3, cw = Math.min(Math.round(ch * 1.86f), (width - 32 - 3 * gap) / 4);
+        startX = (width - 4 * cw - 3 * gap) / 2;
+        String[][] entries = {
+                {"Singleplayer", "", "0"}, {"Multiplayer", "globe", "" + Wii.BLUE}, {"Alt Manager", "people", "" + Wii.ORANGE}, {"Click GUI", "", "0"},
+                {"HUD Editor", "hud", "" + Wii.TEAL}, {"Themes", "brush", "" + Wii.PINK}, {"Mods", "puzzle", "" + Wii.GREEN}, {"Discord", "chat", "" + Wii.VIOLET},
+                {"Tools", "wrench", "0"}, {"Language", "globe", "" + Wii.SKY}, {"Licenses", "page", "0"}, {"Quit", "power", "" + Wii.RED}};
+        for (int i = 0; i < entries.length; i++) {
+            String name = entries[i][0];
+            var channel = addRenderableWidget(new Wii.Channel(startX + i % 4 * (cw + gap), top + i / 4 * (ch + gap), cw, ch, name,
+                    entries[i][1], Integer.parseInt(entries[i][2]), () -> act(name)) {
+                @Override void content(GuiGraphicsExtractor g, int x, int y) {
+                    float cx = x + width / 2f, cy = y + height * .4f;
+                    switch (name) {
+                        case "Singleplayer" -> disc(g, cx, cy, height * .3f);
+                        case "Alt Manager" -> { faces(g, x, y, width, height); return; }
+                        case "Click GUI" -> HudGhosts.logo(g, Math.round(cx - height * .28f), Math.round(cy - height * .3f), Math.round(height * .56f));
+                        case "Language" -> LanguageFlagTextures.draw(g, LanguageManager.selectedLanguage(), Math.round(cx) - 12, Math.round(cy) - 8);
+                        default -> { super.content(g, x, y); return; }
+                    }
+                    name(g, x, y, color == 0 ? Wii.SKY : 0xffffffff);
+                }
+            });
+            if (name.equals("Multiplayer")) channel.active = minecraft.allowsMultiplayer();
+        }
+        int size = Math.round(bar * .66f), orbY = height - bar + (bar - size) / 2 + 1, side = Math.max(10, width / 22);
+        addRenderableWidget(new Wii.Orb(side, orbY, size, "Options", "", "Vibe", () -> act("Options")));
+        addRenderableWidget(new Wii.Orb(width - side - size, orbY, size, "Changelog", "mail", VibeChangelog.entries().length + "", () -> act("Changelog")));
+        y = 8;
+        h = height - 16;
+        drawerOverlay = true;
+        drawerWidth = Math.clamp(width * 2 / 5, 190, 320);
+        drawerX = width - drawerWidth - 8;
+        drawerClose = add("Close", drawerX + drawerWidth - 62, y + 12, 48, 24, false, () -> toggleDrawer(false));
+    }
+
+    /** The turning disc of the disc channel. */
+    private static void disc(GuiGraphicsExtractor g, float x, float y, float radius) {
+        float turn = (float)Math.cos(System.nanoTime() % 6_000_000_000L / 6e9 * 2 * Math.PI);
+        turn = Math.max(.16f, Math.abs(turn));
+        g.pose().pushMatrix().translate(x, y).scale(turn, 1);
+        LegacyMenuPaint.espBox(g, -radius, -radius, 2 * radius, 2 * radius, radius, 0, 0, ClickThemeDesign.mix(0xffaeb3bb, 0xffd4d8de, turn));
+        LegacyMenuPaint.espBox(g, -radius * .93f, -radius * .93f, 1.86f * radius, 1.86f * radius, radius * .93f, radius * .1f, 0, 0x90ffffff);
+        LegacyMenuPaint.espBox(g, -radius * .36f, -radius * .36f, .72f * radius, .72f * radius, radius * .36f, 0, 0, 0xffeef0f3);
+        LegacyMenuPaint.espBox(g, -radius * .15f, -radius * .15f, .3f * radius, .3f * radius, radius * .15f, 0, 0, 0xffb4b9c1);
+        g.pose().popMatrix();
+    }
+
+    /** A crowd of default faces with the player's own in the middle, like the Mii channel. */
+    private void faces(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        int size = Math.max(8, Math.round(h * .3f)), own = Math.round(size * 1.3f), step = size + 2;
+        g.enableScissor(x + 2, y + 2, x + w - 2, y + h - 2);
+        try {
+            int columns = Math.ceilDiv(w, step) + 1;
+            for (int row = 0; row < 3; row++) for (int i = 0; i < columns; i++) {
+                var skin = net.minecraft.client.resources.DefaultPlayerSkin.get(new java.util.UUID(0, row * 7L + i * 5L + 1));
+                PlayerFaceExtractor.extractRenderState(g, skin, x + i * step - (row % 2 == 0 ? step / 2 : 0) + 3, y + 4 + row * (size + 1), size);
+            }
+        } finally { g.disableScissor(); }
+        int cx = x + (w - own) / 2, cy = y + Math.round(h * .16f);
+        g.fill(cx - 2, cy - 2, cx + own + 2, cy + own + 2, 0xffffffff);
+        PlayerFaceExtractor.extractRenderState(g, ResolvableProfile.createResolved(minecraft.getGameProfile()), cx, cy, own);
+        String name = Wii.BODY.fit(minecraft.getUser().getName(), w - 20);
+        int label = (int)Math.ceil(Wii.BODY.width(name)) + 14, top = y + h - 18;
+        Glass.round(g, x + (w - label) / 2, top, label, 13, 6, 0xf0ffffff);
+        Wii.BODY.centered(g, name, x + (w - label) / 2f, top, label, 13, Wii.INK);
+    }
+
     private Metro.Tile tile(int x, int y, int w, int h, String label, String detail, String icon, int color, Runnable action) {
         return addRenderableWidget(new Metro.Tile(x, y, w, h, label, detail, icon, color, action));
     }
@@ -250,6 +326,19 @@ public final class VibeHome extends TitleScreen {
             return;
         }
         Glass.Theme theme = MenuBackdrops.theme();
+        if (theme == Glass.Theme.WIIMENU) {
+            int bar = Wii.barHeight(height);
+            Wii.bar(graphics, "home_bar", width, height, bar);
+            Wii.clock(graphics, width / 2f, height - bar * .79f, bar * .27f, 0xff9a9ca1);
+            (bar > 90 ? Wii.TITLE : Wii.LARGE).centered(graphics, Wii.date(), 0, height - bar * .5f, width, bar * .34f, 0xff85878d);
+            for (var widget : children())
+                if (widget != drawerClose && widget instanceof Renderable renderable) renderable.extractRenderState(graphics);
+            for (var widget : children())
+                if (widget instanceof Wii.Orb orb && orb.isHovered())
+                    Wii.bubble(graphics, orb.getMessage().getString(), orb.getX() + orb.getWidth() / 2f, orb.getY() - 21, width);
+            drawDrawer(graphics);
+            return;
+        }
         if (theme == Glass.Theme.METRO) {
             Metro.HUGE.aligned(graphics, "Start", startX, headY + headSize / 2f, Metro.TEXT);
             String[] groups = {"Play", "Vibe", "More"};

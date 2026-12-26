@@ -57,12 +57,13 @@ public final class MenuBackdrops {
 
     private static Glass.Theme menu(String style) {
         var theme = Glass.Theme.from(style);
-        return theme == Glass.Theme.XP ? Glass.Theme.LUNA : theme;
+        return theme == Glass.Theme.XP ? Glass.Theme.LUNA : theme == Glass.Theme.WII ? Glass.Theme.WIIMENU : theme;
     }
 
     /** In a world, a menu left on lava takes the general HUD theme, so one switch turns the look off in game. */
     static Glass.Theme screenTheme() {
         var theme = theme();
+        if (theme == Glass.Theme.WIIMENU && Wii.dark(Minecraft.getInstance().gui.screen())) return Glass.Theme.WII;
         return theme == Glass.Theme.LAVALAMP && Minecraft.getInstance().level != null
                 ? menu(VibeFabric.HUD.general.theme.value()) : theme;
     }
@@ -159,6 +160,10 @@ public final class MenuBackdrops {
     }
 
     private static boolean fallback(GuiGraphicsExtractor graphics) {
+        if (theme() == Glass.Theme.WIIMENU) {
+            Wii.background(graphics, graphics.guiWidth(), graphics.guiHeight(), 1);
+            return false;
+        }
         if (theme() == Glass.Theme.METRO) {
             Metro.background(graphics, graphics.guiWidth(), graphics.guiHeight(), Metro.DARK);
             return false;

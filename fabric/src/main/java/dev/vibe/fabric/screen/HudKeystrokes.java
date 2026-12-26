@@ -12,7 +12,7 @@ final class HudKeystrokes {
     private final OverlaySettings.Keystrokes settings = new OverlaySettings.Keystrokes(setting -> setting);
     final List<Option> options = settings.all.stream().map(Option::legacy).toList();
     final HudLayout.Element element = new HudLayout.Element("Keystrokes", 9, 200, 78, 105, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii");
     private final float[] pressed = new float[7];
     private long previousFrame;
 
@@ -67,7 +67,7 @@ final class HudKeystrokes {
         }
         HudOverlays.panel(graphics, element, settings, x, y, w, h, 1);
         if (amount > .001f)
-            Glass.round(graphics, x + 1, y + 1, w - 2, h - 2, Metro.on(element) ? 0 : Math.min(settings.radius.getInt(), h / 2) - 1,
+            Glass.round(graphics, x + 1, y + 1, w - 2, h - 2, Wii.on(element) ? Wii.radius(w, h) : Metro.on(element) ? 0 : Math.min(settings.radius.getInt(), h / 2) - 1,
                     HudPrimitives.alpha(Metro.on(element) ? 0x66ffffff : settings.pressed.getArgb(), amount));
         int textWidth = client.font.width(label);
         float size = Math.min(settings.textScale.getFloat(), (w - 6f) / Math.max(1, textWidth));

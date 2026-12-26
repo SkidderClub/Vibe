@@ -136,6 +136,10 @@ final class HudNotifications {
             drawNovoline(g, font, s, entry, x, y, w, opacity, now);
             return;
         }
+        if (theme == Glass.Theme.WII) {
+            drawWii(g, s, entry, x, y, w, h, opacity, now);
+            return;
+        }
         if (theme == Glass.Theme.METRO) {
             drawMetro(g, s, entry, x, y, w, h, opacity, now);
             return;
@@ -225,6 +229,40 @@ final class HudNotifications {
                     tint(ClickThemeDesign.mix(s.text.getArgb(), accent, .22f), opacity), "H");
         }
         if (s.progress.isEnabled()) drawProgress(g, entry, x, y, w, h, square ? 4 : 11, accent, opacity, now);
+    }
+
+    /** A white message card. Its picture is the channel of the module, unlit once the module is off. */
+    private static void drawWii(GuiGraphicsExtractor g, NotificationSettings s, ModuleNotifications.Entry entry,
+                                int x, int y, int w, int h, float opacity, long now) {
+        var award = entry.award instanceof AwardBadge earned ? earned : null;
+        float surface = opacity * s.opacity.getFloat(), center = y + h / 2f;
+        if (s.shadow.isEnabled()) Glass.round(g, x + 1, y + 2, w, h, Wii.radius(w, h), tint(0x38202830, surface));
+        if (award != null) {
+            Wii.channel(g, x, y, w, h, Wii.VIOLET, surface);
+            drawAward(g, s, entry, award, x, y, w, h, Wii.radius(w, h), center, opacity, now, false);
+            return;
+        }
+        Wii.paper(g, x, y, w, h, surface);
+        Glass.roundOutline(g, x, y, w, h, Wii.radius(w, h), 1.5f, tint(Wii.CYAN, opacity));
+        int left = x + 12, pad = 5;
+        if (s.icons.isEnabled()) {
+            int iw = Math.round((h - 2 * pad) * 1.35f), ih = h - 2 * pad;
+            boolean lit = entry.message || entry.enabled;
+            if (lit) Wii.channel(g, x + pad + 1, y + pad, iw, ih, Wii.color(entry.message ? Metro.NAVY : Metro.color(entry.name)), opacity);
+            else Wii.paper(g, x + pad + 1, y + pad, iw, ih, opacity);
+            Metro.icon(g, entry.message ? "bell" : Metro.icon(entry.name, ""), x + pad + 1 + iw / 2f, center, Math.round(ih * .7f), tint(lit ? 0xffffffff : 0xffa9adb3, opacity));
+            left = x + pad + iw + 9;
+        }
+        String detail = entry.message ? entry.detail
+                : s.status.isEnabled() ? dev.vibe.language.LanguageManager.translate(entry.enabled ? "Enabled" : "Disabled") : "";
+        int room = Math.max(0, x + w - 9 - left);
+        Wii.BODY.aligned(g, Wii.BODY.fit(entry.name, room), left, center - (detail.isEmpty() ? 0 : 6), tint(Wii.INK, opacity));
+        if (!detail.isEmpty())
+            Wii.TINY.aligned(g, Wii.TINY.fit(detail, room), left, center + 5, tint(entry.enabled && !entry.message ? 0xff1f9fd2 : Wii.SOFT, opacity));
+        if (s.progress.isEnabled()) {
+            Glass.round(g, left, y + h - 6, room, 2, 1, tint(0xffd3d6da, opacity));
+            Glass.round(g, left, y + h - 6, Math.round(room * entry.remaining(now)), 2, 1, tint(Wii.CYAN, opacity));
+        }
     }
 
     /** Toast: one coloured tile per module with its icon, grey once the module is off. */

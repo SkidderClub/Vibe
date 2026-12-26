@@ -16,7 +16,7 @@ final class HudBlockCounter {
     private final OverlaySettings.BlockCounter settings = new OverlaySettings.BlockCounter(setting -> setting);
     final List<Option> options = settings.all.stream().map(Option::legacy).toList();
     final HudLayout.Element element = new HudLayout.Element("Block Counter", 9, 145, 78, 28, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii");
     private final HudTween amount = new HudTween(), bar = new HudTween(), visibility = new HudTween();
     private ClientLevel level;
     private int baseline;
@@ -95,7 +95,9 @@ final class HudBlockCounter {
         int textColor = warn ? data.count <= red ? settings.red.getArgb() : settings.yellow.getArgb() : settings.text.getArgb();
         if (metro && warn) {
             // The whole tile warns, its lettering stays white.
-            Metro.tile(graphics, 0, 0, w, h, data.count <= red ? Metro.CRIMSON : Metro.ORANGE, data.opacity);
+            int tile = data.count <= red ? Metro.CRIMSON : Metro.ORANGE;
+            if (Wii.on(element)) Wii.channel(graphics, 0, 0, w, h, Wii.color(tile), data.opacity);
+            else Metro.tile(graphics, 0, 0, w, h, tile, data.opacity);
             textColor = settings.text.getArgb();
         }
         int reserve = settings.bar.isEnabled() && !data.circle ? 4 : 0;

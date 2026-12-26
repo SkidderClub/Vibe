@@ -16,7 +16,7 @@ public final class TargetHudSettings {
     public final BooleanSetting barGlow;public final NumberSetting barGlowStrength;
 
     public TargetHudSettings(Function<Setting<?>,Setting<?>> register) {
-        mode=add(register,new ModeSetting("Target HUD Mode","Novoline","Diablo","Adjust","Novoline","Tenacity","Zeroday","Rise","LiquidGlass","Lavalamp","ThunderHack","NurikZapen","NurikZapen Mini","CelkaPasta","LiquidBounce","Windows XP","Windows 8"));
+        mode=add(register,new ModeSetting("Target HUD Mode","Novoline","Diablo","Adjust","Novoline","Tenacity","Zeroday","Rise","LiquidGlass","Lavalamp","ThunderHack","NurikZapen","NurikZapen Mini","CelkaPasta","LiquidBounce","Windows XP","Windows 8","Wii"));
         originalColours=add(register,new BooleanSetting("Target HUD Original Theme Colours",true,()->supportsUpstream(mode.getValue())||mode.is("Adjust")));
         thunderImage=add(register,new BooleanSetting("Target HUD ThunderHack Image",true,()->mode.is("ThunderHack")));
         upstreamHealth=add(register,new ModeSetting("Target HUD Health Display","HP",()->supportsUpstream(mode.getValue())&&!mode.is("LiquidBounce"),"HP","Percent"));
@@ -28,13 +28,13 @@ public final class TargetHudSettings {
         width=add(register,new NumberSetting("Target HUD Width",154,130,260,2));
         health=add(register,new ColorSetting("Target HUD Health Color",0xFFEC78DD));
         barGlow=add(register,new BooleanSetting("Target HUD Bar Glow",true,()->mode.is("LiquidGlass")||mode.is("Lavalamp")));barGlowStrength=add(register,new NumberSetting("Target HUD Bar Glow Strength",.8,0,2,.05,()->barGlow.isEnabled()&&(mode.is("LiquidGlass")||mode.is("Lavalamp"))));
-        gradient=add(register,new BooleanSetting("Target HUD Gradient",true,()->!mode.is("Novoline")&&!mode.is("Zeroday")&&!mode.is("Windows 8")));
-        healthEnd=add(register,new ColorSetting("Target HUD Gradient End",0xFF678FFF,()->gradient.isEnabled()&&!mode.is("Novoline")&&!mode.is("Zeroday")&&!mode.is("Windows 8")));
-        background=add(register,new ColorSetting("Target HUD Background",0xB51A1C23,()->!mode.is("LiquidGlass")&&!mode.is("Lavalamp")&&!mode.is("Windows 8")));
+        gradient=add(register,new BooleanSetting("Target HUD Gradient",true,()->!mode.is("Novoline")&&!mode.is("Zeroday")&&!mode.is("Windows 8")&&!mode.is("Wii")));
+        healthEnd=add(register,new ColorSetting("Target HUD Gradient End",0xFF678FFF,()->gradient.isEnabled()&&!mode.is("Novoline")&&!mode.is("Zeroday")&&!mode.is("Windows 8")&&!mode.is("Wii")));
+        background=add(register,new ColorSetting("Target HUD Background",0xB51A1C23,()->!mode.is("LiquidGlass")&&!mode.is("Lavalamp")&&!mode.is("Windows 8")&&!mode.is("Wii")));
         text=add(register,new ColorSetting("Target HUD Text",0xFFF4F5FA));
-        radius=add(register,new NumberSetting("Target HUD Corners",10,0,22,1,()->!mode.is("Novoline")&&!mode.is("Zeroday")&&!mode.is("Windows 8")));
+        radius=add(register,new NumberSetting("Target HUD Corners",10,0,22,1,()->!mode.is("Novoline")&&!mode.is("Zeroday")&&!mode.is("Windows 8")&&!mode.is("Wii")));
         absorption=add(register,new BooleanSetting("Target HUD Absorption",true));
-        ping=add(register,new BooleanSetting("Target HUD Ping",true,()->mode.is("Zeroday")||mode.is("LiquidGlass")||mode.is("Lavalamp")||mode.is("Windows XP")||mode.is("Windows 8")));
+        ping=add(register,new BooleanSetting("Target HUD Ping",true,()->mode.is("Zeroday")||mode.is("LiquidGlass")||mode.is("Lavalamp")||mode.is("Windows XP")||mode.is("Windows 8")||mode.is("Wii")));
         smoothing=add(register,new BooleanSetting("Target HUD Smooth Health",true));
         diabloColor=add(register,new ColorSetting("Target HUD Diablo Accent",0xFF9000C4,()->mode.is("Diablo")));
         damageTint=add(register,new BooleanSetting("Target HUD Damage Tint",true));

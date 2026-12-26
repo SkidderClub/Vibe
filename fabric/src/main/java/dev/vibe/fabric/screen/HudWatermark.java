@@ -23,7 +23,7 @@ final class HudWatermark {
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
     private static final LegacyMenuFont NOVOLINE = LegacyMenuFont.asset("novoline/SF.ttf", 10);
     final HudLayout.Element element = new HudLayout.Element("Watermark", 9, 9, 115, 26, true, "Vibe",
-            "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Novoline");
+            "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii", "Novoline");
     private final Option outline = Option.toggle("Watermark Outline", true);
     private final Option details = Option.multi("Watermark Details",
             List.of("Version", "FPS", "TPS", "Speed", "Coordinates", "Date", "Time", "Username"), List.of("Version", "FPS"));
@@ -127,7 +127,7 @@ final class HudWatermark {
         }
         var theme = Glass.Theme.from(element.theme());
         HudPrimitives.surface(graphics, element, 0, 0, element.baseWidth(), element.baseHeight());
-        if (outline.on() && !element.xp() && theme != Glass.Theme.SKEET && theme != Glass.Theme.METRO && theme != Glass.Theme.VIBE)
+        if (outline.on() && !element.xp() && theme != Glass.Theme.SKEET && !Metro.on(element) && theme != Glass.Theme.VIBE)
             Glass.roundOutline(graphics, 0, 0, element.baseWidth(), element.baseHeight(), theme.radius, 1,
                     ClickThemeDesign.alpha(Glass.activeAccent(theme), 118));
         int lines = pieces.isEmpty() ? 1 : pieces.getLast().y / 12 + 1;

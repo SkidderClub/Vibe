@@ -44,6 +44,7 @@
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M 3 21 L 20 4 M 13 4 L 20 4 L 20 11"/></symbol>
   <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M 15 15 L 21 21"/></symbol>
   <symbol id="wrench" viewBox="0 0 24 24"><path d="M 4 20 L 14 10 M 14 10 C 12 3 17 2 19 3 L 16 6 L 18 8 L 21 5 C 22 9 19 12 14 10"/></symbol>
+  <symbol id="mail" viewBox="0 0 24 24"><path d="M2.5 6 L12 13.6 L21.5 6 L21.5 18.5 L2.5 18.5 Z" fill="currentColor" stroke="none"/><path d="M3.4 5 L20.6 5 L12 11.7 Z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="bell" viewBox="0 0 24 24"><path d="M 4 17 L 6 14 L 6 10 C 6 2 18 2 18 10 L 18 14 L 20 17 Z M 10 20 L 14 20"/></symbol>
   <symbol id="back" viewBox="0 0 24 24"><path d="M 20 12 L 5 12 M 11 5 L 4 12 L 11 19"/></symbol>
   <symbol id="check" viewBox="0 0 24 24"><path d="M 4 12 L 10 18 L 20 6"/></symbol>

@@ -10,6 +10,8 @@ Left-click a module to toggle it, right-click to expand its settings, and middle
 
 **Windows 8** fills the screen with one row of tile groups, one group per category. The mouse wheel, dragging an empty spot or the bar at the bottom moves it sideways. Left-click a tile to toggle the module, right-click for its settings and middle-click to bind a key. The settings slide in on the right; the arrow, Escape or a click on an empty spot closes them. Typing starts the search. "Start Screen Color" changes the background, and "Live Tiles" stops the wide tiles from flipping. The same look is a style under Main Menu → Themes and a theme in the HUD Editor. A changed HUD accent recolours the tiles, and their text stays white.
 
+**Wii** shows the modules as channels, one or more pages per category. The mouse wheel, the blue arrows, Page Up and Page Down or dragging an empty spot turn the page, and the names at the top jump to a category. The mouse buttons, the settings on the right and typing to search work as in Windows 8. The round buttons in the silver bar open the HUD Editor, the tools and the theme list. The same look is a style under Main Menu → Themes and a theme in the HUD Editor.
+
 Long module names, setting labels, and values scroll inside their own clipped text areas, with a pause at either end. Panel footers reserve space for rounded corners, including while content scrolls and when headers are collapsed.
 
 Every theme uses Vibe's categories in their normal order: Combat, Visual, Movement, World, Meme, Client and Scripts. On smaller screens a category strip appears at the bottom to reach panels outside the viewport. Shift+wheel also pans horizontally. Panels keep their positions when the GUI is reopened during the client session.

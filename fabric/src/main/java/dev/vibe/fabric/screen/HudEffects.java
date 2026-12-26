@@ -25,7 +25,7 @@ final class HudEffects {
     private final OverlaySettings.Effects settings = new OverlaySettings.Effects(setting -> setting);
     final List<Option> options = settings.all.stream().map(Option::legacy).toList();
     final HudLayout.Element element = new HudLayout.Element("Effects", -2, 60, 154, 98, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii");
     private final Map<Holder<MobEffect>, Integer> durations = new HashMap<>();
     private Player player;
 

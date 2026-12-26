@@ -102,6 +102,7 @@ final class MenuThemeScreen extends Screen {
                 all.add(MenuTheme.builtin("Minimalistic"));
                 all.add(MenuTheme.builtin("Skeet"));
                 all.add(MenuTheme.builtin(Metro.NAME));
+                all.add(MenuTheme.builtin(Wii.NAME));
                 all.add(MenuTheme.builtin(XpTheme.NAME));
             }
             for (String file : shaders) all.add(FabricMenuThemes.automatic(file));
@@ -346,6 +347,7 @@ final class MenuThemeScreen extends Screen {
             if (ph <= 2) return;
             TextureTarget texture = thumbnails.get(theme.shader);
             if (theme.menuStyle.equals(XpTheme.NAME)) XpDesktop.thumbnail(graphics, px, py, pw, ph);
+            else if (theme.menuStyle.equals(Wii.NAME)) Wii.thumbnail(graphics, px, py, pw, ph);
             else if (theme.menuStyle.equals(Metro.NAME)) {
                 graphics.fill(px, py, px + pw, py + ph, Metro.DARK);
                 int size = Math.max(2, (ph - 14) / 2), columns = Math.max(1, (pw - 8) / (size + 2));

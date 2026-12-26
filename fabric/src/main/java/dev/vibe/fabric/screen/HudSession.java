@@ -39,7 +39,7 @@ final class HudSession {
     }
 
     final HudLayout.Element killFeed = new HudLayout.Element("Kill Feed", -2, 9, 174, 76, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "CounterStrike", "Fortnite");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii", "CounterStrike", "Fortnite");
     final HudLayout.Element timeline = new HudLayout.Element("Session Timeline", 8, 132, 155, 70, false);
     final HudLayout.Element session = new HudLayout.Element("Session Info", 9, 96, 154, 56, false);
     final HudLayout.Element stalker = new HudLayout.Element("Stalker", 9, 192, 212, 50, false);

@@ -87,7 +87,7 @@ public final class CalcPanel extends AbstractWidget {
         var box = new EditBox(font, 0, 0, 80, 14, Component.literal(hint));
         box.setMaxLength(limit);
         box.setBordered(false);
-        box.setHint(Component.literal(hint));
+        box.setHint(wii() ? Component.literal(hint).withStyle(style -> style.withColor(0x85878d).withShadowColor(0)) : Component.literal(hint));
         box.setResponder(text -> revision++);
         return box;
     }
@@ -123,7 +123,7 @@ public final class CalcPanel extends AbstractWidget {
         if (!xp()) {
             float titleScale = Math.min(1, (w - 30f) / font.width(TITLE));
             g.pose().pushMatrix().translate(x + 7, y + 10 - 7 * titleScale / 2).scale(titleScale);
-            g.text(font, TITLE, 0, 0, Glass.TEXT, true);
+            g.text(font, TITLE, 0, 0, wii() ? Wii.INK : Glass.TEXT, !wii());
             g.pose().popMatrix();
         }
         int head = xp() ? 4 : 20;
@@ -446,7 +446,7 @@ public final class CalcPanel extends AbstractWidget {
         g.disableScissor();
         String hint = graphError.isEmpty() ? "Drag to pan, scroll to zoom" : graphError;
         g.text(font, font.plainSubstrByWidth(hint, w - 4), x + 2, bottom - 28,
-                graphError.isEmpty() ? xp() ? XpTheme.INK : Glass.MUTED : xp() ? 0xffb01010 : 0xffff969f, false);
+                graphError.isEmpty() ? xp() ? XpTheme.INK : wii() ? Wii.SOFT : Glass.MUTED : xp() || wii() ? 0xffb01010 : 0xffff969f, false);
         String[] labels = {"+", "−", "Reset", angle.label, "Plot"};
         Runnable[] actions = {() -> viewport.zoom(.7, w / 2., h / 2., w, h), () -> viewport.zoom(1 / .7, w / 2., h / 2., w, h),
                 viewport::reset, () -> angle = angle == CalcArithmetic.Angle.RAD ? CalcArithmetic.Angle.DEG : CalcArithmetic.Angle.RAD,
@@ -485,13 +485,14 @@ public final class CalcPanel extends AbstractWidget {
 
     private void drawField(GuiGraphicsExtractor g, EditBox box, int x, int y, int w) {
         boolean xp = xp();
-        box.setTextColor(xp ? XpTheme.INK : 0xffe0e0e0);
-        box.setTextShadow(!xp);
+        box.setTextColor(xp ? XpTheme.INK : wii() ? Wii.INK : 0xffe0e0e0);
+        box.setTextShadow(!xp && !wii());
         if (xp) {
             g.fill(x, y, x + w, y + FIELD_HEIGHT, -1);
             XpTheme.bevel(g, x, y, w, FIELD_HEIGHT, true);
             if (box.isFocused()) g.outline(x, y, w, FIELD_HEIGHT, XpTheme.BLUE);
-        } else Glass.field(g, MenuBackdrops.screenTheme(), x, y, w, FIELD_HEIGHT, box.isFocused());
+        } else if (wii()) Wii.field(g, x, y, w, FIELD_HEIGHT, box.isFocused());
+        else Glass.field(g, MenuBackdrops.screenTheme(), x, y, w, FIELD_HEIGHT, box.isFocused());
         fields.add(new Field(box, x, y, w));
         int padding = 6, usable = w - padding * 2;
         String text = box.getValue().isEmpty() ? box.getMessage().getString() : box.getValue();
@@ -507,11 +508,12 @@ public final class CalcPanel extends AbstractWidget {
         else box.extractRenderState(g);
     }
 
+    private static boolean wii() { return Wii.on(dev.vibe.fabric.VibeFabric.HUD.containers.element); }
     private static boolean xp() { return dev.vibe.fabric.VibeFabric.HUD.containers.element.xp(); }
 
     private void line(GuiGraphicsExtractor g, String text, int x, int centerY, int w) {
         var face = xp() ? XpTheme.TEXT : LegacyMenuFont.MENU;
-        face.aligned(g, face.fit(text, w), x, centerY, xp() ? XpTheme.INK : Glass.TEXT);
+        face.aligned(g, face.fit(text, w), x, centerY, xp() ? XpTheme.INK : wii() ? Wii.INK : Glass.TEXT);
     }
 
     private void multiline(GuiGraphicsExtractor g, int x, int y, int w, List<String> lines) {
@@ -525,6 +527,12 @@ public final class CalcPanel extends AbstractWidget {
         boolean hover = g.mouseX() >= x && g.mouseX() < x + w && g.mouseY() >= y && g.mouseY() < y + h;
         if (xp()) {
             XpTheme.button(g, x, y, w, h, label, hover, primary);
+            keys.add(new Key(x, y, w, h, press));
+            return;
+        }
+        if (wii()) {
+            Wii.button(g, x, y, w, h, primary, hover ? 1 : 0, true);
+            Wii.SMALL.centered(g, Wii.SMALL.fit(label, w - 4), x, y, w, h, Wii.INK);
             keys.add(new Key(x, y, w, h, press));
             return;
         }

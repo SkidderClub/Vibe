@@ -19,7 +19,7 @@ public final class HudHotbar {
     private final OverlaySettings.Hotbar settings = new OverlaySettings.Hotbar(setting -> setting);
     final List<Option> options = settings.all.stream().map(Option::legacy).toList();
     final HudLayout.Element element = new HudLayout.Element("Custom Hotbar", -1, -1, 182, 22, false,
-            "Vibe", "Minecraft", "Fortnite", "Skeet", "Vibe", "LiquidGlass", "Lavalamp", "Windows 8");
+            "Vibe", "Minecraft", "Fortnite", "Skeet", "Vibe", "LiquidGlass", "Lavalamp", "Windows 8", "Wii");
     private final HudTween selectionTween = new HudTween();
     private Player owner;
     private float selection;
@@ -93,17 +93,20 @@ public final class HudHotbar {
             }
         }
         else {
-            if (fortnite) Glass.round(g, 0, y, layout.width, layout.height - y, settings.radius.getInt(), settings.background.getArgb());
+            boolean wii = Wii.on(element);
+            if (wii) Wii.hotbar(g, y, layout.width, layout.height - y);
+            else if (fortnite) Glass.round(g, 0, y, layout.width, layout.height - y, settings.radius.getInt(), settings.background.getArgb());
             else HudOverlays.panel(g, element, settings, 0, y, layout.width, layout.height - y, 1);
             for (int i = 0; i < 9; i++) {
                 int x = pad + i * stride, slotY = y + pad;
                 int color = fortnite ? rarity(stacks[i]) : settings.empty.getArgb();
-                Glass.round(g, x, slotY, layout.size, layout.size, fortnite ? 1 : 3,
+                if (wii) Wii.slot(g, x, slotY, layout.size);
+                else Glass.round(g, x, slotY, layout.size, layout.size, fortnite ? 1 : 3,
                         fortnite ? ClickThemeDesign.alpha(color, 145) : color);
                 if (fortnite) g.fill(x, slotY + layout.size - 3, x + layout.size, slotY + layout.size, color);
                 if (settings.numbers.isEnabled()) {
                     var label = client.options.keyHotbarSlots[i].getTranslatedKeyMessage();
-                    g.text(client.font, label, x + (layout.size - client.font.width(label)) / 2, slotY + layout.size + 2, settings.text.getArgb(), settings.shadow.isEnabled());
+                    g.text(client.font, label, x + (layout.size - client.font.width(label)) / 2, slotY + layout.size + 2, wii ? Wii.INK : settings.text.getArgb(), !wii && settings.shadow.isEnabled());
                 }
             }
         }
@@ -237,7 +240,8 @@ public final class HudHotbar {
             HudOverlays.panel(g, element, settings, x - layout.pad, y,
                     layout.size + 2 * layout.pad, layout.size + 2 * layout.pad, 1);
             int background = element.theme().equals("Fortnite") ? rarity(player.getOffhandItem()) : settings.empty.getArgb();
-            Glass.round(g, x, y + layout.pad, layout.size, layout.size, 3, background);
+            if (Wii.on(element)) Wii.slot(g, x, y + layout.pad, layout.size);
+            else Glass.round(g, x, y + layout.pad, layout.size, layout.size, 3, background);
         }
         int ix = x + (layout.size - 16) / 2, iy = y + layout.pad + (layout.size - 16) / 2;
         g.item(player.getOffhandItem(), ix, iy);

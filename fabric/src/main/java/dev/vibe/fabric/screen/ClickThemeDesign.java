@@ -48,6 +48,7 @@ final class ClickThemeDesign {
         };
         surface = switch (theme) {
             case XP -> XpTheme.PAPER;
+            case WII -> 0xffeff0f2;
             case WURST -> 0xff404040;
             case NOVOLINE -> 0xff1d1d1d;
             case DIABLO -> 0xff131313;
@@ -70,10 +71,12 @@ final class ClickThemeDesign {
             case XANAX -> 0xff202020;
             case ADJUST -> 0xff18181c;
             case CODEX, NANO, PHANTOM, METRO -> theme.control;
+            case WII -> 0xffffffff;
             default -> 0xff1b1b1e;
         };
         border = switch (theme) {
             case XP -> 0xff7f9db9;
+            case WII -> 0xffc3c7cc;
             case NEVERLOSE -> 0xff1d2027;
             case ADJUST -> 0x66454a57;
             case BREEZE -> breeze.border;
@@ -81,8 +84,8 @@ final class ClickThemeDesign {
             case CODEX -> 0xff37394f;
             default -> 0xff28272a;
         };
-        text = theme == Glass.Theme.XP ? XpTheme.INK : theme == Glass.Theme.NEVERLOSE ? 0xffd3d7df : theme == Glass.Theme.BREEZE ? breeze.text : 0xfff0f1f5;
-        muted = theme == Glass.Theme.XP ? 0xff405582 : theme == Glass.Theme.NEVERLOSE ? 0xff7b828e : theme == Glass.Theme.BREEZE ? breeze.muted : 0xffa4a4ab;
+        text = theme == Glass.Theme.WII ? Wii.INK : theme == Glass.Theme.XP ? XpTheme.INK : theme == Glass.Theme.NEVERLOSE ? 0xffd3d7df : theme == Glass.Theme.BREEZE ? breeze.text : 0xfff0f1f5;
+        muted = theme == Glass.Theme.WII ? Wii.SOFT : theme == Glass.Theme.XP ? 0xff405582 : theme == Glass.Theme.NEVERLOSE ? 0xff7b828e : theme == Glass.Theme.BREEZE ? breeze.muted : 0xffa4a4ab;
         accent = switch (theme) {
             case WURST -> 0xffff8800;
             case NEVERLOSE -> 0xff3984ff;
@@ -96,7 +99,7 @@ final class ClickThemeDesign {
             case FUTURISTIC, SKEET -> VibeFabric.MODULES.primaryColor.argb();
             case ADJUST -> VisualModules.tint(VibeFabric.MODULES.primaryColor.value());
             case LAVALAMP -> MenuBackdrops.accent();
-            case CODEX, METRO, XP -> theme.accent;
+            case CODEX, METRO, XP, WII -> theme.accent;
             case NANO -> NanoStyle.primary();
             case PHANTOM -> VibeFabric.MODULES.phantomAccent.argb();
             default -> 0xffa2bd68;

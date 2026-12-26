@@ -27,7 +27,7 @@ public final class HudTab {
     private final OverlaySettings.Tab settings = new OverlaySettings.Tab(setting -> setting);
     final List<Option> options = settings.all.stream().map(Option::legacy).toList();
     final HudLayout.Element element = new HudLayout.Element("Custom Tab", -1, 12, 182, 64, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii");
     private List<PlayerInfo> players = List.of();
     private Object session;
     private long nextRefresh;

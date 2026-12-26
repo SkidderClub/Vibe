@@ -21,7 +21,7 @@ public final class HudLayout {
     final Option chatWidth = chatOptions.stream().filter(option -> option.label().equals("Chat Width")).findFirst().orElseThrow();
     final Option chatHeight = chatOptions.stream().filter(option -> option.label().equals("Chat Height")).findFirst().orElseThrow();
     public final Element chat = new Element("Custom Chat", 4, -1, 320, 150, false,
-            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Transparent");
+            "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii", "Transparent");
     final HudHotbar customHotbar = new HudHotbar();
     public final Element hotbar = customHotbar.element;
     final HudHealth customHealth = new HudHealth();
@@ -626,7 +626,7 @@ public final class HudLayout {
         HudPrimitives.surface(graphics, coordinates, 0, 0, w, h);
         if (coordinatesOutline.on() && !coordinates.theme().equals("None")) {
             var theme = Glass.Theme.from(coordinates.theme());
-            if (theme != Glass.Theme.VIBE && theme != Glass.Theme.METRO) Glass.roundOutline(graphics, 0, 0, w, h, theme.radius, 1, HudPrimitives.alpha(VibeFabric.HUD.general.accent(coordinates, Glass.activeAccent(theme)), .5f));
+            if (theme != Glass.Theme.VIBE && !Metro.on(coordinates)) Glass.roundOutline(graphics, 0, 0, w, h, theme.radius, 1, HudPrimitives.alpha(VibeFabric.HUD.general.accent(coordinates, Glass.activeAccent(theme)), .5f));
         }
         String text = coordinateText(client);
         graphics.text(client.font, text, (w - client.font.width(text)) / 2, Glass.capTop(h), general.text(coordinates, Glass.TEXT), general.shadow.on());
@@ -655,7 +655,7 @@ public final class HudLayout {
         private Vertical vertical;
 
         Element(String name, int x, int y, int width, int height, boolean shown) {
-            this(name, x, y, width, height, shown, "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8");
+            this(name, x, y, width, height, shown, "Vibe", "Vibe", "Skeet", "LiquidGlass", "Lavalamp", "Windows 8", "Wii");
         }
 
         Element(String name, int x, int y, int width, int height, boolean shown, String initial, String... themes) {

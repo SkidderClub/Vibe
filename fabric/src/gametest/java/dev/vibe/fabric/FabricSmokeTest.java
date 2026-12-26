@@ -70,7 +70,11 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             return;
         }
         if (Boolean.getBoolean("vibe.metroSmoke")) {
-            dev.vibe.fabric.screen.MetroSmoke.verify(context);
+            dev.vibe.fabric.screen.MetroSmoke.verify(context, "Windows 8");
+            return;
+        }
+        if (Boolean.getBoolean("vibe.wiiSmoke")) {
+            dev.vibe.fabric.screen.MetroSmoke.verify(context, "Wii");
             return;
         }
         if (Boolean.getBoolean("vibe.phantomSmoke")) {

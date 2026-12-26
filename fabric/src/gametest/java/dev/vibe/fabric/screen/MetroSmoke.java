@@ -13,26 +13,28 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
-/** The Windows 8 look of the main menu, the ClickGUI and every HUD element. */
+/** The Windows 8 or Wii look of the main menu, the ClickGUI and every HUD element. */
 public final class MetroSmoke {
-    private static final String NAME = "Windows 8";
+    private static String prefix;
 
     private MetroSmoke() { }
 
-    public static void verify(ClientGameTestContext context) {
+    public static void verify(ClientGameTestContext context, String look) {
+        boolean wii = look.equals("Wii");
+        prefix = wii ? "wii" : "metro";
         var m = VibeFabric.MODULES;
         context.runOnClient(c -> {
-            m.menuStyle.set(NAME);
-            m.theme.set(NAME);
+            m.menuStyle.set(look);
+            m.theme.set(look);
             c.gui.setScreen(new VibeHome());
         });
-        shot(context, "metro-menu-small");
+        shot(context, prefix + "-menu-small");
         context.runOnClient(c -> c.getWindow().setWindowed(1440, 810));
         context.waitFor(c -> c.getWindow().getWidth() >= 1440, 100);
         context.runOnClient(c -> c.gui.setScreen(new VibeHome()));
-        shot(context, "metro-menu");
+        shot(context, prefix + "-menu");
         context.runOnClient(c -> click(c, "Changelog", 1));
-        shot(context, "metro-menu-changelog");
+        shot(context, prefix + "-menu-changelog");
         for (var screen : new java.util.LinkedHashMap<String, java.util.function.Supplier<Screen>>() {{
             put("themes", () -> new MenuThemeScreen(new VibeHome()));
             put("accounts", () -> new AccountsScreen(new VibeHome()));
@@ -40,10 +42,10 @@ public final class MetroSmoke {
             put("tools", () -> new ToolScreen.Index(new VibeHome()));
         }}.entrySet()) {
             context.runOnClient(c -> c.gui.setScreen(screen.getValue().get()));
-            shot(context, "metro-" + screen.getKey());
+            shot(context, prefix + "-" + screen.getKey());
         }
         context.runOnClient(c -> c.gui.setScreen(new ClickGui(null)));
-        shot(context, "metro-clickgui");
+        shot(context, prefix + "-clickgui");
         try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
             context.waitFor(c -> c.player != null && c.gui.screen() == null, 300);
             session.getServer().runCommand("time set 6000");
@@ -59,13 +61,13 @@ public final class MetroSmoke {
                 click(c, m.combat.killAura.module.name(), 3);
                 button(c, "Back");
             });
-            shot(context, "metro-settings");
+            shot(context, prefix + "-settings");
             context.runOnClient(c -> slider(c, m));
             context.runOnClient(c -> {
                 var gui = (ClickGui)c.gui.screen();
                 for (int i = 0; i < 6; i++) gui.mouseScrolled(gui.width - 20, gui.height / 2.0, 0, -1);
             });
-            shot(context, "metro-settings-scrolled");
+            shot(context, prefix + "-settings-scrolled");
             context.runOnClient(c -> {
                 key(c, InputConstants.KEY_ESCAPE);
                 if (c.gui.screen().children().stream().anyMatch(w -> w instanceof net.minecraft.client.gui.components.AbstractButton b
@@ -73,47 +75,64 @@ public final class MetroSmoke {
                 var gui = c.gui.screen();
                 for (int i = 0; i < 8; i++) gui.mouseScrolled(40, gui.height / 2.0, 0, -1);
             });
-            shot(context, "metro-clickgui-scrolled");
+            shot(context, prefix + "-clickgui-scrolled");
             context.runOnClient(c -> {
                 find(c, "sp");
             });
-            shot(context, "metro-search");
+            shot(context, prefix + "-search");
             context.runOnClient(c -> {
                 key(c, InputConstants.KEY_ESCAPE);
                 find(c, m.clickGui.name());
                 click(c, m.clickGui.name(), 3);
             });
-            shot(context, "metro-settings-client");
+            shot(context, prefix + "-settings-client");
             context.runOnClient(c -> {
+                String label = "Start Screen Color";
+                if (wii) {
+                    // This look has no colour of its own, so any module with one will do.
+                    var module = m.all.stream().filter(entry -> entry != m.clickGui && entry.enabled() != null
+                            && entry.options().stream().anyMatch(o -> o.color() && o.visible())).findFirst().orElseThrow();
+                    label = module.options().stream().filter(o -> o.color() && o.visible()).findFirst().orElseThrow().label();
+                    key(c, InputConstants.KEY_ESCAPE);
+                    key(c, InputConstants.KEY_ESCAPE);
+                    find(c, module.name());
+                    click(c, module.name(), 3);
+                }
+                String color = label;
                 var gui = (ClickGui)c.gui.screen();
                 for (int i = 0; i < 40 && gui.children().stream().noneMatch(w -> w instanceof net.minecraft.client.gui.components.AbstractButton b
-                        && b.getMessage().getString().equals("Start Screen Color") && b.getY() + 20 < gui.height); i++)
+                        && b.getMessage().getString().equals(color) && b.getY() + 40 < gui.height); i++)
                     gui.mouseScrolled(gui.width - 20, gui.height / 2.0, 0, -1);
-                click(c, "Start Screen Color", 1);
+                click(c, color, 1);
             });
-            shot(context, "metro-picker");
+            shot(context, prefix + "-picker");
             context.runOnClient(c -> {
                 var gui = (ClickGui)c.gui.screen();
                 gui.mouseClicked(mouse(4, gui.height - 40, 1), false);
                 gui.showThemes();
             });
-            shot(context, "metro-clickgui-themes");
+            shot(context, prefix + "-clickgui-themes");
             context.runOnClient(c -> c.gui.setScreen(null));
 
+            context.runOnClient(c -> {
+                VibeFabric.HUD.general.theme.set(look);
+                c.gui.setScreen(HudEditor.create(null));
+            });
+            shot(context, prefix + "-hud-editor");
             for (int page : new int[]{0, 1, 2}) {
                 context.runOnClient(c -> {
                     c.options.guiScale().set(2);
-                    VibeFabric.HUD.general.theme.set(NAME);
+                    VibeFabric.HUD.general.theme.set(look);
                     c.gui.setScreen(new Gallery(page));
                 });
-                shot(context, "metro-hud-" + page);
+                shot(context, prefix + "-hud-" + page);
             }
             context.runOnClient(c -> {
                 for (var element : VibeFabric.HUD.elements)
-                    if (element.style.choices().contains("Lavalamp") && !element.theme().equals(NAME))
+                    if (element.style.choices().contains("Lavalamp") && !element.theme().equals(look))
                         throw new AssertionError(element.name + " does not follow the Windows 8 theme");
                 c.options.guiScale().set(2);
-                VibeFabric.HUD.fromJson(HudPresets.WINDOWS.profile().getAsJsonObject("hud"));
+                VibeFabric.HUD.fromJson((wii ? HudPresets.WII : HudPresets.WINDOWS).profile().getAsJsonObject("hud"));
                 VibeFabric.HUD.radar.element.shown.set("On");
                 VibeFabric.HUD.radar.options().stream().filter(o -> o.label().equals("Radar View")).findFirst().orElseThrow().set("Map");
                 c.gui.setScreen(null);
@@ -129,9 +148,9 @@ public final class MetroSmoke {
                 VibeFabric.HUD.notice("smoke", "Profile saved", "Your settings were written to disk");
             });
             context.waitTicks(14);
-            context.takeScreenshot("metro-in-game");
+            context.takeScreenshot(prefix + "-in-game");
             context.runOnClient(c -> c.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(c.player)));
-            shot(context, "metro-inventory");
+            shot(context, prefix + "-inventory");
             context.runOnClient(c -> c.gui.setScreen(null));
         }
     }
@@ -184,6 +203,11 @@ public final class MetroSmoke {
         @Override public void extractBackground(GuiGraphicsExtractor graphics) { }
 
         @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
+            // The gallery shows the HUD as in the game, without the dark lettering of the Wii menus.
+            Wii.plain(() -> elements(graphics));
+        }
+
+        private void elements(GuiGraphicsExtractor graphics) {
             var hud = VibeFabric.HUD;
             hud.watermark.measure(minecraft, width, true);
             hud.array.measure(font, width, height, true);

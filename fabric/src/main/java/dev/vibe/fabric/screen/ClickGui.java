@@ -62,7 +62,7 @@ public final class ClickGui extends Screen {
     private final Map<Object, Float> motion = new HashMap<>();
     private long motionAt;
     private float motionStep;
-    private ClickThemeDesign design;
+    ClickThemeDesign design;
     private Workspace state;
     private Area frame, list, inspector, searchBox, account, profileBox, breezeTabs, panelPan;
     private EditBox search, priorSearch;
@@ -1042,7 +1042,7 @@ public final class ClickGui extends Screen {
     void captureKey(Module module) { bindCapture = module; rebuildWidgets(); }
     boolean capturingKey(Module module) { return bindCapture == module; }
     private boolean codexActive() { return !choosingTheme && design != null && design.theme == Glass.Theme.CODEX; }
-    private boolean metroActive() { return !choosingTheme && design != null && design.theme == Glass.Theme.METRO; }
+    private boolean metroActive() { return !choosingTheme && design != null && (design.theme == Glass.Theme.METRO || design.theme == Glass.Theme.WII); }
     private boolean panelsActive() { return !choosingTheme && design != null && (design.theme == Glass.Theme.NANO || design.theme == Glass.Theme.PHANTOM); }
 
     private void themePicker() {
@@ -1165,6 +1165,7 @@ public final class ClickGui extends Screen {
         motionAt = now;
         if (choosingTheme && design.layout == Layout.EXPLORER)
             XpTheme.window(g, "Display Properties", frame.x - 2, frame.y - 14, frame.w, frame.h, true);
+        else if (choosingTheme && design.theme == Glass.Theme.WII) Wii.panel(g, frame.x, frame.y, frame.w, frame.h);
         else if (choosingTheme) Glass.panel(g, design.theme, frame.x, frame.y, frame.w, frame.h);
         else if (metroActive()) metro.draw(g);
         else if (panelsActive()) panelView.draw(g);
@@ -1912,9 +1913,9 @@ public final class ClickGui extends Screen {
             }
             if (lava) LegacyMenuPaint.glass(g, area.x, area.y, area.w, 164, design.accent, false, 0);
             if (!inline) {
-                boolean metro = design.theme == Glass.Theme.METRO;
-                Glass.round(g, area.x, area.y, area.w, area.h, metro ? 0 : 8, metro ? 0xffa6a6a6 : design.border);
-                Glass.round(g, area.x + 1, area.y + 1, area.w - 2, area.h - 2, metro ? 0 : 7, metro ? design.surface | 0xff000000 : 0xff141922);
+                boolean metro = design.theme == Glass.Theme.METRO, wii = design.theme == Glass.Theme.WII;
+                Glass.round(g, area.x, area.y, area.w, area.h, metro ? 0 : 8, metro ? 0xffa6a6a6 : wii ? Wii.CYAN : design.border);
+                Glass.round(g, area.x + 1, area.y + 1, area.w - 2, area.h - 2, metro ? 0 : 7, metro || wii ? design.surface | 0xff000000 : 0xff141922);
                 left(g, SMALL, option.label(), area.x + 8, area.y + 3, area.w - 16, 16, design.text);
             }
             Area sat = saturationArea(), hue = hueArea();
