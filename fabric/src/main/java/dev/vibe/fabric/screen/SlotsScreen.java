@@ -6,7 +6,11 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import java.nio.file.Path;
 import java.security.SecureRandom;
+import dev.vibe.fabric.screen.CasinoFloor.Game;
+import dev.vibe.fabric.screen.CasinoFloor.Station;
+import static com.mojang.blaze3d.platform.InputConstants.*;
 import java.util.List;
 import dev.vibe.game.slots.BookOfVibeSlots;
 import dev.vibe.game.slots.BookOfVibeSlots.Outcome;
@@ -28,33 +32,60 @@ public final class SlotsScreen extends Screen {
     private float scale;
     private EditBox ageField;
 
+    private static final int PAPER = 0xfffcf4df, GOLD = 0xffffce7b, DIM = 0xffb7acbf, DARK = 0xff171321;
+    private static final LegacyMenuFont UI = LegacyMenuFont.SERVER;
+    private static final LegacyMenuFont TITLE = LegacyMenuFont.desktop("Georgia", java.awt.Font.BOLD, 16);
+    private static final Game[] GAMES = Game.values();
+    private final CasinoFloor floor = new CasinoFloor();
+    private final Path save;
+    private boolean atTable, dragging, confirmLeave, paytable;
+    private long sessionNet;
+    private int sessionRounds;
+    private Station dialogue;
+    private long lastFrame;
+    private float time;
+    private int pointerX, pointerY, viewW, viewH;
+    private String gateError = "";
+
     public SlotsScreen(Screen parent) {
+        this(parent, Path.of("vibe","slots-economy.dat"));
+    }
+
+    SlotsScreen(Screen parent, Path save) {
         super(Component.literal("Slots"));
         this.parent = parent;
+        this.save = save;
     }
 
     private void label(String title,float x,float y,int color) {
-        g.text(font,title,(int)x,(int)y,color,true);
+        UI.aligned(g, title, x, y+4, color);
+    }
+    /** Looks up a stored translation, which separates its parts with pipes, and shows it as a sentence. */
+    private void rules(String key,int x,int y) {
+        label(dev.vibe.language.LanguageManager.translate(key).replace(" | ",", "),x,y,DIM);
     }
     private void row(int x,int y,int r,int b,boolean selected,boolean hovered) {
-        SkeetToolPaint.row(g,x,y,r-x,b-y,selected,hovered);
+        Glass.round(g,x,y,r-x,b-y,4,selected ? 0xff543047 : hovered ? 0xff393042 : 0xff292335);
+        Glass.roundOutline(g,x,y,r-x,b-y,4,1,selected ? GOLD : hovered ? 0xffa28878 : 0xff47394b);
     }
     private void panel(int x,int y,int r,int b,String title) {
-        SkeetToolPaint.panel(g,font,x,y,r-x,b-y,title);
+        Glass.round(g,x,y,r-x,b-y,6,0xff201b2b);
+        Glass.roundOutline(g,x,y,r-x,b-y,6,1,0xff524052);
+        UI.aligned(g,title,x+10,y+12,GOLD);
     }
     private void window(int x,int y,int r,int b,String title,String subtitle) {
-        SkeetToolPaint.window(g,font,x,y,r-x,b-y,title,subtitle);
-    }
-    private void input(int x,int y,int r,int b) {
-        row(x,y,r,b,false,false);
+        Glass.round(g,x+2,y+5,r-x,b-y,9,0x77000000);
+        Glass.round(g,x,y,r-x,b-y,9,0xfc15111f);
+        Glass.roundOutline(g,x,y,r-x,b-y,9,1,0xffcc9964);
+        TITLE.aligned(g,title,x+14,y+18,GOLD);
+        UI.aligned(g,subtitle,x+22+TITLE.width(title),y+18,DIM);
     }
     private void button(int x,int y,int r,int b,String title,boolean active) {
-        row(x,y,r,b,active,false);
-        String display = font.plainSubstrByWidth(dev.vibe.language.LanguageManager.translate(title),Math.max(0,r-x-4));
-        label(display,(r+x-font.width(display))/2f,(b+y-7)/2f,active ? SkeetToolPaint.TEXT : SkeetToolPaint.MUTED);
+        boolean hovered = hit(x,y,r,b,pointerX,pointerY);
+        row(x,y,r,b,active,hovered);
+        String display = UI.fit(dev.vibe.language.LanguageManager.translate(title),Math.max(1,r-x-6));
+        UI.centered(g,display,x,y,r-x,b-y,active ? GOLD : hovered ? PAPER : DIM);
     }
-
-    private static final ArcadeGame[] GAMES = ArcadeGame.values();
 
     private final BookOfVibeSlots machine = new BookOfVibeSlots();
     private final SecureRandom outcomeRandom = new SecureRandom();
@@ -65,6 +96,9 @@ public final class SlotsScreen extends Screen {
     private long spinStartedAt;
     private String pendingRoundId;
     private MinesTable minesRound;
+    private MinesTable lastMines;
+    private int lastTile;
+    private long tileAt;
     private String minesRoundId;
     private HoldemTable holdem;
     private String holdemRoundId;
@@ -75,18 +109,13 @@ public final class SlotsScreen extends Screen {
     private long caseStartedAt;
     private RouletteChoice rouletteChoice = RouletteChoice.RED;
     private int rouletteNumber = 1;
-    private String notice = "Choose Book of Vibe to play";
-
-    private enum ArcadeGame {
-        BOOK_OF_VIBE("Book of Vibe", "Five reels, five paylines, original symbols, Wild and Rift scatter.", true),
-        MINES("Mines", "Reveal safe tiles and cash out before finding a mine.", true),
-        POKER("Texas Hold'em", "Virtual poker showdown with a virtual rake built into payouts.", true),
-        BLACKJACK("Blackjack", "Virtual dealer table with automatic hit/stand resolution.", true),
-        CASES("Vibe Cases", "Original collectible cases with weighted virtual-only rarity tiers.", true),
-        ROULETTE("European Roulette", "One-zero colour table with a mathematically negative player return.", true);
-        final String title, description; final boolean playable;
-        ArcadeGame(String title, String description, boolean playable) { this.title = title; this.description = description; this.playable = playable; }
-    }
+    private String rouletteRoundId;
+    private long rouletteStarted;
+    private int rouletteResult;
+    private int casePrice, nextStop;
+    private long nextRetry;
+    private boolean animating() { return pendingRoundId != null || caseRoundId != null || rouletteRoundId != null; }
+    private String notice = "";
 
     private enum RouletteChoice {
         RED("Red"), BLACK("Black"), ODD("Odd"), EVEN("Even"), LOW("1-18"), HIGH("19-36"),
@@ -101,23 +130,24 @@ public final class SlotsScreen extends Screen {
     @Override public void init() {
         layout();
         if (economy != null) { addAgeField(); return; }
-        economy = SlotEconomy.load(java.nio.file.Path.of("vibe","slots-economy.dat"));
+        economy = SlotEconomy.load(save);
         SlotEconomy.PendingRound pending = economy.getPendingRound();
         if (pending != null) {
+            atTable = true;
+            for (int i=0; i<SlotConfig.BETS.length; i++) if (SlotConfig.BETS[i] == pending.getBet()) selectedBet = i;
             if ("Book of Vibe".equals(pending.getGame())) {
                 pendingRoundId = pending.getId();
                 spinStartedAt = System.currentTimeMillis();
                 notice = "Restoring a previously locked Book of Vibe spin";
             } else if ("Vibe Cases".equals(pending.getGame())) {
-                selectedGame = ArcadeGame.CASES.ordinal(); caseRoundId = pending.getId(); caseStartedAt = System.currentTimeMillis();
+                selectedGame = Game.CASES.ordinal(); caseRoundId = pending.getId(); caseStartedAt = System.currentTimeMillis();
                 notice = "Restoring a previously locked Vibe Case";
             } else {
-                // A local interactive table cannot reconstruct its hidden deck
-                // or mine layout after an interrupted client session. Settle it
-                // as a zero-payout forfeiture, never as an unearned win.
-                economy.updatePendingRound(pending.getId(), pending.getGame() + " session ended before completion", 0L, System.currentTimeMillis());
-                economy.completeRound(pending.getId(), System.currentTimeMillis());
-                notice = "Previous " + pending.getGame() + " round safely closed with no payout";
+                // Hidden decks and mine layouts cannot be reconstructed. Their in-progress
+                // payout is already zero. Preserve a result saved just before an interruption.
+                for (Game game : GAMES) if (game.title.equals(pending.getGame())) selectedGame = game.ordinal();
+                finishTableRound(pending.getId());
+                if (economy.getPendingRound() == null) notice = "Recovered " + pending.getGame() + ". " + notice;
             }
         }
         addAgeField();
@@ -140,6 +170,8 @@ public final class SlotsScreen extends Screen {
     private void layout() {
         scale = Math.min(1f,Math.min(width/726f,height/482f));
         int width = (int)(this.width / scale), height = (int)(this.height / scale);
+        viewW = width;
+        viewH = height;
         panelWidth = Math.min(Math.max(690, width - 36), 930);
         panelHeight = Math.min(Math.max(440, height - 42), 570);
         left = (width - panelWidth) / 2;
@@ -148,126 +180,327 @@ public final class SlotsScreen extends Screen {
 
     @Override public void tick() {
 
-        if (pendingRoundId != null && !spinning()) finishAnimatedRound();
-        if (caseRoundId != null && System.currentTimeMillis() - caseStartedAt >= 1800L) finishCaseOpening();
+        long now = System.currentTimeMillis();
+        if (now < nextRetry) return;
+        if (pendingRoundId != null) {
+            if (outcome != null && nextStop<5 && now-spinStartedAt>=CasinoMotion.stop(nextStop)) {
+                clickSound(.88f+.10f*nextStop);
+                nextStop++;
+            }
+            if (!spinning()) finishAnimatedRound();
+        }
+        if (caseRoundId != null && now-caseStartedAt>=CasinoMotion.CASE_MS) finishCaseOpening();
+        if (rouletteRoundId != null && now-rouletteStarted>=CasinoMotion.ROULETTE_MS) {
+            if (finishTableRound(rouletteRoundId)) rouletteRoundId = null;
+        }
+    }
 
+    private void clickSound(float pitch) {
+        minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+                net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK,pitch,.24f));
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
         layout();
         g = graphics;
-        int mouseX = (int)(g.mouseX()/scale), mouseY = (int)(g.mouseY()/scale);
+        pointerX = (int)(g.mouseX()/scale);
+        pointerY = (int)(g.mouseY()/scale);
+        long now = System.nanoTime();
+        float elapsed = Math.clamp((now-lastFrame)*1e-9f,0f,.08f);
+        lastFrame = now;
+        if (!atTable && economy.isAdultVerified()) time += elapsed;
+        if (!atTable && dialogue == null && economy.isAdultVerified()) floor.advance(elapsed);
+        CasinoRenderer.draw(g, floor.camera((float)width/height), time, width, height);
         g.pose().pushMatrix().scale(scale);
         try {
             if (!economy.isAdultVerified()) {
-                drawAgeGate(mouseX, mouseY);
+                shade();
+                drawAgeGate(pointerX, pointerY);
                 super.extractRenderState(graphics);
+            } else if (atTable) {
+                shade();
+                drawArcade(pointerX, pointerY);
+                if (confirmLeave) popup();
+                if (paytable) drawPaytable();
+            } else {
+                drawFloor();
+                if (dialogue != null) popup();
             }
-            else drawArcade(mouseX, mouseY);
         } finally {
             g.pose().popMatrix();
             g = null;
         }
     }
 
+    private void shade() {
+        g.fill(0,0,viewW+1,viewH+1,0x99100918);
+    }
+
+    private CasinoFloor.Focus focus(int x,int y) { return floor.pick(x,y,viewW,viewH); }
+
+    private void drawFloor() {
+        g.fillGradient(0,0,viewW+1,72,0xcc090613,0x00090613);
+        g.fillGradient(0,viewH-68,viewW+1,viewH+1,0x00090613,0xe6090613);
+        TITLE.aligned(g,"Vibe Royal",18,22,GOLD);
+        String wallet = economy.getBalance()+" Vibe Tokens";
+        UI.aligned(g,wallet,viewW-159-UI.width(wallet),22,GOLD);
+        button(viewW-144,10,viewW-53,34,"Games  [Tab]",true);
+        button(viewW-47,10,viewW-10,34,"Exit",false);
+        int cx=viewW/2, cy=viewH/2;
+        var target = focus(pointerX,pointerY);
+        boolean aimed = target == null || dragging;
+        if (aimed) target = focus(cx,cy);
+        Glass.round(g,cx-2,cy-2,4,4,2,0xaaffffff);
+        if (target != null) {
+            Station s = target.station();
+            String hint = (aimed ? "[E]  " : "Click  ") + (target.dealer() ? "Talk to "+s.name()+" about " : "") + s.game().title;
+            int w = (int)UI.width(hint)+32;
+            Glass.round(g,cx-w/2,viewH-72,w,26,6,0xef18111e);
+            Glass.roundOutline(g,cx-w/2,viewH-72,w,26,6,1,GOLD);
+            UI.centered(g,hint,cx-w/2,viewH-72,w,26,GOLD);
+        }
+        UI.centered(g,"WASD   Walk          Drag or arrows   Look          E or click   Interact          Tab   All games",0,viewH-40,viewW,32,PAPER);
+    }
+
+    private void popup() {
+        shade();
+        int x=viewW/2-184, y=viewH/2-76;
+        window(x,y,x+368,y+152,confirmLeave ? "Leave table?" : dialogue.name(),
+                confirmLeave ? GAMES[selectedGame].title : dialogue.game().title+" dealer");
+        String text = confirmLeave ? "This round is unfinished. Leaving forfeits your current wager of " +
+                economy.getPendingRound().getBet() + " Vibe Tokens." : dialogue.game().rules;
+        String line = "";
+        int ty = y+48;
+        for (String word : text.split(" ")) {
+            String next = line.isEmpty() ? word : line+" "+word;
+            if (UI.width(next)>328) {
+                UI.aligned(g,line,x+18,ty,PAPER);
+                ty+=16;
+                line=word;
+            } else line=next;
+        }
+        UI.aligned(g,line,x+18,ty,PAPER);
+        button(x+16,y+109,x+204,y+136,confirmLeave ? "Keep playing" : "Visit table",true);
+        button(x+216,y+109,x+352,y+136,confirmLeave ? "Forfeit" : "Close",false);
+    }
+
+    private void interact(CasinoFloor.Focus target) {
+        if (target == null) return;
+        floor.stop();
+        if (target.dealer()) dialogue = target.station();
+        else visit(target.station().game());
+    }
+
+    private void visit(Game game) {
+        floor.stop();
+        dragging = false;
+        dialogue = null;
+        selectedGame = game.ordinal();
+        atTable = true;
+        notice = "";
+    }
+
     private void drawAgeGate(int mouseX, int mouseY) {
         int gateLeft = left + (panelWidth - 360) / 2, gateTop = top + (panelHeight - 220) / 2;
         window(gateLeft, gateTop, gateLeft + 360, gateTop + 220, "Slots", "virtual tokens only");
         panel(gateLeft + 14, gateTop + 34, gateLeft + 346, gateTop + 172, "Adults only");
-        label(dev.vibe.language.LanguageManager.translate("Enter your age to access the virtual arcade."), gateLeft + 27, gateTop + 61, SkeetToolPaint.TEXT);
-        label(dev.vibe.language.LanguageManager.translate("Vibe Tokens cannot be bought, sold or withdrawn."), gateLeft + 27, gateTop + 78, SkeetToolPaint.MUTED);
-        label(dev.vibe.language.LanguageManager.translate("Age"), gateLeft + 54, gateTop + 119, SkeetToolPaint.TEXT);
-        input(gateLeft + 122, gateTop + 111, gateLeft + 212, gateTop + 134);
+        label(dev.vibe.language.LanguageManager.translate("Enter your age to access the virtual arcade."), gateLeft + 27, gateTop + 61, PAPER);
+        label(dev.vibe.language.LanguageManager.translate("Vibe Tokens cannot be bought, sold or withdrawn."), gateLeft + 27, gateTop + 78, DIM);
+        label(dev.vibe.language.LanguageManager.translate("Age"), gateLeft + 54, gateTop + 119, PAPER);
+        row(gateLeft + 122, gateTop + 111, gateLeft + 212, gateTop + 134,true,false);
+        label(gateError,gateLeft+24,gateTop+190,0xffff908d);
         button(gateLeft + 28, gateTop + 145, gateLeft + 204, gateTop + 168, "Continue", true);
         button(gateLeft + 214, gateTop + 145, gateLeft + 332, gateTop + 168, "Close", false);
     }
 
+    private int menuEdge() { return left + Math.min(214,panelWidth-510); }
+
     private void drawArcade(int mouseX, int mouseY) {
-        window(left, top, left + panelWidth, top + panelHeight, "Slots", "adult-only | virtual currency only");
+        window(left, top, left + panelWidth, top + panelHeight, "Vibe Royal", "");
+        button(left+panelWidth-126,top+8,left+panelWidth-12,top+31,"Floor  [Esc]",false);
         String balanceText = economy.getBalance() + " Vibe Tokens";
-        label(balanceText, left + panelWidth - 14 - font.width(balanceText), top + 30, SkeetToolPaint.accent(.2F));
-        int menuLeft = left + 14, menuRight = left + 236, bodyTop = top + 39, bottom = top + panelHeight - 14;
+        label(balanceText, left + panelWidth - 142 - UI.width(balanceText), top + 15, GOLD);
+        int menuLeft = left + 14, menuRight = menuEdge(), bodyTop = top + 39, bottom = top + panelHeight - 14;
         panel(menuLeft, bodyTop, menuRight, bottom, "Games");
         for (int index = 0; index < GAMES.length; index++) {
-            ArcadeGame game = GAMES[index]; int y = bodyTop + 22 + index * 42;
+            Game game = GAMES[index]; int y = bodyTop + 22 + index * 42;
             boolean selected = selectedGame == index;
             row(menuLeft + 8, y, menuRight - 8, y + 35, selected, hit(menuLeft + 8, y, menuRight - 8, y + 35, mouseX, mouseY));
-            label(dev.vibe.language.LanguageManager.translate(game.title), menuLeft + 16, y + 5, selected ? SkeetToolPaint.accent(.1F) : SkeetToolPaint.TEXT);
-            label(dev.vibe.language.LanguageManager.translate(game.playable ? "Available" : "Rules preview"), menuLeft + 16, y + 19, SkeetToolPaint.MUTED);
+            label(dev.vibe.language.LanguageManager.translate(game.title), menuLeft + 16, y + 5, selected ? GOLD : PAPER);
+            label(dev.vibe.language.LanguageManager.translate(game.subtitle), menuLeft + 16, y + 19, DIM);
         }
         drawWallet(menuLeft + 8, bodyTop + 282, menuRight - 8, bottom - 8, mouseX, mouseY);
         int contentLeft = menuRight + 14, contentRight = left + panelWidth - 14;
-        ArcadeGame selected = GAMES[selectedGame];
+        Game selected = GAMES[selectedGame];
         panel(contentLeft, bodyTop, contentRight, bottom, selected.title);
-        if (selected == ArcadeGame.BOOK_OF_VIBE) drawBookOfVibe(contentLeft + 13, bodyTop + 25, contentRight - 13, bottom - 10, mouseX, mouseY);
-        else if (selected == ArcadeGame.MINES) drawMines(contentLeft + 13, bodyTop + 25, contentRight - 13, bottom - 10, mouseX, mouseY);
-        else if (selected == ArcadeGame.POKER) drawHoldem(contentLeft + 18, bodyTop + 31, contentRight - 18, bottom - 12, mouseX, mouseY);
-        else if (selected == ArcadeGame.BLACKJACK) drawBlackjack(contentLeft + 18, bodyTop + 31, contentRight - 18, bottom - 12, mouseX, mouseY);
-        else if (selected == ArcadeGame.CASES) drawCases(contentLeft + 18, bodyTop + 31, contentRight - 18, bottom - 12, mouseX, mouseY);
+        if (selected == Game.BOOK_OF_VIBE) drawBookOfVibe(contentLeft + 13, bodyTop + 25, contentRight - 13, bottom - 10, mouseX, mouseY);
+        else if (selected == Game.MINES) drawMines(contentLeft + 13, bodyTop + 25, contentRight - 13, bottom - 10, mouseX, mouseY);
+        else if (selected == Game.POKER) drawHoldem(contentLeft + 18, bodyTop + 31, contentRight - 18, bottom - 12, mouseX, mouseY);
+        else if (selected == Game.BLACKJACK) drawBlackjack(contentLeft + 18, bodyTop + 31, contentRight - 18, bottom - 12, mouseX, mouseY);
+        else if (selected == Game.CASES) drawCases(contentLeft + 18, bodyTop + 31, contentRight - 18, bottom - 12, mouseX, mouseY);
         else drawRoulette(contentLeft + 18, bodyTop + 31, contentRight - 18, bottom - 12, mouseX, mouseY);
     }
 
     private void drawWallet(int x, int y, int right, int bottom, int mouseX, int mouseY) {
         panel(x, y, right, bottom, "Virtual wallet");
-        label(dev.vibe.language.LanguageManager.translate("Balance"), x + 9, y + 24, SkeetToolPaint.MUTED);
-        label(String.valueOf(economy.getBalance()), x + 9, y + 39, SkeetToolPaint.accent(.2F));
+        String net=(sessionNet>0?"+":"")+sessionNet;
+        UI.aligned(g,sessionRounds+(sessionRounds==1?" round":" rounds"),x+10,y+32,DIM);
+        UI.aligned(g,net+" net",right-10-UI.width(net+" net"),y+32,sessionNet<0 ? 0xffff9298 : PAPER);
         boolean claimable = economy.canClaimAllowance(System.currentTimeMillis());
-        button(x + 8, y + 55, right - 8, y + 77, claimable ? "Claim 100 tokens" : allowanceLabel(), claimable);
+        button(x+8,y+47,right-8,y+69,claimable ? "Claim 100 tokens" : allowanceLabel(),claimable);
         List<Transaction> history = economy.getHistory();
-        if (!history.isEmpty()) {
-            Transaction last = history.get(0);
-            label(trim(last.getGame(), right - x - 18), x + 9, y + 89, SkeetToolPaint.MUTED);
-            String net = (last.getNet() >= 0L ? "+" : "") + last.getNet();
-            label(net, right - 9 - font.width(net), y + 89, last.getNet() >= 0L ? SkeetToolPaint.accent(.2F) : 0xFFFF7777);
+        for (int i=0;i<history.size() && y+87+i*17<bottom;i++) {
+            Transaction last=history.get(i);
+            String delta=(last.getNet()>0 ? "+" : "")+last.getNet();
+            UI.aligned(g,trim(last.getGame(),right-x-29-(int)UI.width(delta)),x+9,y+82+i*17,DIM);
+            UI.aligned(g,delta,right-9-UI.width(delta),y+82+i*17,last.getNet()>=0 ? GOLD : 0xffff9298);
         }
     }
 
+    private void recordRound(Transaction transaction) {
+        sessionNet += transaction.getNet();
+        sessionRounds++;
+    }
+
+    private static final Symbol[] SYMBOLS = Symbol.values();
+    private static final Symbol[][] DISPLAY = {
+            {Symbol.LUNA, Symbol.COMET, Symbol.LEAF, Symbol.SOL, Symbol.VIBE_BOOK},
+            {Symbol.CROWN, Symbol.RIFT, Symbol.VIBE_BOOK, Symbol.WILD, Symbol.SOL},
+            {Symbol.LEAF, Symbol.SOL, Symbol.LUNA, Symbol.COMET, Symbol.CROWN}
+    };
+    private static final int[][] LINES = BookOfVibeSlots.paylines();
+    private static final String RETURN = String.format(java.util.Locale.ROOT, "Theoretical return %.1f%%",
+            BookOfVibeSlots.expectedReturn()*100);
+    private Outcome previous;
+    private Transaction receipt;
+    private long settledAt;
+    private int rowSize() { return 52 + (panelHeight-440)/4; }
+    private int slotBetTop() { return top+39+25+20+3*rowSize()+33; }
 
     private void drawBookOfVibe(int x, int y, int right, int bottom, int mouseX, int mouseY) {
-        label(dev.vibe.language.LanguageManager.translate("5 reels | 5 paylines | outcome is secured before it animates"), x, y, SkeetToolPaint.MUTED);
-        int reelTop = y + 20, reelHeight = 156, reelGap = 5, reelWidth = (right - x - reelGap * 4) / 5;
-        for (int reel = 0; reel < 5; reel++) for (int row = 0; row < 3; row++) {
-            int cellLeft = x + reel * (reelWidth + reelGap), cellTop = reelTop + row * 52;
-            Symbol symbol = displaySymbol(row, reel);
-            row(cellLeft, cellTop, cellLeft + reelWidth, cellTop + 48, false, false);
-            int color = symbolColor(symbol);
-            String label = symbol.getLabel();
-            label = dev.vibe.language.LanguageManager.translate(label);
-            label(label, cellLeft + (reelWidth - font.width(label)) / 2, cellTop + 20, color);
+        long now = System.currentTimeMillis();
+        boolean playing = pendingRoundId != null;
+        boolean restored = playing && outcome == null;
+        label("5 paylines", x, y, DIM);
+        button(right-86,y-22,right,y-4,"Paytable",false);
+        UI.aligned(g,RETURN,right-UI.width(RETURN),y+4,DIM);
+        int start = y+20, cell = rowSize(), h = 3*cell, pitch = (right-x)/5;
+        int inset = (right-x-pitch*5)/2;
+        Glass.round(g,x-3,start-4,right-x+6,h+8,7,0xff0d0b18);
+        Glass.roundOutline(g,x-3,start-4,right-x+6,h+8,7,1,GOLD);
+        if (restored || outcome==null && receipt!=null) {
+            UI.centered(g,restored ? "Recovering saved payout..." : "Saved spin settled",x,start,right-x,h,GOLD);
+        } else {
+            for (int col=0;col<5;col++) {
+                int l = x+inset+col*pitch;
+                double travel = playing ? CasinoMotion.remaining(col,now-spinStartedAt) : 0;
+                int whole=(int)Math.floor(travel);
+                float slide=(float)(travel-whole);
+                g.fillGradient(l+2,start,l+pitch-2,start+h,0xff382640,0xff22182f);
+                g.enableScissor(l,start,l+pitch,start+h);
+                for (int row=0;row<4;row++) {
+                    int cy = start+Math.round((row+.5f-slide)*cell);
+                    Symbol symbol = strip(col,row+whole);
+                    boolean scatter = !playing && outcome!=null && symbol==Symbol.RIFT && outcome.getScatterCount()>=3;
+                    int size = Math.min(cell-5,pitch-10);
+                    if (scatter) {
+                        Glass.roundOutline(g,l+4,cy-cell/2+1,pitch-8,cell-2,5,2,0xff65e9ff);
+                        size += Math.round(2*(float)Math.sin(now*.006));
+                    }
+                    CasinoArt.icon(g,symbol,l+(pitch-size)/2,cy-size/2,size);
+                    if (travel==0 && row<3 && hit(l,cy-cell/2,l+pitch,cy+cell/2,mouseX,mouseY)) {
+                        Glass.round(g,l+4,cy+cell/2-16,pitch-8,15,3,0xf5151022);
+                        UI.centered(g,symbol.getLabel(),l,cy+cell/2-16,pitch,15,PAPER);
+                    }
+                }
+                g.disableScissor();
+                g.fillGradient(l+1,start,l+pitch-1,start+14,0xa0090715,0);
+                g.fillGradient(l+1,start+h-14,l+pitch-1,start+h,0,0xa0090715);
+            }
+            if (!playing && outcome != null) {
+                for (int i=0;i<LINES.length;i++) if (outcome.isWinningPayline(i)) {
+                    drawLine(i,x+inset+pitch/2,start+cell/2,pitch,cell,2f,0xcbffe396);
+                }
+            }
         }
-        drawPaylines(x, reelTop, reelWidth, reelGap);
-        String result = spinning() ? "Outcome locked | reels are stopping" : outcome == null ? "Select a bet, then spin" : outcome.resultLabel();
-        result = dev.vibe.language.LanguageManager.translate(result);
-        label(trim(result, right - x), x, reelTop + reelHeight + 10, outcome != null && outcome.getPayout() > 0L ? SkeetToolPaint.accent(.25F) : SkeetToolPaint.MUTED);
-        int betTop = reelTop + reelHeight + 33;
-        drawBetButtons(x, betTop, mouseX, mouseY);
-        int spinLeft = x + 34 + SlotConfig.BETS.length * 53 + 10;
-        boolean canSpin = pendingRoundId == null && economy.getBalance() >= SlotConfig.BETS[selectedBet];
-        button(spinLeft, betTop, right, betTop + 22, canSpin ? "Spin Book of Vibe" : "Not enough tokens", canSpin);
-        label(trim(notice, right - x), x, betTop + 32, SkeetToolPaint.MUTED);
-        label(dev.vibe.language.LanguageManager.translate("Rules: Wild substitutes. Rift scatters pay anywhere. Configured return: ") + Math.round(BookOfVibeSlots.expectedReturn() * 100.0D) + "%.", x, bottom - 14, SkeetToolPaint.MUTED);
+        int betTop=slotBetTop();
+        String result = playing ? "Spinning..." : receipt == null ? "Choose your bet" : receipt.getResult();
+        UI.aligned(g,trim(result,right-x-82),x,betTop-16,PAPER);
+        if (!playing && receipt!=null) {
+            long net=receipt.getNet();
+            String sum=(net>0 ? "+" : "")+net+" net";
+            UI.aligned(g,sum,right-UI.width(sum),betTop-16,net>0?0xff61e7bb:net==0?PAPER:0xffff8c94);
+            if (net>0) sparkles(right-28,betTop-16,now-settledAt);
+        }
+        drawBetButtons(x,betTop,mouseX,mouseY);
+        int spinLeft = x+34+SlotConfig.BETS.length*53+10;
+        boolean ready = !playing && economy.getBalance()>=SlotConfig.BETS[selectedBet];
+        button(spinLeft,betTop,right,betTop+22,playing ? "Spinning..." : ready ? "Spin" : "Insufficient tokens",ready);
+        UI.aligned(g,trim(notice,right-x),x,betTop+41,DIM);
+        int guideY=betTop+67;
+        for (int i=0;i<LINES.length;i++) {
+            int l=x+i*pitch;
+            boolean win = !playing && outcome!=null && outcome.isWinningPayline(i);
+            row(l,guideY-12,l+pitch-5,guideY+16,win,false);
+            drawLine(i,l+pitch/2-23,guideY-6,10,7,1.5f,win ? GOLD : DIM);
+        }
+        UI.aligned(g,trim("Match from the left. Wilds substitute. Three or more Rifts pay anywhere.",right-x),x,bottom-10,DIM);
     }
 
-    private Symbol displaySymbol(int row, int reel) {
-        if (outcome == null) {
-            long frame = pendingRoundId == null ? 0L : (System.currentTimeMillis() - spinStartedAt) / 90L;
-            return Symbol.values()[(int) ((frame + row * 3L + reel) % Symbol.values().length)];
+    private void drawPaytable() {
+        shade();
+        int x=viewW/2-210, y=viewH/2-174;
+        window(x,y,x+420,y+348,"Paytable","Book of Vibe");
+        button(x+350,y+9,x+409,y+29,"Close",false);
+        label("Symbol",x+17,y+44,DIM);
+        for (int n=2;n<=5;n++) UI.centered(g,n+" hits",x+143+(n-2)*66,y+38,66,20,DIM);
+        for (int i=0;i<SYMBOLS.length;i++) {
+            Symbol s=SYMBOLS[i];
+            int top=y+61+i*29;
+            if (i%2==0) Glass.round(g,x+10,top,400,29,3,0xff262034);
+            CasinoArt.icon(g,s,x+19,top+2,25);
+            UI.aligned(g,s.getLabel(),x+55,top+14,PAPER);
+            for (int n=2;n<=5;n++) {
+                int payout=s==Symbol.RIFT ? BookOfVibeSlots.scatterPayout(n) : s.payout(n);
+                UI.centered(g,payout==0 ? "–" : payout+"x",x+143+(n-2)*66,top,66,29,payout==0?DIM:GOLD);
+            }
         }
-        if (!spinning() || reel < stoppedReels()) return outcome.get(row, reel);
-        long frame = (System.currentTimeMillis() - spinStartedAt) / 90L;
-        return Symbol.values()[(int) ((frame + row * 2L + reel * 3L) % Symbol.values().length)];
+        UI.aligned(g,"Best match per line, starting on the left. Wilds substitute.",x+18,y+307,PAPER);
+        UI.aligned(g,"Rifts pay anywhere. Five or more Rifts pay 10x.",x+18,y+325,DIM);
     }
-    private boolean spinning() { return pendingRoundId != null && System.currentTimeMillis() - spinStartedAt < 5L * 340L; }
-    private int stoppedReels() { return Math.min(5, (int) ((System.currentTimeMillis() - spinStartedAt) / 340L)); }
-    private int symbolColor(Symbol symbol) {
-        switch (symbol) {
-            case VIBE_BOOK: return 0xFFF6D766; case WILD: return SkeetToolPaint.accent(.35F); case RIFT: return 0xFF75B9FF;
-            case CROWN: return 0xFFFFB86C; case COMET: return 0xFFFF8493; default: return SkeetToolPaint.TEXT;
+
+    private void drawLine(int line,int x,int y,int dx,int dy,float width,int color) {
+        for (int col=1;col<5;col++) {
+            HudPrimitives.line(g,x+dx*(col-1),y+dy*LINES[line][col-1],x+dx*col,y+dy*LINES[line][col],width,color);
         }
+    }
+
+    private void sparkles(int x,int y,long elapsed) {
+        if (elapsed < 0 || elapsed > 850) return;
+        float t=elapsed/850f;
+        for (int i=0;i<14;i++) {
+            double a=2*Math.PI*i/14;
+            float radius=10+t*(18+(i%3)*8);
+            int px=x+(int)(radius*Math.cos(a)),py=y+(int)(radius*Math.sin(a)-12*t+17*t*t);
+            g.fill(px-1,py-1,px+2,py+2,HudPrimitives.alpha(GOLD,1-t));
+        }
+    }
+
+    private Symbol strip(int reel, int row) {
+        if (row>=0 && row<3) return outcome==null ? DISPLAY[row][reel] : outcome.get(row,reel);
+        int from = row-CasinoMotion.distance(reel);
+        if (from>=0 && from<3) {
+            return previous==null ? DISPLAY[from][reel] : previous.get(from,reel);
+        }
+        return SYMBOLS[Math.floorMod(row*3 + reel*5 + reel/2, SYMBOLS.length)];
+    }
+
+    private boolean spinning() {
+        return pendingRoundId!=null && System.currentTimeMillis()-spinStartedAt<CasinoMotion.stop(4);
     }
 
     private void drawBetButtons(int x, int top, int mouseX, int mouseY) {
-        label(dev.vibe.language.LanguageManager.translate("Bet"), x, top + 7, SkeetToolPaint.TEXT);
+        label(dev.vibe.language.LanguageManager.translate("Bet"), x, top + 7, PAPER);
         for (int index = 0; index < SlotConfig.BETS.length; index++) {
             int bx = x + 34 + index * 53;
             button(bx, top, bx + 48, top + 22, String.valueOf(SlotConfig.BETS[index]), selectedBet == index);
@@ -275,12 +508,13 @@ public final class SlotsScreen extends Screen {
     }
 
     private void drawHoldem(int x, int y, int right, int bottom, int mouseX, int mouseY) {
-        label(dev.vibe.language.LanguageManager.translate("Heads-up Texas Hold'em | 3% virtual rake from winning and split pots"), x, y, SkeetToolPaint.MUTED);
+        rules("Heads-up Texas Hold'em | 3% virtual rake from winning and split pots", x, y);
+        felt(x,y,right,holdem==null);
         if (holdem == null) {
-            drawBetButtons(x, y + 26, mouseX, mouseY);
+            drawBetButtons(x, y + 180, mouseX, mouseY);
             int playLeft = x + 34 + SlotConfig.BETS.length * 53 + 10;
             boolean ready = economy.getPendingRound() == null && economy.getBalance() >= SlotConfig.BETS[selectedBet];
-            button(playLeft, y + 26, right, y + 48, ready ? "Deal Hold'em" : "Not enough tokens", ready);
+            button(playLeft, y + 180, right, y + 202, ready ? "Deal Hold'em" : "Not enough tokens", ready);
         } else {
             drawCards("Your hole cards", holdem.getPlayer(), x, y + 25, false);
             drawCards("Community cards", holdem.getBoard(), x, y + 76, false);
@@ -288,23 +522,23 @@ public final class SlotsScreen extends Screen {
             String action = holdem.isComplete() ? "Settle showdown" : holdem.getStreet() == HoldemTable.Street.PREFLOP ? "Deal flop" : holdem.getStreet() == HoldemTable.Street.FLOP ? "Deal turn" : holdem.getStreet() == HoldemTable.Street.TURN ? "Deal river" : "Showdown";
             button(x, y + 180, right, y + 202, action, true);
         }
-        label(trim(notice, right - x), x, bottom - 30, SkeetToolPaint.accent(.08F));
-        label(dev.vibe.language.LanguageManager.translate("No real-money value | encrypted virtual round history"), x, bottom - 14, SkeetToolPaint.MUTED);
+        label(trim(notice, right - x), x, bottom - 30, GOLD);
     }
 
     private void drawBlackjack(int x, int y, int right, int bottom, int mouseX, int mouseY) {
-        label(dev.vibe.language.LanguageManager.translate("Six-deck blackjack | dealer stands on 17 | blackjack pays 3:2"), x, y, SkeetToolPaint.MUTED);
+        rules("Six-deck blackjack | dealer stands on 17 | blackjack pays 3:2", x, y);
+        felt(x,y,right,blackjack==null);
         if (blackjack == null) {
-            drawBetButtons(x, y + 26, mouseX, mouseY);
+            drawBetButtons(x, y + 180, mouseX, mouseY);
             int playLeft = x + 34 + SlotConfig.BETS.length * 53 + 10;
             boolean ready = economy.getPendingRound() == null && economy.getBalance() >= SlotConfig.BETS[selectedBet];
-            button(playLeft, y + 26, right, y + 48, ready ? "Deal Blackjack" : "Not enough tokens", ready);
+            button(playLeft, y + 180, right, y + 202, ready ? "Deal Blackjack" : "Not enough tokens", ready);
         } else {
             drawCards("Dealer", blackjack.getDealerCards(), x, y + 24, !blackjack.isComplete());
             int handY = y + 78;
             for (int index = 0; index < blackjack.getHands().size(); index++) {
                 BlackjackTable.Hand hand = blackjack.getHands().get(index);
-                drawCards("Player hand " + (index + 1) + " | " + hand.value(), hand.getCards(), x, handY + index * 48, false);
+                drawCards((!blackjack.isComplete() && index==blackjack.getActiveHand() ? "> " : "") + "Hand " + (index + 1) + ": " + hand.value(), hand.getCards(), x, handY + index * 48, false);
             }
             int actionsTop = y + 180;
             if (blackjack.isComplete()) button(x, actionsTop, right, actionsTop + 22, "Settle blackjack", true);
@@ -316,38 +550,83 @@ public final class SlotsScreen extends Screen {
                 button(x + width * 3 + 12, actionsTop, right, actionsTop + 22, "Split", blackjack.canSplit());
             }
         }
-        label(trim(notice, right - x), x, bottom - 30, SkeetToolPaint.accent(.08F));
-        label(dev.vibe.language.LanguageManager.translate("No real-money value | hits, stand, double and split use one virtual round"), x, bottom - 14, SkeetToolPaint.MUTED);
+        label(trim(notice, right - x), x, bottom - 30, GOLD);
     }
 
     private void drawCases(int x, int y, int right, int bottom, int mouseX, int mouseY) {
-        label(dev.vibe.language.LanguageManager.translate("Original virtual collectibles | outcome is selected before the case reveal"), x, y, SkeetToolPaint.MUTED);
-        int reelTop = y + 29, cellWidth = (right - x - 16) / 5;
-        for (int index = 0; index < 5; index++) {
-            String item;
-            if (caseRoundId != null && System.currentTimeMillis() - caseStartedAt > 1350L && index == 2 && caseResult != null) item = caseResult.getItem();
-            else item = new String[] {"Static", "Orbital", "Aurora", "Dream", "Prism"}[(int) ((System.currentTimeMillis() / 110L + index) % 5L)];
-            row(x + index * (cellWidth + 4), reelTop, x + index * (cellWidth + 4) + cellWidth, reelTop + 62, index == 2 && caseRoundId != null, false);
-            label(item, x + index * (cellWidth + 4) + (cellWidth - font.width(item)) / 2, reelTop + 26, index == 2 ? SkeetToolPaint.accent(.3F) : SkeetToolPaint.TEXT);
+        label("Each case holds a random collectible and a token payout",x,y,DIM);
+        int cy = y+74, cx=(x+right)/2;
+        boolean opening=caseRoundId!=null;
+        long elapsed=System.currentTimeMillis()-caseStartedAt;
+        double t=opening ? CasinoMotion.easeOut(elapsed,CasinoMotion.CASE_MS) : 1;
+        Glass.round(g,x,cy-53,right-x,110,7,DARK);
+        boolean revealed=caseResult!=null && !opening;
+        int color=revealed ? caseRarityColor(caseResult.getRarity()) : GOLD;
+        if (!revealed) {
+            Glass.round(g,cx-45,cy-13,90,52,5,0xff8f344b);
+            for (int i : new int[]{-1,1}) g.fill(cx+i*29-4,cy-13,cx+i*29+4,cy+39,GOLD);
+            int lift=opening ? (int)(Math.sin(elapsed*.04)*2+Math.max(0,elapsed-1370)*.05) : 0;
+            Glass.round(g,cx-47,cy-33-lift,94,27,6,0xffc24759);
+            g.fill(cx-47,cy-13-lift,cx+47,cy-8-lift,GOLD);
+            CasinoArt.icon(g,Symbol.CROWN,cx-14,cy-24-lift,28);
+            if (opening) g.fill(x+6,cy+48,x+6+(int)((right-x-12)*t),cy+51,GOLD);
+        } else {
+            CasinoArt.icon(g,switch(caseResult.getRarity()) {
+                case COMMON -> Symbol.LEAF; case RARE -> Symbol.RIFT; case MYTHIC -> Symbol.CROWN; case PRISMATIC -> Symbol.WILD;
+            },cx-31,cy-46,62);
+            UI.centered(g,caseResult.label(),x,cy+18,right-x,22,color);
+            if (caseResult.getPayout()>casePrice) sparkles(cx,cy,elapsed-CasinoMotion.CASE_MS);
         }
-        drawBetButtons(x, reelTop + 82, mouseX, mouseY);
-        int openLeft = x + 34 + SlotConfig.BETS.length * 53 + 10;
-        boolean ready = caseRoundId == null && economy.getPendingRound() == null && economy.getBalance() >= SlotConfig.BETS[selectedBet];
-        button(openLeft, reelTop + 82, right, reelTop + 104, ready ? "Open Vibe Case" : "Case is opening", ready);
-        if (caseResult != null && caseRoundId == null) label(caseResult.label(), x, reelTop + 122, caseRarityColor(caseResult.getRarity()));
-        label(trim(notice, right - x), x, bottom - 30, SkeetToolPaint.accent(.08F));
-        label(dev.vibe.language.LanguageManager.translate("No trading, resale, withdrawal or real-world value"), x, bottom - 14, SkeetToolPaint.MUTED);
+        int betTop=y+151;
+        drawBetButtons(x,betTop,mouseX,mouseY);
+        int openLeft=x+34+SlotConfig.BETS.length*53+10;
+        boolean ready=!opening && economy.getPendingRound()==null && economy.getBalance()>=SlotConfig.BETS[selectedBet];
+        button(openLeft,betTop,right,betTop+22,opening ? "Opening..." : ready ? "Open Vibe Case" : "Insufficient tokens",ready);
+        label(trim(notice,right-x),x,bottom-30,GOLD);
+    }
+
+    private String rouletteBetLabel() {
+        return switch (rouletteChoice) {
+            case STRAIGHT, SPLIT, STREET, CORNER -> rouletteChoice.label+" on "+rouletteNumber;
+            default -> rouletteChoice.label;
+        };
+    }
+
+    private void wheel(int x,int y,int right) {
+        int cx=(x+right)/2,cy=y+118;
+        long elapsed=System.currentTimeMillis()-rouletteStarted;
+        double ball=CasinoMotion.ball(rouletteResult,elapsed);
+        int pocket=CasinoMotion.pocket((int)Math.round(ball));
+        Glass.round(g,cx-97,cy-97,194,194,97,0xff733445);
+        Glass.round(g,cx-91,cy-91,182,182,91,GOLD);
+        Glass.round(g,cx-88,cy-88,176,176,88,DARK);
+        for (int i=0;i<37;i++) {
+            int n=CasinoMotion.pocket(i);
+            g.pose().pushMatrix().translate(cx,cy).rotate((float)(i*2*Math.PI/37));
+            g.fill(-5,-84,6,-65,n==0 ? 0xff18ae81 : RouletteTable.isRed(n) ? 0xffcb3151 : 0xff392f42);
+            g.pose().popMatrix();
+        }
+        HudPrimitives.ring(g,cx,cy,63,GOLD);
+        double angle = ball*2*Math.PI/37;
+        Glass.round(g,cx-4+(int)Math.round(75*Math.sin(angle)),cy-4-(int)Math.round(75*Math.cos(angle)),9,9,4,PAPER);
+        TITLE.centered(g,String.valueOf(pocket),cx-42,cy-18,84,36,GOLD);
+        UI.centered(g,"Your bet: "+rouletteBetLabel(),x,cy+102,right-x,21,DIM);
     }
 
     private void drawRoulette(int x, int y, int right, int bottom, int mouseX, int mouseY) {
-        label(dev.vibe.language.LanguageManager.translate("European roulette | one zero | standard 2.70% virtual house edge"), x, y, SkeetToolPaint.MUTED);
+        rules("European roulette | one zero | standard 2.70% virtual house edge", x, y);
+        if (rouletteRoundId!=null) {
+            wheel(x,y,right);
+            label(trim(notice,right-x),x,bottom-30,GOLD);
+            return;
+        }
         int boardTop = y + 23, cellWidth = 34;
         row(x, boardTop, x + cellWidth, boardTop + 78, rouletteNumber == 0, false);
         label(dev.vibe.language.LanguageManager.translate("0"), x + 13, boardTop + 34, 0xFF72D59B);
         for (int number = 1; number <= 36; number++) {
             int index = number - 1, column = index / 3, row = index % 3, cx = x + cellWidth + column * cellWidth, cy = boardTop + row * 26;
             row(cx, cy, cx + cellWidth - 2, cy + 24, rouletteNumber == number, false);
-            String text = String.valueOf(number); label(text, cx + (cellWidth - font.width(text)) / 2, cy + 8, RouletteTable.isRed(number) ? 0xFFFF6C75 : SkeetToolPaint.TEXT);
+            String text = String.valueOf(number); label(text, cx + (cellWidth - font.width(text)) / 2, cy + 8, RouletteTable.isRed(number) ? 0xFFFF6C75 : PAPER);
         }
         int controlTop = boardTop + 88;
         RouletteChoice[] values = RouletteChoice.values();
@@ -355,79 +634,117 @@ public final class SlotsScreen extends Screen {
             int column = index % 6, row = index / 6, bx = x + column * 73, by = controlTop + row * 26;
             button(bx, by, bx + 68, by + 22, values[index].label, rouletteChoice == values[index]);
         }
-        label(dev.vibe.language.LanguageManager.translate("Selected number: ") + rouletteNumber + " | " + rouletteChoice.label, x, controlTop + 76, SkeetToolPaint.MUTED);
+        label(dev.vibe.language.LanguageManager.translate("Selected number: ") + rouletteNumber, x, controlTop + 76, DIM);
         drawBetButtons(x, controlTop + 91, mouseX, mouseY);
         int spinLeft = x + 34 + SlotConfig.BETS.length * 53 + 10;
         boolean ready = economy.getPendingRound() == null && economy.getBalance() >= SlotConfig.BETS[selectedBet];
         button(spinLeft, controlTop + 91, right, controlTop + 113, ready ? "Spin selected bet" : "Not enough tokens", ready);
-        label(trim(notice, right - x), x, bottom - 30, SkeetToolPaint.accent(.08F));
-        label(dev.vibe.language.LanguageManager.translate("Click a table number for straight / split / street / corner coverage."), x, bottom - 14, SkeetToolPaint.MUTED);
+        label(trim(notice, right - x), x, bottom - 30, GOLD);
+        label(dev.vibe.language.LanguageManager.translate("Click a table number for straight / split / street / corner coverage."), x, bottom - 14, DIM);
     }
 
-    private void drawCards(String label, List<PlayingCard> cards, int x, int y, boolean hidden) {
-        label(label, x, y, SkeetToolPaint.MUTED);
-        for (int index = 0; index < cards.size(); index++) {
-            int cx = x + 92 + index * 42;
-            row(cx, y - 4, cx + 36, y + 16, false, false);
-            String card = hidden && index == 1 ? "??" : cards.get(index).shortName();
-            int color = card.indexOf('♥') >= 0 || card.indexOf('♦') >= 0 ? 0xFFFF7777 : SkeetToolPaint.TEXT;
-            label(card, cx + (36 - font.width(card)) / 2, y + 2, color);
+    private final java.util.Map<PlayingCard,Long> dealt = new java.util.IdentityHashMap<>();
+
+    private void felt(int x,int y,int right,boolean ready) {
+        Glass.round(g,x,y+16,right-x,157,24,0xff105047);
+        Glass.roundOutline(g,x,y+16,right-x,157,24,2,0xff97683e);
+        Glass.roundOutline(g,x+5,y+21,right-x-10,147,20,1,0x88ecce88);
+        if (!ready) return;
+        int cx=(x+right)/2;
+        for (int i=-1;i<=1;i++) {
+            g.pose().pushMatrix().translate(cx, y+94).rotate(.24f*i);
+            back(i*17-15,-43+Math.abs(i)*3);
+            g.pose().popMatrix();
+        }
+        TITLE.centered(g,GAMES[selectedGame].title,x,y+102,right-x,27,GOLD);
+    }
+
+    private void back(int x,int y) {
+        Glass.round(g,x,y,30,40,4,PAPER);
+        Glass.round(g,x+2,y+2,26,36,3,0xff842549);
+        Glass.roundOutline(g,x+4,y+4,22,32,2,1,GOLD);
+        CasinoArt.icon(g,Symbol.CROWN,x+6,y+11,18);
+    }
+
+    private void drawCards(String caption, List<PlayingCard> cards, int x, int y, boolean hidden) {
+        UI.aligned(g,caption,x+14,y+16,PAPER);
+        int pitch=Math.min(39, 292/Math.max(1,cards.size()));
+        for (int index=0;index<cards.size();index++) {
+            PlayingCard card=cards.get(index);
+            int delay=index*38;
+            long start = dealt.computeIfAbsent(card,key -> System.currentTimeMillis()+delay);
+            double t = CasinoMotion.easeOut(System.currentTimeMillis()-start,380);
+            int cx = x+126+index*pitch+(int)((1-t)*90);
+            int cy = y-2-(int)((1-t)*12);
+            boolean faceDown=hidden && (holdem!=null || index==1);
+            if (t==0) continue;
+            float w = faceDown ? 1f : Math.max(.04f,(float)Math.abs(1-2*t));
+            g.pose().pushMatrix().translate(cx+15,cy).scale(w,1).translate(-15,0);
+            if (faceDown || t<.5) back(0,0);
+            else {
+                Glass.round(g,0,0,30,40,4,PAPER);
+                String rank = card.shortName();
+                int ink = switch (card.getSuit()) {
+                    case HEARTS, DIAMONDS -> 0xffb12046;
+                    default -> DARK;
+                };
+                UI.centered(g,rank,0,0,30,18,ink);
+                TITLE.centered(g,rank.substring(rank.length()-1),0,15,30,20,ink);
+            }
+            g.pose().popMatrix();
         }
     }
 
     private int caseRarityColor(VibeCaseTable.Rarity rarity) {
-        return rarity == VibeCaseTable.Rarity.PRISMATIC ? SkeetToolPaint.accent(.4F) : rarity == VibeCaseTable.Rarity.MYTHIC ? 0xFFFFB86C : rarity == VibeCaseTable.Rarity.RARE ? 0xFF75B9FF : SkeetToolPaint.MUTED;
+        return rarity == VibeCaseTable.Rarity.PRISMATIC ? GOLD : rarity == VibeCaseTable.Rarity.MYTHIC ? 0xFFFFB86C : rarity == VibeCaseTable.Rarity.RARE ? 0xFF75B9FF : DIM;
     }
 
     private void drawMines(int x, int y, int right, int bottom, int mouseX, int mouseY) {
-        label(dev.vibe.language.LanguageManager.translate("5 x 5 grid | 3 mines | cash out whenever you choose"), x, y, SkeetToolPaint.MUTED);
+        rules("5 x 5 grid | 3 mines | cash out whenever you choose", x, y);
         int gridTop = y + 21, cell = 42, gridSize = cell * 5;
+        MinesTable board = minesRound==null ? lastMines : minesRound;
         for (int row = 0; row < 5; row++) for (int column = 0; column < 5; column++) {
             int index = row * 5 + column, cx = x + column * cell, cy = gridTop + row * cell;
-            boolean safe = minesRound != null && minesRound.isRevealed(index);
-            row(cx, cy, cx + cell - 2, cy + cell - 2, safe, hit(cx, cy, cx + cell - 2, cy + cell - 2, mouseX, mouseY));
-            if (safe) label(dev.vibe.language.LanguageManager.translate("+"), cx + 17, cy + 16, SkeetToolPaint.accent(.2F));
+            boolean revealed = board!=null && board.isRevealed(index);
+            row(cx, cy, cx + cell - 2, cy + cell - 2, revealed, minesRound!=null && hit(cx, cy, cx + cell - 2, cy + cell - 2, mouseX, mouseY));
+            if (revealed) {
+                int size = 30;
+                if (index==lastTile) size=(int)(30*CasinoMotion.easeOut(System.currentTimeMillis()-tileAt,235));
+                if (board.isComplete() && index==lastTile) {
+                    Glass.round(g,cx+1,cy+1,38,38,4,0xff842236);
+                    for (int i=0;i<8;i++) {
+                        double angle=i*Math.PI/4;
+                        HudPrimitives.line(g,cx+20,cy+20,cx+20+size*.51f*(float)Math.sin(angle),
+                                cy+20+size*.51f*(float)Math.cos(angle),2,PAPER);
+                    }
+                    Glass.round(g,cx+10,cy+10,20,20,10,DARK);
+                    Glass.round(g,cx+14,cy+14,5,5,2,PAPER);
+                } else if (size>0) CasinoArt.icon(g,Symbol.RIFT,cx+20-size/2,cy+20-size/2,size);
+            }
         }
         int controlsX = x + gridSize + 16, controlsRight = right;
         if (minesRound == null) {
-            label(dev.vibe.language.LanguageManager.translate("Place a virtual wager and reveal safe tiles."), controlsX, gridTop + 8, SkeetToolPaint.TEXT);
-            drawBetButtons(controlsX, gridTop + 29, mouseX, mouseY);
-            int playLeft = controlsX + 34 + SlotConfig.BETS.length * 53 + 10;
+            label("Choose a wager", controlsX, gridTop + 8, PAPER);
+            for (int i=0;i<SlotConfig.BETS.length;i++) {
+                int bx=controlsX+i*49;
+                button(bx,gridTop+29,bx+45,gridTop+51,String.valueOf(SlotConfig.BETS[i]),i==selectedBet);
+            }
             boolean ready = economy.getPendingRound() == null && economy.getBalance() >= SlotConfig.BETS[selectedBet];
-            button(playLeft, gridTop + 29, controlsRight, gridTop + 51, ready ? "Start Mines" : "Not enough tokens", ready);
+            button(controlsX, gridTop + 64, controlsRight, gridTop + 88, ready ? "Start Mines" : "Not enough tokens", ready);
         } else {
-            label(dev.vibe.language.LanguageManager.translate("Safe tiles: ") + minesRound.safeReveals(), controlsX, gridTop + 8, SkeetToolPaint.TEXT);
+            label(dev.vibe.language.LanguageManager.translate("Safe tiles: ") + minesRound.safeReveals(), controlsX, gridTop + 8, PAPER);
             String potential = "Cash out " + (long) Math.floor(SlotConfig.BETS[selectedBet] * minesRound.multiplier());
             button(controlsX, gridTop + 25, controlsRight, gridTop + 47, potential, minesRound.safeReveals() > 0);
-            label(dev.vibe.language.LanguageManager.translate("Multiplier ") + String.format(java.util.Locale.ROOT, "%.2fx", minesRound.multiplier()), controlsX, gridTop + 61, SkeetToolPaint.MUTED);
+            label(dev.vibe.language.LanguageManager.translate("Multiplier ") + String.format(java.util.Locale.ROOT, "%.2fx", minesRound.multiplier()), controlsX, gridTop + 61, DIM);
         }
-        label(trim(notice, right - x), x, gridTop + gridSize + 9, SkeetToolPaint.MUTED);
-    }
-
-    /** Draw every configured payline across the reel centres; winning lines brighten after the stop. */
-    private void drawPaylines(int x, int reelTop, int reelWidth, int gap) {
-        int[][] paylines = BookOfVibeSlots.paylines();
-        for (int index = 0; index < paylines.length; index++) {
-            boolean winning = outcome != null && !spinning() && outcome.isWinningPayline(index);
-            int color = winning ? 0xEEFFFFFF : 0x669DA0A8;
-            for (int reel = 1; reel < 5; reel++) {
-                float px = x + reel * (reelWidth + gap) + reelWidth / 2f;
-                HudPrimitives.line(g, px-reelWidth-gap, reelTop+paylines[index][reel-1]*52+24,
-                        px,reelTop+paylines[index][reel]*52+24,winning ? 2.4f : 1f,color);
-            }
-        }
-        for (int index = 0; index < paylines.length; index++) {
-            boolean winning = outcome != null && !spinning() && outcome.isWinningPayline(index);
-            label(String.valueOf(index + 1), x + 2, reelTop + paylines[index][0] * 52 + 2,
-                    winning ? SkeetToolPaint.accent(.3F) : SkeetToolPaint.MUTED);
-        }
+        label(trim(notice, right - x), x, gridTop + gridSize + 9, DIM);
     }
 
     private String allowanceLabel() {
         long next = economy.nextAllowanceAt(), remaining = Math.max(0L, next - System.currentTimeMillis());
         return remaining == 0L ? "Claim 100 tokens" : "Allowance in " + (remaining / 60000L + 1L) + "m";
     }
-    private String trim(String text, int width) { return font.plainSubstrByWidth(text == null ? "" : text, Math.max(0, width)); }
+    private String trim(String text, int width) { return UI.fit(text == null ? "" : text, Math.max(1, width)); }
     private boolean hit(int x, int y, int right, int bottom, int mouseX, int mouseY) { return mouseX >= x && mouseX < right && mouseY >= y && mouseY < bottom; }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
@@ -435,39 +752,90 @@ public final class SlotsScreen extends Screen {
         layout();
         var local = new MouseButtonEvent(event.x() / scale, event.y() / scale, event.buttonInfo());
         if (!economy.isAdultVerified() && super.mouseClicked(local, twice)) return true;
+        if (economy.isAdultVerified() && !atTable && dialogue == null && local.y()>38) {
+            dragging = true;
+            downX = (int)local.x();
+            downY = (int)local.y();
+            moved = false;
+            return true;
+        }
         click((int)local.x(), (int)local.y());
         return true;
     }
 
+    private int downX, downY;
+    private boolean moved;
+
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (dragging) {
+            moved |= Math.hypot(event.x()/scale-downX,event.y()/scale-downY)>3;
+            if (moved) floor.turn((float)dx/height*1.9f,(float)dy/height*1.9f);
+            return true;
+        }
         return super.mouseDragged(new MouseButtonEvent(event.x() / scale, event.y() / scale, event.buttonInfo()),
                 dx / scale, dy / scale);
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if (dragging && event.buttonInfo().isLeftMouse()) {
+            dragging = false;
+            if (!moved) interact(focus(downX,downY));
+            return true;
+        }
         return super.mouseReleased(new MouseButtonEvent(event.x() / scale, event.y() / scale, event.buttonInfo()));
     }
     private void click(int mouseX, int mouseY) {
         layout();
         if (!economy.isAdultVerified()) { clickAgeGate(mouseX, mouseY); return; }
-        int menuLeft = left + 14, menuRight = left + 236, bodyTop = top + 39, bottom = top + panelHeight - 14;
+        if (paytable) {
+            int x=viewW/2-210,y=viewH/2-174;
+            if (!hit(x,y,x+420,y+348,mouseX,mouseY) || hit(x+350,y+9,x+409,y+29,mouseX,mouseY)) paytable=false;
+            return;
+        }
+        if (confirmLeave || dialogue != null) {
+            int x=viewW/2-184, y=viewH/2-76;
+            if (hit(x+16,y+109,x+204,y+136,mouseX,mouseY)) {
+                if (confirmLeave) confirmLeave=false;
+                else visit(dialogue.game());
+            } else if (hit(x+216,y+109,x+352,y+136,mouseX,mouseY)) {
+                if (confirmLeave) forfeit();
+                else dialogue=null;
+            }
+            return;
+        }
+        if (!atTable) {
+            if (hit(viewW-144,10,viewW-53,34,mouseX,mouseY)) visit(GAMES[selectedGame]);
+            if (hit(viewW-47,10,viewW-10,34,mouseX,mouseY)) onClose();
+            return;
+        }
+        if (hit(left+panelWidth-126,top+8,left+panelWidth-12,top+31,mouseX,mouseY)) { onClose(); return; }
+        if (selectedGame==Game.BOOK_OF_VIBE.ordinal() && hit(left+panelWidth-113,top+42,left+panelWidth-27,top+60,mouseX,mouseY)) {
+            paytable=true;
+            return;
+        }
+        if (animating()) return;
+        int menuLeft = left + 14, menuRight = menuEdge(), bodyTop = top + 39, bottom = top + panelHeight - 14;
         for (int index = 0; index < GAMES.length; index++) {
             int y = bodyTop + 22 + index * 42;
-            if (hit(menuLeft + 8, y, menuRight - 8, y + 35, mouseX, mouseY)) { selectedGame = index; notice = GAMES[index].playable ? "Book of Vibe selected" : GAMES[index].title + " rules selected"; return; }
+            if (hit(menuLeft + 8, y, menuRight - 8, y + 35, mouseX, mouseY)) {
+                if (economy.getPendingRound()==null) visit(GAMES[index]);
+                else notice = "Finish your current round before switching games";
+                return;
+            }
         }
         int walletTop = bodyTop + 282;
-        if (hit(menuLeft + 16, walletTop + 55, menuRight - 16, walletTop + 77, mouseX, mouseY)) {
+        if (hit(menuLeft + 16, walletTop + 47, menuRight - 16, walletTop + 69, mouseX, mouseY)) {
             Transaction claim = economy.claimAllowance(System.currentTimeMillis());
             notice = claim == null ? "Allowance is not available yet" : "Added " + claim.getPayout() + " virtual tokens";
             return;
         }
-        if (selectedGame == ArcadeGame.MINES.ordinal()) { clickMines(mouseX, mouseY, menuRight + 27, bodyTop + 46, left + panelWidth - 27); return; }
-        if (selectedGame == ArcadeGame.POKER.ordinal()) { clickHoldem(mouseX, mouseY, menuRight + 32, bodyTop + 31, left + panelWidth - 32); return; }
-        if (selectedGame == ArcadeGame.BLACKJACK.ordinal()) { clickBlackjack(mouseX, mouseY, menuRight + 32, bodyTop + 31, left + panelWidth - 32); return; }
-        if (selectedGame == ArcadeGame.CASES.ordinal()) { clickCases(mouseX, mouseY, menuRight + 32, bodyTop + 31, left + panelWidth - 32); return; }
-        if (selectedGame == ArcadeGame.ROULETTE.ordinal()) { clickRoulette(mouseX, mouseY, menuRight + 32, bodyTop + 31, left + panelWidth - 32); return; }
+        if (selectedGame == Game.MINES.ordinal()) { clickMines(mouseX, mouseY, menuRight + 27, bodyTop + 46, left + panelWidth - 27); return; }
+        if (selectedGame == Game.POKER.ordinal()) { clickHoldem(mouseX, mouseY, menuRight + 32, bodyTop + 31, left + panelWidth - 32); return; }
+        if (selectedGame == Game.BLACKJACK.ordinal()) { clickBlackjack(mouseX, mouseY, menuRight + 32, bodyTop + 31, left + panelWidth - 32); return; }
+        if (selectedGame == Game.CASES.ordinal()) { clickCases(mouseX, mouseY, menuRight + 32, bodyTop + 31, left + panelWidth - 32); return; }
+        if (selectedGame == Game.ROULETTE.ordinal()) { clickRoulette(mouseX, mouseY, menuRight + 32, bodyTop + 31, left + panelWidth - 32); return; }
         if (pendingRoundId != null) return;
-        int x = menuRight + 27, reelTop = bodyTop + 25 + 20, betTop = reelTop + 156 + 33;
+        int x = menuRight + 27, betTop = slotBetTop();
         for (int index = 0; index < SlotConfig.BETS.length; index++) {
             int bx = x + 34 + index * 53;
             if (hit(bx, betTop, bx + 48, betTop + 22, mouseX, mouseY)) { selectedBet = index; return; }
@@ -493,6 +861,7 @@ public final class SlotsScreen extends Screen {
                 rebuildWidgets();
             }
         } catch (NumberFormatException ignored) { }
+        if (ageField != null) gateError = "Enter a valid age to continue";
     }
 
     private void startSpin() {
@@ -500,48 +869,61 @@ public final class SlotsScreen extends Screen {
         Outcome predetermined = machine.spin(bet, outcomeRandom);
         SlotEconomy.PendingRound pending = economy.beginRound("Book of Vibe", bet, predetermined.resultLabel(), predetermined.getPayout(), System.currentTimeMillis());
         if (pending == null) { notice = economy.getSaveError() == null ? "Unable to place that virtual bet" : economy.getSaveError(); return; }
+        nextStop = 0;
+        previous = outcome;
         outcome = predetermined; pendingRoundId = pending.getId(); spinStartedAt = System.currentTimeMillis();
-        notice = "Wager locked | stopping reels";
+        clickSound(.65f);
+        notice = "";
     }
 
     private void finishAnimatedRound() {
         Transaction transaction = economy.completeRound(pendingRoundId, System.currentTimeMillis());
-        if (transaction == null) { notice = economy.getSaveError() == null ? "Unable to settle the recorded round" : economy.getSaveError(); return; }
+        if (transaction == null) { saveFailure(); return; }
         pendingRoundId = null;
+        recordRound(transaction);
+        receipt = transaction;
+        settledAt = System.currentTimeMillis();
         if (transaction.getNet() > 0L) notice = "You won " + transaction.getNet() + " Vibe Tokens";
-        else if (transaction.getNet() == 0L) notice = "You broke even | " + transaction.getPayout() + " Vibe Tokens returned";
+        else if (transaction.getNet() == 0L) notice = "You broke even";
         else if (transaction.getPayout() == 0L) notice = "You lost " + transaction.getBet() + " Vibe Tokens";
         else notice = "You lost " + (-transaction.getNet()) + " Vibe Tokens";
     }
 
     private void clickHoldem(int mouseX, int mouseY, int x, int y, int right) {
         if (holdem == null) {
-            int betTop = y + 26;
+            int betTop = y + 180;
             if (chooseBet(mouseX, mouseY, x, betTop)) return;
             int playLeft = x + 34 + SlotConfig.BETS.length * 53 + 10;
             if (!hit(playLeft, betTop, right, betTop + 22, mouseX, mouseY)) return;
             int bet = SlotConfig.BETS[selectedBet];
             SlotEconomy.PendingRound pending = economy.beginRound("Texas Hold'em", bet, "Texas Hold'em showdown pending", 0L, System.currentTimeMillis());
             if (pending == null) { notice = "Unable to deal Hold'em"; return; }
-            holdem = new HoldemTable(bet, outcomeRandom); holdemRoundId = pending.getId(); notice = "Hold'em dealt | reveal the flop"; return;
+            dealt.clear();
+            holdem = new HoldemTable(bet, outcomeRandom); holdemRoundId = pending.getId(); notice = "Hold'em dealt. Reveal the flop."; return;
         }
         if (!hit(x, y + 180, right, y + 202, mouseX, mouseY)) return;
-        if (!holdem.isComplete()) { holdem.advance(); notice = holdem.isComplete() ? "Showdown ready" : "Texas Hold'em " + holdem.getStreet().name().toLowerCase(java.util.Locale.ROOT); return; }
+        if (!holdem.isComplete()) {
+            holdem.advance();
+            if (holdem.isComplete()) holdem.getHouse().forEach(dealt::remove);
+            notice = holdem.isComplete() ? "Showdown ready" : "Texas Hold'em " + holdem.getStreet().name().toLowerCase(java.util.Locale.ROOT);
+            return;
+        }
         long payout = holdem.payout();
         if (!economy.updatePendingRound(holdemRoundId, holdem.result(), payout, System.currentTimeMillis())) { notice = "Unable to record showdown"; return; }
-        finishTableRound(holdemRoundId); holdem = null; holdemRoundId = null;
+        if (finishTableRound(holdemRoundId)) { holdem = null; holdemRoundId = null; }
     }
 
     private void clickBlackjack(int mouseX, int mouseY, int x, int y, int right) {
         if (blackjack == null) {
-            int betTop = y + 26;
+            int betTop = y + 180;
             if (chooseBet(mouseX, mouseY, x, betTop)) return;
             int dealLeft = x + 34 + SlotConfig.BETS.length * 53 + 10;
             if (!hit(dealLeft, betTop, right, betTop + 22, mouseX, mouseY)) return;
             int bet = SlotConfig.BETS[selectedBet];
             SlotEconomy.PendingRound pending = economy.beginRound("Blackjack", bet, "Blackjack in progress", 0L, System.currentTimeMillis());
             if (pending == null) { notice = "Unable to deal Blackjack"; return; }
-            blackjack = new BlackjackTable(bet, outcomeRandom); blackjackRoundId = pending.getId(); notice = blackjack.isComplete() ? "Natural blackjack or dealer blackjack | settle" : "Blackjack dealt"; return;
+            dealt.clear();
+            blackjack = new BlackjackTable(bet, outcomeRandom); blackjackRoundId = pending.getId(); notice = blackjack.isComplete() ? "Blackjack on the deal. Settle the cards." : "Blackjack dealt"; return;
         }
         int actionsTop = y + 180;
         if (!hit(x, actionsTop, right, actionsTop + 22, mouseX, mouseY)) return;
@@ -556,31 +938,36 @@ public final class SlotsScreen extends Screen {
             long extra = SlotConfig.BETS[selectedBet];
             if (economy.increasePendingWager(blackjackRoundId, extra, System.currentTimeMillis())) blackjack.split(); else notice = "Not enough tokens to split";
         }
-        if (blackjack.isComplete()) notice = "Blackjack complete | settle the cards";
+        if (blackjack.isComplete()) {
+            dealt.remove(blackjack.getDealerCards().get(1));
+            notice = "Hand complete. Settle the cards.";
+        }
     }
 
     private void settleBlackjack() {
         long payout = blackjack.payout(); String result = blackjack.result();
         if (!economy.updatePendingRound(blackjackRoundId, result, payout, System.currentTimeMillis())) { notice = "Unable to record Blackjack"; return; }
-        finishTableRound(blackjackRoundId); blackjack = null; blackjackRoundId = null;
+        if (finishTableRound(blackjackRoundId)) { blackjack = null; blackjackRoundId = null; }
     }
 
     private void clickCases(int mouseX, int mouseY, int x, int y, int right) {
-        int betTop = y + 111;
+        int betTop = y + 151;
         if (chooseBet(mouseX, mouseY, x, betTop)) return;
         int openLeft = x + 34 + SlotConfig.BETS.length * 53 + 10;
         if (!hit(openLeft, betTop, right, betTop + 22, mouseX, mouseY) || caseRoundId != null) return;
         int bet = SlotConfig.BETS[selectedBet]; caseResult = VibeCaseTable.open(bet, outcomeRandom);
         SlotEconomy.PendingRound pending = economy.beginRound("Vibe Cases", bet, caseResult.label(), caseResult.getPayout(), System.currentTimeMillis());
         if (pending == null) { notice = "Unable to open Vibe Case"; return; }
-        caseRoundId = pending.getId(); caseStartedAt = System.currentTimeMillis(); notice = "Case outcome locked | revealing item";
+        casePrice = bet;
+        caseRoundId = pending.getId(); caseStartedAt = System.currentTimeMillis(); notice = "";
     }
 
     private void finishCaseOpening() {
         Transaction transaction = economy.completeRound(caseRoundId, System.currentTimeMillis());
-        if (transaction == null) { notice = "Unable to settle Vibe Case"; return; }
+        if (transaction == null) { saveFailure(); return; }
+        recordRound(transaction);
         caseRoundId = null;
-        notice = transaction.getResult() + (transaction.getNet() >= 0L ? " | won " + transaction.getNet() : " | lost " + (-transaction.getNet()));
+        notice = transaction.getResult() + (transaction.getNet() >= 0L ? ", won " + transaction.getNet() : ", lost " + (-transaction.getNet()));
     }
 
     private void clickRoulette(int mouseX, int mouseY, int x, int y, int right) {
@@ -603,7 +990,11 @@ public final class SlotsScreen extends Screen {
         int bet = SlotConfig.BETS[selectedBet]; RouletteTable.Result result = RouletteTable.spin(java.util.Collections.singletonList(rouletteBet(bet)), outcomeRandom);
         SlotEconomy.PendingRound pending = economy.beginRound("European Roulette", bet, result.label(), result.getPayout(), System.currentTimeMillis());
         if (pending == null) { notice = "Unable to spin roulette"; return; }
-        finishTableRound(pending.getId());
+        rouletteRoundId=pending.getId();
+        rouletteResult=result.getNumber();
+        rouletteStarted=System.currentTimeMillis();
+        notice = "Wheel in motion";
+        clickSound(.7f);
     }
 
     private RouletteTable.Bet rouletteBet(long amount) {
@@ -637,10 +1028,17 @@ public final class SlotsScreen extends Screen {
         return false;
     }
 
-    private void finishTableRound(String roundId) {
+    private boolean finishTableRound(String roundId) {
         Transaction transaction = economy.completeRound(roundId, System.currentTimeMillis());
-        if (transaction == null) { notice = "Unable to settle the virtual round"; return; }
-        notice = transaction.getResult() + (transaction.getNet() > 0L ? " | won " + transaction.getNet() : transaction.getNet() < 0L ? " | lost " + (-transaction.getNet()) : " | push");
+        if (transaction == null) { saveFailure(); return false; }
+        recordRound(transaction);
+        notice = transaction.getResult() + (transaction.getNet() > 0L ? ", won " + transaction.getNet() : transaction.getNet() < 0L ? ", lost " + (-transaction.getNet()) : ", push");
+        return true;
+    }
+
+    private void saveFailure() {
+        nextRetry = System.currentTimeMillis()+1500;
+        notice = economy.getSaveError()==null ? "Unable to save the round" : economy.getSaveError();
     }
 
     private void clickMines(int mouseX, int mouseY, int x, int gridTop, int right) {
@@ -648,20 +1046,23 @@ public final class SlotsScreen extends Screen {
         if (minesRound == null) {
             int controlsX = x + gridSize + 16, betTop = gridTop + 29;
             for (int index = 0; index < SlotConfig.BETS.length; index++) {
-                int bx = controlsX + 34 + index * 53;
-                if (hit(bx, betTop, bx + 48, betTop + 22, mouseX, mouseY)) { selectedBet = index; return; }
+                int bx = controlsX + index * 49;
+                if (hit(bx, betTop, bx + 45, betTop + 22, mouseX, mouseY)) { selectedBet = index; return; }
             }
-            int playLeft = controlsX + 34 + SlotConfig.BETS.length * 53 + 10;
-            if (!hit(playLeft, betTop, right, betTop + 22, mouseX, mouseY)) return;
+            if (!hit(controlsX, gridTop+64, right, gridTop+88, mouseX, mouseY)) return;
             int bet = SlotConfig.BETS[selectedBet];
             SlotEconomy.PendingRound pending = economy.beginRound("Mines", bet, "Mine hit", 0L, System.currentTimeMillis());
             if (pending == null) { notice = "Unable to start Mines"; return; }
+            lastMines=null;
             minesRound = new MinesTable(outcomeRandom); minesRoundId = pending.getId(); notice = "Mines round started"; return;
         }
         if (mouseX >= x && mouseX < x + gridSize && mouseY >= gridTop && mouseY < gridTop + gridSize) {
             int column = (mouseX - x) / cell, row = (mouseY - gridTop) / cell, index = row * 5 + column;
             if (minesRound.isRevealed(index)) return;
-            if (minesRound.reveal(index)) { notice = "Safe tile | cash out or continue"; }
+            lastTile=index;
+            tileAt=System.currentTimeMillis();
+            clickSound(1.3f);
+            if (minesRound.reveal(index)) { notice = "Safe tile. Cash out or continue."; }
             else finishMines("Mine hit", 0L);
             return;
         }
@@ -673,9 +1074,7 @@ public final class SlotsScreen extends Screen {
 
     private void finishMines(String result, long payout) {
         if (!economy.updatePendingRound(minesRoundId, result, payout, System.currentTimeMillis())) { notice = "Unable to record Mines result"; return; }
-        Transaction transaction = economy.completeRound(minesRoundId, System.currentTimeMillis());
-        minesRound = null; minesRoundId = null;
-        notice = transaction == null ? "Unable to settle Mines" : transaction.getResult() + (transaction.getNet() >= 0 ? " | won " + transaction.getNet() : " | lost " + (-transaction.getNet()));
+        if (finishTableRound(minesRoundId)) { lastMines=minesRound; minesRound = null; minesRoundId = null; }
     }
 
 
@@ -684,8 +1083,62 @@ public final class SlotsScreen extends Screen {
             confirmAge();
             return true;
         }
+        if (event.key()==KEY_ESCAPE) { onClose(); return true; }
+        if (economy.isAdultVerified() && !atTable) {
+            if (dialogue != null) {
+                if (event.isConfirmation()) visit(dialogue.game());
+                return true;
+            }
+            if (event.key()==KEY_TAB) { visit(GAMES[selectedGame]); return true; }
+            if (event.key()==KEY_E) { interact(focus(viewW/2,viewH/2)); return true; }
+            if (floor.press(event.key())) return true;
+        }
         return super.keyPressed(event);
     }
-    @Override public void onClose() { minecraft.gui.setScreen(parent); }
+
+    @Override public boolean keyReleased(KeyEvent event) {
+        floor.release(event.key());
+        return super.keyReleased(event);
+    }
+
+    private void forfeit() {
+        var pending=economy.getPendingRound();
+        if (pending != null && economy.updatePendingRound(pending.getId(),"Forfeited",0,System.currentTimeMillis())
+                && finishTableRound(pending.getId())) {
+            minesRound=null;
+            holdem=null;
+            blackjack=null;
+            atTable=false;
+        } else notice="Could not close the round";
+        confirmLeave=false;
+    }
+
+    @Override public void onClose() {
+        if (paytable) { paytable=false; return; }
+        if (dialogue != null) { dialogue = null; return; }
+        if (confirmLeave) { confirmLeave=false; return; }
+        if (atTable && economy.isAdultVerified()) {
+            // Esc can skip the presentation, but still settles the original locked outcome.
+            if (pendingRoundId!=null) finishAnimatedRound();
+            if (caseRoundId!=null) finishCaseOpening();
+            if (rouletteRoundId!=null && finishTableRound(rouletteRoundId)) rouletteRoundId=null;
+            if (animating()) { minecraft.gui.setScreen(parent); return; }
+            if (blackjack != null && blackjack.isComplete()) settleBlackjack();
+            if (holdem != null && holdem.isComplete()) {
+                if (economy.updatePendingRound(holdemRoundId, holdem.result(), holdem.payout(), System.currentTimeMillis()))
+                    finishTableRound(holdemRoundId);
+                if (economy.getPendingRound() == null) holdem = null;
+            }
+            if (economy.getPendingRound()!=null) {
+                if (blackjack!=null && !blackjack.isComplete() || holdem!=null && !holdem.isComplete()
+                        || minesRound!=null && !minesRound.isComplete()) confirmLeave=true;
+                else minecraft.gui.setScreen(parent);
+                return;
+            }
+            atTable=false;
+            return;
+        }
+        minecraft.gui.setScreen(parent);
+    }
     @Override public boolean isPauseScreen() { return false; }
 }

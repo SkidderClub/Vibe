@@ -4,6 +4,7 @@
 
 ### New
 
+- Slots is now a 3D casino you can walk through. Six games have their own tables or machines, with dealers who explain the rules and guests walking between them. Tab opens any game directly. Reels stop one at a time, cards are dealt and turned over, and the roulette wheel and cases are animated. Book of Vibe has a paytable, and leaving an unfinished hand asks first.
 - Wii look for the whole client. The main menu is the channel screen with its silver bar, clock and round buttons. As a ClickGUI theme every module is a channel on pages that turn sideways, and enabled ones light up. As a HUD theme the elements become glossy channels, with white message cards, a silver hotbar and rounded bars. "Wii" is also a HUD preset.
 - Windows 8 look for the whole client. As a ClickGUI theme it is a start screen: every module is a coloured tile, wide tiles flip to the description, a tick marks what is on, and settings slide in on the right. As a menu theme it turns the main menu into tiles. As a HUD theme every element, from the radar to the notifications, becomes a flat tile. "Windows 8" is also a HUD preset.
 - LocalGrim extension with a LocalGrim module in Client. It runs the Grim anticheat inside your game, checks everything you send and shows the flags in chat. It works on any server and never changes what the server gets. Switch it on under Extensions in Vibe Launcher 2.4.0.
@@ -40,6 +41,7 @@
 
 ### Fixed
 
+- Five matching symbols on a Book of Vibe line paid nothing. They now pay the four-match prize.
 - Jesus works on ViaFabricPlus versions up to 1.15.2. Rewound and RewoundNovoline no longer sink into the water first, and RewoundAdjust stands on it.
 - Items in the blocking animations have their 1.8 size and angle again.
 - The China Hat follows the rotation the server sees with MoveFix.

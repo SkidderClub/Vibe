@@ -4,6 +4,8 @@ package dev.vibe.ui.menu;
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
             new Entry("26.12.2026", new String[] {
+                    "+ Slots is a 3D casino with dealers, guests, new animations and a paytable",
+                    "~ Five matching symbols in Book of Vibe now pay out",
                     "+ Wii look for the main menu, the ClickGUI and the HUD",
                     "+ Windows 8 look for the main menu, the ClickGUI and the HUD",
                     "+ Windows XP theme for the ClickGUI, HUD, Target HUD and containers, with its own HUD preset",

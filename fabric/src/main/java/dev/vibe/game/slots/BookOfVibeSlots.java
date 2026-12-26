@@ -20,7 +20,10 @@ public final class BookOfVibeSlots {
         Symbol(String label, int weight, int[] payouts) { this.label = label; this.weight = weight; this.payouts = payouts; }
         public String getLabel() { return label; }
         public int getWeight() { return weight; }
-        public int payout(int count) { return count < 0 || count >= payouts.length ? 0 : payouts[count]; }
+        /** The highest configured tier covers both four and five consecutive matches. */
+        public int payout(int count) {
+            return count < 0 || count > 5 ? 0 : payouts[Math.min(count, payouts.length - 1)];
+        }
     }
 
     private static final int[][] PAYLINES = {
@@ -46,7 +49,10 @@ public final class BookOfVibeSlots {
         public boolean isWinningPayline(int index) { return index >= 0 && index < winningPaylines.length && winningPaylines[index]; }
         public String resultLabel() {
             if (payout <= 0L) return "No winning line";
-            return winningLines + (winningLines == 1 ? " winning line" : " winning lines") + " | paid " + payout + " Vibe Tokens";
+            boolean scatter = scatterPayout(scatterCount) > 0;
+            String lines = winningLines + (winningLines == 1 ? " winning line" : " winning lines");
+            String wins = scatter ? (winningLines == 0 ? "" : lines + " + ") + "Rift scatter" : lines;
+            return wins + " paid " + payout + " Vibe Tokens";
         }
     }
 
@@ -65,7 +71,6 @@ public final class BookOfVibeSlots {
             if (linePayout > 0) { multiplier += linePayout; wins++; winningPaylines[index] = true; }
         }
         int scatterMultiplier = scatterPayout(scatterCount);
-        if (scatterMultiplier > 0) wins++;
         return new Outcome(reels, (long) (multiplier + scatterMultiplier) * bet, wins, scatterCount, winningPaylines);
     }
 
@@ -150,7 +155,7 @@ public final class BookOfVibeSlots {
         return best;
     }
 
-    private static int scatterPayout(int count) {
+    public static int scatterPayout(int count) {
         return count == 3 ? 1 : count == 4 ? 2 : count >= 5 ? 10 : 0;
     }
 
