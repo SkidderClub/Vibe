@@ -4,6 +4,8 @@ package dev.vibe.ui.menu;
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
             new Entry("26.12.2026", new String[] {
+                    "+ Added seven Counter-Strike style knives for swords in Animations, with a Knife Inspect key",
+                    "+ Knife Case in the Slots casino with 18 knife skins to win and use",
                     "+ Slots is a 3D casino with dealers, guests, new animations and a paytable",
                     "~ Five matching symbols in Book of Vibe now pay out",
                     "+ Wii look for the main menu, the ClickGUI and the HUD",

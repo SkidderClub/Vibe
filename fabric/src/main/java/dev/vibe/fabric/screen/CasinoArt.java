@@ -71,14 +71,19 @@ final class CasinoArt {
         for (var game : CasinoFloor.Game.values())
             banner(g, game.ordinal()%3 * 320, GAMES + game.ordinal()/3 * 72, 320, 68, game.title, 30);
         g.dispose();
-        try (NativeImage pixels = new NativeImage(SIZE, SIZE, false)) {
-            for (int y = 0; y < SIZE; y++) for (int x = 0; x < SIZE; x++) pixels.setPixel(x,y,atlas.getRGB(x,y));
-            var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-            var texture = TextureResources.from2dImage(ID::toString, pixels, sampler);
-            Minecraft.getInstance().getTextureManager().registerProvider(ID, new ExternalTextureProvider(texture));
-        }
+        upload(ID, atlas);
         ready = true;
         return ID;
+    }
+
+    static void upload(Identifier id, BufferedImage image) {
+        int width = image.getWidth(), height = image.getHeight();
+        try (NativeImage pixels = new NativeImage(width, height, false)) {
+            for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) pixels.setPixel(x,y,image.getRGB(x,y));
+            var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+            var texture = TextureResources.from2dImage(id::toString, pixels, sampler);
+            Minecraft.getInstance().getTextureManager().registerProvider(id, new ExternalTextureProvider(texture));
+        }
     }
 
     static void icon(GuiGraphicsExtractor g, Symbol symbol, int x, int y, int size) {

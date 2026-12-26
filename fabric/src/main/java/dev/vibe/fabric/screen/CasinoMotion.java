@@ -7,6 +7,8 @@ final class CasinoMotion {
             5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26};
     static final int ROULETTE_MS = 2600;
     static final int CASE_MS = 1800;
+    static final int KNIFE_MS = 4200;
+    static final int KNIFE_STOP = 34;
     static int distance(int reel) { return 12+reel*2; }
     static int stop(int reel) { return 1140+reel*235; }
 
@@ -26,6 +28,12 @@ final class CasinoMotion {
     static double easeOut(long elapsed, int duration) {
         double remaining = 1-Math.clamp((double)elapsed/duration,0,1);
         return 1-remaining*remaining*remaining;
+    }
+
+    /** Which tile of the Knife Case reel is under the marker. It always stops inside the winning one. */
+    static double knife(long millis, double rest) {
+        double left = 1-Math.clamp((double)millis/KNIFE_MS,0,1);
+        return 3+(KNIFE_STOP-3+rest)*(1-left*left*left*left);
     }
 
     static int pocket(int index) { return WHEEL[Math.floorMod(index,WHEEL.length)]; }

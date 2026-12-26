@@ -4,7 +4,12 @@ import static com.mojang.blaze3d.platform.InputConstants.*;
 import static org.junit.Assert.*;
 
 import dev.vibe.game.slots.BookOfVibeSlots;
+import dev.vibe.fabric.module.AnimationSettings;
+import dev.vibe.fabric.render.KnifeSkin;
+import dev.vibe.game.slots.KnifeCaseTable;
 import dev.vibe.game.slots.SlotConfig;
+import dev.vibe.game.slots.SlotEconomy;
+import java.nio.file.Files;
 import java.security.SecureRandom;
 import java.util.EnumSet;
 import org.junit.Test;
@@ -43,6 +48,48 @@ public class CasinoTest {
             }
             assertEquals(0,CasinoMotion.remaining(reel,end),0);
             assertEquals(0,CasinoMotion.remaining(reel,Long.MAX_VALUE),0);
+        }
+    }
+
+    @Test public void knifeCaseSkinsAreWonOnceAndUnlockTheSetting() throws Exception {
+        var skins=KnifeCaseTable.skins();
+        assertEquals(KnifeSkin.values().length-1,skins.size());
+        assertEquals(skins.size(),EnumSet.copyOf(skins).size());
+        assertTrue(KnifeCaseTable.expectedReturn()<SlotConfig.MAX_PLAYER_RETURN);
+        var save=Files.createTempDirectory("vibe-knives").resolve("wallet.dat");
+        var wallet=SlotEconomy.load(save);
+        assertTrue(wallet.confirmAdultAge(30));
+        var first=new SecureRandom() { @Override public int nextInt(int bound) { return 0; } };
+        var won=KnifeCaseTable.open(wallet.getSkins(),first);
+        assertEquals(KnifeSkin.RUST,won.skin());
+        assertEquals(0,won.payout());
+        var round=wallet.beginRound("Knife Case",KnifeCaseTable.PRICE,won.label(),won.payout(),won.prize(),1);
+        assertTrue(wallet.getSkins().isEmpty());
+        // A crash between paying and the reveal must still hand over the skin.
+        wallet=SlotEconomy.load(save);
+        assertEquals("RUST",wallet.getPendingRound().getPrize());
+        assertNotNull(wallet.completeRound(round.getId(),2));
+        wallet=SlotEconomy.load(save);
+        assertEquals(java.util.Set.of("RUST"),wallet.getSkins());
+        assertEquals(900,wallet.getBalance());
+        var again=KnifeCaseTable.open(wallet.getSkins(),first);
+        assertNull(again.prize());
+        assertTrue(again.payout()>0 && again.payout()<KnifeCaseTable.PRICE);
+        var settings=new AnimationSettings();
+        settings.offerSkins(wallet.getSkins());
+        assertEquals(java.util.List.of("Vanilla","Rust"),settings.knifeSkin.getModes());
+    }
+
+    @Test public void knifeReelOnlyMovesForwardAndStopsInsideTheWinner() {
+        for (double rest : new double[]{-.35,0,.35}) {
+            double last=CasinoMotion.knife(0,rest);
+            for (int ms=1;ms<=CasinoMotion.KNIFE_MS;ms++) {
+                double at=CasinoMotion.knife(ms,rest);
+                assertTrue(at>=last);
+                last=at;
+            }
+            assertEquals(CasinoMotion.KNIFE_STOP,Math.round(last));
+            assertEquals(last,CasinoMotion.knife(Long.MAX_VALUE,rest),0);
         }
     }
 

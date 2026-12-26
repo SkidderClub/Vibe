@@ -134,7 +134,8 @@ public final class VibeFabric implements ClientModInitializer {
         keys = java.util.List.of(clickGui, hudEditor, bookmark, freeLookKey);
         var moduleCategory = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("vibe", "modules"));
         for (var module : MODULES.all) if (module.enabled() != null) {
-            int defaultKey = module == MODULES.movement.teleport.module ? InputConstants.KEY_G : InputConstants.UNKNOWN.getValue();
+            int defaultKey = module == MODULES.movement.teleport.module ? InputConstants.KEY_G
+                    : module == MODULES.visuals.knifeInspect ? InputConstants.KEY_V : InputConstants.UNKNOWN.getValue();
             moduleKeys.put(module, module == MODULES.visuals.freeLook ? freeLookKey
                     : KeyMappingHelper.registerKeyMapping(new KeyMapping(module.name(), defaultKey, moduleCategory)));
         }
@@ -161,11 +162,13 @@ public final class VibeFabric implements ClientModInitializer {
         pearlBind.module.enabled().onChange(value -> {
             if ("On".equals(value)) pearlBind.activate(Minecraft.getInstance(), !CONFIG.loading());
         });
+        MODULES.visuals.animation.offerSkins(dev.vibe.fabric.screen.SlotsScreen.wonSkins());
         CONFIG.load(MODULES);
         MODULES.interfaceLanguage.set(IDENTITY.getLanguage());
         MODULES.interfaceLanguage.onChange(IDENTITY::setLanguage);
         dev.vibe.language.LanguageManager.bind(MODULES.interfaceLanguage::value);
-        for (var module : MODULES.all) if (module.enabled() != null && module != pearlBind.module) {
+        for (var module : MODULES.all) if (module.enabled() != null && module != pearlBind.module
+                && module != MODULES.visuals.knifeInspect) {
             module.enabled().onChange(value -> {
                 if (module == MODULES.killsayModule()) MODULES.killsay.reset();
                 if (CONFIG.loading()) return;
@@ -320,6 +323,7 @@ public final class VibeFabric implements ClientModInitializer {
                 }
                 if (changed) saveSettings();
             }
+            dev.vibe.fabric.render.KnifeView.tick(client);
             while (bookmark.consumeClick()) HUD.bookmark();
             while (hudEditor.consumeClick()) {
                 if (client.gui.screen() instanceof HudEditor editor) editor.onClose();

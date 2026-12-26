@@ -28,6 +28,7 @@ public final class SlotEconomy {
     private static final int MAX_HISTORY = 80;
     private final Path file;
     private final List<Transaction> history = new ArrayList<Transaction>();
+    private final java.util.Set<String> skins = new java.util.LinkedHashSet<String>();
     private long balance = SlotConfig.STARTING_BALANCE;
     private long lastAllowanceAt;
     private long lastObservedClock;
@@ -55,10 +56,10 @@ public final class SlotEconomy {
 
     /** A wager that has been durably deducted but whose visual round is still playing. */
     public static final class PendingRound {
-        private final String id, game, result;
+        private final String id, game, result, prize;
         private final long bet, payout, startedAt;
-        private PendingRound(String id, String game, long bet, String result, long payout, long startedAt) {
-            this.id = id; this.game = game; this.bet = bet; this.result = result; this.payout = payout; this.startedAt = startedAt;
+        private PendingRound(String id, String game, long bet, String result, long payout, long startedAt, String prize) {
+            this.id = id; this.game = game; this.bet = bet; this.result = result; this.payout = payout; this.startedAt = startedAt; this.prize = prize;
         }
         public String getId() { return id; }
         public String getGame() { return game; }
@@ -66,6 +67,8 @@ public final class SlotEconomy {
         public String getResult() { return result; }
         public long getPayout() { return payout; }
         public long getStartedAt() { return startedAt; }
+        /** A knife skin this round adds to the collection, or null. */
+        public String getPrize() { return prize; }
     }
 
     private SlotEconomy(Path file) { this.file = file; }
@@ -97,6 +100,8 @@ public final class SlotEconomy {
     public synchronized boolean isAdultVerified() { return adultVerified; }
     public synchronized String getSaveError() { return saveError; }
     public synchronized List<Transaction> getHistory() { return Collections.unmodifiableList(new ArrayList<Transaction>(history)); }
+    /** Knife skins won so far, in the order they were won. */
+    public synchronized java.util.Set<String> getSkins() { return Collections.unmodifiableSet(new java.util.LinkedHashSet<String>(skins)); }
     public synchronized PendingRound getPendingRound() { return pendingRound; }
 
     /** Stores only the verified-adult flag, never the person's entered age. */
@@ -129,12 +134,17 @@ public final class SlotEconomy {
 
     /** Locks a predetermined round, deducting only the wager until animation finishes. */
     public synchronized PendingRound beginRound(String game, int bet, String result, long payout, long now) {
-        if (!adultVerified || pendingRound != null || game == null || game.length() > 48 || result == null || result.length() > 160
+        return beginRound(game, bet, result, payout, null, now);
+    }
+
+    /** Also locks a knife skin, which joins the collection when the round completes. */
+    public synchronized PendingRound beginRound(String game, int bet, String result, long payout, String prize, long now) {
+        if (prize != null && (prize.isEmpty() || prize.length() > 48) || !adultVerified || pendingRound != null || game == null || game.length() > 48 || result == null || result.length() > 160
                 || bet <= 0 || payout < 0L || balance < bet || !clockIsValid(now)) return null;
         long oldBalance = balance, oldClock = lastObservedClock;
         balance -= bet;
         lastObservedClock = Math.max(lastObservedClock, now);
-        pendingRound = new PendingRound(UUID.randomUUID().toString(), game, bet, result, payout, now);
+        pendingRound = new PendingRound(UUID.randomUUID().toString(), game, bet, result, payout, now, prize);
         if (save()) return pendingRound;
         balance = oldBalance; lastObservedClock = oldClock; pendingRound = null;
         return null;
@@ -148,11 +158,13 @@ public final class SlotEconomy {
         balance = safeAdd(balance, completed.payout);
         lastObservedClock = Math.max(lastObservedClock, now);
         pendingRound = null;
+        boolean won = completed.prize != null && skins.add(completed.prize);
         Transaction transaction = new Transaction(UUID.randomUUID().toString(), completed.game, completed.bet, completed.result,
                 completed.payout, now, completed.id);
         add(transaction);
         if (save()) return transaction;
         balance = oldBalance; lastObservedClock = oldClock; pendingRound = completed; history.remove(0);
+        if (won) skins.remove(completed.prize);
         return null;
     }
 
@@ -161,7 +173,7 @@ public final class SlotEconomy {
         if (pendingRound == null || roundId == null || !roundId.equals(pendingRound.id) || result == null || result.length() > 160
                 || payout < 0L || !clockIsValid(now)) return false;
         PendingRound previous = pendingRound; long oldClock = lastObservedClock;
-        pendingRound = new PendingRound(previous.id, previous.game, previous.bet, result, payout, previous.startedAt);
+        pendingRound = new PendingRound(previous.id, previous.game, previous.bet, result, payout, previous.startedAt, previous.prize);
         lastObservedClock = Math.max(lastObservedClock, now);
         if (save()) return true;
         pendingRound = previous; lastObservedClock = oldClock;
@@ -174,7 +186,7 @@ public final class SlotEconomy {
                 || balance < additionalBet || !clockIsValid(now)) return false;
         long oldBalance = balance, oldClock = lastObservedClock; PendingRound previous = pendingRound;
         balance -= additionalBet; lastObservedClock = Math.max(lastObservedClock, now);
-        pendingRound = new PendingRound(previous.id, previous.game, Math.addExact(previous.bet, additionalBet), previous.result, previous.payout, previous.startedAt);
+        pendingRound = new PendingRound(previous.id, previous.game, Math.addExact(previous.bet, additionalBet), previous.result, previous.payout, previous.startedAt, previous.prize);
         if (save()) return true;
         balance = oldBalance; lastObservedClock = oldClock; pendingRound = previous;
         return false;
@@ -230,8 +242,17 @@ public final class SlotEconomy {
             long bet = nonnegative(item, "bet"), payout = nonnegative(item, "payout"), startedAt = nonnegative(item, "startedAt");
             String id = item.get("id").getAsString(), game = item.get("game").getAsString(), result = item.get("result").getAsString();
             if (id.length() > 64 || game.length() > 48 || result.length() > 160) throw new IOException("Invalid pending round");
-            loadedPending = new PendingRound(id, game, bet, result, payout, startedAt);
+            String prize = item.has("prize") ? item.get("prize").getAsString() : null;
+            if (prize != null && (prize.isEmpty() || prize.length() > 48)) throw new IOException("Invalid pending prize");
+            loadedPending = new PendingRound(id, game, bet, result, payout, startedAt, prize);
         }
+        java.util.Set<String> loadedSkins = new java.util.LinkedHashSet<String>();
+        if (root.has("skins")) for (JsonElement element : root.getAsJsonArray("skins")) {
+            String skin = element.getAsString();
+            if (skin.isEmpty() || skin.length() > 48 || loadedSkins.size() >= 256) throw new IOException("Invalid knife skins");
+            loadedSkins.add(skin);
+        }
+        skins.clear(); skins.addAll(loadedSkins);
         balance = loadedBalance; lastAllowanceAt = loadedAllowance; lastObservedClock = loadedClock;
         adultVerified = root.get("adultVerified").getAsBoolean(); pendingRound = loadedPending; history.clear(); history.addAll(loaded);
     }
@@ -253,8 +274,12 @@ public final class SlotEconomy {
                 JsonObject pending = new JsonObject();
                 pending.addProperty("id", pendingRound.id); pending.addProperty("game", pendingRound.game); pending.addProperty("bet", pendingRound.bet);
                 pending.addProperty("result", pendingRound.result); pending.addProperty("payout", pendingRound.payout); pending.addProperty("startedAt", pendingRound.startedAt);
+                if (pendingRound.prize != null) pending.addProperty("prize", pendingRound.prize);
                 root.add("pending", pending);
             }
+            JsonArray won = new JsonArray();
+            for (String skin : skins) won.add(skin);
+            root.add("skins", won);
             JsonArray entries = new JsonArray();
             for (Transaction transaction : history) {
                 JsonObject item = new JsonObject();

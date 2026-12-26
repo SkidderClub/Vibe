@@ -26,6 +26,7 @@ public final class SlotConfig {
         }
         BookOfVibeSlots.validateConfiguration();
         VibeCaseTable.validate();
+        KnifeCaseTable.validate();
         if (MinesTable.expectedReturn() >= 1.0D || HoldemTable.expectedReturn() >= 1.0D || 36.0D / 37.0D >= 1.0D) {
             throw new IllegalStateException("Every virtual arcade table must retain a house edge");
         }

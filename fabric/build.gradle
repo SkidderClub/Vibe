@@ -351,6 +351,11 @@ if (project.hasProperty('accountPackSmoke')) {
 if (project.hasProperty('casinoSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.casinoSmoke=true') }
 }
+
+if (project.hasProperty('knifeSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.knifeSmoke=true', "-Dvibe.knifeSkins=${project.hasProperty('knifeSkins')}") }
+}
+
 if (project.hasProperty('xpThemeSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.xpThemeSmoke=true') }
 }

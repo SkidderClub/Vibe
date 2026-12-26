@@ -9,6 +9,7 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.*;
 
 public final class AnimationSettings extends VisualSettings {
+    public static final String COUNTER_STRIKE = "CounterStrike";
     private static final String[] STYLES = {
             "Vanilla", "Reverse", "Reverse Spin", "Spin", "Orbit", "Swank", "Swing", "Swang", "Swong", "Swaing", "Punch", "Stella", "Styles", "Slide", "Interia", "Ethereal", "1.7", "Sigma", "Exhibition", "Smooth", "Spinning", "Diablo", "ExihiDiablo", "Adjust None", "Adjust Vanilla", "Adjust Bounce", "Adjust Stasis", "Adjust Horizontal", "Adjust Dig", "Adjust Shove", "Adjust Tap", "Adjust Slide", "Adjust Attract", "Adjust Detract", "Adjust Swank", "Adjust Punch"};
     public final MultiSelectSetting itemTypes = addSetting(new MultiSelectSetting("Items",
@@ -19,16 +20,23 @@ public final class AnimationSettings extends VisualSettings {
 
     private Map<String, ModeSetting> createStyles() {
         Map<String, ModeSetting> styles = new LinkedHashMap<>();
+        String[] swords = Arrays.copyOf(STYLES, STYLES.length + 1);
+        System.arraycopy(STYLES, 1, swords, 2, STYLES.length - 1);
+        swords[1] = COUNTER_STRIKE;
         for (String item : itemTypes.getOptions()) {
             styles.put(item, addSetting(new ModeSetting(item + " Animation", "Vanilla",
-                    () -> itemTypes.isSelected(item), STYLES)));
+                    () -> itemTypes.isSelected(item), item.equals("Swords") ? swords : STYLES)));
         }
         return styles;
     }
+    public final ModeSetting knife = addSetting(new ModeSetting("Knife", "Butterfly", this::knifeStyle, dev.vibe.fabric.render.KnifeType.labels()));
+    public final ModeSetting knifeSkin = addSetting(new ModeSetting("Knife Skin", "Vanilla", this::knifeStyle, "Vanilla"));
+    public final ModeSetting butterflyInspect = addSetting(new ModeSetting("Butterfly Inspect", "Both",
+            () -> knifeStyle() && knife.is("Butterfly"), "Both", "Classic", "Flourish"));
     public final NumberSetting adjustEquip=addSetting(new NumberSetting("Adjust Equip Animation",.5,0,1,.05,() -> anyStyle(value -> value.startsWith("Adjust "))));
     public final NumberSetting itemScale = addSetting(new NumberSetting("Item Scale", 1, .1, 3, .05));
     public final NumberSetting animationSpeed = addSetting(new NumberSetting("Animation Speed", 1.0D, 0.1D, 4.0D, 0.1D,
-            () -> anyStyle(AnimationSettings::simpleStyle)));
+            () -> anyStyle(value -> simpleStyle(value) || value.equals(COUNTER_STRIKE))));
     public final NumberSetting rotation = addSetting(new NumberSetting("Rotation", 35.0D, 0.0D, 180.0D, 1.0D,
             () -> anyStyle(AnimationSettings::simpleStyle)));
     public final NumberSetting offsetX = addSetting(new NumberSetting("X Offset", 0.0D, -1.0D, 1.0D, 0.01D,
@@ -37,6 +45,13 @@ public final class AnimationSettings extends VisualSettings {
             () -> anyStyle(value -> !value.equals("Vanilla"))));
     public final NumberSetting offsetZ = addSetting(new NumberSetting("Z Offset", 0.0D, -1.0D, 1.0D, 0.01D,
             () -> anyStyle(value -> !value.equals("Vanilla"))));
+
+    /** Offers the skins won in the casino. Call before a config loads, or it cannot restore the chosen one. */
+    public void offerSkins(java.util.Collection<String> won) {
+        knifeSkin.replaceModes(dev.vibe.fabric.render.KnifeSkin.labels(won));
+    }
+
+    private boolean knifeStyle() { return anyStyle(COUNTER_STRIKE::equals); }
 
     private boolean anyStyle(java.util.function.Predicate<String> filter) {
         return itemStyles.entrySet().stream().anyMatch(entry -> itemTypes.isSelected(entry.getKey()) && filter.test(entry.getValue().getValue()));

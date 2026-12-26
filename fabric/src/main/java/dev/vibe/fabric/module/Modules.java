@@ -74,7 +74,7 @@ public final class Modules {
 
     public boolean arrayVisible(Module module) {
         String names = hiddenArray.value();
-        if (module.alwaysEnabled()) return false;
+        if (module.alwaysEnabled() || module == visuals.knifeInspect) return false;
         if (names.isEmpty()) return true;
         if (!names.equals(hiddenNames)) {
             hiddenKeys = java.util.Set.copyOf(List.of(names.split(",")));
@@ -180,7 +180,7 @@ public final class Modules {
             visuals.cute, visuals.trajectories, fullbright, visuals.saturation, visuals.breakProgress,
             visuals.fovChanger, noHurtCam, noBob, visuals.fakePlayer, visuals.smoothF5, visuals.fastSneak, visuals.freeLook,
             visuals.itemGlow, visuals.itemPhysics, visuals.damageEsp, visuals.crosshair, visuals.shulkerPreview, visuals.cosmetics,
-            visuals.customModels, visuals.chunkAnimation, client.music, visuals.animations, visuals.ambience,
+            visuals.customModels, visuals.chunkAnimation, client.music, visuals.animations, visuals.knifeInspect, visuals.ambience,
             targets.module, keepSprint, client.disabler,
             movement.jesus.module, movement.phase.module, combat.aimAssist.module, combat.projectiles.antiFireball,
             combat.projectiles.bowAimbot, combat.projectiles.projectileAura, combat.network.backtrack, combat.network.lagRange,

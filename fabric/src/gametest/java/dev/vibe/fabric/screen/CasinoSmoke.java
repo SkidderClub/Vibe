@@ -149,7 +149,62 @@ public final class CasinoSmoke {
             resumed.onClose();
             resumed.onClose();
         });
+        knifeCase(context,save.resolveSibling("knives.dat"));
     }
+
+    /** Wins a skin, uses it on the knife, and gets it back after an interrupted opening. */
+    private static void knifeCase(ClientGameTestContext context, Path save) {
+        var skinSetting=dev.vibe.fabric.VibeFabric.MODULES.visuals.animation.knifeSkin;
+        var screen=context.computeOnClient(c -> {
+            if (!SlotEconomy.load(save).confirmAdultAge(30)) throw new AssertionError("Could not prepare the wallet");
+            var slots=new SlotsScreen(null,save);
+            c.gui.setScreen(slots);
+            if (skinSetting.getModes().size()!=1) throw new AssertionError("Skins were offered before they were won");
+            slots.keyPressed(new KeyEvent(KEY_TAB,0,0,false));
+            click(slots,.13,.55);
+            click(slots,.87,.152);
+            return slots;
+        });
+        context.waitTicks(4);
+        context.takeScreenshot("casino-knife-case");
+        context.runOnClient(c -> {
+            click(screen,.62,.426);
+            checkGame(save,"Knife Case");
+            if (SlotEconomy.load(save).getBalance()!=900) throw new AssertionError("Knife Case did not cost 100 tokens");
+        });
+        context.waitTicks(22);
+        context.takeScreenshot("casino-knife-spin");
+        context.waitTicks(75);
+        context.takeScreenshot("casino-knife-won");
+        context.runOnClient(c -> {
+            var wallet=SlotEconomy.load(save);
+            if (wallet.getSkins().size()!=1 || skinSetting.getModes().size()!=2) throw new AssertionError("The skin was not unlocked");
+            var skin=dev.vibe.fabric.render.KnifeSkin.valueOf(wallet.getSkins().iterator().next());
+            var all=dev.vibe.game.slots.KnifeCaseTable.skins();
+            int i=all.indexOf(skin);
+            clickCell(screen,i==0 ? 1 : 0);
+            if (!skinSetting.is("Vanilla")) throw new AssertionError("A locked skin was usable");
+            clickCell(screen,i);
+            if (!skinSetting.is(skin.label())) throw new AssertionError("The won skin was not put on the knife");
+        });
+        context.waitTicks(4);
+        context.takeScreenshot("casino-knife-equipped");
+        context.runOnClient(c -> {
+            var wallet=SlotEconomy.load(save);
+            if (wallet.beginRound("Knife Case",100,"Knife Case: Prismatic Nebula",0,"NEBULA",System.currentTimeMillis())==null)
+                throw new AssertionError("Could not save an interrupted case");
+            c.gui.setScreen(new SlotsScreen(null,save));
+        });
+        context.waitTicks(96);
+        context.runOnClient(c -> {
+            if (!SlotEconomy.load(save).getSkins().contains("NEBULA") || !skinSetting.getModes().contains("Nebula"))
+                throw new AssertionError("An interrupted Knife Case lost its skin");
+            skinSetting.setValue("Vanilla");
+            c.gui.setScreen(null);
+        });
+    }
+
+    private static void clickCell(SlotsScreen screen, int i) { click(screen,.369+i%6*.1018,.566+i/6*.0956); }
 
     private static void checkGame(Path save,String expected) {
         var round=SlotEconomy.load(save).getPendingRound();
