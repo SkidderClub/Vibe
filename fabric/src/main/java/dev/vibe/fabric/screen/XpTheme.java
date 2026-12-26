@@ -209,7 +209,8 @@ final class XpTheme {
 
     static void window(GuiGraphicsExtractor g, String name, int x, int y, int width, int height, boolean paper) {
         int w = width + BORDER * 2;
-        title(g, name, x, y, w, icon(name), false, false);
+        String label = name.replace("Custom ", "");
+        title(g, label, x, y, w, icon(label), false, false);
         border(g, x, y + TITLE, w, height + BORDER);
         g.fill(x + BORDER, y + TITLE, x + BORDER + width, y + TITLE + height, paper ? PAPER : 0xff17386d);
     }
@@ -221,12 +222,13 @@ final class XpTheme {
             case "Clock", "Match Countdowns", "Session Timeline", "Bar", "Candle" -> XpIcon.CLOCK;
             case "Keystrokes", "CPS", "Keybind List" -> XpIcon.KEYBOARD;
             case "Calculator" -> XpIcon.CALCULATOR;
-            case "Custom Health", "Health" -> XpIcon.HEART;
+            case "Health" -> XpIcon.HEART;
             case "Armor" -> XpIcon.SHIELD;
             case "Music", "Now Playing" -> XpIcon.SPEAKER;
             case "Motion Graph", "CPS Graph", "Money Graph", "Statistics", "Session Info" -> XpIcon.CHART;
-            case "Target HUD", "Stalker", "Custom Tab", "Scoreboard" -> XpIcon.USER;
+            case "Target HUD", "Stalker", "Tab", "Scoreboard" -> XpIcon.USER;
             case "Chat", "Notifications", "Kill Feed" -> XpIcon.CHAT;
+            case "Effects" -> XpIcon.FAVORITES;
             case "Radar" -> XpIcon.SEARCH;
             case "Display Properties" -> XpIcon.DISPLAY;
             case "Inventory" -> XpIcon.FOLDER_OPEN;

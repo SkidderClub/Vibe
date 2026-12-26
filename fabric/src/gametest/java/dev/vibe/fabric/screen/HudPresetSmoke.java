@@ -26,7 +26,7 @@ public final class HudPresetSmoke {
                     String before = context.computeOnClient(c -> VibeFabric.HUD.toJson().toString());
                     press(context, preset.title);
                     context.waitTicks(6);
-                    context.takeScreenshot("hud-preset-" + preset.title.toLowerCase(java.util.Locale.ROOT) + "-" + scale);
+                    context.takeScreenshot("hud-preset-" + preset.title.toLowerCase(java.util.Locale.ROOT).replace(' ', '-') + "-" + scale);
                     if (preset != HudPresets.VIBE) context.runOnClient(c -> separate(preset));
                     if (preset == HudPresets.PVP) press(context, "Apply");
                     else context.runOnClient(c -> {

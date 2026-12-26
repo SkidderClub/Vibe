@@ -55,7 +55,20 @@ public enum HudPresets {
             at("Scoreboard", "RIGHT", "CENTER", 8, 0, 95),
             at("Armor", "CENTER", "BOTTOM", 146, 4, 90),
             at("Inventory", "RIGHT", "BOTTOM", 8, 8, 90),
-            at("Notifications", "RIGHT", "BOTTOM", 8, 74, 85));
+            at("Notifications", "RIGHT", "BOTTOM", 8, 74, 85)),
+    /** A desktop: the taskbar has the clock, and the other windows stay above its experience bar and item name. */
+    WINDOWS_XP(XpTheme.NAME, XpTheme.NAME,
+            at("Custom Hotbar", "CENTER", "BOTTOM", 0, 0, 100),
+            at("Watermark", "LEFT", "TOP", 8, 8, 100).set("Watermark Details", "Version,FPS"),
+            at("Coordinates", "LEFT", "TOP", 8, 56, 100),
+            at("Array List", "RIGHT", "TOP", 8, 8, 100),
+            at("Effects", "LEFT", "CENTER", 8, 0, 90),
+            at("Scoreboard", "RIGHT", "CENTER", 8, 0, 95),
+            at("Target HUD", "CENTER", "CENTER_TOP", 150, 24, 100),
+            at("Custom Chat", "LEFT", "BOTTOM", 8, 52, 90).set("Chat Width", "230").set("Chat Height", "110"),
+            at("Custom Health", "CENTER", "BOTTOM", 0, 60, 100),
+            at("Inventory", "LEFT", "TOP", 8, 102, 85),
+            at("Notifications", "RIGHT", "BOTTOM", 8, 52, 85));
 
     public final String title;
     private final String theme;

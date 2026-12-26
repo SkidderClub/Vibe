@@ -7,7 +7,8 @@
 - LocalGrim extension with a LocalGrim module in Client. It runs the Grim anticheat inside your game, checks everything you send and shows the flags in chat. It works on any server and never changes what the server gets. Switch it on under Extensions in Vibe Launcher 2.4.0.
 - IQ zellen in Meme plays every Minecraft and Vibe sound five times in quick succession, each at half volume.
 - Advancements appear as Vibe notifications with the item, a frame for the type and its own colour. They replace the vanilla toast while Notifications is on in the HUD Editor. "Notifications Advancements" turns this off.
-- Five built-in HUD presets: Vibe, Minimal, Glass, PvP and Survival.
+- Windows XP theme for the ClickGUI, the HUD, Target HUD and container screens.
+- Six built-in HUD presets: Vibe, Minimal, Glass, PvP, Survival and Windows XP.
 - Pocket Pets has Anton, a dog on a leash, and Carl, a baby pig. Several pets can follow you at once, and each one keeps its own spot.
 - Crystal PVP category with Crystal Aura, Auto Totem, Anchor Aura and the new Surround module.
 - Surround Breaker mines the block at an enemy's feet that exposes them most to crystals.

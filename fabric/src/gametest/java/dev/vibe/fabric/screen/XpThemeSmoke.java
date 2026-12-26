@@ -151,6 +151,13 @@ public final class XpThemeSmoke {
             context.waitTicks(10);
             context.takeScreenshot("xp-editor");
             context.runOnClient(c -> c.gui.screen().onClose());
+            context.runOnClient(c -> {
+                VibeFabric.HUD.fromJson(HudPresets.WINDOWS_XP.profile().getAsJsonObject("hud"));
+                for (String line : List.of("Welcome to Vibe", "Press start to open the tools"))
+                    c.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal(line));
+            });
+            context.waitTicks(10);
+            context.takeScreenshot("xp-preset");
         }
     }
 
