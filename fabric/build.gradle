@@ -320,6 +320,8 @@ if (project.hasProperty('legacyServerJar') && project.hasProperty('legacyJava'))
         systemProperty 'vibe.legacyJava', project.property('legacyJava')
         systemProperty 'vibe.legacySwordSmoke', project.hasProperty('legacySwordSmoke').toString()
         systemProperty 'vibe.legacyScaffoldSmoke', project.hasProperty('legacyScaffoldSmoke').toString()
+        if (project.hasProperty('legacyFixesSmoke')) systemProperty 'vibe.legacyFixesSmoke', project.property('legacyFixesSmoke')
+        if (project.hasProperty('legacyFixesParts')) systemProperty 'vibe.legacyFixesParts', project.property('legacyFixesParts')
     }
 }
 if (project.hasProperty('flagMenusSmoke')) {

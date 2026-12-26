@@ -157,6 +157,7 @@ public final class InventoryAutomationModules {
     private long emptyChestAt;
     private long nextSortMs;
     private InventoryMenu sortingMenu;
+    private final RepeatGuard<InventoryMove> sortAttempts = new RepeatGuard<>();
     private final CraftingController crafting = new CraftingController(this);
 
     public void tick(Minecraft client) {
@@ -405,6 +406,7 @@ public final class InventoryAutomationModules {
         long now = System.nanoTime() / 1_000_000L;
         if (sortingMenu != menu) {
             sortingMenu = menu;
+            sortAttempts.clear();
             nextSortMs = now + sample(imStartDelay);
         }
         if (crafting.ownsCursor(menu)) return;
@@ -420,7 +422,8 @@ public final class InventoryAutomationModules {
         ItemStack carried = menu.getCarried();
         if (!carried.isEmpty()) {
             int slot = findCursorPlacement(p, layout, carried);
-            if (slot >= 0) {
+            if (slot < 0) slot = makeCursorRoom(p, layout, carried);
+            if (slot != NO_SLOT) {
                 client.gameMode.handleContainerInput(menu.containerId, slot, 0, ContainerInput.PICKUP, p);
                 mark(menu, CURSOR_SLOT, slot, now);
                 nextSortMs = now + sample(imDelay);
@@ -432,12 +435,18 @@ public final class InventoryAutomationModules {
         boolean totemLocked = VibeFabric.MODULES.inventoryEditor.offhandLocked();
         InventoryMove move = plan.moves().stream().filter(candidate -> !totemLocked
                 || candidate.source() != InventoryMenu.SHIELD_SLOT && candidate.destination() != InventoryMenu.SHIELD_SLOT)
+                .filter(candidate -> sortAttempts.count(candidate, now) < 2)
                 .findFirst().orElse(null);
+        var drop = plan.drops().stream().map(slot -> new InventoryMove(slot, -1, false, false))
+                .filter(candidate -> sortAttempts.count(candidate, now) < 2).findFirst().orElse(null);
         if (move != null) {
-            swap(client, p, move);
+            // Servers before 1.16 ignore the offhand swap key. A move that did not stick is clicked by hand.
+            swap(client, p, move, sortAttempts.count(move, now) > 0);
+            sortAttempts.record(move, now);
             mark(menu, move.source(), move.destination(), now);
-        } else if (!plan.drops().isEmpty()) {
-            int slot = plan.drops().getFirst();
+        } else if (drop != null) {
+            int slot = drop.source();
+            sortAttempts.record(drop, now);
             client.gameMode.handleContainerInput(menu.containerId, slot, 1, ContainerInput.THROW, p);
             mark(menu, slot, -1, now);
         } else {
@@ -470,6 +479,24 @@ public final class InventoryAutomationModules {
             }
         }
         return assignedEmpty >= 0 ? assignedEmpty : merge;
+    }
+
+    private static final int NO_SLOT = Integer.MIN_VALUE;
+
+    /** With no free slot left, top up a matching stack or trade the held stack for one that may be thrown away. */
+    private static int makeCursorRoom(LocalPlayer player, InventorySlots<Type> layout, ItemStack carried) {
+        if (isBinItem(layout, carried)) return AbstractContainerMenu.SLOT_CLICKED_OUTSIDE;
+        int bin = NO_SLOT;
+        for (int i = InventoryMenu.INV_SLOT_START; i < InventoryMenu.USE_ROW_SLOT_END; i++) {
+            Type rule = ruleAt(layout, i);
+            if (rule == Type.IGNORE || rule == Type.BARRIER) continue;
+            var slot = player.inventoryMenu.getSlot(i);
+            if (!slot.mayPickup(player) || !canPlace(player, slot, carried)) continue;
+            if (ItemStack.isSameItemSameComponents(slot.getItem(), carried)) {
+                if (slot.getItem().getCount() < slot.getMaxStackSize(carried)) return i;
+            } else if (bin == NO_SLOT && isBinItem(layout, slot.getItem())) bin = i;
+        }
+        return bin;
     }
 
     /** A virtual source used only by the inventory preview while a stack is held by the cursor. */
@@ -639,11 +666,11 @@ public final class InventoryAutomationModules {
         return layout.get(InventorySlots.fromContainerSlot(slot));
     }
 
-    private static void swap(Minecraft client, LocalPlayer player, InventoryMove move) {
+    private static void swap(Minecraft client, LocalPlayer player, InventoryMove move, boolean byHand) {
         var menu = player.inventoryMenu;
         int from = move.source(), to = move.destination();
         int fromKey = swapKey(from), toKey = swapKey(to);
-        if (fromKey >= 0 || toKey >= 0) {
+        if (!byHand && (fromKey >= 0 || toKey >= 0)) {
             client.gameMode.handleContainerInput(menu.containerId, fromKey >= 0 ? to : from,
                     fromKey >= 0 ? fromKey : toKey, ContainerInput.SWAP, player);
             return;

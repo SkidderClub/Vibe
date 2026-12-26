@@ -51,8 +51,10 @@ public final class PetsAndSkySmoke {
 
     private static void jesus(ClientGameTestContext context, TestServerContext server) {
         var jesus = VibeFabric.MODULES.movement.jesus;
-        server.runCommand("fill 100 -63 0 106 -61 60 minecraft:water");
         server.runCommand("tp @p 103.5 -59 -3.5 0 0");
+        // Blocks can only be filled into loaded chunks.
+        context.waitTicks(40);
+        server.runCommand("fill 100 -63 0 106 -61 60 minecraft:water");
         context.waitFor(c -> c.player.getBlockX() == 103 && c.level.getBlockState(new net.minecraft.core.BlockPos(103, -61, 20))
                 .is(net.minecraft.world.level.block.Blocks.WATER), 200);
         var expected = new java.util.HashMap<String, double[]>();

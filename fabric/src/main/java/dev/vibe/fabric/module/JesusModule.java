@@ -19,6 +19,8 @@ public final class JesusModule {
     public final Module module = Modules.toggle("Jesus", "Movement",
             "Maintain the Rewound water movement vector", false, mode);
 
+    private static final double RISE = 0.12;
+
     private int adjustTicks;
 
     public void tick(Minecraft client) {
@@ -54,10 +56,12 @@ public final class JesusModule {
     }
 
     public Vec3 move(LocalPlayer player, Vec3 movement) {
-        if (!module.active() || !mode.value().equals("Rewound") || player == null || !player.isAlive()
-                || player.isSpectator() || player.isPassenger() || player.onGround() || !touchesWater(player)) {
-            return movement;
-        }
+        if (!module.active() || player == null || !player.isAlive() || player.isSpectator() || player.isPassenger()) return movement;
+        if (mode.value().equals("RewoundAdjust")) return riseOntoLiquid(player, movement);
+        if (!mode.value().equals("Rewound") || !touchesWater(player)) return movement;
+        double rise = Math.min(RISE, liquidTop(player, false) - player.getY());
+        // Legacy only holds the current height, so a player who starts below the surface would stay there.
+        if (player.onGround() && rise <= 0) return movement;
         var client = Minecraft.getInstance();
         if (client.options.keyJump.isDown() || client.options.keyShift.isDown()) return movement;
         double speed = 0.12 * MovementSupport.speedPotionMultiplier(player);
@@ -83,11 +87,40 @@ public final class JesusModule {
             x = forward * speed * cos + strafe * speed * sin;
             z = forward * speed * sin - strafe * speed * cos;
         }
-        double y = 1.0E-5;
+        double y = Math.max(1.0E-5, rise);
         player.setDeltaMovement(x, y, z);
         // The game does this itself wherever it reports water.
         player.resetFallDistance();
         return new Vec3(x, y, z);
+    }
+
+    /** The collision surface only carries a player above it, so one who starts in the liquid is lifted on top first. */
+    private static Vec3 riseOntoLiquid(LocalPlayer player, Vec3 movement) {
+        if (player.isShiftKeyDown() || player.getAbilities().flying || !touchesWater(player) && !player.isInLava()) return movement;
+        double rise = Math.min(RISE, liquidTop(player, true) - player.getY());
+        if (rise <= 0) return movement;
+        Vec3 v = player.getDeltaMovement();
+        player.setDeltaMovement(v.x, rise, v.z);
+        player.resetFallDistance();
+        return new Vec3(movement.x, rise, movement.z);
+    }
+
+    /**
+     * The height to rise to: the top of the liquid block, or just below the visible surface.
+     * Ends one block above the feet while there is more liquid overhead.
+     */
+    private static double liquidTop(LocalPlayer player, boolean block) {
+        var box = player.getBoundingBox().deflate(.001);
+        var level = player.level();
+        double top = Double.NEGATIVE_INFINITY;
+        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY, box.minZ),
+                BlockPos.containing(box.maxX, box.minY, box.maxZ))) {
+            var fluid = level.getFluidState(pos);
+            if (fluid.isEmpty()) continue;
+            boolean covered = !level.getFluidState(pos.above()).isEmpty();
+            top = Math.max(top, pos.getY() + (covered ? 1.1 : block ? 1 : fluid.getHeight(level, pos) - .07));
+        }
+        return top;
     }
 
     /**

@@ -105,7 +105,9 @@ public final class ScaffoldAndBlockIn {
         boolean moving = MovementSupport.moving(player);
         boolean sprint = s.sprint.is("Always") ? moving : s.sprint.is("Legit") && moving && keys.forward()
                 && Math.abs(RotationMath.difference(player.getYRot(), MoveFix.angles(player).yaw())) < 66.5f;
-        boolean jump = keys.jump() || s.autoJump() && player.onGround() && moving;
+        // The Novoline tower sets its own lift, a vanilla jump would add the sprint boost on top.
+        boolean jump = !(towerJump && s.tower.is("RewoundNovoline"))
+                && (keys.jump() || s.autoJump() && player.onGround() && moving);
         boolean sneak = keys.shift() || starting && s.startOptions.isSelected("Sneak");
         boolean walking = moving && player.onGround() && !jump;
         float travel = player.getYRot() - (float)Math.toDegrees(Math.atan2(player.input.getMoveVector().x, player.input.getMoveVector().y));
@@ -261,7 +263,7 @@ public final class ScaffoldAndBlockIn {
         var controller = bridge == null ? towerBridge : bridge;
         boolean verticalTower = towerActive && ((!keys.keyUp.isDown() && !keys.keyDown.isDown()
                 && !keys.keyLeft.isDown() && !keys.keyRight.isDown()) || controller.canTower(p));
-        if (bridge == null && !verticalTower) {
+        if (bridge == null && !towerActive) {
             tickHypixelProfile(client, p);
             return;
         }
@@ -378,12 +380,22 @@ public final class ScaffoldAndBlockIn {
                         && p.getY() - Math.floor(p.getY()) <= TOWER_WINDOW) p.setDeltaMovement(v.x, TOWER_LIFT, v.z);
             }
             case "RewoundNovoline" -> {
-                if (p.onGround()) p.setDeltaMovement(v.x * .9, .41999998688698, v.z * .9);
-                else if (v.y > .23 && v.y < .25 && !p.level().noCollision(p, p.getBoundingBox().move(0, -.76, 0))
-                        && p.level().noCollision(p, p.getBoundingBox().move(0, -.75, 0)))
-                    p.setDeltaMovement(v.x, Math.round(p.getY()) - p.getY(), v.z);
+                if (!MovementSupport.moving(p)) v = new Vec3(0, v.y, 0);
+                double top = Math.round(p.getY());
+                if (groundBelow(p, .0001)) p.setDeltaMovement(v.x * .9, .41999998688698, v.z * .9);
+                else if (v.y > .23 && v.y < .25 && groundBelow(p, .76) && !groundBelow(p, .75))
+                    p.setDeltaMovement(v.x, top - p.getY(), v.z);
+                else if (Math.abs(p.getY() - top) <= .0001 && !p.isShiftKeyDown()) {
+                    // Wait at block height until the next floor is placed.
+                    p.setPos(p.getX(), top, p.getZ());
+                    p.setDeltaMovement(v.x, 0, v.z);
+                }
             }
         }
+    }
+
+    private static boolean groundBelow(LocalPlayer p, double distance) {
+        return !p.level().noCollision(p, p.getBoundingBox().move(0, -distance, 0));
     }
 
     private void tickBlockIn(Minecraft client) {

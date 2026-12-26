@@ -105,6 +105,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             dev.vibe.fabric.screen.PracticeWorldSmoke.verify(context);
             return;
         }
+        if (System.getProperty("vibe.legacyFixesSmoke") != null) {
+            dev.vibe.fabric.screen.LegacyFixesSmoke.verify(context, System.getProperty("vibe.legacyFixesSmoke"));
+            return;
+        }
         if (System.getProperty("vibe.legacyServerJar") != null) {
             dev.vibe.fabric.screen.LegacyCompatibilitySmoke.verify(context);
             return;
