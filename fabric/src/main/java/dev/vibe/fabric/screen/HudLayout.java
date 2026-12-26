@@ -532,6 +532,10 @@ public final class HudLayout {
     public boolean recentTarget(net.minecraft.world.entity.player.Player player) { return extras.recent(player); }
     public void notifyToggle(String module, boolean enabled) { extras.toggled(module, enabled, island.notifications()); }
     public void notice(String id, String title, String detail) { extras.notice(id, title, detail, island.notifications()); }
+    /** False when vanilla should show its own toast. */
+    public boolean advancement(net.minecraft.advancements.AdvancementHolder earned) { return extras.advancement(earned, island.notifications()); }
+    void clearNotifications() { extras.clearNotifications(); }
+    public boolean showsEffects() { return effects.element.enabled(); }
     public boolean islandTab() { return island.tab(); }
     void measureIsland(Minecraft client, int width, int height, boolean preview) {
         island.measure(client, extras, customTab, width, height, preview);
@@ -545,7 +549,7 @@ public final class HudLayout {
     public void tick(Minecraft client) {
         effects.tick(client.player);
         dashboard.tick(client);
-        extras.tick(client, dashboard);
+        extras.tick(client, dashboard, island.notifications());
         radar.tick(client);
         instruments.tick(client);
         music.tick(client);

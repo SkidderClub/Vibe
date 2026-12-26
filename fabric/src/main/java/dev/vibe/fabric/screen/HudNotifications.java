@@ -4,6 +4,7 @@ import dev.vibe.feedback.ModuleNotifications;
 import dev.vibe.feedback.NotificationSettings;
 import dev.vibe.fabric.screen.HudLayout.Element;
 import java.util.Locale;
+import net.minecraft.advancements.DisplayInfo;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.locale.Language;
@@ -11,12 +12,14 @@ import net.minecraft.network.chat.Component;
 
 final class HudNotifications {
     private static final LegacyMenuFont NOVOLINE_NOTICE = LegacyMenuFont.asset("novoline/stylesicons.ttf", 25);
+    /** As long as the vanilla toast. */
+    private static final long AWARD_MILLIS = 5000;
     private final ModuleNotifications queue = new ModuleNotifications();
     private static final String[] SAMPLES = {"Scaffold", "NoHurtCam", "Sprint", "ToggleSound"};
     private final ModuleNotifications samples = new ModuleNotifications();
     private java.util.List<ModuleNotifications.Entry> visible = java.util.List.of();
     private long frameTime;
-    private int cardHeight;
+    private int cardHeight, visibleCards = ModuleNotifications.LIMIT;
 
     void measure(Element element, NotificationSettings settings, int width, int height, boolean preview, long now) {
         cardHeight = element.theme().equals("Novoline") ? 24 : settings.height.getInt();
@@ -24,6 +27,7 @@ final class HudNotifications {
         int capacity = Math.max(1, ((int)((height - 16) / element.scale()) + gap) / (cardHeight + gap));
         int count = Math.min(capacity, settings.limit.getInt());
         int cardWidth = Math.clamp((int)((width - 16) / element.scale()), 1, settings.width.getInt());
+        if (!preview) visibleCards = count;
         ModuleNotifications source = preview ? samples : queue;
         frameTime = preview ? settings.durationMillis() / 3 : now;
         source.configure(settings.limit.getInt(), settings.durationMillis(), preview ? 0 : now);
@@ -31,7 +35,10 @@ final class HudNotifications {
             samples.clear();
             for (int i = 0; i < count; i++) {
                 String name = SAMPLES[i % SAMPLES.length];
-                samples.add(name, name, i % 3 != 1, 0);
+                if (i == count - 1 && settings.advancements.isEnabled()) {
+                    samples.addAward("sample", "Diamonds!", "Acquire diamonds", AwardBadge.sample(), settings.durationMillis());
+                    samples.admitAwards(count, 0);
+                } else samples.add(name, name, i % 3 != 1, 0);
             }
         }
         var active = source.active(frameTime);
@@ -39,6 +46,18 @@ final class HudNotifications {
         element.setSize(cardWidth, Math.max(1, visible.size()) * (cardHeight + gap) - gap);
     }
     void clear() { queue.clear(); }
+    void clearModules() { queue.clearModules(); }
+
+    void add(NotificationSettings settings, String id, DisplayInfo display) {
+        queue.addAward(id, display.title().getString(), display.description().getString(),
+                AwardBadge.of(display), Math.max(AWARD_MILLIS, settings.durationMillis()));
+    }
+
+    /** The island shows one card at a time. The list keeps a card free for module toggles. */
+    void admit(NotificationSettings settings, boolean island, long now) {
+        queue.configure(settings.limit.getInt(), settings.durationMillis(), now);
+        queue.admitAwards(island ? 1 : Math.max(1, Math.min(visibleCards, settings.limit.getInt()) - 1), now);
+    }
 
     ModuleNotifications.Entry latest(long now) {
         var active = queue.active(now);
@@ -77,7 +96,8 @@ final class HudNotifications {
         int radius = square ? 0 : Math.min(s.radius.getInt(), h / 2);
         float surfaceOpacity = opacity * s.opacity.getFloat();
         int background = s.background.getArgb();
-        int accent = entry.enabled ? s.enabledColor.getArgb() : s.disabledColor.getArgb();
+        var award = entry.award instanceof AwardBadge earned ? earned : null;
+        int accent = award != null ? award.color() : entry.enabled ? s.enabledColor.getArgb() : s.disabledColor.getArgb();
         if (s.shadow.isEnabled()) {
             Glass.round(g, x - 1, y + 1, w + 2, h + 2, radius + (square ? 0 : 1), tint(0x18000000, surfaceOpacity));
             Glass.round(g, x, y + 2, w, h, radius, tint(0x28000000, surfaceOpacity));
@@ -104,6 +124,10 @@ final class HudNotifications {
         }
 
         float center = y + (h - (s.progress.isEnabled() ? 2 : 0)) / 2f;
+        if (award != null) {
+            drawAward(g, s, entry, award, x, y, w, h, square ? 0 : radius, center, opacity, now, glass);
+            return;
+        }
         if (s.icons.isEnabled()) {
             int iconY = Math.round(center - 11);
             if (!square) {
@@ -151,26 +175,60 @@ final class HudNotifications {
                     textLeft, center + 6 - LegacyMenuFont.TINY.height("H") / 2,
                     tint(ClickThemeDesign.mix(s.text.getArgb(), accent, .22f), opacity), "H");
         }
-        if (s.progress.isEnabled()) {
-            int inset = square ? 4 : 11;
-            int progress = Math.round((w - inset * 2) * entry.remaining(now));
-            g.fill(x + inset, y + h - 5, x + w - inset, y + h - 4, tint(0x12ffffff, opacity));
-            if (progress > 0) g.fill(x + inset, y + h - 5, x + inset + progress, y + h - 4, tint(accent, .65f * opacity));
-        }
+        if (s.progress.isEnabled()) drawProgress(g, entry, x, y, w, h, square ? 4 : 11, accent, opacity, now);
+    }
+
+    private static void drawProgress(GuiGraphicsExtractor g, ModuleNotifications.Entry entry, int x, int y, int w, int h,
+                                     int inset, int accent, float opacity, long now) {
+        int progress = Math.round((w - inset * 2) * entry.remaining(now));
+        g.fill(x + inset, y + h - 5, x + w - inset, y + h - 4, tint(0x12ffffff, opacity));
+        if (progress > 0) g.fill(x + inset, y + h - 5, x + inset + progress, y + h - 4, tint(accent, .65f * opacity));
+    }
+
+    /** Item badge, coloured headline and title over a wash in the colour of the advancement's type. */
+    private static void drawAward(GuiGraphicsExtractor g, NotificationSettings s, ModuleNotifications.Entry entry, AwardBadge award,
+                                  int x, int y, int w, int h, int radius, float center, float opacity, long now, boolean glass) {
+        int accent = award.color(), edge = radius == 0 ? 3 : 1;
+        // Glass can sit in front of a bright sky, where the headline needs a darker wash.
+        int wash = glass ? ClickThemeDesign.alpha(ClickThemeDesign.mix(0xff0b0e14, accent, .25f), 165) : ClickThemeDesign.alpha(accent, 62);
+        int end = glass ? ClickThemeDesign.alpha(wash, 70) : ClickThemeDesign.alpha(accent, 4);
+        LegacyMenuPaint.roundedGradient(g, x + edge, y + edge, w - edge * 2, h - edge * 2, Math.max(0, radius - edge),
+                tint(wash, opacity), tint(end, opacity));
+        long age = now - entry.started;
+        int size = Math.min(26, h - 10);
+        if (s.icons.isEnabled()) award.draw(g, x + 22, center, size, opacity, s.animation.isEnabled() ? age : 10_000);
+        int left = x + (s.icons.isEnabled() ? 42 : 12), width = x + w - 10 - left;
+        boolean description = h >= 50 && !entry.detail.isBlank();
+        float middle = description ? center - 6 : center;
+        LegacyMenuFont.TINY_BOLD.draw(g, LegacyMenuFont.TINY_BOLD.fit(award.header(), width), left,
+                middle - 6 - LegacyMenuFont.TINY_BOLD.height("H") / 2, tint(accent, opacity), "H");
+        LegacyMenuFont title = s.font.is("Regular") ? LegacyMenuFont.SMALL : LegacyMenuFont.SMALL_BOLD;
+        // Long titles move from side to side instead of being cut off.
+        int row = Math.round(middle + 5.5f) - 6;
+        if (glass) title.scroll(g, entry.name, left + 1, row + 1, width, 12, tint(0x8c000000, opacity), false);
+        title.scroll(g, entry.name, left, row, width, 12, tint(s.text.getArgb(), opacity), false);
+        if (description) LegacyMenuFont.TINY.draw(g, LegacyMenuFont.TINY.fit(entry.detail, width), left,
+                middle + 17 - LegacyMenuFont.TINY.height("H") / 2,
+                tint(ClickThemeDesign.mix(s.text.getArgb(), accent, .22f), opacity), "H");
+        if (s.progress.isEnabled()) drawProgress(g, entry, x, y, w, h, radius == 0 ? 4 : 11, accent, opacity, now);
     }
 
     private static void drawNovoline(GuiGraphicsExtractor g, Font font, NotificationSettings s, ModuleNotifications.Entry entry,
                                      int x, int y, int w, float opacity, long now) {
-        int accent = entry.message ? 0xffffffff : entry.enabled ? 0xff87e331 : 0xffff5050;
+        var award = entry.award instanceof AwardBadge earned ? earned : null;
+        int accent = award != null ? award.color() : entry.message ? 0xffffffff : entry.enabled ? 0xff87e331 : 0xffff5050;
         g.fill(x, y, x + w, y + 24, tint(0x6e000000, opacity * s.opacity.getFloat()));
-        if (s.icons.isEnabled()) {
+        if (award != null) {
+            LegacyMenuPaint.roundedGradient(g, x, y, w, 24, 0, tint(ClickThemeDesign.alpha(accent, 70), opacity), 0);
+            if (s.icons.isEnabled()) award.item(g, x + 12, y + 12, opacity);
+        } else if (s.icons.isEnabled()) {
             float offset = entry.message ? 0 : entry.enabled ? -1 : 1.5f;
             NOVOLINE_NOTICE.aligned(g, entry.message ? "K" : entry.enabled ? "H" : "I", x + offset, y + 12, tint(accent, opacity));
         }
         int left = x + (s.icons.isEnabled() ? 25 : 3), available = x + w - left - 3;
         var title = Component.literal(entry.name).withStyle(style -> style.withFont(HudExtras.NOVOLINE_FONT));
         g.text(font, Language.getInstance().getVisualOrder(font.substrByWidth(title, available)), left, y + 2, tint(0xffffffff, opacity), true);
-        String detail = entry.message ? entry.detail : entry.enabled ? "Enabled" : "Disabled";
+        String detail = award != null ? award.header() : entry.message ? entry.detail : entry.enabled ? "Enabled" : "Disabled";
         String timer = String.format(Locale.ROOT, " (%.1fs)", entry.remaining(now) * entry.duration / 1000f);
         var body = Component.literal(detail).withStyle(style -> style.withFont(HudExtras.NOVOLINE_FONT));
         var countdown = Component.literal(timer).withStyle(style -> style.withFont(HudExtras.NOVOLINE_FONT));

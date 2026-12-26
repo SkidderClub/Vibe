@@ -15,6 +15,7 @@ public final class NotificationSettings {
     public final ModeSetting font = new ModeSetting("Notifications Font", "Bold", "Bold", "Regular");
     public final BooleanSetting icons = new BooleanSetting("Notifications Icons", true);
     public final BooleanSetting status = new BooleanSetting("Notifications Status", true);
+    public final BooleanSetting advancements = new BooleanSetting("Notifications Advancements", true);
     public final BooleanSetting progress = new BooleanSetting("Notifications Progress", true);
     public final BooleanSetting shadow = new BooleanSetting("Notifications Shadow", true);
     public final BooleanSetting border = new BooleanSetting("Notifications Border", true);
@@ -28,7 +29,7 @@ public final class NotificationSettings {
 
     public NotificationSettings(Consumer<Setting<?>> register) {
         all = Collections.unmodifiableList(Arrays.<Setting<?>>asList(duration, limit, width, height, gap, animation,
-                font, icons, status, progress, shadow, border, radius, opacity, enabledColor, disabledColor, background, text));
+                font, icons, status, advancements, progress, shadow, border, radius, opacity, enabledColor, disabledColor, background, text));
         all.forEach(register);
     }
     public long durationMillis() { return Math.round(duration.getDouble() * 1000); }

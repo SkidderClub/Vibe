@@ -135,11 +135,12 @@ final class HudExtras {
         }
         if (!cards.isEmpty()) target.setSize(cardWidth, Math.max(1, (int)Math.ceil(offset - cards.getLast().pop * gap)));
     }
-    void tick(Minecraft client, HudSession journal) {
+    void tick(Minecraft client, HudSession journal, boolean island) {
         money.tick(client, millis());
         if (world != client.level) {
             attacks.clear();
-            queue.clear();
+            if (client.level == null) queue.clear();
+            else queue.clearModules();
             samples.reset();
             lastTick = nextSample = 0;
             stalled = false;
@@ -149,6 +150,8 @@ final class HudExtras {
             world = client.level;
         }
         long now = millis();
+        if (client.player != null && !(client.gui.screen() instanceof net.minecraft.client.gui.screens.LevelLoadingScreen))
+            queue.admit(noticeStyle, island, now);
         attacks.values().removeIf(card -> {
             boolean dead = card.player.isDeadOrDying();
             if (dead) journal.observed(client, card.player, card.weapon);
@@ -199,6 +202,15 @@ final class HudExtras {
 
     void notice(String id, String title, String body, boolean island) {
         if (notifications.enabled() || island) queue.add(noticeStyle, id, title, body, true, millis());
+    }
+
+    void clearNotifications() { queue.clear(); }
+
+    boolean advancement(net.minecraft.advancements.AdvancementHolder earned, boolean island) {
+        var display = earned.value().display().orElse(null);
+        if (display == null || !noticeStyle.advancements.isEnabled() || !notifications.enabled() && !island) return false;
+        queue.add(noticeStyle, earned.id().toString(), display);
+        return true;
     }
 
     void toggled(String name, boolean enabled, boolean island) {

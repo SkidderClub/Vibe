@@ -3,6 +3,11 @@ package dev.vibe.ui.menu;
 /** Static release notes used by the expandable main-menu changelog. */
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
+            new Entry("26.12.2026", new String[] {
+                    "+ IQ zellen plays every sound five times at half volume",
+                    "+ Advancements appear as Vibe notifications in five designs",
+                    "~ Vanilla effects are hidden while Effects is on in the HUD"
+            }),
             new Entry("25.12.2026", new String[] {
                     "+ Five HUD presets and a new picker with a live preview",
                     "~ Hovering a module shows a card with its name, key and description",

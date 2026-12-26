@@ -171,6 +171,7 @@ public final class VibeFabric implements ClientModInitializer {
                 var client = Minecraft.getInstance();
                 boolean enabled = "On".equals(value);
                 if (client.level != null) HUD.notifyToggle(module.name(), enabled);
+                if (enabled && module == MODULES.iqZellen.module) MODULES.iqZellen.enabled(client);
                 if (MODULES.toggleSound.active() || module == MODULES.toggleSound) playToggle(client, enabled);
             });
         }

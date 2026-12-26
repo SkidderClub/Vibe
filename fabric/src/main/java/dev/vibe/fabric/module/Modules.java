@@ -139,6 +139,7 @@ public final class Modules {
     public final PhoneModule phone = new PhoneModule();
     public final GirlfriendModule girlfriend = new GirlfriendModule();
     public final Module bigbrain = toggle("Bigbrain", "Meme", "Give players and mobs big heads and tiny bodies", false);
+    public final IqZellen iqZellen = new IqZellen();
     public final BoardGames boardGames = new BoardGames();
     public final NesEmulatorModule nes = new NesEmulatorModule();
     public final HypixelModule hypixel = new HypixelModule();
@@ -169,7 +170,7 @@ public final class Modules {
             visuals.aspectRatio, combat.projectiles.pearlCatcher, visuals.beverage, visuals.movementPredictor, visuals.collisions, visuals.glint,
             visuals.blockDebris, movement.step.module, world.noEscMenu, world.timer, movement.antiVoid.module,
             movement.reverseStep, movement.parkour, fastLadder, autoFish.module, world.interactAura.module,
-            meme.bobblehead, bigbrain, pets.module, hypixel.module, rewoundPit.module, gta7, gta8.module, battlefront, slots, phone.module, girlfriend.module,
+            meme.bobblehead, bigbrain, iqZellen.module, pets.module, hypixel.module, rewoundPit.module, gta7, gta8.module, battlefront, slots, phone.module, girlfriend.module,
             players.module, espEditor, visuals.targetEsp, visuals.arrows,
             visuals.path, items.module, visuals.tntEsp, visuals.hitmarker, visuals.killEffects, visuals.motionBlur,
             chests.module, visuals.bedEsp.module, visuals.blockChange, visuals.blocks, visuals.transparentLava, visuals.blockOverlay.module,

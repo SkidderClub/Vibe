@@ -160,7 +160,12 @@
     "RealmsAccountAccess$Availability",
     "MenuScaleMixin",
     "TextureUploadMixin",
-    "TutorialToastMixin"
+    "ToastManagerMixin",
+    "AdvancementToastAccess",
+    "VanillaEffectsMixin",
+    "InventoryEffectsMixin",
+    "SoundEchoMixin",
+    "StreamingChannelsMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

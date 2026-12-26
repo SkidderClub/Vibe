@@ -132,13 +132,17 @@ final class HudIsland {
 
     private void note(GuiGraphicsExtractor g, Minecraft client, ModuleNotifications.Entry entry, int w, int h, float a) {
         boolean on = entry == null || entry.enabled;
-        int color = on ? 0xff89ddb6 : 0xffebadb3;
-        Glass.round(g, 10, (h - 22) / 2, 22, 22, 7, HudPrimitives.alpha(color, a * .16f));
-        g.centeredText(client.font, on ? "+" : "−", 21, Glass.capTop(h), HudPrimitives.alpha(color, a));
+        var award = entry != null && entry.award instanceof AwardBadge earned ? earned : null;
+        int color = award != null ? award.color() : on ? 0xff89ddb6 : 0xffebadb3;
+        if (award != null) award.draw(g, 21, h / 2f, 24, a, System.nanoTime() / 1_000_000 - entry.started);
+        else {
+            Glass.round(g, 10, (h - 22) / 2, 22, 22, 7, HudPrimitives.alpha(color, a * .16f));
+            g.centeredText(client.font, on ? "+" : "−", 21, Glass.capTop(h), HudPrimitives.alpha(color, a));
+        }
         g.text(client.font, client.font.plainSubstrByWidth(entry == null ? "Scaffold" : entry.name, Math.max(0, w - 56)),
                 42, 11, HudPrimitives.alpha(settings.text.getArgb(), a), settings.shadow.isEnabled());
-        String detail = entry != null && entry.message ? entry.detail : on ? "Enabled" : "Disabled";
-        g.text(client.font, client.font.plainSubstrByWidth(detail, Math.max(0, w - 56)), 42, 26, HudPrimitives.alpha(0xff9dafc1, a), false);
+        String detail = award != null ? award.header() : entry != null && entry.message ? entry.detail : on ? "Enabled" : "Disabled";
+        g.text(client.font, client.font.plainSubstrByWidth(detail, Math.max(0, w - 56)), 42, 26, HudPrimitives.alpha(award == null ? 0xff9dafc1 : color, a), false);
         float remaining = entry == null ? .85f : entry.remaining(System.nanoTime() / 1_000_000);
         int end = 12 + Math.round((w - 24) * remaining);
         if (end > 12) g.fill(12, h - 4, end, h - 3, HudPrimitives.alpha(color, a * .65f));
