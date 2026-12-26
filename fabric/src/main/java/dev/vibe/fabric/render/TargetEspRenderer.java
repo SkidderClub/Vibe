@@ -4,6 +4,7 @@ import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.TargetEspSettings;
 import static dev.vibe.fabric.module.TargetEspSettings.*;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.awt.Color;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
@@ -16,8 +17,8 @@ final class TargetEspRenderer {
     private static final TargetEspSettings SETTINGS = VibeFabric.MODULES.visuals.target;
 
     private static final int SIGMA_SEGMENTS = 96, SIGMA_STEPS = 14;
-    /** How far the light reaches above and below the ring, in blocks. */
-    private static final double SIGMA_GLOW = .3;
+    /** Longest trail behind the ring, in blocks. */
+    private static final double SIGMA_TRAIL = .6;
 
     private TargetEspRenderer() {}
 
@@ -30,7 +31,7 @@ final class TargetEspRenderer {
         long now = System.currentTimeMillis();
         double time = now % 9000L / 1000.0 * SETTINGS.speed.getDouble();
         float width = SETTINGS.lineWidth.getFloat();
-        if (SETTINGS.modes.isSelected(SIGMA)) sigma(context, at, height, target.getBbWidth(), time, width);
+        if (SETTINGS.modes.isSelected(SIGMA)) sigma(context, at, height, target.getBbWidth(), now / 1000.0 * SETTINGS.speed.getDouble(), width);
         Gizmos.addGizmo((out, opacity) -> {
             if (SETTINGS.modes.isSelected(CIRCLE)) ring(out, CIRCLE, at.add(0, .04, 0), .72, 0, 0, 1, width, 72);
             if (SETTINGS.modes.isSelected(HELIX)) {
@@ -83,10 +84,13 @@ final class TargetEspRenderer {
         }
     }
 
-    /** One ring whose light fades out above and below it. Colours blend between vertices, so no steps show. */
+    /** One ring with a fading trail on the side it came from. Colours blend between vertices, so no steps show. */
     private static void sigma(LevelSubmitContext context, Vec3 at, float height, float bodyWidth, double time, float width) {
         Vec3 camera = context.levelState().cameraRenderState.pos;
         double y = at.y - camera.y + .06 + (.5 + .5 * Math.sin(time * 2.1)) * Math.max(.2, height - .12);
+        // Slows down with the ring, so the trail shrinks away and grows back on the other side at each turn.
+        double speed = Math.cos(time * 2.1);
+        double trail = -Math.signum(speed) * Math.sqrt(Math.abs(speed)) * SIGMA_TRAIL;
         double x = at.x - camera.x, z = at.z - camera.z;
         double radius = bodyWidth * .5 + .2, core = width * .004;
         context.submitNodeCollector().submitCustomGeometry(new PoseStack(), RenderTypes.debugQuads(), (matrix, out) -> {
@@ -95,27 +99,28 @@ final class TargetEspRenderer {
                 float ax = (float)(x + Math.cos(a) * radius), az = (float)(z + Math.sin(a) * radius);
                 float bx = (float)(x + Math.cos(b) * radius), bz = (float)(z + Math.sin(b) * radius);
                 double first = (double)i / SIGMA_SEGMENTS + time * .15, second = first + 1.0 / SIGMA_SEGMENTS;
-                for (int step = -SIGMA_STEPS; step < SIGMA_STEPS; step++) {
-                    float low = (float)(y + sigmaOffset(step, core)), high = (float)(y + sigmaOffset(step + 1, core));
-                    double lowAlpha = sigmaAlpha(step), highAlpha = sigmaAlpha(step + 1);
-                    out.addVertex(matrix, ax, low, az).setColor(color(SIGMA, first, lowAlpha));
-                    out.addVertex(matrix, bx, low, bz).setColor(color(SIGMA, second, lowAlpha));
-                    out.addVertex(matrix, bx, high, bz).setColor(color(SIGMA, second, highAlpha));
-                    out.addVertex(matrix, ax, high, az).setColor(color(SIGMA, first, highAlpha));
+                int firstCore = color(SIGMA, first, 1), secondCore = color(SIGMA, second, 1);
+                sigmaBand(matrix, out, ax, az, bx, bz, y - core, y + core, firstCore, secondCore, firstCore, secondCore);
+                double start = y + Math.signum(trail) * core;
+                for (int step = 0; step < SIGMA_STEPS; step++) {
+                    double from = (double)step / SIGMA_STEPS, to = (step + 1.0) / SIGMA_STEPS;
+                    sigmaBand(matrix, out, ax, az, bx, bz, start + trail * from, start + trail * to,
+                            color(SIGMA, first, sigmaAlpha(from)), color(SIGMA, second, sigmaAlpha(from)),
+                            color(SIGMA, first, sigmaAlpha(to)), color(SIGMA, second, sigmaAlpha(to)));
                 }
             }
         });
     }
 
-    private static double sigmaOffset(int step, double core) {
-        return step == 0 ? 0 : Math.signum(step) * (core + SIGMA_GLOW * (Math.abs(step) - 1) / (SIGMA_STEPS - 1));
+    private static void sigmaBand(PoseStack.Pose matrix, VertexConsumer out, float ax, float az, float bx, float bz,
+                                  double from, double to, int a0, int b0, int a1, int b1) {
+        out.addVertex(matrix, ax, (float)from, az).setColor(a0);
+        out.addVertex(matrix, bx, (float)from, bz).setColor(b0);
+        out.addVertex(matrix, bx, (float)to, bz).setColor(b1);
+        out.addVertex(matrix, ax, (float)to, az).setColor(a1);
     }
 
-    private static double sigmaAlpha(int step) {
-        if (step == 0) return 1;
-        double fade = 1 - (Math.abs(step) - 1.0) / (SIGMA_STEPS - 1);
-        return fade * fade * fade * .9;
-    }
+    private static double sigmaAlpha(double distance) { return (1 - distance) * (1 - distance) * .8; }
 
     private static void sims(GizmoPrimitives out, Vec3 at, double time, float width) {
         Vec3 top = at.add(0, .46, 0), bottom = at.add(0, -.22, 0), waist = at.add(0, .08, 0);
