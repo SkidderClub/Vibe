@@ -90,6 +90,12 @@ final class AuctionScreens {
         return out;
     }
 
+    static boolean contains(ChestMenu menu, String id) {
+        Item wanted = item(id);
+        for (int i = 0; i < LISTINGS; i++) if (menu.getSlot(i).getItem().is(wanted)) return true;
+        return false;
+    }
+
     static int named(ChestMenu menu, String name) {
         for (int i = 0; i < menu.getRowCount() * 9; i++)
             if (menu.getSlot(i).hasItem() && menu.getSlot(i).getItem().getHoverName().getString().trim().equalsIgnoreCase(name)) return i;

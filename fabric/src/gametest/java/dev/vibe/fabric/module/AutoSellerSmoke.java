@@ -28,6 +28,8 @@ public final class AutoSellerSmoke {
             context.runOnClient(c -> {
                 VibeFabric.MODULES.correction.set("Silent");
                 var seller = VibeFabric.MODULES.autoSeller;
+                seller.colors.set("White");
+                seller.woods.set("Oak");
                 seller.clickDelay.set("50;60");
                 seller.commandDelay.set("200;250");
                 // Both would ruin a sale if they touched its menus.
@@ -42,6 +44,7 @@ public final class AutoSellerSmoke {
             quickBuy(context, server);
             listings(context, server);
             prices(context, server);
+            colors(context, server);
         }
     }
 
@@ -197,13 +200,61 @@ public final class AutoSellerSmoke {
         VibeFabric.LOGGER.info("AutoSeller waited while prices were too low and kept to the minimum price");
     }
 
+    /** Every color and wood is for sale. The cheapest pair is taken unless its bed brings too little. */
+    private static void colors(ClientGameTestContext context, TestServerContext server) {
+        for (String way : List.of("Quick Buy", "Auction", "Best Profit")) {
+            server.runCommand("clear @a");
+            server.runOnServer(s -> {
+                FakeAuction.reset(self(s), 900_000);
+                FakeAuction.confirmPurchase = true;
+                // Cheap beds of one color push the others to a later page.
+                for (int i = 0; i < 50; i++) FakeAuction.offer(AuctionScreens.item("brown_bed"), 1, 900 + i);
+                for (String color : VibeFabric.MODULES.autoSeller.colors.choices()) {
+                    String id = dev.vibe.auction.TradeRecipe.id(color);
+                    double wool = switch (id) { case "lime" -> 30_000; case "brown" -> 20_000; case "pink" -> 60_000; default -> 69_000; };
+                    FakeAuction.offer(AuctionScreens.item(id + "_wool"), 1, 300);
+                    FakeAuction.offer(AuctionScreens.item(id + "_wool"), 64, wool);
+                    if (!id.equals("brown")) FakeAuction.offer(AuctionScreens.item(id + "_bed"), 1, id.equals("pink") ? 30_000 : 13_000);
+                }
+                for (String wood : VibeFabric.MODULES.autoSeller.woods.choices()) {
+                    String id = dev.vibe.auction.TradeRecipe.id(wood);
+                    FakeAuction.offer(AuctionScreens.item(id + "_log"), 64, id.equals("birch") ? 15_000 : 32_000);
+                }
+            });
+            context.runOnClient(c -> {
+                var seller = VibeFabric.MODULES.autoSeller;
+                seller.colors.set(String.join(",", seller.colors.choices()));
+                seller.woods.set(String.join(",", seller.woods.choices()));
+                seller.chooseBy.set(way.equals("Best Profit") ? way : "Cheapest Ingredients");
+                seller.buyWith.set(way.equals("Auction") ? way : "Quick Buy");
+                seller.tooCheap.set("Wait");
+                seller.minPrice.set("");
+                seller.refresh.set("90");
+                seller.batch.set("6");
+                if (seller.colors.choices().stream().filter(seller.colors::selected).count() != 16) throw new AssertionError("Colors: " + seller.colors.value());
+                seller.module.enabled().set("On");
+            });
+            await(context, server, "choose a color with " + way, 6000, s -> FakeAuction.sales.size() >= 6);
+            var wanted = AuctionScreens.item(way.equals("Best Profit") ? "pink_bed" : "lime_bed");
+            server.runOnServer(s -> {
+                if (!FakeAuction.sales.stream().allMatch(sale -> sale.item() == wanted)) throw new AssertionError(way + " sold " + FakeAuction.sales);
+                var stacks = self(s).getInventory().getNonEquipmentItems();
+                if (stacks.stream().noneMatch(stack -> stack.is(AuctionScreens.item("birch_log")))) throw new AssertionError(way + " did not use birch: " + stacks);
+                if (way.equals("Quick Buy") && FakeAuction.quickBuy.size() != 26) throw new AssertionError("Quick Buy holds " + FakeAuction.quickBuy);
+                VibeFabric.LOGGER.info("AutoSeller chose {} with {} after {} searches", wanted, way,
+                        FakeAuction.log.stream().filter(line -> line.startsWith("/ah ") && !line.startsWith("/ah sell")).count());
+            });
+            finish(context, "Silent");
+        }
+    }
+
     private static void finish(ClientGameTestContext context, String mode) {
         context.runOnClient(c -> VibeFabric.MODULES.autoSeller.module.enabled().set("Off"));
         context.waitTicks(10);
         context.runOnClient(c -> {
             if (c.gui.screen() != null) throw new AssertionError("AutoSeller left " + c.gui.screen() + " open");
             if (c.player.getInventory().getSelectedSlot() != 0) throw new AssertionError(mode + " switching kept another slot");
-            if (Math.abs(net.minecraft.util.Mth.wrapDegrees(c.player.getYRot() - 180)) > .01) throw new AssertionError("AutoSeller moved the camera");
+            if (Math.abs(net.minecraft.util.Mth.wrapDegrees(c.player.getYRot() - 180)) > .01) throw new AssertionError("AutoSeller moved the camera to " + c.player.getYRot() + " " + c.player.getXRot());
         });
     }
 }

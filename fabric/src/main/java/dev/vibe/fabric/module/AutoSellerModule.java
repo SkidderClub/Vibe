@@ -50,13 +50,19 @@ import net.minecraft.world.phys.Vec3;
 public final class AutoSellerModule {
     private static final String OWNER = "auto_seller";
     private static final long TIMEOUT = 8000;
-    private static final int STACK = 64, MAX_FAILURES = 5;
+    /** Stands for one search that covers every bed color. */
+    private static final String BEDS = "beds";
+    private static final int STACK = 64, MAX_FAILURES = 5, MAX_PAGES = 5;
+    private static final List<String> COLORS = List.of("White", "Light Gray", "Gray", "Black", "Brown", "Red", "Orange", "Yellow",
+            "Lime", "Green", "Cyan", "Light Blue", "Blue", "Purple", "Magenta", "Pink");
+    private static final List<String> WOODS = List.of("Oak", "Spruce", "Birch", "Jungle", "Acacia", "Dark Oak", "Mangrove", "Cherry", "Pale Oak", "Poplar");
 
     public final Option recipe = Option.choice("Recipe", "Bed", "Bed", "Straw Bed", "Planks", "Chest", "Bookshelf", "Custom");
-    public final Option color = Option.choice("Bed Color", "White", "White", "Light Gray", "Gray", "Black", "Brown", "Red", "Orange",
-            "Yellow", "Lime", "Green", "Cyan", "Light Blue", "Blue", "Purple", "Magenta", "Pink").when(() -> recipe.value().equals("Bed"));
-    public final Option wood = Option.choice("Wood", "Oak", "Oak", "Spruce", "Birch", "Jungle", "Acacia", "Dark Oak", "Mangrove",
-            "Cherry", "Pale Oak", "Poplar").when(() -> !recipe.value().equals("Straw Bed"));
+    // One entry fixes the color or wood, several are compared.
+    public final Option colors = Option.multi("Bed Colors", COLORS, COLORS).when(() -> recipe.value().equals("Bed"));
+    public final Option woods = Option.multi("Wood Types", WOODS, WOODS).when(() -> !recipe.value().equals("Straw Bed"));
+    public final Option chooseBy = Option.choice("Choose By", "Cheapest Ingredients", "Cheapest Ingredients", "Best Profit").when(this::comparing);
+    public final Option compareEvery = Option.number("Compare Every (min)", 10, 1, 120, 1).when(this::comparing);
     public final Option customItem = Option.edit("Custom Item", "white_carpet", 64).when(() -> recipe.value().equals("Custom"));
     public final Option customAmount = Option.number("Custom Amount", 3, 1, 64, 1).when(() -> recipe.value().equals("Custom"));
     public final Option customGrid = Option.edit("Custom Grid", "white_wool white_wool", 300).when(() -> recipe.value().equals("Custom"));
@@ -81,7 +87,7 @@ public final class AutoSellerModule {
     private enum Stage { PLAN, PRICE, BUY, QUICK_BUY, TABLE, CRAFT, SELL }
     /** The cheapest listing of an item, for one item. NaN when nobody sells it. */
     private record Quote(double unit, double highest, boolean own, long time) { }
-    private record Listing(double total, int count) { }
+    private record Listing(String id, double total, int count) { }
     private record Purchase(String id, int count, Money price, boolean whole, int held, Money balance) { }
     private record Settlement(String id, double cost, Money balance, long at) { }
     private record Displaced(int hotbar, int slot, ItemStack stack) { }
@@ -94,12 +100,13 @@ public final class AutoSellerModule {
     private final BulkCrafting crafting = new BulkCrafting(AutoSellerModule::plain);
 
     private Stage stage = Stage.PLAN;
-    private int step, attempts, failures, craftedBefore;
-    private long due, deadline, nextCommand, nextClick, fullUntil;
+    private int step, attempts, page, failures, craftedBefore;
+    private long due, deadline, nextCommand, nextClick, fullUntil, bedsCompared;
     private String subject = "", lastNotice = "";
-    private boolean running, opened, partial;
+    private boolean running, opened, partial, lastPage;
     private double tax = .02;
     private TradeRecipe plan;
+    private List<TradeRecipe> choices = List.of();
     private Step craftStep;
     private Purchase purchase;
     private Settlement settlement;
@@ -111,7 +118,7 @@ public final class AutoSellerModule {
     private BlockPos table;
 
     public AutoSellerModule() {
-        var options = new ArrayList<>(List.of(recipe, color, wood, customItem, customAmount, customGrid, batch, buyWith, smallest, maxCost,
+        var options = new ArrayList<>(List.of(recipe, colors, woods, chooseBy, compareEvery, customItem, customAmount, customGrid, batch, buyWith, smallest, maxCost,
                 minPrice, minProfit, undercut, tooCheap, ownItems, tableRange, rotationSpeed, clickDelay, commandDelay, refresh, fullDelay));
         switching = new ItemSwitching(setting -> options.add(Option.legacy(setting)), "Basic");
         module = Modules.toggle("AutoSeller", "SMP", "Buys ingredients in the auction house, crafts them and sells the result", false,
@@ -168,9 +175,11 @@ public final class AutoSellerModule {
                 market.clear();
                 reserved.clear();
                 addedToQuickBuy.clear();
-                if (!ownItems.on() && build() != null) {
-                    for (Step part : plan.steps()) reserved.put(part.output(), count(part.output()));
-                    for (String id : plan.bought()) reserved.put(id, count(id));
+                bedsCompared = 0;
+                plan = null;
+                if (!ownItems.on()) for (TradeRecipe choice : choices()) {
+                    for (Step part : choice.steps()) reserved.put(part.output(), count(part.output()));
+                    for (String id : choice.bought()) reserved.put(id, count(id));
                 }
             }
             return;
@@ -197,8 +206,9 @@ public final class AutoSellerModule {
             return;
         }
         opened = false;
-        if (build() == null) {
-            stop(client, "The recipe is not valid. Check the item names.");
+        choices = choices();
+        if (choices.isEmpty()) {
+            stop(client, "The recipe is not valid. Check the item names, colors and wood types.");
             return;
         }
         if (settlement != null) {
@@ -206,25 +216,33 @@ public final class AutoSellerModule {
             settle(client);
         }
         costs.forgetMissing(this::count);
-        String product = plan.product();
-        int stock = held(product);
-        if (stock > 0) {
+        var stock = choices.stream().map(TradeRecipe::product).distinct().filter(id -> held(id) > 0).toList();
+        if (!stock.isEmpty()) {
             if (now() < fullUntil) return;
-            if (stale(product)) {
-                go(Stage.PRICE, product);
+            String reason = "";
+            for (String id : stock) {
+                plan = cheapest(id);
+                if (stale(id)) {
+                    go(Stage.PRICE, id);
+                    return;
+                }
+                if (Double.isNaN(costs.unit(id))) for (String part : plan.bought()) if (Double.isNaN(cost(part)) && stale(part)) {
+                    go(Stage.PRICE, part);
+                    return;
+                }
+                if (!Double.isNaN(sellPrice())) {
+                    go(Stage.SELL, id);
+                    lastNotice = "";
+                    return;
+                }
+                if (reason.isEmpty()) reason = noPriceReason();
+            }
+            // What sells too low right now waits in the inventory while the other choices go on.
+            choices = choices.stream().filter(choice -> !stock.contains(choice.product())).toList();
+            if (choices.isEmpty()) {
+                idle(reason);
                 return;
             }
-            if (Double.isNaN(costs.unit(product))) for (String id : plan.bought()) if (Double.isNaN(cost(id))) {
-                go(Stage.PRICE, id);
-                return;
-            }
-            double unit = sellPrice();
-            if (Double.isNaN(unit)) idle(noPriceReason());
-            else {
-                go(Stage.SELL, product);
-                lastNotice = "";
-            }
-            return;
         }
         restoreDisplaced(client);
         if (findTable(client) == null) {
@@ -238,40 +256,114 @@ public final class AutoSellerModule {
             pause(2000);
             return;
         }
-        int goal = goal();
-        var missing = plan.missing(goal, this::held);
-        if (missing.isEmpty()) {
-            go(Stage.TABLE, product);
+        // Finish what is already in the inventory before choosing something else.
+        TradeRecipe ready = plan != null && choices.contains(plan) && missing(plan).isEmpty() ? plan
+                : choices.stream().filter(choice -> missing(choice).isEmpty()).findFirst().orElse(null);
+        if (ready != null) {
+            plan = ready;
+            go(Stage.TABLE, plan.product());
             return;
         }
-        if (stale(product)) {
-            go(Stage.PRICE, product);
+        if (askForPrice(products())) return;
+        if (buyWith.value().equals("Quick Buy")) {
+            go(Stage.QUICK_BUY, "");
             return;
         }
-        boolean quick = buyWith.value().equals("Quick Buy");
-        for (String id : plan.bought()) {
-            // Quick Buy shows its own prices. What is already owned only needs a price when its cost is unknown.
-            if (missing.containsKey(id) ? !quick && stale(id) : Double.isNaN(cost(id))) {
-                go(Stage.PRICE, id);
-                return;
+        for (String id : ingredients()) if (outdated(id)) {
+            go(Stage.PRICE, id);
+            return;
+        }
+        plan = choose();
+        var missing = missing(plan);
+        if (stale(plan.product())) {
+            go(Stage.PRICE, plan.product());
+            return;
+        }
+        for (String id : missing.keySet()) if (stale(id)) {
+            go(Stage.PRICE, id);
+            return;
+        }
+        if (worthBuying(client, missing, 0)) go(Stage.BUY, missing.keySet().iterator().next());
+    }
+
+    private Map<String, Integer> missing(TradeRecipe choice) { return choice.missing(goal(choice), this::held); }
+    private List<String> products() { return choices.stream().map(TradeRecipe::product).distinct().toList(); }
+    private List<String> ingredients() { return choices.stream().flatMap(choice -> choice.bought().stream()).distinct().toList(); }
+
+    /** One search shows most bed colors at once. Colors that are not among the first pages get their own search when they matter. */
+    private boolean askForPrice(List<String> products) {
+        long wanting = products.stream().filter(this::outdated).count();
+        if (recipe.value().equals("Bed") && wanting > 2 && (bedsCompared == 0 || now() - bedsCompared > compareEvery.number() * 60_000L)) {
+            bedsCompared = now();
+            go(Stage.PRICE, BEDS);
+            return true;
+        }
+        if (chooseBy.value().equals("Best Profit") || products.size() == 1) for (String id : products) if (outdated(id)) {
+            go(Stage.PRICE, id);
+            return true;
+        }
+        return false;
+    }
+
+    /** The cheapest choice whose product brings enough, or the one that earns the most. Falls back to the closest one. */
+    private TradeRecipe choose() {
+        boolean profit = chooseBy.value().equals("Best Profit") && comparing();
+        TradeRecipe best = choices.getFirst(), closest = null;
+        double bestScore = Double.POSITIVE_INFINITY, closestScore = Double.POSITIVE_INFINITY;
+        boolean found = false;
+        for (TradeRecipe choice : choices) {
+            var missing = missing(choice);
+            double unit = unitCost(choice, missing), spend = 0, target = target(choice.product());
+            if (Double.isNaN(unit)) continue;
+            // What is already owned is paid for, so using it up comes first.
+            for (var part : missing.entrySet()) spend += market.get(part.getKey()).highest * part.getValue();
+            spend /= goal(choice);
+            double score = profit ? spend - target * (1 - tax) : spend;
+            // Without a price the product is looked up first, once its ingredients turn out to be the cheapest.
+            boolean unknown = !market.containsKey(choice.product());
+            if (unknown && !profit || target >= lowest(unit, choice.product())) {
+                if (score < bestScore) {
+                    best = choice;
+                    bestScore = score;
+                    found = true;
+                }
+            } else if (spend < closestScore) {
+                closest = choice;
+                closestScore = spend;
             }
         }
-        if (quick) go(Stage.QUICK_BUY, "");
-        else if (worthBuying(client, missing, 0)) go(Stage.BUY, missing.keySet().iterator().next());
+        return found || closest == null ? best : closest;
+    }
+
+    /** The choice for a finished product that explains its cost with the cheapest ingredients known. */
+    private TradeRecipe cheapest(String product) {
+        TradeRecipe best = null;
+        double lowest = Double.POSITIVE_INFINITY;
+        for (TradeRecipe choice : choices) if (choice.product().equals(product)) {
+            double unit = choice.unitCost(this::cost);
+            if (best == null || unit < lowest) best = choice;
+            if (unit < lowest) lowest = unit;
+        }
+        return best;
+    }
+
+    /** What one product costs when the missing ingredients are bought at the current price. */
+    private double unitCost(TradeRecipe choice, Map<String, Integer> missing) {
+        return choice.unitCost(id -> {
+            Quote quote = market.get(id);
+            return missing.containsKey(id) ? quote == null ? Double.NaN : quote.highest : cost(id);
+        });
     }
 
     /** Products that don't stack need a slot each, and one slot stays free for leftovers. */
-    private int goal() {
-        int space = (freeSlots() - 1) * AuctionScreens.item(plan.product()).getDefaultMaxStackSize();
+    private int goal(TradeRecipe choice) {
+        int space = (freeSlots() - 1) * AuctionScreens.item(choice.product()).getDefaultMaxStackSize();
         return Math.clamp(space, 1, batch.number());
     }
 
     /** Compares the whole purchase with the price the products can be sold for. */
     private boolean worthBuying(Minecraft client, Map<String, Integer> missing, double known) {
-        double total = known, unit = plan.unitCost(id -> {
-            Quote quote = market.get(id);
-            return missing.containsKey(id) ? quote == null ? Double.NaN : quote.highest : cost(id);
-        });
+        double total = known, unit = unitCost(plan, missing);
         if (known == 0) for (var part : missing.entrySet()) {
             Quote quote = market.get(part.getKey());
             total += quote == null ? Double.NaN : quote.highest * part.getValue();
@@ -280,12 +372,12 @@ public final class AutoSellerModule {
             idle("Nobody sells the ingredients right now.");
             return false;
         }
-        double target = target();
+        double target = target(plan.product());
         if (Double.isNaN(target)) {
             idle(noPriceReason());
             return false;
         }
-        double lowest = lowest(unit);
+        double lowest = lowest(unit, plan.product());
         if (target < lowest) {
             idle(name(plan.product()) + " sells for " + Money.format(target) + " and has to bring " + Money.format(lowest) + ".");
             return false;
@@ -304,26 +396,26 @@ public final class AutoSellerModule {
 
     /** What the next product should be listed for, or NaN when it is better to wait. */
     private double sellPrice() {
-        double target = target(), lowest = lowest(productCost());
+        double target = target(plan.product()), lowest = lowest(productCost(), plan.product());
         if (Double.isNaN(target) || Double.isNaN(lowest)) return Double.NaN;
         return target >= lowest ? target : tooCheap.value().equals("List At Minimum") ? lowest : Double.NaN;
     }
 
-    private double target() {
-        Quote quote = market.get(plan.product());
-        if (quote == null || Double.isNaN(quote.unit)) return minimum() > 0 ? minimum() : Double.NaN;
+    private double target(String product) {
+        Quote quote = market.get(product);
+        if (quote == null || Double.isNaN(quote.unit)) return minimum(product) > 0 ? minimum(product) : Double.NaN;
         return quote.own ? quote.unit : quote.unit * (1 - undercut.decimal() / 100);
     }
 
     private String noPriceReason() {
         String name = name(plan.product());
-        double target = target();
+        double target = target(plan.product());
         return Double.isNaN(target) ? "Nobody sells " + name + ". Set a Min Sell Price to list it anyway."
                 : name + " sells for " + Money.format(target) + ", which is too low.";
     }
 
     /** One amount for every product, or amounts for single items such as "white bed: 10K, chest: 2K". */
-    private double minimum() {
+    private double minimum(String product) {
         String text = minPrice.value();
         if (!text.contains(":")) {
             Money all = Money.parse(text);
@@ -332,7 +424,7 @@ public final class AutoSellerModule {
         for (String part : text.split("[;,](?!\\d)")) {
             String[] entry = part.split(":", 2);
             Money amount = entry.length < 2 ? null : Money.parse(entry[1]);
-            if (amount != null && TradeRecipe.id(entry[0]).equals(plan.product())) return amount.value();
+            if (amount != null && TradeRecipe.id(entry[0]).equals(product)) return amount.value();
         }
         return 0;
     }
@@ -348,12 +440,39 @@ public final class AutoSellerModule {
         return quote == null || now() - quote.time > refresh.number() * 1000L;
     }
 
-    private TradeRecipe build() {
-        plan = null;
-        String kind = TradeRecipe.id(wood.value()), planks = kind + "_planks";
+    /** Prices that are only compared may be older than the ones a purchase or sale relies on. */
+    private boolean outdated(String id) {
+        Quote quote = market.get(id);
+        return quote == null || now() - quote.time > (comparing() ? Math.max(refresh.number(), compareEvery.number() * 60) : refresh.number()) * 1000L;
+    }
+
+    private boolean comparing() {
+        return switch (recipe.value()) {
+            case "Straw Bed" -> false;
+            case "Bed" -> selected(colors).size() * selected(woods).size() > 1;
+            default -> selected(woods).size() > 1;
+        };
+    }
+
+    private static List<String> selected(Option option) { return option.choices().stream().filter(option::selected).toList(); }
+
+    /** Every combination of the selected colors and woods that differs from the others. */
+    private List<TradeRecipe> choices() {
+        boolean bed = recipe.value().equals("Bed"), straw = recipe.value().equals("Straw Bed");
+        var out = new java.util.LinkedHashSet<TradeRecipe>();
+        for (String color : bed ? selected(colors) : List.of(""))
+            for (String wood : straw ? List.of("Oak") : selected(woods)) {
+                var choice = build(TradeRecipe.id(color), TradeRecipe.id(wood));
+                if (choice != null) out.add(choice);
+            }
+        return List.copyOf(out);
+    }
+
+    private TradeRecipe build(String color, String kind) {
+        String planks = kind + "_planks";
         List<String> grid = switch (recipe.value()) {
             case "Bed" -> {
-                String wool = TradeRecipe.id(color.value()) + "_wool";
+                String wool = color + "_wool";
                 yield TradeRecipe.grid(wool, wool, wool, planks, planks, planks);
             }
             case "Straw Bed" -> TradeRecipe.grid("hay_block", "hay_block", "hay_block");
@@ -364,7 +483,7 @@ public final class AutoSellerModule {
         };
         if (grid == null) return null;
         String product = switch (recipe.value()) {
-            case "Bed" -> TradeRecipe.id(color.value()) + "_bed";
+            case "Bed" -> color + "_bed";
             case "Straw Bed" -> "straw_bed";
             case "Planks" -> planks;
             case "Chest" -> "chest";
@@ -380,22 +499,50 @@ public final class AutoSellerModule {
         var next = TradeRecipe.of(new Step(product, count, grid), kind);
         for (Step part : next.steps()) if (AuctionScreens.item(part.output()) == Items.AIR) return null;
         for (String id : next.bought()) if (AuctionScreens.item(id) == Items.AIR) return null;
-        return plan = next;
+        return next;
     }
 
     // Prices
 
     private void price(Minecraft client) {
-        ChestMenu menu = search(client, subject);
+        boolean beds = subject.equals(BEDS);
+        ChestMenu menu = search(client, beds ? "bed" : subject);
         if (menu == null) return;
-        var offers = AuctionScreens.offers(menu, subject);
-        if (!subject.equals(plan.product())) {
-            // One cheap item says little about what a whole batch costs.
-            var stacks = offers.stream().filter(offer -> offer.count() >= smallest.number()).toList();
-            if (!stacks.isEmpty()) offers = stacks;
+        if (beds) {
+            // The pages are sorted by price, so the first bed of a color is its cheapest.
+            boolean all = true;
+            for (String id : products()) {
+                var offers = AuctionScreens.offers(menu, id);
+                if (!offers.isEmpty() && (page == 1 || stale(id))) market.put(id, quote(id, offers));
+                all &= !stale(id);
+            }
+            if (!all && turnPage(client, menu)) return;
+            // After the very last page the other colors are known to be missing.
+            if (!all && !lastPage && !fullPage(menu)) for (String id : products())
+                if (stale(id)) market.put(id, new Quote(Double.NaN, Double.NaN, false, now()));
+        } else {
+            var offers = AuctionScreens.offers(menu, subject);
+            if (ingredients().contains(subject)) {
+                // One cheap item says little about what a whole batch costs, and cheap single items come first.
+                var stacks = offers.stream().filter(offer -> offer.count() >= smallest.number()).toList();
+                if (stacks.isEmpty() && turnPage(client, menu)) return;
+                if (!stacks.isEmpty()) offers = stacks;
+            }
+            market.put(subject, quote(subject, offers));
         }
-        market.put(subject, quote(offers));
         plan(InventoryAutomationModules.sample(clickDelay));
+    }
+
+    private static boolean fullPage(ChestMenu menu) { return menu.getSlot(44).hasItem(); }
+
+    /** False when there is no further page to look at. */
+    private boolean turnPage(Minecraft client, ChestMenu menu) {
+        if (lastPage || page >= MAX_PAGES || !fullPage(menu) || AuctionScreens.named(menu, "Next page") != 53) return false;
+        click(client, menu, 53);
+        page++;
+        deadline = now() + 3000;
+        pause(InventoryAutomationModules.sample(clickDelay) + 350);
+        return true;
     }
 
     /** Runs "/ah item" and returns the menu once it is sorted by the lowest price. */
@@ -421,14 +568,19 @@ public final class AutoSellerModule {
             pause(InventoryAutomationModules.sample(clickDelay) + 350);
             return null;
         }
+        if (page > 1 && !lastPage && !AuctionScreens.title(client).contains("Page " + page + ")")) {
+            if (now() <= deadline) return null;
+            // The page did not turn. What was found so far has to do.
+            lastPage = true;
+        }
         return menu;
     }
 
-    private Quote quote(List<Offer> offers) {
+    private Quote quote(String id, List<Offer> offers) {
         Offer best = offers.stream().min(Comparator.comparingDouble(Offer::unit)).orElse(null);
         if (best == null) return new Quote(Double.NaN, Double.NaN, false, now());
         // Your own listing is no competition, so it is matched instead of undercut.
-        for (Listing own : listings) if (own.count == best.count() && best.price().shows(own.total))
+        for (Listing own : listings) if (own.id.equals(id) && own.count == best.count() && best.price().shows(own.total))
             return new Quote(own.total / own.count, best.highestUnit(), true, now());
         return new Quote(best.unit(), best.highestUnit(), false, now());
     }
@@ -442,7 +594,7 @@ public final class AutoSellerModule {
         }
         ChestMenu menu = search(client, subject);
         if (menu == null) return;
-        var missing = plan.missing(goal(), this::held);
+        var missing = missing(plan);
         Integer wanted = missing.get(subject);
         if (wanted == null) {
             plan(100);
@@ -452,11 +604,18 @@ public final class AutoSellerModule {
         var offers = AuctionScreens.offers(menu, subject);
         Offer best = offers.stream().filter(offer -> offer.count() >= least).min(Comparator.comparingDouble(Offer::unit)).orElse(null);
         if (best == null) {
+            if (turnPage(client, menu)) return;
             market.put(subject, new Quote(Double.NaN, Double.NaN, false, now()));
-            idle("Nobody sells " + least + " " + name(subject) + " at once.");
+            if (choices.size() > 1) plan(100);
+            else idle("Nobody sells " + least + " " + name(subject) + " at once.");
             return;
         }
         market.put(subject, new Quote(best.unit(), best.highestUnit(), false, now()));
+        if (!choose().equals(plan)) {
+            // The price went up and something else is the better choice now.
+            plan(100);
+            return;
+        }
         if (!worthBuying(client, missing, 0)) return;
         Money balance = SidebarMoney.read(client);
         if (balance != null && best.price().value() > balance.max()) {
@@ -553,39 +712,51 @@ public final class AutoSellerModule {
             pause(InventoryAutomationModules.sample(clickDelay) + 250);
             return;
         }
-        var missing = plan.missing(goal(), this::held);
+        for (String id : ingredients()) {
+            Offer offer = quickOffer(menu, id);
+            if (offer == null && !AuctionScreens.contains(menu, id)) {
+                int empty = AuctionScreens.named(menu, "Empty");
+                if (empty >= 0 && addedToQuickBuy.add(id)) {
+                    subject = id;
+                    click(client, menu, empty);
+                    step = 10;
+                    deadline = now() + TIMEOUT;
+                    pause(InventoryAutomationModules.sample(clickDelay));
+                    return;
+                }
+                if (choices.size() == 1) {
+                    stop(client, "Add " + name(id) + " to Quick Buy in the auction house.");
+                    return;
+                }
+            }
+            // An item without a price can't be bought right now, the other choices still can.
+            market.put(id, offer == null ? new Quote(Double.NaN, Double.NaN, false, now()) : new Quote(offer.unit(), offer.highestUnit(), false, now()));
+        }
+        plan = choose();
+        if (stale(plan.product())) {
+            go(Stage.PRICE, plan.product());
+            // The search is a command, so this menu has to be closed first.
+            closeOpened(client);
+            pause(InventoryAutomationModules.sample(clickDelay));
+            return;
+        }
+        var missing = missing(plan);
         if (missing.isEmpty()) {
             plan(100);
             return;
         }
         double total = 0;
-        Offer first = null;
-        String firstId = null;
         for (var part : missing.entrySet()) {
-            Offer offer = AuctionScreens.offers(menu, part.getKey()).stream().min(Comparator.comparingDouble(Offer::unit)).orElse(null);
-            if (offer == null) {
-                subject = part.getKey();
-                int empty = AuctionScreens.named(menu, "Empty");
-                if (empty < 0 || !addedToQuickBuy.add(subject)) {
-                    stop(client, "Add " + name(subject) + " to Quick Buy in the auction house.");
-                    return;
-                }
-                click(client, menu, empty);
-                step = 10;
-                deadline = now() + TIMEOUT;
-                pause(InventoryAutomationModules.sample(clickDelay));
-                return;
-            }
-            market.put(part.getKey(), new Quote(offer.unit(), offer.highestUnit(), false, now()));
-            total += offer.price().max() * Math.ceilDiv(part.getValue(), offer.count());
-            if (first == null) {
-                first = offer;
-                firstId = part.getKey();
-            }
+            Offer offer = quickOffer(menu, part.getKey());
+            total += offer == null ? Double.NaN : offer.price().max() * Math.ceilDiv(part.getValue(), offer.count());
         }
         if (!worthBuying(client, missing, total)) return;
-        subject = firstId;
-        purchase(client, menu, first, false);
+        subject = missing.keySet().iterator().next();
+        purchase(client, menu, quickOffer(menu, subject), false);
+    }
+
+    private static Offer quickOffer(ChestMenu menu, String id) {
+        return AuctionScreens.offers(menu, id).stream().min(Comparator.comparingDouble(Offer::unit)).orElse(null);
     }
 
     /** Fills in the two dialogs behind an empty Quick Buy slot. */
@@ -616,7 +787,15 @@ public final class AutoSellerModule {
                 return;
             }
             AuctionScreens.press(client, add, Map.of("amount", Integer.toString(Math.min(STACK, wanted.getDefaultMaxStackSize()))));
-            plan(600);
+            step = 13;
+            deadline = now() + 2500;
+            pause(InventoryAutomationModules.sample(clickDelay) + 150);
+        } else if (step == 13) {
+            // The next item can be added right away when the server returns to Quick Buy.
+            if (AuctionScreens.quickBuy(client) != null) {
+                step = 2;
+                deadline = now() + TIMEOUT;
+            } else if (now() > deadline) plan(200);
         } else expire(name(subject) + " could not be added to Quick Buy.", client);
     }
 
@@ -735,7 +914,7 @@ public final class AutoSellerModule {
             }
             return;
         }
-        var next = plan.next(goal(), this::held);
+        var next = plan.next(goal(plan), this::held);
         int limit = next == null ? 0 : craftLimit(next.step());
         if (limit <= 0) {
             plan(InventoryAutomationModules.sample(clickDelay));
@@ -785,7 +964,7 @@ public final class AutoSellerModule {
             }
             int count = client.player.getInventory().getItem(slot).getCount();
             long total = Math.max(1, listPrice(unit, count));
-            selling = new Listing(total, count);
+            selling = new Listing(plan.product(), total, count);
             if (command(client, "ah sell " + total)) step = 1;
             return;
         }
@@ -812,11 +991,11 @@ public final class AutoSellerModule {
         return Double.isNaN(cost) ? plan.unitCost(this::cost) : cost;
     }
 
-    private double lowest(double cost) { return Math.max(CostBook.floor(cost, minProfit.number() / 100.0, tax), minimum()); }
+    private double lowest(double cost, String product) { return Math.max(CostBook.floor(cost, minProfit.number() / 100.0, tax), minimum(product)); }
 
     /** Whole amounts only. The minimum is rounded up, a market price down. */
     private long listPrice(double unit, int count) {
-        return Math.max((long)Math.ceil(lowest(productCost()) * count - 1e-6), (long)Math.floor(unit * count + 1e-6));
+        return Math.max((long)Math.ceil(lowest(productCost(), plan.product()) * count - 1e-6), (long)Math.floor(unit * count + 1e-6));
     }
 
     private void confirmSale(Minecraft client, Dialog dialog) {
@@ -903,6 +1082,8 @@ public final class AutoSellerModule {
         stage = next;
         subject = about;
         step = attempts = 0;
+        page = 1;
+        lastPage = false;
         purchase = null;
         selling = null;
         deadline = now() + TIMEOUT;
