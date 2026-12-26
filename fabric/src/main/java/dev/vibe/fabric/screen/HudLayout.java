@@ -577,13 +577,26 @@ public final class HudLayout {
 
     void measureBasics(Minecraft client, int width, int height, boolean preview) {
         music.measure(width, height);
-        coordinates.setSize(client.font.width(coordinateText(client)) + 20, 24);
+        String location = coordinateText(client);
+        coordinates.setSize((coordinates.xp() ? (int)Math.ceil(XpTheme.BOLD.width(location)) : client.font.width(location)) + 20, 24);
+        // Make room for title bars in the stock top-left stack without moving saved positions.
+        int next = belowDefaultWindow(watermark.element, 9, 0);
+        next = belowDefaultWindow(coordinates, 42, next);
+        belowDefaultWindow(clock.element, 70, next);
         sizeArmor();
         extras.measureHealth(client);
         extras.measure(client, width, height, preview);
         dashboard.measure(preview);
         dashboard.measureSession(client);
         instruments.measure(client, preview);
+    }
+
+    private static int belowDefaultWindow(Element element, int top, int next) {
+        element.stackOffset = 0;
+        if (!element.enabled() || element.horizontal != null || element.vertical != null || element.x != 9 || element.y != top)
+            return next;
+        if (element.framed()) element.stackOffset = Math.max(0, next - top);
+        return top + element.stackOffset + element.height() + 5;
     }
 
     private void sizeArmor() {
@@ -596,7 +609,19 @@ public final class HudLayout {
         return "XYZ " + pos.getX() + " / " + pos.getY() + " / " + pos.getZ();
     }
 
+    private boolean hasWindowContent(Element element, Minecraft client) {
+        if (element == blockCounter.element) return blockCounter.hasContent();
+        if (element == music.element) return music.hasContent();
+        if (element == dashboard.killFeed || element == dashboard.timeline) return element.baseHeight() > 8;
+        if (element == instruments.bar || element == instruments.countdown) return instruments.hasContent(element);
+        return element.baseHeight() > 1 && extras.hasContent(element, client);
+    }
+
     private void drawCoordinates(GuiGraphicsExtractor graphics, Minecraft client) {
+        if (coordinates.xp()) {
+            XpTheme.BOLD.centered(graphics, coordinateText(client), 0, 0, coordinates.baseWidth(), coordinates.baseHeight(), XpTheme.INK);
+            return;
+        }
         int w = coordinates.baseWidth(), h = coordinates.baseHeight();
         HudPrimitives.surface(graphics, coordinates, 0, 0, w, h);
         if (coordinatesOutline.on() && !coordinates.theme().equals("None")) {
@@ -621,6 +646,9 @@ public final class HudLayout {
         final Option shown, style, scale;
         final Option generalSize = Option.toggle("General Size", true), generalStyle = Option.toggle("General Style", true);
         private java.util.function.BooleanSupplier visibility;
+        Option frameTheme;
+        private int stackOffset;
+        private float taskbarScaleLimit = Float.POSITIVE_INFINITY;
         private int width, height;
         private int x, y;
         private Horizontal horizontal;
@@ -631,7 +659,14 @@ public final class HudLayout {
         }
 
         Element(String name, int x, int y, int width, int height, boolean shown, String initial, String... themes) {
-            this(name, x, y, width, height, shown, Option.choice("Theme", initial, themes));
+            this(name, x, y, width, height, shown, Option.choice("Theme", initial, withDesktopTheme(themes)));
+        }
+
+        private static String[] withDesktopTheme(String[] themes) {
+            if (!List.of(themes).contains("Lavalamp")) return themes;
+            String[] choices = java.util.Arrays.copyOf(themes, themes.length + 1);
+            choices[themes.length] = XpTheme.NAME;
+            return choices;
         }
 
         Element(String name, int x, int y, int width, int height, boolean shown, Option style) {
@@ -680,15 +715,42 @@ public final class HudLayout {
         void visibleWhen(java.util.function.BooleanSupplier condition) { visibility = condition; }
         public boolean enabled() { return visibility == null ? shown.on() : visibility.getAsBoolean(); }
         public String theme() { return style.value(); }
-        public float scale() { return scale.number() / 100f; }
+        boolean xp() {
+            return frameTheme == null ? theme().equals(XpTheme.NAME)
+                    : generalStyle.on() && frameTheme.value().equals(XpTheme.NAME);
+        }
+        private boolean framed() { return xp() && !name.equals("Custom Hotbar"); }
+        private int outerWidth(int inner) { return framed() ? Math.max(62, inner + 2 * inset()) + 2 * XpTheme.BORDER : inner; }
+        private int outerHeight(int inner) { return framed() ? inner + 2 * inset() + XpTheme.TITLE + XpTheme.BORDER : inner; }
+        /** The hearts have no margin of their own. */
+        private int inset() { return name.equals("Custom Health") ? 3 : 0; }
+
+        /** Use content coordinates for the existing renderers and outer bounds for dragging and anchoring. */
+        void beginWindow(GuiGraphicsExtractor graphics) {
+            if (!framed()) return;
+            int panel = Math.max(62, width + 2 * inset());
+            if (!name.equals("Custom GUIs")) {
+                boolean paper = switch (name) {
+                    case "Coordinates", "Armor", "Inventory", "Custom Health", "CPS", "Clock", "Keystrokes", "Watermark", "Array List", "Target HUD" -> true;
+                    default -> false;
+                };
+                XpTheme.window(graphics, name, 0, 0, panel, height + 2 * inset(), paper);
+            }
+            graphics.pose().translate(XpTheme.BORDER + (panel - width) / 2f, XpTheme.TITLE + inset());
+        }
+        void fitTaskbar(int viewport, int minWidth) { taskbarScaleLimit = viewport / (float)minWidth; }
+        public float scale() {
+            float requested = scale.number() / 100f;
+            return name.equals("Custom Hotbar") && xp() ? Math.min(requested, taskbarScaleLimit) : requested;
+        }
         boolean rightAnchored(int viewport) {
             if (horizontal != null) return horizontal == Horizontal.RIGHT;
             return x == -2 || x >= 0 && x > Math.max(0, viewport - width()) / 2;
         }
         int baseWidth() { return width; }
         int baseHeight() { return height; }
-        int width() { return Math.round(width * scale()); }
-        int height() { return Math.round(height * scale()); }
+        int width() { return Math.round(outerWidth(width) * scale()); }
+        int height() { return Math.round(outerHeight(height) * scale()); }
         void setSize(int width, int height) { this.width = width; this.height = height; }
         private void position(int x, int y, Horizontal horizontal, Vertical vertical) {
             this.x = x;
@@ -698,7 +760,7 @@ public final class HudLayout {
         }
         public int x(int viewport) { return x(viewport, width); }
         int x(int viewport, int baseWidth) {
-            int limit = Math.max(0, viewport - Math.round(baseWidth * scale()));
+            int limit = Math.max(0, viewport - Math.round(outerWidth(baseWidth) * scale()));
             if (horizontal != null) return Math.clamp(switch (horizontal) {
                 case LEFT -> x;
                 case CENTER -> limit / 2 + x;
@@ -717,15 +779,15 @@ public final class HudLayout {
                 case "Ghosts" -> 142;
                 default -> 0;
             };
-            int limit = Math.max(0, viewport - Math.round(baseHeight * scale()));
+            int limit = Math.max(0, viewport - Math.round(outerHeight(baseHeight) * scale()));
             if (vertical != null) return Math.clamp(switch (vertical) {
                 case TOP -> y;
                 case CENTER -> limit / 2 + y;
                 case CENTER_TOP -> viewport / 2 + y;
-                case BOTTOM -> limit - y;
-                case EFFECTS -> y > viewport / 2 ? y - Math.round(baseHeight * scale()) : y;
+                case BOTTOM -> name.equals("Custom Hotbar") && xp() && y == 5 ? limit : limit - y;
+                case EFFECTS -> y > viewport / 2 ? y - Math.round(outerHeight(baseHeight) * scale()) : y;
             }, 0, limit);
-            return Math.clamp(y == -2 ? limit / 2 : y < 0 ? limit - margin : y, 0, limit);
+            return Math.clamp(y == -2 ? limit / 2 : y < 0 ? limit - margin : y + stackOffset, 0, limit);
         }
         public boolean bottomAnchored() { return vertical == null ? y < 0 : vertical == Vertical.BOTTOM; }
 
@@ -751,6 +813,10 @@ public final class HudLayout {
             var pose = graphics.pose().pushMatrix();
             pose.translate(left, top).scale(scale() * viewportScale);
             try {
+                if (framed()) {
+                    if (!preview && !VibeFabric.HUD.hasWindowContent(this, client)) return;
+                    beginWindow(graphics);
+                }
                 switch (name) {
                     case "Watermark" -> VibeFabric.HUD.watermark.draw(graphics, client.font);
                     case "Coordinates" -> VibeFabric.HUD.drawCoordinates(graphics, client);
@@ -792,6 +858,7 @@ public final class HudLayout {
             var inventory = client.player.getInventory();
             for (int i = 9; i < 36; i++) {
                 int x = 6 + (i - 9) % 9 * 18, y = 6 + (i - 9) / 9 * 18;
+                if (xp()) XpTheme.slot(graphics, x, y);
                 var stack = inventory.getItem(i);
                 if (stack.isEmpty()) continue;
                 graphics.item(stack, x, y);

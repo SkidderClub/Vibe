@@ -45,6 +45,11 @@ final class HudProgress {
 
     private boolean visible(int index) { return samples[index] >= 0 && Float.isFinite(samples[index]); }
 
+    boolean hasContent() {
+        for (int i = 0; i < samples.length; i++) if (visible(i)) return true;
+        return false;
+    }
+
     boolean onChestScreen(Minecraft client) {
         return element.enabled() && settings.sources.isSelected(ProgressBarSettings.CHEST)
                 && client.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen

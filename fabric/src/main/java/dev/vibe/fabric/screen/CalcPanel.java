@@ -23,7 +23,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** Lavalamp calculator hosted by the themed inventory. */
+/** Calculator hosted by the themed inventory. */
 public final class CalcPanel extends AbstractWidget {
     private static final String TITLE = "Calc (Short for Calculator)";
     private static final int FIELD_HEIGHT = 16;
@@ -119,25 +119,28 @@ public final class CalcPanel extends AbstractWidget {
             key(g, x, y, w, h, TITLE, true, () -> open = true);
             return;
         }
-        dev.vibe.fabric.VibeFabric.HUD.containers.surface(g, x, y, w, h);
-        float titleScale = Math.min(1, (w - 30f) / font.width(TITLE));
-        g.pose().pushMatrix().translate(x + 7, y + 10 - 7 * titleScale / 2).scale(titleScale);
-        g.text(font, TITLE, 0, 0, Glass.TEXT, true);
-        g.pose().popMatrix();
-        key(g, x + w - 20, y + 3, 16, 14, "−", false, () -> { open = false; select(null); });
-        key(g, x + 5, y + 20, w - 10, 15, mode.name() + "  ▾", menu, () -> {
+        dev.vibe.fabric.VibeFabric.HUD.containers.calculator(g, x, y, w, h);
+        if (!xp()) {
+            float titleScale = Math.min(1, (w - 30f) / font.width(TITLE));
+            g.pose().pushMatrix().translate(x + 7, y + 10 - 7 * titleScale / 2).scale(titleScale);
+            g.text(font, TITLE, 0, 0, Glass.TEXT, true);
+            g.pose().popMatrix();
+        }
+        int head = xp() ? 4 : 20;
+        key(g, x + w - (xp() ? 21 : 20), y + (xp() ? head : 3), 16, xp() ? 15 : 14, "−", false, () -> { open = false; select(null); });
+        key(g, x + 5, y + head, w - (xp() ? 28 : 10), 15, mode.name() + "  ▾", menu, () -> {
             menu = !menu;
             history = memories = false;
         });
         if (menu) {
-            int row = Math.min(19, (h - 42) / Mode.values().length);
+            int row = Math.min(19, (h - head - 22) / Mode.values().length);
             for (int i = 0; i < Mode.values().length; i++) {
                 var entry = Mode.values()[i];
-                key(g, x + 5, y + 39 + i * row, w - 10, row - 2, entry.name(), entry == mode, () -> mode(entry));
+                key(g, x + 5, y + head + 19 + i * row, w - 10, row - 2, entry.name(), entry == mode, () -> mode(entry));
             }
             return;
         }
-        int top = y + 38, left = x + 5;
+        int top = y + head + 18, left = x + 5;
         w -= 10;
         drawField(g, input, left, top, w);
         switch (mode) {
@@ -155,7 +158,7 @@ public final class CalcPanel extends AbstractWidget {
     }
 
     private void arithmetic(GuiGraphicsExtractor g, int x, int y, int w, int bottom) {
-        LegacyMenuFont.MENU.aligned(g, LegacyMenuFont.MENU.fit(result, w - 6), x + 3, y + 5, Glass.TEXT);
+        line(g, result, x + 3, y + 5, w - 6);
         if (mode == Mode.Programmer && !details.isEmpty()) {
             multiline(g, x + 3, y + 10, w - 6, details);
             y += 10 * details.size();
@@ -443,7 +446,7 @@ public final class CalcPanel extends AbstractWidget {
         g.disableScissor();
         String hint = graphError.isEmpty() ? "Drag to pan, scroll to zoom" : graphError;
         g.text(font, font.plainSubstrByWidth(hint, w - 4), x + 2, bottom - 28,
-                graphError.isEmpty() ? Glass.MUTED : 0xffff969f, false);
+                graphError.isEmpty() ? xp() ? XpTheme.INK : Glass.MUTED : xp() ? 0xffb01010 : 0xffff969f, false);
         String[] labels = {"+", "−", "Reset", angle.label, "Plot"};
         Runnable[] actions = {() -> viewport.zoom(.7, w / 2., h / 2., w, h), () -> viewport.zoom(1 / .7, w / 2., h / 2., w, h),
                 viewport::reset, () -> angle = angle == CalcArithmetic.Angle.RAD ? CalcArithmetic.Angle.DEG : CalcArithmetic.Angle.RAD,
@@ -481,7 +484,14 @@ public final class CalcPanel extends AbstractWidget {
     }
 
     private void drawField(GuiGraphicsExtractor g, EditBox box, int x, int y, int w) {
-        Glass.field(g, MenuBackdrops.screenTheme(), x, y, w, FIELD_HEIGHT, box.isFocused());
+        boolean xp = xp();
+        box.setTextColor(xp ? XpTheme.INK : 0xffe0e0e0);
+        box.setTextShadow(!xp);
+        if (xp) {
+            g.fill(x, y, x + w, y + FIELD_HEIGHT, -1);
+            XpTheme.bevel(g, x, y, w, FIELD_HEIGHT, true);
+            if (box.isFocused()) g.outline(x, y, w, FIELD_HEIGHT, XpTheme.BLUE);
+        } else Glass.field(g, MenuBackdrops.screenTheme(), x, y, w, FIELD_HEIGHT, box.isFocused());
         fields.add(new Field(box, x, y, w));
         int padding = 6, usable = w - padding * 2;
         String text = box.getValue().isEmpty() ? box.getMessage().getString() : box.getValue();
@@ -492,18 +502,32 @@ public final class CalcPanel extends AbstractWidget {
         // Expanding a graph must not keep the text scroll from the narrow calculator.
         if (font.width(box.getValue()) + 1 <= box.getWidth())
             ((dev.vibe.fabric.mixin.EditBoxAccess)(Object)box).vibe$displayStart(0);
-        box.extractRenderState(g);
+        if (xp && box.getValue().isEmpty() && !box.isFocused())
+            XpTheme.TEXT.centered(g, box.getMessage().getString(), x, y, w, FIELD_HEIGHT, 0xff7a7a72);
+        else box.extractRenderState(g);
+    }
+
+    private static boolean xp() { return dev.vibe.fabric.VibeFabric.HUD.containers.element.xp(); }
+
+    private void line(GuiGraphicsExtractor g, String text, int x, int centerY, int w) {
+        var face = xp() ? XpTheme.TEXT : LegacyMenuFont.MENU;
+        face.aligned(g, face.fit(text, w), x, centerY, xp() ? XpTheme.INK : Glass.TEXT);
     }
 
     private void multiline(GuiGraphicsExtractor g, int x, int y, int w, List<String> lines) {
         for (String line : lines) {
-            LegacyMenuFont.MENU.aligned(g, LegacyMenuFont.MENU.fit(line, w), x, y + 4, Glass.TEXT);
+            line(g, line, x, y + 4, w);
             y += 10;
         }
     }
 
     private void key(GuiGraphicsExtractor g, int x, int y, int w, int h, String label, boolean primary, Runnable press) {
         boolean hover = g.mouseX() >= x && g.mouseX() < x + w && g.mouseY() >= y && g.mouseY() < y + h;
+        if (xp()) {
+            XpTheme.button(g, x, y, w, h, label, hover, primary);
+            keys.add(new Key(x, y, w, h, press));
+            return;
+        }
         Glass.surface(g, x, y, w, h, MenuBackdrops.lavaAccent(), primary, hover ? 1 : 0);
         if (w < 40) {
             float scale = Math.min(1, (w - 2f) / Math.max(1, LegacyMenuFont.MENU.width(label)));

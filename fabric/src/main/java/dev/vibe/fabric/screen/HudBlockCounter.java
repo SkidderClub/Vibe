@@ -81,6 +81,8 @@ final class HudBlockCounter {
         frame = new Frame(text, percent, count, pad, icon, fill, opacity, circle, sample);
     }
 
+    boolean hasContent() { return frame != null && frame.opacity >= .02f; }
+
     void draw(GuiGraphicsExtractor graphics, Minecraft client) {
         var data = frame;
         if (data == null || data.opacity < .02f) return;

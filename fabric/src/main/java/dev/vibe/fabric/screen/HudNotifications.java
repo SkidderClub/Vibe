@@ -45,6 +45,7 @@ final class HudNotifications {
         visible = active.subList(Math.max(0, active.size() - count), active.size());
         element.setSize(cardWidth, Math.max(1, visible.size()) * (cardHeight + gap) - gap);
     }
+    boolean hasContent() { return !visible.isEmpty(); }
     void clear() { queue.clear(); }
     void clearModules() { queue.clearModules(); }
 

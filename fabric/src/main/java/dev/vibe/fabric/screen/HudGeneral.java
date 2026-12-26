@@ -15,7 +15,7 @@ import java.util.function.Function;
  */
 final class HudGeneral {
     static final String KEY = "hud.general";
-    final Option theme = Option.choice("Theme", "Lavalamp", "Lavalamp", "LiquidGlass", "Vibe", "Skeet");
+    final Option theme = Option.choice("Theme", "Lavalamp", "Lavalamp", "LiquidGlass", "Vibe", "Skeet", XpTheme.NAME);
     final Option scale = Option.number("Scale", 100, 50, 200, 1);
     final Option accent = Option.legacy(new ColorSetting("Accent", 0xFF79BFFF));
     final Option background = Option.legacy(new ColorSetting("Background", 0xC4141B27));
@@ -34,6 +34,8 @@ final class HudGeneral {
             option.onChange(ignored -> links.stream().filter(l -> l.general == option && l.follow().on()).forEach(this::apply));
         }
         for (Element element : elements) {
+            // Some elements use the style field for a rendering mode instead of a theme.
+            if (!element.style.choices().contains("Lavalamp")) element.frameTheme = theme;
             links.add(new Link(element, element.scale, scale, element.scale.value()));
             if (element.style.choices().contains("Lavalamp")) links.add(new Link(element, element.style, theme, element.style.value()));
             for (Option option : settings.apply(element)) {
@@ -103,7 +105,7 @@ final class HudGeneral {
         for (Link link : links) link.follow().set("On");
     }
 
-    boolean styles(Element element) { return links.stream().anyMatch(l -> l.element == element && l.option != element.scale); }
+    boolean styles(Element element) { return element.frameTheme != null || links.stream().anyMatch(l -> l.element == element && l.option != element.scale); }
     boolean styles(Element element, Option option) {
         return links.stream().anyMatch(l -> l.element == element && l.option == option && l.option != element.scale);
     }

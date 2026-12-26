@@ -30,6 +30,7 @@ final class Glass {
         CODEX(0xff1a1b29, 0xff252639, 0xffb5c3ff, 6),
         NANO(0xe41b1b22, 0xff303038, 0xff0cf4f7, 6),
         PHANTOM(0xff020203, 0xff141217, 0xff5522b7, 2),
+        XP(0xffece9d8, 0xff193b75, 0xff316ac5, 1),
         LIQUIDGLASS(0xb11e3747, 0xb4223e50, 0xff8ad9f8, 8),
         MINIMALISTIC(0xde171d26, 0xea27313c, 0xffc7d7e4, 4);
 
@@ -42,6 +43,7 @@ final class Glass {
         }
 
         static Theme from(String value) {
+            if (XpTheme.NAME.equals(value)) return XP;
             return "N an o".equals(value) ? NANO : valueOf(value.toUpperCase(java.util.Locale.ROOT));
         }
     }

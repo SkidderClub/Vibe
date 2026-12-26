@@ -51,6 +51,7 @@ final class HudArrayList {
     private boolean preview, anchored, dirty = true, silhouetteDirty = true;
 
     HudArrayList() {
+        element.style.onChange(ignored -> dirty = true);
         register(outline);
         register(primary);
         register(secondary);
@@ -111,7 +112,8 @@ final class HudArrayList {
         rowHeight = Math.max(style.rowHeight.getFloat(), textHeight + 2 * (outline.isEnabled() ? style.outlineWidth.getFloat() + 1 : 1))
                 * textScale;
         float gap = style.gap.getFloat() * textScale;
-        int maxRows = Math.max(1, (int)(viewportHeight / (element.scale() * (rowHeight + gap))));
+        int available = viewportHeight - (element.xp() ? Math.round((XpTheme.TITLE + XpTheme.BORDER) * element.scale()) : 0);
+        int maxRows = Math.max(1, (int)(available / (element.scale() * (rowHeight + gap))));
         float maximum = 12;
         for (Label label : labels) {
             Row row = new Row(label, run(label.name, false), run(label.suffix, true));
@@ -163,6 +165,18 @@ final class HudArrayList {
 
     void draw(GuiGraphicsExtractor graphics) {
         if (rows.isEmpty()) return;
+        if (element.xp()) {
+            for (int i = 0; i < rows.size(); i++) {
+                var row = rows.get(i);
+                if ((i & 1) == 0) rect(graphics, 0, row.y, element.baseWidth(), rowHeight, 0xfff9f9f7);
+                float x = right ? element.baseWidth() - row.textWidth * textScale : 0;
+                graphics.pose().pushMatrix().translate(x + (right ? -padding : padding) * textScale, row.y + rowHeight / 2).scale(textScale);
+                XpTheme.TEXT.aligned(graphics, row.label.name, 0, 0, XpTheme.INK);
+                XpTheme.TEXT.aligned(graphics, row.label.suffix, row.name.width, 0, XpTheme.LINK);
+                graphics.pose().popMatrix();
+            }
+            return;
+        }
         long now = System.currentTimeMillis();
         for (int i = 0; i < rows.size(); i++) rows.get(i).color = color(i, 0, now);
         if (silhouetteDirty) uploadSilhouette();
@@ -325,8 +339,8 @@ final class HudArrayList {
     }
 
     private float width(String value) { return smooth() ? face().width(value) : font.width(component(value)); }
-    private boolean smooth() { return style.font.getValue().startsWith("Smooth"); }
-    private LegacyMenuFont face() { return style.font.is("Smooth Bold") ? BOLD : SMOOTH; }
+    private boolean smooth() { return element.xp() || style.font.getValue().startsWith("Smooth"); }
+    private LegacyMenuFont face() { return element.xp() ? XpTheme.TEXT : style.font.is("Smooth Bold") ? BOLD : SMOOTH; }
     private Component component(String value) {
         return Component.literal(value).withStyle(text -> style.font.is("Novoline Client") ? text.withFont(PIXEL)
                 : text.withBold(style.bold.isEnabled()));

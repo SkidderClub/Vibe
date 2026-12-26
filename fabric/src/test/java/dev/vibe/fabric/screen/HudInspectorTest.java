@@ -77,6 +77,38 @@ public class HudInspectorTest {
         assertEquals(islandRadius, value(hud, hud.island.element, "Dynamic Island Corner Radius"));
     }
 
+    @Test public void desktopThemeFollowsGeneralStyleAndSurvivesSaving() {
+        var modules = new Modules();
+        assertTrue(modules.theme.choices().contains("Windows XP"));
+        var hud = new HudLayout(modules.client);
+        var radar = hud.radar.element;
+        int width = radar.width(), height = radar.height();
+        int taskbarHeight = hud.hotbar.height();
+        hud.general.theme.set("Windows XP");
+        for (var element : hud.elements) assertTrue(element.name, element.xp());
+        assertEquals(width + 2 * XpTheme.BORDER, radar.width());
+        assertEquals(height + XpTheme.TITLE + XpTheme.BORDER, radar.height());
+        assertEquals("Taskbar has no title bar", taskbarHeight, hud.hotbar.height());
+        assertEquals("Windows XP", hud.hotbar.theme());
+        radar.generalStyle.set("Off");
+        radar.style.set("Skeet");
+        assertFalse(radar.xp());
+        assertEquals(width, radar.width());
+        assertEquals(height, radar.height());
+        var copy = new HudLayout(new Modules().client);
+        copy.fromJson(hud.toJson());
+        assertEquals(hud.toJson(), copy.toJson());
+        var data = new java.util.Properties();
+        hud.save(data);
+        copy = new HudLayout(new Modules().client);
+        copy.load(data);
+        assertEquals(hud.toJson(), copy.toJson());
+        assertTrue(copy.hotbar.xp());
+        assertFalse(copy.radar.element.xp());
+        copy.radar.element.generalStyle.set("On");
+        assertTrue(copy.radar.element.xp());
+    }
+
     @Test public void olderProfilesKeepTheirCustomLook() {
         var hud = new HudLayout(new Modules().client);
         hud.general.theme.set("Skeet");

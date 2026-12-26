@@ -25,7 +25,7 @@ final class ClickThemeDesign {
     private static final java.util.Map<String, Identifier> SKEET_ICONS = java.util.Map.of(
             "Combat", skeetTexture("combat"), "Visual", skeetTexture("visuals"), "Movement", skeetTexture("movement"),
             "World", skeetTexture("world"), "Meme", skeetTexture("meme"), "Client", skeetTexture("utilities"));
-    enum Layout { DROPDOWN, SKEET, NEVERLOSE, BREEZE, AUGUSTUS, XANAX, LAVALAMP }
+    enum Layout { DROPDOWN, SKEET, NEVERLOSE, BREEZE, AUGUSTUS, XANAX, LAVALAMP, EXPLORER }
     enum Role { TOOL, HEADER, TAB, MODULE, VIBE_CARD, TOGGLE, CHOICE, VALUE, ICON, SWATCH, PICK, NAV, SELECT, ENABLE }
 
     final Glass.Theme theme;
@@ -37,6 +37,7 @@ final class ClickThemeDesign {
         this.theme = theme;
         breeze = dev.vibe.ui.clickgui.BreezePalette.from(dev.vibe.fabric.VibeFabric.MODULES.breezePalette.value());
         layout = switch (theme) {
+            case XP -> Layout.EXPLORER;
             case LAVALAMP -> Layout.LAVALAMP;
             case NEVERLOSE -> Layout.NEVERLOSE;
             case BREEZE -> Layout.BREEZE;
@@ -46,6 +47,7 @@ final class ClickThemeDesign {
             default -> Layout.DROPDOWN;
         };
         surface = switch (theme) {
+            case XP -> XpTheme.PAPER;
             case WURST -> 0xff404040;
             case NOVOLINE -> 0xff1d1d1d;
             case DIABLO -> 0xff131313;
@@ -71,6 +73,7 @@ final class ClickThemeDesign {
             default -> 0xff1b1b1e;
         };
         border = switch (theme) {
+            case XP -> 0xff7f9db9;
             case NEVERLOSE -> 0xff1d2027;
             case ADJUST -> 0x66454a57;
             case BREEZE -> breeze.border;
@@ -78,8 +81,8 @@ final class ClickThemeDesign {
             case CODEX -> 0xff37394f;
             default -> 0xff28272a;
         };
-        text = theme == Glass.Theme.NEVERLOSE ? 0xffd3d7df : theme == Glass.Theme.BREEZE ? breeze.text : 0xfff0f1f5;
-        muted = theme == Glass.Theme.NEVERLOSE ? 0xff7b828e : theme == Glass.Theme.BREEZE ? breeze.muted : 0xffa4a4ab;
+        text = theme == Glass.Theme.XP ? XpTheme.INK : theme == Glass.Theme.NEVERLOSE ? 0xffd3d7df : theme == Glass.Theme.BREEZE ? breeze.text : 0xfff0f1f5;
+        muted = theme == Glass.Theme.XP ? 0xff405582 : theme == Glass.Theme.NEVERLOSE ? 0xff7b828e : theme == Glass.Theme.BREEZE ? breeze.muted : 0xffa4a4ab;
         accent = switch (theme) {
             case WURST -> 0xffff8800;
             case NEVERLOSE -> 0xff3984ff;
@@ -93,7 +96,7 @@ final class ClickThemeDesign {
             case FUTURISTIC, SKEET -> VibeFabric.MODULES.primaryColor.argb();
             case ADJUST -> VisualModules.tint(VibeFabric.MODULES.primaryColor.value());
             case LAVALAMP -> MenuBackdrops.accent();
-            case CODEX -> theme.accent;
+            case CODEX, XP -> theme.accent;
             case NANO -> NanoStyle.primary();
             case PHANTOM -> VibeFabric.MODULES.phantomAccent.argb();
             default -> 0xffa2bd68;
@@ -511,6 +514,7 @@ final class ClickThemeDesign {
 
     LegacyMenuFont settingFont() {
         return switch (theme) {
+            case XP -> XpTheme.TEXT;
             case NOVOLINE -> NOVO;
             case DIABLO -> DIABLO_LABEL;
             case ADJUST -> adjustFont(false);

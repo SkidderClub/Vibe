@@ -47,14 +47,30 @@ public final class HudHotbar {
         int size = vanilla ? 20 : settings.slotSize.getInt(), gap = vanilla ? 0 : settings.gap.getInt(), pad = vanilla ? 1 : 5;
         int caption = !vanilla && settings.numbers.isEnabled() ? 10 : 0;
         int width = vanilla ? 182 : 2 * pad + 9 * size + 8 * gap;
+        int first = pad, stride = size + gap;
+        if (element.xp()) {
+            pad = 3;
+            int viewport = MenuScale.hudWidth();
+            int minimum = XpTheme.START + XpTheme.TRAY + 31 + 9 * 18;
+            element.fitTaskbar(viewport, minimum);
+            width = Math.max(minimum, Math.round(viewport / element.scale()));
+            int space = width - XpTheme.START - XpTheme.TRAY - 31;
+            stride = space / 9;
+            gap = Math.min(gap, stride - 18);
+            first = XpTheme.START + 4 + (space - stride * 9) / 2;
+        }
         int height = (vanilla ? 22 : size + 2 * pad + caption) + (xp ? 14 : 0);
         element.setSize(width, height);
-        return new Layout(vanilla, size, gap, pad, xp ? 14 : 0, width, height);
+        return new Layout(vanilla, size, gap, pad, xp ? 14 : 0, width, height, first, stride);
     }
 
     private void draw(GuiGraphicsExtractor g, Minecraft client, Player player, Layout layout, int nameTicks, boolean preview) {
         int selected = player == null ? 0 : player.getInventory().getSelectedSlot();
-        int y = layout.extra, pad = layout.pad, stride = layout.size + layout.gap;
+        int y = layout.extra, pad = layout.pad, stride = layout.stride;
+        boolean desktop = element.xp();
+        int buttonWidth = stride - layout.gap;
+        boolean labels = desktop && buttonWidth >= 48;
+        int first = desktop ? layout.first + (labels ? 3 - (layout.size - 16) / 2 : (buttonWidth - layout.size) / 2) : pad;
         ItemStack[] stacks = new ItemStack[9];
         List<net.minecraft.world.item.Item> samples = preview && client.level != null
                 ? List.of(Items.DIAMOND_SWORD, Items.BOW, Items.GOLDEN_APPLE, Items.ENDER_PEARL, Items.DIAMOND_PICKAXE) : List.of();
@@ -63,7 +79,19 @@ public final class HudHotbar {
             stacks[i] = actual.isEmpty() && i < samples.size() ? new ItemStack(samples.get(i), i == 2 ? 8 : i == 3 ? 16 : 1) : actual;
         }
         boolean fortnite = element.theme().equals("Fortnite");
+        float selectedIndex = preview ? selected : selectedPosition(player, selected);
         if (layout.vanilla) g.blitSprite(GuiPipeline.TEXTURED, sprite("hotbar"), 0, y, 182, 22);
+        else if (desktop) {
+            XpTheme.taskbar(g, 0, y, layout.width, layout.height - y, false);
+            for (int i = 0; i < 9; i++) {
+                int x = layout.first + i * stride;
+                XpTheme.task(g, x, y + pad, buttonWidth, layout.size, Math.round(selectedIndex) == i);
+                if (settings.numbers.isEnabled()) {
+                    String label = client.options.keyHotbarSlots[i].getTranslatedKeyMessage().getString();
+                    XpTheme.SMALL.centered(g, label, x, y + pad + layout.size, buttonWidth, 10, -1);
+                }
+            }
+        }
         else {
             if (fortnite) Glass.round(g, 0, y, layout.width, layout.height - y, settings.radius.getInt(), settings.background.getArgb());
             else HudOverlays.panel(g, element, settings, 0, y, layout.width, layout.height - y, 1);
@@ -79,15 +107,25 @@ public final class HudHotbar {
                 }
             }
         }
-        float selectionX = pad + (preview ? selected : selectedPosition(player, selected)) * stride;
+        float selectionX = first + selectedIndex * stride;
         boolean glow = settings.selectionStyle.is("Glow");
         int selectedColor = settings.selected.getArgb();
-        if (!glow) select(g, selectionX, y + pad, layout, selectedColor, false);
-        else if (stacks[selected].isEmpty()) emptyGlow(g, pad + selected * stride, y + pad, layout.size, selectedColor);
+        if (!glow && !desktop) select(g, selectionX, y + pad, layout, selectedColor, false);
+        else if (glow && stacks[selected].isEmpty()) {
+            int blank = desktop ? layout.first + (buttonWidth - layout.size) / 2 : first;
+            emptyGlow(g, blank + selected * stride, y + pad, layout.size, selectedColor);
+        }
         for (int i = 0; i < stacks.length; i++) {
             var stack = stacks[i];
             if (stack.isEmpty()) continue;
-            int sx = pad + i * stride, ix = sx + (layout.size - 16) / 2, iy = y + pad + (layout.size - 16) / 2;
+            int sx = first + i * stride, ix = sx + (layout.size - 16) / 2, iy = y + pad + (layout.size - 16) / 2;
+            if (labels) {
+                String label = stack.getHoverName().getString();
+                int room = buttonWidth - 24;
+                if (XpTheme.SMALL.width(label) > room && label.contains(" "))
+                    label = label.substring(label.lastIndexOf(' ') + 1);
+                ClickThemeDesign.left(g, XpTheme.SMALL, label, ix + 19, y + pad, room, layout.size, -1);
+            }
             if (glow && i == selected) HotbarItemGlow.item(g, stack, ix, iy, selectedColor);
             else g.item(stack, ix, iy);
             drawCooldown(g, client, player, stack, ix, iy);
@@ -96,16 +134,16 @@ public final class HudHotbar {
                 g.text(client.font, count, ix + 17 - client.font.width(count), iy + 9, 0xffffffff, true);
             }
             if (settings.durability.isEnabled() && stack.isDamaged()) {
-                int start = sx + 2, bw = layout.size - 4, barY = y + pad + layout.size - 2;
+                int start = desktop ? ix : sx + 2, bw = desktop ? 16 : layout.size - 4, barY = y + pad + layout.size - 2;
                 g.fill(start, barY, start + bw, barY + 1, 0xb0000000);
                 int filled = Math.round(bw * (1 - stack.getDamageValue() / (float)stack.getMaxDamage()));
                 if (filled > 0) g.fill(start, barY, start + filled, barY + 1, settings.accent.getArgb());
             }
         }
         if (!preview) {
-            VibeFabric.MODULES.client.dropConfirmation.drawHotbar(g, pad, y + pad, layout.size, stride);
+            VibeFabric.MODULES.client.dropConfirmation.drawHotbar(g, first, y + pad, layout.size, stride);
             var highlight = HotbarSwitches.highlight(client);
-            if (highlight != null) select(g, pad + highlight.slot() * stride, y + pad, layout, highlight.color(), true);
+            if (highlight != null) select(g, first + highlight.slot() * stride, y + pad, layout, highlight.color(), true);
             drawOffhand(g, player, layout);
             drawAttackIndicator(g, client, player, layout);
         }
@@ -168,6 +206,10 @@ public final class HudHotbar {
         if (strength >= 1) return;
         int x = player.getMainArm() == HumanoidArm.RIGHT ? layout.width + 6 : -22;
         int y = layout.extra + layout.pad + (layout.size - 18) / 2;
+        if (layout.first != layout.pad) {
+            x = layout.width - XpTheme.TRAY - 22;
+            if (!player.getOffhandItem().isEmpty()) y = layout.extra - 19;
+        }
         int fill = Math.clamp((int)(19 * strength), 0, 18);
         g.blitSprite(GuiPipeline.TEXTURED, sprite("hotbar_attack_indicator_background"), x, y, 18, 18);
         if (fill > 0) g.blitSprite(GuiPipeline.TEXTURED, sprite("hotbar_attack_indicator_progress"),
@@ -176,6 +218,15 @@ public final class HudHotbar {
 
     private void drawOffhand(GuiGraphicsExtractor g, Player player, Layout layout) {
         if (player == null || player.getOffhandItem().isEmpty()) return;
+        if (element.xp()) {
+            int x = layout.width - XpTheme.TRAY - 22, y = layout.extra + layout.pad + (layout.size - 16) / 2;
+            XpTheme.task(g, x - 2, y - 2, 20, 20, false);
+            g.item(player.getOffhandItem(), x, y);
+            if (settings.counts.isEnabled() || settings.durability.isEnabled())
+                g.itemDecorations(Minecraft.getInstance().font, player.getOffhandItem(), x, y);
+            else drawCooldown(g, Minecraft.getInstance(), player, player.getOffhandItem(), x, y);
+            return;
+        }
         boolean left = player.getMainArm() == HumanoidArm.RIGHT;
         // Vanilla's offhand sprites include the gap to the hotbar: 29 px wide, item at 3 (left) or 10 (right).
         int x = layout.vanilla ? left ? -28 : layout.width + 8
@@ -225,5 +276,5 @@ public final class HudHotbar {
     }
 
     private static Identifier sprite(String name) { return Identifier.withDefaultNamespace("hud/" + name); }
-    private record Layout(boolean vanilla, int size, int gap, int pad, int extra, int width, int height) { }
+    private record Layout(boolean vanilla, int size, int gap, int pad, int extra, int width, int height, int first, int stride) { }
 }

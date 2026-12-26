@@ -21,7 +21,7 @@ public final class Modules {
     public final List<Option> menu = List.of(menuBackground, menuStyle, menuColor, menuColorMode);
 
     public final Option theme = Option.choice("Theme", "Skeet", "Skeet", "Futuristic", "NeverLose", "Augustus",
-            "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Lavalamp", "Wurst", "Diablo", "Adjust", "Fan", "Codex", "N an o", "Phantom");
+            "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Lavalamp", "Wurst", "Diablo", "Adjust", "Fan", "Codex", "N an o", "Phantom", "Windows XP");
     public final Option phantomPanel = Option.color("Phantom Primary Color", "#020203").when(() -> theme.value().equals("Phantom"));
     public final Option phantomAccent = Option.color("Phantom Secondary Color", "#5522B7").when(phantomPanel::visible);
     public final Option phantomText = Option.color("Phantom Font Color", "#FFFFFF").when(phantomPanel::visible);

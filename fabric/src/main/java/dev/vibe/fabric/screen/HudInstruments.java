@@ -123,6 +123,10 @@ final class HudInstruments {
         timers = next;
     }
 
+    boolean hasContent(HudLayout.Element element) {
+        return element == bar ? progress.hasContent() : !visible.isEmpty();
+    }
+
     boolean draw(GuiGraphicsExtractor graphics, Minecraft client, HudLayout.Element element, boolean preview) {
         if (element == bar) progress.draw(graphics, client);
         else if (element == candle) drawCandle(graphics, preview);

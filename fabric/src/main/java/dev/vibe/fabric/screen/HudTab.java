@@ -42,6 +42,7 @@ public final class HudTab {
         graphics.pose().pushMatrix().translate(x, y - 8 * (1 - opening)).scale(tab.element.scale())
                 .translate(layout.width / 2f, 0).scale(.96f + .04f * opening, opening).translate(-layout.width / 2f, 0);
         try {
+            tab.element.beginWindow(graphics);
             HudOverlays.panel(graphics, tab.element, tab.settings, 0, 0, layout.width, layout.height, 1);
             tab.contents(graphics, client, layout, 0, 0, 1);
         } finally { graphics.pose().popMatrix(); }

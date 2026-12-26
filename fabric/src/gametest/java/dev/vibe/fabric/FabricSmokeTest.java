@@ -127,6 +127,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             dev.vibe.fabric.screen.AccountPackSmoke.verify(context);
             return;
         }
+        if (Boolean.getBoolean("vibe.xpThemeSmoke")) {
+            dev.vibe.fabric.screen.XpThemeSmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.codexThemeSmoke")) {
             codexTheme(context);
             return;
@@ -439,7 +443,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         for (String choice : VibeFabric.MODULES.theme.choices()) {
             String current = VibeFabric.MODULES.theme.value();
             if (choice.equals(current)) continue;
-            click(context, "Codex".equals(current) ? "Themes" : current);
+            click(context, "Codex".equals(current) || "Windows XP".equals(current) ? "Themes" : current);
             click(context, choice);
             if (!choice.equals(VibeFabric.MODULES.theme.value())) throw new AssertionError("ClickGUI theme: " + choice);
             context.waitTicks(7);

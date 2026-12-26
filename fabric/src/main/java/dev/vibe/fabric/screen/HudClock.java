@@ -36,6 +36,11 @@ final class HudClock {
         int width = element.baseWidth(), height = element.baseHeight();
         boolean transparent = theme.equals("Transparent");
         if (settings.display.is("Digital")) {
+            if (element.xp()) {
+                XpTheme.BOLD.centered(graphics, ClockFace.time(settings, now), 0, 0, width, 24, XpTheme.INK);
+                if (settings.date.isEnabled()) XpTheme.TEXT.centered(graphics, ClockFace.date(now), 0, 21, width, 14, XpTheme.INK);
+                return;
+            }
             if (!transparent) HudPrimitives.surface(graphics, element, 0, 0, width, height);
             center(graphics, font, ClockFace.time(settings, now), width / 2f, 8, settings.text.getArgb(), true);
             if (settings.date.isEnabled())

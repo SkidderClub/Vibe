@@ -105,6 +105,8 @@ final class HudMusic {
             spectrum.draw(graphics, module, service.spectrum());
     }
 
+    boolean hasContent() { return !module.hideIdle.isEnabled() || service != null && service.track().playing; }
+
     void draw(GuiGraphicsExtractor graphics, Minecraft client, boolean preview) {
         MediaTrack track = service == null ? IDLE : service.track();
         if (preview && track.durationMs == 0 && track.artwork == null)

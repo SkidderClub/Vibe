@@ -217,6 +217,14 @@ final class HudExtras {
         if (notifications.enabled() || island) queue.add(noticeStyle, name, name, null, enabled, millis());
     }
 
+    boolean hasContent(Element element, Minecraft client) {
+        if (element == notifications) return queue.hasContent();
+        if (element == target) return !cards.isEmpty();
+        if (element == health && healthHideFull.on() && client.player != null)
+            return client.player.getHealth() < client.player.getMaxHealth() || !absorptionText(client).isEmpty();
+        return true;
+    }
+
     void render(GuiGraphicsExtractor graphics, Minecraft client, Element element, boolean preview) {
         if (element == target) drawTargets(graphics, client, preview);
         else if (element == notifications) queue.draw(graphics, client.font, notifications, noticeStyle, preview);
@@ -309,6 +317,10 @@ final class HudExtras {
     }
     private void drawCps(GuiGraphicsExtractor graphics, Font font, Element element, boolean preview) {
         if (element == cps) {
+            if (cps.xp()) {
+                XpTheme.BOLD.centered(graphics, cpsText, 0, 0, cps.baseWidth(), cps.baseHeight(), XpTheme.INK);
+                return;
+            }
             int padding = cps.theme().equals("Lavalamp") ? 6 : 0;
             if (padding != 0) surface(graphics, cps, 0, 0, cps.baseWidth(), cps.baseHeight());
             graphics.text(font, cpsText, padding, padding + 1, dev.vibe.fabric.VibeFabric.HUD.general.text(cps, Glass.TEXT), true);

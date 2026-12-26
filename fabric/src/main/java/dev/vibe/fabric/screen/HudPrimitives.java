@@ -46,7 +46,7 @@ final class HudPrimitives {
     static int alpha(int color, float a) { return Math.round((color >>> 24) * Math.clamp(a, 0f, 1f)) << 24 | color & 0x00ffffff; }
 
     static void surface(GuiGraphicsExtractor graphics, HudLayout.Element element, int x, int y, int w, int h) {
-        if (element.theme().equals("None")) return;
+        if (element.xp() || element.theme().equals("None")) return;
         var theme = Glass.Theme.from(element.theme());
         var general = dev.vibe.fabric.VibeFabric.HUD.general;
         int accent = general.accent(element, Glass.activeAccent(theme));
