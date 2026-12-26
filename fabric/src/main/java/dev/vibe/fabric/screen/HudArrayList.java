@@ -111,6 +111,12 @@ final class HudArrayList {
                 style.rail.is("None") ? 0 : style.railWidth.getFloat() + 1));
         rowHeight = Math.max(style.rowHeight.getFloat(), textHeight + 2 * (outline.isEnabled() ? style.outlineWidth.getFloat() + 1 : 1))
                 * textScale;
+        if (Metro.on(element)) {
+            // Whole screen pixels, with the same number left above and below the capitals.
+            float pixels = guiScale * scale;
+            int caps = Math.round((smooth() ? face().height("A") : 7) * textScale * pixels), tall = Math.round(rowHeight * pixels);
+            rowHeight = (tall + (tall - caps & 1)) / pixels;
+        }
         float gap = style.gap.getFloat() * textScale;
         int available = viewportHeight - (element.xp() ? Math.round((XpTheme.TITLE + XpTheme.BORDER) * element.scale()) : 0);
         int maxRows = Math.max(1, (int)(available / (element.scale() * (rowHeight + gap))));
@@ -336,7 +342,7 @@ final class HudArrayList {
         try {
             boolean fullColor = !suffix || style.suffixAccent.isEnabled();
             for (int pass = 0; pass < 3; pass++) {
-                if (pass == 0 && !style.textGlow.isEnabled() || pass == 1 && !style.shadow.isEnabled() || pass < 2 && Wii.on(element)) continue;
+                if (pass == 0 && !style.textGlow.isEnabled() || pass == 1 && !style.shadow.isEnabled() || pass < 2 && Wii.on(element) || pass == 1 && Metro.flat(element)) continue;
                 for (Glyph text : run.glyphs) {
                     float cursor = text.x;
                     int color = Wii.on(element) ? fullColor ? Wii.INK : 0xff1f9fd2 : Metro.on(element) ? fullColor ? 0xffffffff : 0xd0ffffff : fullColor ? text.x == 0 ? rows.get(row).color : color(row, text.phase, now)

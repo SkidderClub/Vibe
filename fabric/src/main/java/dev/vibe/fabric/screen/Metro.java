@@ -133,6 +133,9 @@ final class Metro {
         else tile(g, x, y, w, h, color(element, accent), opacity * .94f);
     }
 
+    /** Letters on a flat tile carry no shadow, which would also pull them off its centre. */
+    static boolean flat(HudLayout.Element element) { return NAME.equals(element.theme()); }
+
     /** Selection frame around a hovered tile. */
     static void frame(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
         g.fill(x - 1, y - 1, x + w + 1, y, color);

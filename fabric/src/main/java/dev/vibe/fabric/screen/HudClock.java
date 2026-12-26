@@ -48,9 +48,10 @@ final class HudClock {
                 return;
             }
             if (!transparent) HudPrimitives.surface(graphics, element, 0, 0, width, height);
-            center(graphics, font, ClockFace.time(settings, now), width / 2f, 8, settings.text.getArgb(), true);
+            boolean shadow = !Metro.flat(element);
+            HudPrimitives.centered(graphics, font, ClockFace.time(settings, now), width / 2f, settings.date.isEnabled() ? 11.5f : height / 2f, settings.text.getArgb(), shadow);
             if (settings.date.isEnabled())
-                center(graphics, font, ClockFace.date(now), width / 2f, 24, settings.dateText.getArgb(), true);
+                HudPrimitives.centered(graphics, font, ClockFace.date(now), width / 2f, 27.5f, settings.dateText.getArgb(), shadow);
             return;
         }
         boolean lava = theme.equals("Lavalamp") || Metro.on(element);

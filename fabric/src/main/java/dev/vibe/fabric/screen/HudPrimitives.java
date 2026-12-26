@@ -67,4 +67,23 @@ final class HudPrimitives {
             Glass.round(graphics, x + 1, y + 1, w - 2, h - 2, Math.max(0, radius - 1), general.background(element, theme.control));
         }
     }
+
+    /**
+     * Centres the visible letters of Minecraft's own font on a point. Its width ends with an empty column,
+     * and its seven pixel capitals need half a unit in an even row, so the result lands on whole screen pixels.
+     */
+    static void centered(GuiGraphicsExtractor g, net.minecraft.client.gui.Font font, String text, float x, float y, int color, boolean shadow) {
+        var pose = g.pose().pushMatrix();
+        shift(g, x - (font.width(text) - 1) / 2f, y - 3.5f);
+        g.text(font, text, 0, 0, color, shadow);
+        pose.popMatrix();
+    }
+
+    /** Moves the pose, ending on a whole screen pixel. */
+    static void shift(GuiGraphicsExtractor g, float x, float y) {
+        var pose = g.pose().translate(x, y);
+        float pixels = net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale();
+        pose.m20 = Math.round(pose.m20() * pixels) / pixels;
+        pose.m21 = Math.round(pose.m21() * pixels) / pixels;
+    }
 }

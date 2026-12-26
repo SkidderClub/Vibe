@@ -629,7 +629,7 @@ public final class HudLayout {
             if (theme != Glass.Theme.VIBE && !Metro.on(coordinates)) Glass.roundOutline(graphics, 0, 0, w, h, theme.radius, 1, HudPrimitives.alpha(VibeFabric.HUD.general.accent(coordinates, Glass.activeAccent(theme)), .5f));
         }
         String text = coordinateText(client);
-        graphics.text(client.font, text, (w - client.font.width(text)) / 2, Glass.capTop(h), general.text(coordinates, Glass.TEXT), general.shadow.on());
+        HudPrimitives.centered(graphics, client.font, text, w / 2f, h / 2f, general.text(coordinates, Glass.TEXT), general.shadow.on() && !Metro.flat(coordinates));
     }
 
     private static int integer(String value, int fallback) { return offset(value, fallback, false); }

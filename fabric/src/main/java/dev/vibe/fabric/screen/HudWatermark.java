@@ -132,6 +132,10 @@ final class HudWatermark {
                     ClickThemeDesign.alpha(Glass.activeAccent(theme), 118));
         int lines = pieces.isEmpty() ? 1 : pieces.getLast().y / 12 + 1;
         int top = (element.baseHeight() - (lines - 1) * 12 - 7) / 2;
+        boolean shadowed = style.shadow.isEnabled() && !Metro.flat(element);
+        graphics.pose().pushMatrix();
+        // The half unit that whole coordinates lose in an even height.
+        if (!element.xp()) HudPrimitives.shift(graphics, 0, (element.baseHeight() - (lines - 1) * 12 - 7) / 2f - top);
         int[] widths = new int[lines];
         for (Piece piece : pieces) widths[piece.y / 12] = piece.x + pieceWidth(font, piece);
         for (Piece piece : pieces) {
@@ -149,12 +153,13 @@ final class HudWatermark {
                     pose.pushMatrix().translate(gx, gy);
                     graphics.text(font, glyph, 0, 0, color, false);
                     pose.popMatrix();
-                }, piece.text, x, y, 1, style.shadow.isEnabled(), now);
+                }, piece.text, x, y, 1, shadowed, now);
             } else {
                 int color = (piece.kind == Kind.SEPARATOR ? style.separatorColor : style.tags).getArgb();
-                if ((color >>> 24) >= 4) graphics.text(font, piece.text, x, y, color, style.shadow.isEnabled());
+                if ((color >>> 24) >= 4) graphics.text(font, piece.text, x, y, color, shadowed);
             }
         }
+        graphics.pose().popMatrix();
     }
 
     private void drawNovoline(GuiGraphicsExtractor graphics, long now) {
