@@ -16,7 +16,7 @@ import net.minecraft.world.phys.Vec3;
 final class TargetEspRenderer {
     private static final TargetEspSettings SETTINGS = VibeFabric.MODULES.visuals.target;
 
-    private static final int SIGMA_SEGMENTS = 96, SIGMA_STEPS = 14;
+    private static final int SIGMA_SEGMENTS = 128, SIGMA_STEPS = 14;
     /** Longest trail behind the ring, in blocks. */
     private static final double SIGMA_TRAIL = .6;
 
@@ -31,7 +31,7 @@ final class TargetEspRenderer {
         long now = System.currentTimeMillis();
         double time = now % 9000L / 1000.0 * SETTINGS.speed.getDouble();
         float width = SETTINGS.lineWidth.getFloat();
-        if (SETTINGS.modes.isSelected(SIGMA)) sigma(context, at, height, target.getBbWidth(), now / 1000.0 * SETTINGS.speed.getDouble(), width);
+        if (SETTINGS.modes.isSelected(SIGMA)) sigma(client, context, at, height, target.getBbWidth(), now / 1000.0 * SETTINGS.speed.getDouble(), width);
         Gizmos.addGizmo((out, opacity) -> {
             if (SETTINGS.modes.isSelected(CIRCLE)) ring(out, CIRCLE, at.add(0, .04, 0), .72, 0, 0, 1, width, 72);
             if (SETTINGS.modes.isSelected(HELIX)) {
@@ -84,40 +84,64 @@ final class TargetEspRenderer {
         }
     }
 
-    /** One ring with a fading trail on the side it came from. Colours blend between vertices, so no steps show. */
-    private static void sigma(LevelSubmitContext context, Vec3 at, float height, float bodyWidth, double time, float width) {
+    /**
+     * One ring with a fading trail on the side it came from. Colours blend between vertices, so no steps show.
+     * World geometry gets no antialiasing, so every edge fades out over about a pixel instead.
+     */
+    private static void sigma(Minecraft client, LevelSubmitContext context, Vec3 at, float height, float bodyWidth, double time, float width) {
         Vec3 camera = context.levelState().cameraRenderState.pos;
-        double y = at.y - camera.y + .06 + (.5 + .5 * Math.sin(time * 2.1)) * Math.max(.2, height - .12);
+        double wave = time * 2.1;
+        Vec3 center = at.subtract(camera).add(0, .06 + (.5 + .5 * Math.sin(wave)) * Math.max(.2, height - .12), 0);
         // Slows down with the ring, so the trail shrinks away and grows back on the other side at each turn.
-        double speed = Math.cos(time * 2.1);
+        double speed = Math.cos(wave);
         double trail = -Math.signum(speed) * Math.sqrt(Math.abs(speed)) * SIGMA_TRAIL;
-        double x = at.x - camera.x, z = at.z - camera.z;
-        double radius = bodyWidth * .5 + .2, core = width * .004;
+        double radius = bodyWidth * .5 + .2;
+        double pixel = 2 * Math.tan(Math.toRadians(client.options.fov().get()) / 2) / Math.max(1, client.getWindow().getHeight());
+        var points = new SigmaPoint[SIGMA_SEGMENTS + 1];
+        for (int i = 0; i <= SIGMA_SEGMENTS; i++) {
+            double angle = Math.TAU * i / SIGMA_SEGMENTS;
+            Vec3 normal = new Vec3(Math.cos(angle), 0, Math.sin(angle));
+            Vec3 point = center.add(normal.scale(radius));
+            // Across the line as the camera sees it, so the ring keeps its thickness from every angle.
+            Vec3 across = new Vec3(-normal.z, 0, normal.x).cross(point).normalize();
+            double facing = Math.abs(normal.dot(new Vec3(point.x, 0, point.z).normalize()));
+            points[i] = new SigmaPoint(point, across, pixel * point.length(), Math.min(1, facing / .25),
+                    (double)i / SIGMA_SEGMENTS + time * .15);
+        }
         context.submitNodeCollector().submitCustomGeometry(new PoseStack(), RenderTypes.debugQuads(), (matrix, out) -> {
-            for (int i = 0; i < SIGMA_SEGMENTS; i++) {
-                double a = Math.TAU * i / SIGMA_SEGMENTS, b = Math.TAU * (i + 1) / SIGMA_SEGMENTS;
-                float ax = (float)(x + Math.cos(a) * radius), az = (float)(z + Math.sin(a) * radius);
-                float bx = (float)(x + Math.cos(b) * radius), bz = (float)(z + Math.sin(b) * radius);
-                double first = (double)i / SIGMA_SEGMENTS + time * .15, second = first + 1.0 / SIGMA_SEGMENTS;
-                int firstCore = color(SIGMA, first, 1), secondCore = color(SIGMA, second, 1);
-                sigmaBand(matrix, out, ax, az, bx, bz, y - core, y + core, firstCore, secondCore, firstCore, secondCore);
-                double start = y + Math.signum(trail) * core;
-                for (int step = 0; step < SIGMA_STEPS; step++) {
-                    double from = (double)step / SIGMA_STEPS, to = (step + 1.0) / SIGMA_STEPS;
-                    sigmaBand(matrix, out, ax, az, bx, bz, start + trail * from, start + trail * to,
-                            color(SIGMA, first, sigmaAlpha(from)), color(SIGMA, second, sigmaAlpha(from)),
-                            color(SIGMA, first, sigmaAlpha(to)), color(SIGMA, second, sigmaAlpha(to)));
-                }
+            for (int i = 0; i < SIGMA_SEGMENTS; i++) for (int step = 0; step < SIGMA_STEPS; step++) {
+                double from = (double)step / SIGMA_STEPS, to = (step + 1.0) / SIGMA_STEPS;
+                SigmaPoint a = points[i], b = points[i + 1];
+                sigmaVertex(matrix, out, a.at.add(0, trail * from, 0), a.color(sigmaAlpha(from) * a.side));
+                sigmaVertex(matrix, out, b.at.add(0, trail * from, 0), b.color(sigmaAlpha(from) * b.side));
+                sigmaVertex(matrix, out, b.at.add(0, trail * to, 0), b.color(sigmaAlpha(to) * b.side));
+                sigmaVertex(matrix, out, a.at.add(0, trail * to, 0), a.color(sigmaAlpha(to) * a.side));
+            }
+            for (int i = 0; i < SIGMA_SEGMENTS; i++) for (int band = -2; band < 2; band++) {
+                SigmaPoint a = points[i], b = points[i + 1];
+                double from = Math.abs(band) == 2 ? 0 : 1, to = band + 1 == 2 ? 0 : 1;
+                sigmaVertex(matrix, out, a.edge(band, width), a.color(from));
+                sigmaVertex(matrix, out, b.edge(band, width), b.color(from));
+                sigmaVertex(matrix, out, b.edge(band + 1, width), b.color(to));
+                sigmaVertex(matrix, out, a.edge(band + 1, width), a.color(to));
             }
         });
     }
 
-    private static void sigmaBand(PoseStack.Pose matrix, VertexConsumer out, float ax, float az, float bx, float bz,
-                                  double from, double to, int a0, int b0, int a1, int b1) {
-        out.addVertex(matrix, ax, (float)from, az).setColor(a0);
-        out.addVertex(matrix, bx, (float)from, bz).setColor(b0);
-        out.addVertex(matrix, bx, (float)to, bz).setColor(b1);
-        out.addVertex(matrix, ax, (float)to, az).setColor(a1);
+    /** @param side fades the trail where the ring curves out of view */
+    private record SigmaPoint(Vec3 at, Vec3 across, double pixel, double side, double progress) {
+        int color(double alpha) { return TargetEspRenderer.color(SIGMA, progress, alpha); }
+
+        /** Band 0 is the middle, 1 the solid part and 2 the soft edge, just in front of the trail. */
+        Vec3 edge(int band, float width) {
+            double solid = Math.max(width * .003, pixel * .5);
+            double offset = switch (Math.abs(band)) { case 0 -> 0; case 1 -> solid; default -> solid + pixel * 1.5; };
+            return at.add(across.scale(Math.signum(band) * offset)).scale(.997);
+        }
+    }
+
+    private static void sigmaVertex(PoseStack.Pose matrix, VertexConsumer out, Vec3 at, int color) {
+        out.addVertex(matrix, (float)at.x, (float)at.y, (float)at.z).setColor(color);
     }
 
     private static double sigmaAlpha(double distance) { return (1 - distance) * (1 - distance) * .8; }
