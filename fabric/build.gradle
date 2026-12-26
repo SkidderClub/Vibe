@@ -345,6 +345,9 @@ if (project.hasProperty('tokenLoginSmoke')) {
 if (project.hasProperty('accountPackSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.accountPackSmoke=true') }
 }
+if (project.hasProperty('xpThemeSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.xpThemeSmoke=true') }
+}
 if (project.hasProperty('codexThemeSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.codexThemeSmoke=true') }
 }

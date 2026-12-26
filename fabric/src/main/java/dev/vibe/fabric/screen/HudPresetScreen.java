@@ -9,7 +9,9 @@ import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.screen.HudLayout.Element;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -22,15 +24,18 @@ final class HudPresetScreen extends HudEditor {
     private static final Glass.Theme THEME = Glass.Theme.LAVALAMP;
     private static final int PAD = 14, HEADING = 18, GAP = 4;
 
-    /** The layout is only used for the small map on the row. */
-    private record Entry(String name, boolean own, JsonObject profile, HudLayout layout) { }
+    private record Entry(String name, boolean own, JsonObject profile) {
+        String key() { return own + ":" + name; }
+    }
 
     private final List<Entry> entries = new ArrayList<>();
+    private final Map<String, MenuCompositor.Thumbnail> pictures = new HashMap<>();
     private EditBox nameBox;
     private String name = "", status = "", picked, applied, confirming;
     private boolean pickedOwn, appliedOwn, failed, previewing;
     private Area window, list, field, stage, footer;
-    private int rowHeight, scroll, limit;
+    private int columns, cardW, cardH, pictureW, pictureH, pictureScale, savedTop, scroll, limit;
+    private boolean gallery;
 
     HudPresetScreen(Screen parent) {
         super(parent);
@@ -49,9 +54,10 @@ final class HudPresetScreen extends HudEditor {
     }
 
     private void add(String title, boolean own, JsonObject profile) {
-        var layout = new HudLayout();
-        if (profile.get("hud") instanceof JsonObject saved) layout.fromJson(saved);
-        entries.add(new Entry(title, own, profile, layout));
+        var entry = new Entry(title, own, profile);
+        entries.add(entry);
+        var picture = pictures.get(entry.key());
+        if (picture != null && own) picture.refresh();
     }
 
     private Entry picked() {
@@ -63,10 +69,21 @@ final class HudPresetScreen extends HudEditor {
         boolean compact = w < 600 || h < 330;
         window = new Area((width - w) / 2, (height - h) / 2, w, h);
         int top = window.y + (compact ? 38 : 48), bottom = window.bottom() - PAD;
-        int listWidth = Math.clamp(Math.round(w * .24f), 128, 220);
-        rowHeight = compact ? 30 : 46;
+        int listWidth = compact ? Math.clamp(Math.round(w * .3f), 128, 190) : Math.clamp(Math.round(w * .32f), 190, 300);
         field = new Area(window.x + PAD, bottom - 52, listWidth, 24);
         list = new Area(window.x + PAD, top, listWidth, Math.max(0, field.y - 10 - top));
+        // Roomy windows show a gallery with the names below. Small ones keep a list with the names beside.
+        gallery = !compact;
+        columns = gallery ? 2 : 1;
+        cardW = (listWidth - 6 - (columns - 1) * GAP) / columns;
+        // The picture has the shape of the screen.
+        float aspect = hudWidth() / (float)hudHeight();
+        int oldW = pictureW, oldH = pictureH, oldScale = pictureScale;
+        pictureScale = (int)minecraft.getWindow().getGuiScale();
+        pictureW = gallery ? cardW - 8 : Math.min(Math.round(38 * aspect), cardW / 2);
+        pictureH = Math.max(1, Math.round(pictureW / aspect));
+        cardH = gallery ? pictureH + 20 : Math.max(24, pictureH + 8);
+        if (oldW != pictureW || oldH != pictureH || oldScale != pictureScale) pictures.values().forEach(MenuCompositor.Thumbnail::refresh);
         footer = new Area(list.right() + 12, bottom - 24, window.right() - PAD - list.right() - 12, 24);
         stage = new Area(footer.x, top, footer.w, Math.max(12, footer.y - 10 - top));
         previewScale = Math.max(.02f, Math.min(Math.max(8, stage.w - 12) / (float)hudWidth(), Math.max(8, stage.h - 12) / (float)hudHeight()));
@@ -79,18 +96,14 @@ final class HudPresetScreen extends HudEditor {
         button(window.right() - PAD - 142, window.y + 11, 84, "Open folder", false, () -> {
             if (!VibeFabric.openHudProfilesDirectory()) say("Could not open the folder", true);
         });
-        boolean own = entries.stream().anyMatch(Entry::own);
-        limit = Math.max(0, HEADING * (own ? 2 : 1) + entries.size() * (rowHeight + GAP) - GAP - list.h);
+        int builtIn = HudPresets.values().length;
+        savedTop = HEADING + Math.ceilDiv(builtIn, columns) * (cardH + GAP);
+        int saved = Math.ceilDiv(entries.size() - builtIn, columns);
+        limit = Math.max(0, savedTop + (saved == 0 ? 0 : HEADING + saved * (cardH + GAP)) - GAP - list.h);
         scroll = Math.clamp(scroll, 0, limit);
-        int y = list.y + HEADING - scroll;
-        boolean saved = false;
-        for (Entry entry : entries) {
-            if (entry.own && !saved) {
-                saved = true;
-                y += HEADING;
-            }
-            if (y + rowHeight > list.y && y < list.bottom()) addRenderableWidget(new Row(entry, y));
-            y += rowHeight + GAP;
+        for (int i = 0; i < entries.size(); i++) {
+            int y = list.y + cardTop(i) - scroll;
+            if (y + cardH > list.y && y < list.bottom()) addRenderableWidget(new Card(entries.get(i), list.x + column(i) * (cardW + GAP), y));
         }
 
         nameBox = new EditBox(font, field.x + 8, field.y + Glass.capTop(field.h), field.w - 16, font.lineHeight, Component.literal("HUD name"));
@@ -116,6 +129,18 @@ final class HudPresetScreen extends HudEditor {
         }
     }
 
+    private int column(int index) {
+        int builtIn = HudPresets.values().length;
+        return (index < builtIn ? index : index - builtIn) % columns;
+    }
+
+    /** Where a card starts below the top of the list. */
+    private int cardTop(int index) {
+        int builtIn = HudPresets.values().length;
+        return index < builtIn ? HEADING + index / columns * (cardH + GAP)
+                : savedTop + HEADING + (index - builtIn) / columns * (cardH + GAP);
+    }
+
     private int button(int x, int y, int w, String label, boolean active, Runnable action) {
         addRenderableWidget(new Glass.Control(THEME, x, y, w, 24, label, active, action)).font(SMALL);
         return x;
@@ -138,8 +163,8 @@ final class HudPresetScreen extends HudEditor {
     }
 
     private void reveal(Entry entry) {
-        int top = entries.indexOf(entry) * (rowHeight + GAP) + (entry.own ? 2 : 1) * HEADING;
-        int lowest = Math.max(0, top + rowHeight - list.h);
+        int top = cardTop(entries.indexOf(entry));
+        int lowest = Math.max(0, top + cardH - list.h);
         scroll = Math.clamp(scroll, lowest, Math.max(lowest, top - HEADING));
     }
 
@@ -229,10 +254,42 @@ final class HudPresetScreen extends HudEditor {
 
     @Override public void removed() {
         cancelPreview();
+        pictures.values().forEach(MenuCompositor.Thumbnail::close);
+        pictures.clear();
         super.removed();
     }
 
+    /** Takes one missing picture per frame: the game screen with the real elements of that HUD on it. */
+    private void takePicture(GuiGraphicsExtractor g) {
+        for (Entry entry : entries) {
+            var picture = pictures.computeIfAbsent(entry.key(), key -> new MenuCompositor.Thumbnail());
+            if (picture.fresh()) continue;
+            MenuCompositor.beginThumbnail(g, picture, canvas.x, canvas.y, canvas.w, canvas.h, pictureW * pictureScale, pictureH * pictureScale);
+            g.enableScissor(canvas.x, canvas.y, canvas.right(), canvas.bottom());
+            try { VibeFabric.withHud(entry.profile, () -> {
+                drawGameHud(g);
+                drawElements(g, MenuBackdrops.accent(), false);
+            }); }
+            catch (IOException error) { VibeFabric.LOGGER.warn("Could not draw the HUD {}", entry.name, error); }
+            finally {
+                g.disableScissor();
+                MenuCompositor.endThumbnail(g);
+            }
+            return;
+        }
+    }
+
+    /** Minecraft's own hotbar and hearts, as far as the HUD being drawn leaves them on. */
+    private void drawGameHud(GuiGraphicsExtractor g) {
+        if (minecraft.level == null) return;
+        g.pose().pushMatrix().translate(canvas.x, canvas.y).scale(canvas.w / (float)width, canvas.h / (float)height);
+        try { MenuScale.extractHud(g, () -> minecraft.gui.hud.extractRenderState(g)); }
+        finally { g.pose().popMatrix(); }
+        g.nextStratum();
+    }
+
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        takePicture(g);
         Glass.panel(g, THEME, window.x, window.y, window.w, window.h);
         TITLE.draw(g, "HUD presets", list.x, window.y + 14, Glass.TEXT);
         g.enableScissor(list.x, list.y, list.right(), list.bottom());
@@ -241,7 +298,7 @@ final class HudPresetScreen extends HudEditor {
             left(g, SMALL, "Built in", list.x + 1, y, list.w - 2, HEADING - 4, Glass.MUTED);
             int builtIn = HudPresets.values().length;
             if (entries.size() > builtIn)
-                left(g, SMALL, "Your HUDs", list.x + 1, y + HEADING + builtIn * (rowHeight + GAP), list.w - 2, HEADING - 4, Glass.MUTED);
+                left(g, SMALL, "Your HUDs", list.x + 1, y + savedTop, list.w - 2, HEADING - 4, Glass.MUTED);
         } finally { g.disableScissor(); }
         if (limit > 0) {
             int thumb = Math.max(12, list.h * list.h / (list.h + limit));
@@ -267,13 +324,19 @@ final class HudPresetScreen extends HudEditor {
 
     @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
         if (!list.has(x, y) || limit == 0) return super.mouseScrolled(x, y, horizontal, vertical);
-        scroll = Math.clamp(scroll - (int)Math.signum(vertical) * (rowHeight + GAP), 0, limit);
+        scroll = Math.clamp(scroll - (int)Math.signum(vertical) * (cardH + GAP), 0, limit);
         rebuildWidgets();
         return true;
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
-        int step = event.key() == InputConstants.KEY_DOWN ? 1 : event.key() == InputConstants.KEY_UP ? -1 : 0;
+        int step = switch (event.key()) {
+            case InputConstants.KEY_DOWN -> columns;
+            case InputConstants.KEY_UP -> -columns;
+            case InputConstants.KEY_RIGHT -> columns - 1;
+            case InputConstants.KEY_LEFT -> 1 - columns;
+            default -> 0;
+        };
         if (step == 0 || nameBox.isFocused()) return super.keyPressed(event);
         int index = entries.indexOf(picked());
         index = index < 0 ? step > 0 ? 0 : entries.size() - 1 : Math.clamp(index + step, 0, entries.size() - 1);
@@ -283,11 +346,11 @@ final class HudPresetScreen extends HudEditor {
 
     private interface FileAction { void run() throws IOException; }
 
-    private final class Row extends EditorButton {
+    private final class Card extends EditorButton {
         private final Entry entry;
 
-        Row(Entry entry, int y) {
-            super(entry.name, list.x, y, list.w - (limit > 0 ? 6 : 0), rowHeight);
+        Card(Entry entry, int x, int y) {
+            super(entry.name, x, y, cardW, cardH);
             this.entry = entry;
         }
 
@@ -307,24 +370,17 @@ final class HudPresetScreen extends HudEditor {
                 boolean on = entry.own == pickedOwn && entry.name.equals(picked);
                 boolean used = entry.own == appliedOwn && entry.name.equals(applied);
                 LegacyMenuPaint.glass(g, getX(), getY(), width, height, MenuBackdrops.accent(), false, on ? .52f : isHovered() ? .24f : 0f);
-                int mapH = height - 8, mapW = mapH * 16 / 9;
-                map(g, getX() + 4, getY() + 4, mapW, mapH, on);
-                int text = getX() + mapW + 13;
-                left(g, BODY, entry.name, text, getY(), getX() + width - text - (used ? 18 : 6), height, on || isHovered() ? Glass.TEXT : Glass.MUTED);
-                if (used) PanelStyle.box(g, getX() + width - 13, getY() + height / 2f - 2.5f, 5, 5, 2.5f, 0xff70edab);
+                int x = getX() + 4, y = getY() + (gallery ? 4 : (height - pictureH) / 2);
+                g.fill(x - 1, y - 1, x + pictureW + 1, y + pictureH + 1,
+                        on ? MenuBackdrops.accent() : ClickThemeDesign.alpha(0x0a131d, isHovered() ? 255 : 170));
+                var picture = pictures.get(entry.key());
+                if (picture != null) picture.draw(g, x, y, pictureW, pictureH);
+                int text = gallery ? x + 2 : x + pictureW + 8, top = gallery ? y + pictureH + 1 : getY();
+                int room = getY() + height - top;
+                left(g, gallery ? SMALL : BODY, entry.name, text, top, getX() + width - text - (used ? 18 : 6), room,
+                        on || isHovered() ? Glass.TEXT : Glass.MUTED);
+                if (used) PanelStyle.box(g, getX() + width - 13, top + room / 2f - 2.5f, 5, 5, 2.5f, 0xff70edab);
             } finally { g.disableScissor(); }
-        }
-
-        /** Where the elements of this HUD sit on the screen. */
-        private void map(GuiGraphicsExtractor g, int x, int y, int w, int h, boolean on) {
-            Glass.round(g, x, y, w, h, 3, 0xd0060d15);
-            float sx = w / (float)hudWidth(), sy = h / (float)hudHeight();
-            int color = ClickThemeDesign.alpha(MenuBackdrops.accent(), on ? 230 : 150);
-            for (Element element : entry.layout.elements) {
-                if (!element.enabled() || element == entry.layout.containers.element) continue;
-                PanelStyle.box(g, x + element.x(hudWidth()) * sx, y + element.y(hudHeight()) * sy,
-                        Math.max(1, element.width() * sx), Math.max(1, element.height() * sy), .5f, color);
-            }
         }
     }
 }

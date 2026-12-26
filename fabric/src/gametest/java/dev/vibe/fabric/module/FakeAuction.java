@@ -65,12 +65,12 @@ public final class FakeAuction {
 
     static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> dispatcher.register(Commands.literal("ah")
-                .executes(context -> auction(context.getSource().getPlayerOrException(), ""))
+                .executes(context -> auction(context.getSource().getPlayerOrException(), "", 1))
                 .then(Commands.argument("text", StringArgument.greedyString()).executes(context -> {
                     String text = StringArgument.getString(context, "text");
                     var player = context.getSource().getPlayerOrException();
                     log.add("/ah " + text);
-                    return text.startsWith("sell ") ? sell(player, Long.parseLong(text.substring(5))) : auction(player, text);
+                    return text.startsWith("sell ") ? sell(player, Long.parseLong(text.substring(5))) : auction(player, text, 1);
                 }))));
     }
 
@@ -145,12 +145,14 @@ public final class FakeAuction {
         player.openMenu(new SimpleMenuProvider((id, inventory, owner) -> new Menu(type, id, inventory, content, rows, click), Component.literal(title)));
     }
 
-    private static int auction(ServerPlayer player, String search) {
+    private static int auction(ServerPlayer player, String search, int page) {
         var content = new SimpleContainer(54);
         var shown = new ArrayList<>(market.stream().filter(entry -> new ItemStack(entry.item).getHoverName().getString()
                 .toLowerCase(Locale.ROOT).contains(search.toLowerCase(Locale.ROOT))).toList());
         if (order < 2) shown.sort(Comparator.comparingDouble(Listing::price));
         if (order != 0) java.util.Collections.reverse(shown);
+        int first = Math.min((page - 1) * 45, shown.size());
+        shown.subList(0, first).clear();
         for (int i = 0; i < Math.min(45, shown.size()); i++) content.setItem(i, priced(shown.get(i).item, shown.get(i).count, "", shown.get(i).price));
         var filter = new ItemStack(Items.HOPPER);
         filter.set(DataComponents.CUSTOM_NAME, Component.literal("Filter"));
@@ -164,11 +166,12 @@ public final class FakeAuction {
         content.setItem(50, button(Items.SPYGLASS, "Search", "Click to search"));
         content.setItem(51, button(Items.CHEST, "Your Items", "Click to view"));
         content.setItem(53, button(Items.ARROW, "Next page"));
-        open(player, "Auction (Page 1)", 6, content, slot -> {
+        open(player, "Auction (Page " + page + ")", 6, content, slot -> {
             if (slot == 47) {
                 order = (order + 1) % ORDERS.length;
-                auction(player, search);
-            } else if (slot == 48) quickBuy(player);
+                auction(player, search, 1);
+            } else if (slot == 53) auction(player, search, page + 1);
+            else if (slot == 48) quickBuy(player);
             else if (slot < shown.size()) {
                 if (confirmPurchase) confirm(player, shown.get(slot));
                 else purchase(player, shown.get(slot));

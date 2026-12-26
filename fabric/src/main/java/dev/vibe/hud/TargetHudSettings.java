@@ -16,7 +16,7 @@ public final class TargetHudSettings {
     public final BooleanSetting barGlow;public final NumberSetting barGlowStrength;
 
     public TargetHudSettings(Function<Setting<?>,Setting<?>> register) {
-        mode=add(register,new ModeSetting("Target HUD Mode","Novoline","Diablo","Adjust","Novoline","Tenacity","Zeroday","Rise","LiquidGlass","Lavalamp","ThunderHack","NurikZapen","NurikZapen Mini","CelkaPasta","LiquidBounce","Windows 8"));
+        mode=add(register,new ModeSetting("Target HUD Mode","Novoline","Diablo","Adjust","Novoline","Tenacity","Zeroday","Rise","LiquidGlass","Lavalamp","ThunderHack","NurikZapen","NurikZapen Mini","CelkaPasta","LiquidBounce","Windows XP","Windows 8"));
         originalColours=add(register,new BooleanSetting("Target HUD Original Theme Colours",true,()->supportsUpstream(mode.getValue())||mode.is("Adjust")));
         thunderImage=add(register,new BooleanSetting("Target HUD ThunderHack Image",true,()->mode.is("ThunderHack")));
         upstreamHealth=add(register,new ModeSetting("Target HUD Health Display","HP",()->supportsUpstream(mode.getValue())&&!mode.is("LiquidBounce"),"HP","Percent"));
@@ -34,7 +34,7 @@ public final class TargetHudSettings {
         text=add(register,new ColorSetting("Target HUD Text",0xFFF4F5FA));
         radius=add(register,new NumberSetting("Target HUD Corners",10,0,22,1,()->!mode.is("Novoline")&&!mode.is("Zeroday")&&!mode.is("Windows 8")));
         absorption=add(register,new BooleanSetting("Target HUD Absorption",true));
-        ping=add(register,new BooleanSetting("Target HUD Ping",true,()->mode.is("Zeroday")||mode.is("LiquidGlass")||mode.is("Lavalamp")||mode.is("Windows 8")));
+        ping=add(register,new BooleanSetting("Target HUD Ping",true,()->mode.is("Zeroday")||mode.is("LiquidGlass")||mode.is("Lavalamp")||mode.is("Windows XP")||mode.is("Windows 8")));
         smoothing=add(register,new BooleanSetting("Target HUD Smooth Health",true));
         diabloColor=add(register,new ColorSetting("Target HUD Diablo Accent",0xFF9000C4,()->mode.is("Diablo")));
         damageTint=add(register,new BooleanSetting("Target HUD Damage Tint",true));

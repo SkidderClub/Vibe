@@ -17,6 +17,23 @@ public final class HudPresetSmoke {
             var modules = VibeFabric.MODULES;
             for (var module : java.util.List.of(modules.sprint, modules.fullbright, modules.combat.leftClicker.module))
                 context.runOnClient(c -> module.enabled().set("On"));
+            context.runOnClient(c -> {
+                c.getWindow().setWindowed(854, 480);
+                c.options.guiScale().set(2);
+            });
+            context.waitFor(c -> c.getWindow().getWidth() == 854, 100);
+            String untouched = context.computeOnClient(c -> {
+                c.gui.setScreen(new HudPresetScreen(null));
+                return VibeFabric.HUD.toJson().toString();
+            });
+            context.waitTicks(20);
+            context.takeScreenshot("hud-preset-list");
+            context.runOnClient(c -> {
+                if (!untouched.equals(VibeFabric.HUD.toJson().toString())) throw new AssertionError("The pictures changed the player's HUD");
+                c.gui.screen().onClose();
+                c.getWindow().setWindowed(1920, 1080);
+            });
+            context.waitFor(c -> c.getWindow().getWidth() >= 1600, 100);
             for (int scale : new int[]{2, 1}) {
                 context.runOnClient(c -> {
                     c.options.guiScale().set(scale);
@@ -26,7 +43,7 @@ public final class HudPresetSmoke {
                     String before = context.computeOnClient(c -> VibeFabric.HUD.toJson().toString());
                     press(context, preset.title);
                     context.waitTicks(6);
-                    context.takeScreenshot("hud-preset-" + preset.title.toLowerCase(java.util.Locale.ROOT) + "-" + scale);
+                    context.takeScreenshot("hud-preset-" + preset.title.toLowerCase(java.util.Locale.ROOT).replace(' ', '-') + "-" + scale);
                     if (preset != HudPresets.VIBE) context.runOnClient(c -> separate(preset));
                     if (preset == HudPresets.PVP) press(context, "Apply");
                     else context.runOnClient(c -> {

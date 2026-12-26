@@ -8,13 +8,16 @@
 - LocalGrim extension with a LocalGrim module in Client. It runs the Grim anticheat inside your game, checks everything you send and shows the flags in chat. It works on any server and never changes what the server gets. Switch it on under Extensions in Vibe Launcher 2.4.0.
 - IQ zellen in Meme plays every Minecraft and Vibe sound five times in quick succession, each at half volume.
 - Advancements appear as Vibe notifications with the item, a frame for the type and its own colour. They replace the vanilla toast while Notifications is on in the HUD Editor. "Notifications Advancements" turns this off.
-- Six built-in HUD presets: Vibe, Minimal, Glass, PvP, Survival and Windows 8.
+- Windows XP theme for the ClickGUI, the HUD, Target HUD and container screens.
+- Notifications in the Windows XP theme are separate message boxes that rise into view, each with its own title bar, icon and progress bar.
+- Windows XP main menu theme with a desktop, a taskbar and a start menu.
+- Seven built-in HUD presets: Vibe, Minimal, Glass, PvP, Survival, Windows XP and Windows 8.
 - Pocket Pets has Anton, a dog on a leash, and Carl, a baby pig. Several pets can follow you at once, and each one keeps its own spot.
 - Crystal PVP category with Crystal Aura, Auto Totem, Anchor Aura and the new Surround module.
 - Surround Breaker mines the block at an enemy's feet that exposes them most to crystals.
 - Hole ESP marks nearby holes that are safe from crystals, coloured by bedrock or obsidian.
 - Area Miner digs out everything between two corners. Turn it on and click both corners, or use `.area pos1` and `.area pos2`.
-- AutoSeller buys ingredients in the auction house, crafts them at a crafting table next to you and lists the result. Beds are the default, and other recipes can be chosen or typed in. It never lists below what the ingredients cost plus tax. Min Sell Price takes one amount such as `10K`, or one for each item such as `white bed: 10K, chest: 2K`.
+- AutoSeller buys ingredients in the auction house, crafts them at a crafting table next to you and lists the result. Beds are the default, and other recipes can be chosen or typed in. It compares every selected wool color and wood type and uses the cheapest pair whose bed still sells with a profit. Choose By can go by the best profit instead. It never lists below what the ingredients cost plus tax. Min Sell Price takes one amount such as `10K`, or one for each item such as `white bed: 10K, chest: 2K`.
 - Money Graph HUD element with the balance from the server's scoreboard.
 - Inventory Editor slots for end crystals, obsidian, respawn anchors, glowstone, ender chests and bottles o' enchanting.
 - Lava lamp loading screen with the animated ghost and a dripping progress bar. It uses the colours of the active menu theme.
@@ -25,7 +28,7 @@
 ### Improved
 
 - The vanilla effect icons and the inventory effect list are hidden while Effects is on in the HUD.
-- The HUD preset picker shows a small map of every HUD and a live preview of the one you pick. Only Apply keeps it. Your own saved HUDs are in the same list, and online configs are no longer part of it.
+- The HUD preset picker shows a picture of every HUD, with its real elements on your current game screen, and a live preview of the one you pick. Only Apply keeps it. Your own saved HUDs are in the same list, and online configs are no longer part of it.
 - Hovering a module in the ClickGUI shows a card in the colours of the theme with its name, key and description.
 - Chunk Animation leaves out the chunk you spawn in and the four chunks next to it.
 - Polar lights in Ambience are moving curtains with fine rays that cover the whole sky.

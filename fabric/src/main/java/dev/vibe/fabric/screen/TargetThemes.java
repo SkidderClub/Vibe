@@ -71,7 +71,7 @@ final class TargetThemes {
         float scale = s.width.getFloat() / 154;
         return switch (s.mode.getValue()) {
             case "Adjust" -> 24;
-            case "Tenacity" -> 42;
+            case "Tenacity", XpTheme.NAME -> 42;
             case "Rise", "Lavalamp", "LiquidGlass", Metro.NAME -> 46;
             case "Zeroday" -> 76;
             case "Diablo" -> 45;
@@ -95,6 +95,7 @@ final class TargetThemes {
             case "Novoline" -> novoline(g, f, d, w, color, effects);
             case "Tenacity", "Rise", "LiquidGlass", "Lavalamp" -> compact(g, f, s, d, w);
             case Metro.NAME -> metro(g, s, d, w, effects);
+            case XpTheme.NAME -> desktop(g, s, d, w);
             case "Zeroday" -> zeroday(g, f, d, w, s);
             case "LiquidBounce" -> liquidBounce(g, d, w, s);
             default -> {
@@ -184,6 +185,19 @@ final class TargetThemes {
         REGULAR.aligned(g, d.health(false) + " hp", left, 36, text);
         String verdict = d.verdict();
         LegacyMenuFont.COMPACT.aligned(g, verdict, right - LegacyMenuFont.COMPACT.width(verdict), 36, 0xe0ffffff);
+    }
+
+    private static void desktop(GuiGraphicsExtractor g, TargetHudSettings s, Data d, int w) {
+        XpTheme.bevel(g, 4, 4, 34, 34, true);
+        face(g, d, 5, 5, 32, 1, s.damageTint.isEnabled());
+        String health = d.health(false) + " HP";
+        XpTheme.BOLD.aligned(g, XpTheme.BOLD.fit(d.name, w - 49), 43, 11, XpTheme.INK);
+        XpTheme.TEXT.aligned(g, health, 43, 21, XpTheme.INK);
+        if (s.ping.isEnabled()) {
+            float latency = XpTheme.TEXT.width(d.latency());
+            if (43 + XpTheme.TEXT.width(health) + 6 + latency <= w - 6) XpTheme.TEXT.aligned(g, d.latency(), w - 6 - latency, 21, XpTheme.LINK);
+        }
+        XpTheme.progress(g, 43, 28, w - 49, 9, d.ratio);
     }
 
     private static void compact(GuiGraphicsExtractor g, Font f, TargetHudSettings s, Data d, int w) {

@@ -22,7 +22,7 @@ final class HudNotifications {
     private int cardHeight, visibleCards = ModuleNotifications.LIMIT;
 
     void measure(Element element, NotificationSettings settings, int width, int height, boolean preview, long now) {
-        cardHeight = element.theme().equals("Novoline") ? 24 : settings.height.getInt();
+        cardHeight = element.xp() ? settings.height.getInt() + 6 : element.theme().equals("Novoline") ? 24 : settings.height.getInt();
         int gap = settings.gap.getInt();
         int capacity = Math.max(1, ((int)((height - 16) / element.scale()) + gap) / (cardHeight + gap));
         int count = Math.min(capacity, settings.limit.getInt());
@@ -45,6 +45,7 @@ final class HudNotifications {
         visible = active.subList(Math.max(0, active.size() - count), active.size());
         element.setSize(cardWidth, Math.max(1, visible.size()) * (cardHeight + gap) - gap);
     }
+    boolean hasContent() { return !visible.isEmpty(); }
     void clear() { queue.clear(); }
     void clearModules() { queue.clearModules(); }
 
@@ -79,9 +80,53 @@ final class HudNotifications {
             float slot = animate ? entry.slot(frameTime) : visible.size() - i - 1;
             int slide = Math.round((1 - opacity) * (Metro.on(element) ? element.baseWidth() * .4f : 12));
             int y = element.baseHeight() - cardHeight - Math.round(slot * stride);
+            if (element.xp()) {
+                // Nothing shows below the list, so new windows come up from its bottom edge.
+                int bottom = element.baseHeight() - cardHeight, top = Math.min(y, bottom);
+                drawWindow(graphics, element, settings, entry, top, cardHeight,
+                        Math.max(y - top, Math.round((1 - opacity) * cardHeight)), frameTime);
+                continue;
+            }
             drawCard(graphics, font, element, settings, entry, slide, y, opacity, frameTime);
         }
     }
+
+    /** A Windows XP message box for each entry. Like popups above the taskbar, it rises into view instead of fading. */
+    private static void drawWindow(GuiGraphicsExtractor g, Element element, NotificationSettings s,
+                                   ModuleNotifications.Entry entry, int y, int h, int rise, long now) {
+        int w = element.baseWidth();
+        if (rise >= h) return;
+        if (rise > 0) g.enableScissor(0, y, w, y + h);
+        try { drawWindow(g, s, entry, y + rise, w, h, now); }
+        finally { if (rise > 0) g.disableScissor(); }
+    }
+
+    private static void drawWindow(GuiGraphicsExtractor g, NotificationSettings s, ModuleNotifications.Entry entry,
+                                   int y, int w, int h, long now) {
+        var award = entry.award instanceof AwardBadge earned ? earned : null;
+        XpTheme.dialog(g, award != null ? award.header() : entry.name,
+                award != null ? XpIcon.FAVORITES : entry.message ? XpIcon.CHAT : XpIcon.GEAR, 0, y, w, h);
+        int top = y + XpTheme.TITLE, room = h - XpTheme.TITLE - XpTheme.BORDER, left = 10;
+        if (s.icons.isEnabled()) {
+            int size = Math.min(20, room - 6);
+            if (award != null) award.item(g, left + size / 2f, top + room / 2f, 1);
+            else (entry.message ? XpIcon.INFO : entry.enabled ? XpIcon.ENABLED : XpIcon.DISABLED)
+                    .draw(g, left, top + (room - size) / 2, size);
+            left += size + 8;
+        }
+        int width = w - 10 - left;
+        String text = award != null ? entry.name : entry.message ? entry.detail
+                : !s.status.isEnabled() ? entry.name : entry.enabled ? "Enabled" : "Disabled";
+        var font = s.font.is("Regular") || entry.message ? XpTheme.TEXT : XpTheme.BOLD;
+        boolean progress = s.progress.isEnabled(), description = award != null && room >= 38 && !entry.detail.isBlank();
+        int lines = 10 + (description ? 10 : 0) + (progress ? 10 : 0);
+        int line = top + (room - lines) / 2;
+        // Long titles move from side to side instead of being cut off.
+        font.scroll(g, text, left, line, width, 10, XpTheme.INK, false);
+        if (description) XpTheme.TEXT.aligned(g, XpTheme.TEXT.fit(entry.detail, width), left, line + 15, 0xff4a4a42);
+        if (progress) XpTheme.progress(g, left, line + lines - 8, width, 8, entry.remaining(now));
+    }
+
     private static void drawCard(GuiGraphicsExtractor g, Font font, Element element, NotificationSettings s,
                                  ModuleNotifications.Entry entry, int x, int y, float opacity, long now) {
         if (opacity <= 0) return;

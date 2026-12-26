@@ -55,16 +55,20 @@ final class HudKeystrokes {
 
     private void cell(GuiGraphicsExtractor graphics, Minecraft client, int x, int y, int w, int h,
                       KeyMapping binding, int index, boolean preview) {
-        HudOverlays.panel(graphics, element, settings, x, y, w, h, 1);
         float amount = preview ? index == 0 || index == 4 ? 1 : 0 : pressed[index];
-        if (amount > .001f)
-            Glass.round(graphics, x + 1, y + 1, w - 2, h - 2, Metro.on(element) ? 0 : Math.min(settings.radius.getInt(), h / 2) - 1,
-                    HudPrimitives.alpha(Metro.on(element) ? 0x66ffffff : settings.pressed.getArgb(), amount));
         String label = switch (index) {
             case 4 -> "LMB";
             case 5 -> "RMB";
             default -> binding.getTranslatedKeyMessage().getString();
         };
+        if (element.xp()) {
+            XpTheme.button(graphics, x + 1, y + 1, w - 2, h - 2, label, amount > .15f, amount > .5f);
+            return;
+        }
+        HudOverlays.panel(graphics, element, settings, x, y, w, h, 1);
+        if (amount > .001f)
+            Glass.round(graphics, x + 1, y + 1, w - 2, h - 2, Metro.on(element) ? 0 : Math.min(settings.radius.getInt(), h / 2) - 1,
+                    HudPrimitives.alpha(Metro.on(element) ? 0x66ffffff : settings.pressed.getArgb(), amount));
         int textWidth = client.font.width(label);
         float size = Math.min(settings.textScale.getFloat(), (w - 6f) / Math.max(1, textWidth));
         int color = ClickThemeDesign.mix(settings.text.getArgb(), settings.pressedText.getArgb(), amount);

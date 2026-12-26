@@ -74,7 +74,10 @@ final class HudScoreboard {
         measure(client.font, objective, graphics.guiWidth(), false);
         if (rows.isEmpty()) return;
         graphics.pose().pushMatrix().translate(element.x(graphics.guiWidth()), element.y(graphics.guiHeight())).scale(element.scale());
-        try { draw(graphics, client.font); }
+        try {
+            element.beginWindow(graphics);
+            draw(graphics, client.font);
+        }
         finally { graphics.pose().popMatrix(); }
     }
 

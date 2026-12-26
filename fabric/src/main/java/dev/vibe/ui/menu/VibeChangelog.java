@@ -5,6 +5,10 @@ public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
             new Entry("26.12.2026", new String[] {
                     "+ Windows 8 look for the main menu, the ClickGUI and the HUD",
+                    "+ Windows XP theme for the ClickGUI, HUD, Target HUD and containers, with its own HUD preset",
+                    "+ Windows XP main menu with a desktop and start menu, found in Themes",
+                    "~ Every Windows XP notification is its own window",
+                    "~ HUD presets show a picture of the game with their real elements",
                     "+ IQ zellen plays every sound five times at half volume",
                     "+ Advancements appear as Vibe notifications in five designs",
                     "~ Vanilla effects are hidden while Effects is on in the HUD"

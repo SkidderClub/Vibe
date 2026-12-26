@@ -65,23 +65,28 @@ public final class ThemedContainers {
 
     public static boolean backdrop(GuiGraphicsExtractor graphics, Identifier texture, int x, int y, int width, int height) {
         var settings = VibeFabric.HUD.containers;
+        var screen = Minecraft.getInstance().gui.screen();
         if (!texture.getNamespace().equals("minecraft") || !texture.getPath().startsWith(TEXTURES)
-                || width < 138 || height < 30 || !active(Minecraft.getInstance().gui.screen())) return false;
-        settings.surface(graphics, x, y, width, height);
+                || width < 138 || height < 30 || !active(screen)) return false;
+        settings.surface(graphics, x, y, width, height, screen instanceof InventoryScreen ? "Inventory" : screen.getTitle().getString());
         return true;
     }
 
     public static boolean effectBackdrop(GuiGraphicsExtractor graphics, Identifier sprite, int x, int y, int width, int height) {
-        var settings = VibeFabric.HUD.containers;
+        var containers = VibeFabric.HUD.containers;
         if (!sprite.getNamespace().equals("minecraft") || !sprite.getPath().startsWith("container/inventory/effect_background")
                 || !active(Minecraft.getInstance().gui.screen())) return false;
-        settings.surface(graphics, x, y, width, height);
+        if (containers.element.xp()) {
+            graphics.fill(x, y, x + width, y + height, 0xff17386d);
+            XpTheme.bevel(graphics, x, y, width, height, false);
+        } else HudOverlays.panel(graphics, containers.element, containers.settings, x, y, width, height, 1);
         return true;
     }
 
     public static int textColor(int color) {
         int rgb = color & 0x00ffffff;
         if (!active(Minecraft.getInstance().gui.screen())) return color;
+        if (VibeFabric.HUD.containers.element.xp()) return color;
         var settings = VibeFabric.HUD.containers.settings;
         return switch (rgb) {
             case 0x404040 -> settings.text.getArgb();
@@ -95,22 +100,36 @@ public final class ThemedContainers {
     }
 
     private void drawSlot(GuiGraphicsExtractor graphics, int x, int y) {
+        if (element.xp()) {
+            XpTheme.slot(graphics, x, y);
+            return;
+        }
         Glass.round(graphics, x - 1, y - 1, 18, 18, 2, settings.slots.getArgb());
         if (settings.slotOutline.isEnabled()) graphics.outline(x - 1, y - 1, 18, 18, settings.slotBorder.getArgb());
     }
 
-    void surface(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
+    private void surface(GuiGraphicsExtractor graphics, int x, int y, int width, int height, String title) {
+        if (element.xp()) {
+            XpTheme.window(graphics, title, x - XpTheme.BORDER, y - XpTheme.TITLE, width, height, true);
+            return;
+        }
         HudOverlays.panel(graphics, element, settings, x, y, width, height, 1);
     }
 
+    void calculator(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
+        if (element.xp())
+            XpTheme.window(graphics, "Calculator", x - XpTheme.BORDER, y - XpTheme.TITLE, width, height, true);
+        else HudOverlays.panel(graphics, element, settings, x, y, width, height, 1);
+    }
+
     void preview(GuiGraphicsExtractor graphics, Minecraft client) {
-        surface(graphics, 0, 0, 176, 166);
+        surface(graphics, 0, 0, 176, 166, "Inventory");
         for (int row = 0; row < 3; row++) for (int col = 0; col < 9; col++) drawSlot(graphics, 8 + col * 18, 84 + row * 18);
         for (int col = 0; col < 9; col++) drawSlot(graphics, 8 + col * 18, 142);
         for (int row = 0; row < 4; row++) drawSlot(graphics, 8, 8 + row * 18);
         for (int row = 0; row < 2; row++) for (int col = 0; col < 2; col++) drawSlot(graphics, 88 + col * 18, 26 + row * 18);
         drawSlot(graphics, 144, 36);
-        graphics.text(client.font, "Crafting", 86, 10, settings.text.getArgb(), settings.shadow.isEnabled());
+        graphics.text(client.font, "Crafting", 86, 10, element.xp() ? XpTheme.INK : settings.text.getArgb(), !element.xp() && settings.shadow.isEnabled());
         int color = settings.accent.getArgb();
         HudPrimitives.line(graphics, 131, 42, 140, 42, 1.5f, color);
         if (client.level != null) {

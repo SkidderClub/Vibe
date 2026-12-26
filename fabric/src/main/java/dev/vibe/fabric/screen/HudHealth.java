@@ -31,7 +31,10 @@ public final class HudHealth {
         HudHealth hud = VibeFabric.HUD.customHealth;
         var stats = hud.measure(player);
         graphics.pose().pushMatrix().translate(hud.element.x(graphics.guiWidth()), hud.element.y(graphics.guiHeight())).scale(hud.element.scale());
-        try { hud.draw(graphics, Minecraft.getInstance(), stats, player, false); }
+        try {
+            hud.element.beginWindow(graphics);
+            hud.draw(graphics, Minecraft.getInstance(), stats, player, false);
+        }
         finally { graphics.pose().popMatrix(); }
     }
 

@@ -79,11 +79,21 @@ public final class HudOverlays {
         var graphics = chatGraphics;
         chatGraphics = null;
         if (graphics == null || chatBottom <= chatTop || chatOpacity == 0) return;
+        if (VibeFabric.HUD.chat.xp()) {
+            XpTheme.window(graphics, "Chat", chatLeft - XpTheme.BORDER, chatTop - 2 - XpTheme.TITLE,
+                    chatRight - chatLeft, chatBottom - chatTop + 4, false);
+            return;
+        }
         chatPanel(graphics, chatLeft, chatTop - 2, chatRight - chatLeft, chatBottom - chatTop + 4,
                 Math.min(1, chatOpacity / 128f));
     }
 
     public static void chatInput(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
+        if (VibeFabric.HUD.chat.xp()) {
+            graphics.fill(x, y, x + width, y + height, 0xff17386d);
+            XpTheme.bevel(graphics, x, y, width, height, true);
+            return;
+        }
         chatPanel(graphics, x, y, width, height, 1);
     }
 
@@ -94,6 +104,7 @@ public final class HudOverlays {
 
     static void panel(GuiGraphicsExtractor graphics, Element element, dev.vibe.hud.OverlaySettings settings,
                       int x, int y, int w, int h, float opacity) {
+        if (element.xp()) return;
         String theme = element.theme();
         if (theme.equals("Transparent")) return;
         if (Metro.on(element)) {

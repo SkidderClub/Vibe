@@ -59,16 +59,17 @@ final class HudWatermark {
         pieces.clear();
         int max = Math.max(30, (int)((viewport - 18) / element.scale()) - 20);
         Font font = client.font;
-        String title = font.plainSubstrByWidth(text.value(), max);
+        boolean xp = element.xp();
+        String title = xp ? XpTheme.BOLD.fit(text.value(), max) : font.plainSubstrByWidth(text.value(), max);
         pieces.add(new Piece(title, 0, 0, Kind.TITLE));
-        int cursor = font.width(title), height = 0, width = 0;
+        int cursor = pieceWidth(font, pieces.getFirst()), height = 0, width = 0;
         String separator = style.separatorText();
-        int gap = font.width(separator);
+        int gap = xp ? (int)Math.ceil(XpTheme.TEXT.width(separator)) : font.width(separator);
         var tags = tags(client, preview);
         for (int i = 0; i < tags.size(); i++) {
             String value = tags.get(i);
-            String tag = font.plainSubstrByWidth(value, max);
-            int advance = font.width(tag);
+            String tag = xp ? XpTheme.TEXT.fit(value, max) : font.plainSubstrByWidth(value, max);
+            int advance = xp ? (int)Math.ceil(XpTheme.TEXT.width(tag)) : font.width(tag);
             if (cursor + gap + advance > max) {
                 width = Math.max(width, cursor);
                 cursor = 0;
@@ -113,6 +114,11 @@ final class HudWatermark {
         return tags;
     }
 
+    private int pieceWidth(Font font, Piece piece) {
+        return element.xp() ? (int)Math.ceil((piece.kind == Kind.TITLE ? XpTheme.BOLD : XpTheme.TEXT).width(piece.text))
+                : font.width(piece.text);
+    }
+
     void draw(GuiGraphicsExtractor graphics, Font font) {
         long now = System.currentTimeMillis();
         if (element.theme().equals("Novoline")) {
@@ -121,16 +127,20 @@ final class HudWatermark {
         }
         var theme = Glass.Theme.from(element.theme());
         HudPrimitives.surface(graphics, element, 0, 0, element.baseWidth(), element.baseHeight());
-        if (outline.on() && theme != Glass.Theme.SKEET && theme != Glass.Theme.METRO && theme != Glass.Theme.VIBE)
+        if (outline.on() && !element.xp() && theme != Glass.Theme.SKEET && theme != Glass.Theme.METRO && theme != Glass.Theme.VIBE)
             Glass.roundOutline(graphics, 0, 0, element.baseWidth(), element.baseHeight(), theme.radius, 1,
                     ClickThemeDesign.alpha(Glass.activeAccent(theme), 118));
         int lines = pieces.isEmpty() ? 1 : pieces.getLast().y / 12 + 1;
         int top = (element.baseHeight() - (lines - 1) * 12 - 7) / 2;
         int[] widths = new int[lines];
-        for (Piece piece : pieces) widths[piece.y / 12] = piece.x + font.width(piece.text);
+        for (Piece piece : pieces) widths[piece.y / 12] = piece.x + pieceWidth(font, piece);
         for (Piece piece : pieces) {
             int x = (element.baseWidth() - widths[piece.y / 12]) / 2 + piece.x, y = top + piece.y;
-            if (piece.kind == Kind.TITLE) {
+            if (element.xp()) {
+                boolean title = piece.kind == Kind.TITLE;
+                (title ? XpTheme.BOLD : XpTheme.TEXT).aligned(graphics, piece.text, x, y + 4,
+                        title ? XpTheme.LINK : piece.kind == Kind.SEPARATOR ? 0xff807e76 : XpTheme.INK);
+            } else if (piece.kind == Kind.TITLE) {
                 style.client.draw(font::width, (glyph, gx, gy, ink) -> {
                     // The animated colours vanish on a coloured tile. The dark shadow pass stays as it is.
                     boolean shadow = Math.max(Math.max(ink >> 16 & 255, ink >> 8 & 255), ink & 255) < 0x48;

@@ -74,6 +74,10 @@ final class LegacyMenuFont {
         return new LegacyMenuFont(new Font(Font.SANS_SERIF, style, 18), 9);
     }
 
+    static LegacyMenuFont desktop(String family, int style, int size) {
+        return new LegacyMenuFont(new Font(family, style, size), size, true);
+    }
+
     static LegacyMenuFont asset(String path, int size) {
         try (var stream = LegacyMenuFont.class.getResourceAsStream("/assets/vibe/" + path)) {
             if (stream != null) return new LegacyMenuFont(Font.createFont(Font.TRUETYPE_FONT, stream), size);

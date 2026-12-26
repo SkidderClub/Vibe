@@ -558,7 +558,9 @@ final class PreviewHudEditor extends HudEditor {
                 if (on || isHovered())
                     LegacyMenuPaint.glass(g, getX(), getY(), width, height, MenuBackdrops.accent(), false, on ? .53f : .27f);
                 String label = name.equals("LiquidGlass") && selected != hud.instruments.countdown ? "Glass" : name;
-                ClickThemeDesign.centered(g, width < 47 ? COMPACT : SMALL, label, getX(), getY(), width, height, on ? Glass.TEXT : Glass.MUTED);
+                var font = width < 47 ? COMPACT : SMALL;
+                if (name.equals(XpTheme.NAME) && font.width(label) > width - 4) label = "Win XP";
+                ClickThemeDesign.centered(g, font, label, getX(), getY(), width, height, on ? Glass.TEXT : Glass.MUTED);
             } finally { g.disableScissor(); }
         }
     }
