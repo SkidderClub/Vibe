@@ -153,6 +153,12 @@ final class XpTheme {
     }
 
     static void title(GuiGraphicsExtractor g, String title, int x, int y, int w, XpIcon icon, boolean browser, boolean maximized) {
+        title(g, title, x, y, w, icon, browser, maximized, icon == XpIcon.DISPLAY);
+    }
+
+    /** Dialogs only have a close button. */
+    private static void title(GuiGraphicsExtractor g, String title, int x, int y, int w, XpIcon icon, boolean browser,
+                              boolean maximized, boolean dialog) {
         XpSkin.draw(g, maximized ? "title_flat" : "title", x, y, w, TITLE, 8, -1, (pen, pw, ph) -> {
             pen.setPaint(XpSkin.vertical(0, ph, 0, 0x0058ee, 4, 0x3593ff, 6, 0x288eff, 8, 0x127dff, 10, 0x036ffc, 14, 0x0262ee,
                     20, 0x0057e5, 24, 0x0054e3, 56, 0x0055eb, 66, 0x005bf5, 76, 0x026afe, 86, 0x0062ef, 92, 0x0052d6, 94, 0x0040ab, 100, 0x003092));
@@ -160,7 +166,7 @@ final class XpTheme {
             pen.fill(rounded(0, 0, pw, ph + 16, 8));
             ring(pen, 0, pw, ph + 16, 8, 1, new Color(0x0831d9));
         });
-        boolean all = w > 108 && icon != XpIcon.DISPLAY, close = w >= 48;
+        boolean all = w > 108 && !dialog, close = w >= 48;
         int end = x + w - (browser || all ? 41 : close ? 16 : 4);
         boolean showIcon = browser || CAPTION.width(title) <= end - x - 17 || w > 79;
         if (showIcon) icon.draw(g, x + 3, y + 1, 12);
@@ -237,6 +243,13 @@ final class XpTheme {
         title(g, label, x, y, w, icon(label), false, false);
         border(g, x, y + TITLE, w, height + BORDER);
         g.fill(x + BORDER, y + TITLE, x + BORDER + width, y + TITLE + height, paper ? PAPER : 0xff17386d);
+    }
+
+    /** A message box of the given outer size. */
+    static void dialog(GuiGraphicsExtractor g, String title, XpIcon icon, int x, int y, int w, int h) {
+        title(g, title, x, y, w, icon, false, false, true);
+        border(g, x, y + TITLE, w, h - TITLE);
+        g.fill(x + BORDER, y + TITLE, x + w - BORDER, y + h - BORDER, PAPER);
     }
 
     private static XpIcon icon(String name) {

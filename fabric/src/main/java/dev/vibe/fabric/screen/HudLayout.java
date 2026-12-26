@@ -719,7 +719,7 @@ public final class HudLayout {
             return frameTheme == null ? theme().equals(XpTheme.NAME)
                     : generalStyle.on() && frameTheme.value().equals(XpTheme.NAME);
         }
-        private boolean framed() { return xp() && !name.equals("Custom Hotbar"); }
+        private boolean framed() { return xp() && !name.equals("Custom Hotbar") && !name.equals("Notifications"); }
         private int outerWidth(int inner) { return framed() ? Math.max(62, inner + 2 * inset()) + 2 * XpTheme.BORDER : inner; }
         private int outerHeight(int inner) { return framed() ? inner + 2 * inset() + XpTheme.TITLE + XpTheme.BORDER : inner; }
         /** The hearts have no margin of their own. */

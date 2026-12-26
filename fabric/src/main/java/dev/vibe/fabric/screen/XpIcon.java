@@ -16,7 +16,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 enum XpIcon {
     BROWSER, FLAG, BACK, NEXT, HOME, FAVORITES, SEARCH, FOLDER, FOLDER_OPEN, PAGE, INTERNET, REFRESH,
     CLOCK, KEYBOARD, CALCULATOR, HEART, SHIELD, SPEAKER, CHART, USER, CHAT, DISPLAY,
-    GRASS, GEAR, POWER;
+    GRASS, GEAR, POWER, INFO, ENABLED, DISABLED;
 
     void draw(GuiGraphicsExtractor g, int x, int y, int size) { draw(g, x, y, size, -1); }
 
@@ -241,6 +241,33 @@ enum XpIcon {
                 g.setStroke(new BasicStroke(5, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g.drawArc(12, 13, 24, 24, 125, 290);
                 g.drawLine(24, 9, 24, 23);
+            }
+            case INFO -> {
+                gradient(g, 0xffffff, 0xc3d6f5, 3, 42);
+                g.fillOval(3, 2, 42, 39);
+                g.fillPolygon(new int[]{26, 38, 38}, new int[]{38, 46, 32}, 3);
+                g.setColor(new Color(0x7d93b8));
+                g.drawArc(3, 2, 42, 39, -28, 326);
+                g.drawPolyline(new int[]{27, 38, 38}, new int[]{41, 46, 34}, 3);
+                g.setColor(new Color(0x1d4fc4));
+                g.fillOval(21, 8, 7, 7);
+                g.fillRect(19, 17, 8, 3);
+                g.fillRect(22, 17, 5, 16);
+                g.fillRect(18, 31, 13, 3);
+            }
+            case ENABLED, DISABLED -> {
+                boolean on = this == ENABLED;
+                gradient(g, on ? 0x9be27a : 0xff9a80, on ? 0x1f8a1c : 0xc4200c, 3, 45);
+                g.fillOval(3, 3, 42, 42);
+                g.setColor(new Color(on ? 0x146312 : 0x8a1305));
+                g.drawOval(3, 3, 42, 42);
+                g.setColor(Color.WHITE);
+                g.setStroke(new BasicStroke(6, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                if (on) g.drawPolyline(new int[]{14, 21, 34}, new int[]{25, 32, 16}, 3);
+                else {
+                    g.drawLine(16, 16, 32, 32);
+                    g.drawLine(32, 16, 16, 32);
+                }
             }
             case PAGE -> {
                 gradient(g, 0xffffff, 0xbcdcff, 14, 45);

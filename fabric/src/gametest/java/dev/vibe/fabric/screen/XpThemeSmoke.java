@@ -159,6 +159,15 @@ public final class XpThemeSmoke {
             });
             context.waitTicks(10);
             context.takeScreenshot("xp-preset");
+            context.runOnClient(c -> {
+                VibeFabric.HUD.notifyToggle("Scaffold", true);
+                VibeFabric.HUD.notifyToggle("NoHurtCam", false);
+                VibeFabric.HUD.notice("xp", "AutoSeller", "Sold 64 oak logs for 128 coins");
+            });
+            context.waitTicks(1);
+            context.takeScreenshot("xp-notifications-rising");
+            context.waitTicks(12);
+            context.takeScreenshot("xp-notifications");
         }
     }
 

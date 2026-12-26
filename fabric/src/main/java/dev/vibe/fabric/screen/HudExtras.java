@@ -39,9 +39,12 @@ final class HudExtras {
     private final NotificationSettings noticeStyle = new NotificationSettings(setting -> {});
     private final List<Option> noticeOptions = noticeStyle.all.stream().map(setting -> {
         var option = Option.legacy(setting);
-        if (setting == noticeStyle.radius) option.when(() -> !notifications.theme().equals("Skeet"));
-        if (setting == noticeStyle.background) option.when(() -> !notifications.theme().equals("Lavalamp")
+        if (setting == noticeStyle.radius) option.when(() -> !notifications.xp() && !notifications.theme().equals("Skeet"));
+        if (setting == noticeStyle.background) option.when(() -> !notifications.xp() && !notifications.theme().equals("Lavalamp")
                 && !notifications.theme().equals("LiquidGlass"));
+        // Windows XP windows have their own colors and frame.
+        if (List.of(noticeStyle.shadow, noticeStyle.border, noticeStyle.opacity, noticeStyle.enabledColor,
+                noticeStyle.disabledColor, noticeStyle.text).contains(setting)) option.when(() -> !notifications.xp());
         return option;
     }).toList();
     private final HudNotifications queue = new HudNotifications();

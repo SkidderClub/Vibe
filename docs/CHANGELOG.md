@@ -8,6 +8,7 @@
 - IQ zellen in Meme plays every Minecraft and Vibe sound five times in quick succession, each at half volume.
 - Advancements appear as Vibe notifications with the item, a frame for the type and its own colour. They replace the vanilla toast while Notifications is on in the HUD Editor. "Notifications Advancements" turns this off.
 - Windows XP theme for the ClickGUI, the HUD, Target HUD and container screens.
+- Notifications in the Windows XP theme are separate message boxes that rise into view, each with its own title bar, icon and progress bar.
 - Windows XP main menu theme with a desktop, a taskbar and a start menu.
 - Six built-in HUD presets: Vibe, Minimal, Glass, PvP, Survival and Windows XP.
 - Pocket Pets has Anton, a dog on a leash, and Carl, a baby pig. Several pets can follow you at once, and each one keeps its own spot.
