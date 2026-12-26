@@ -101,6 +101,7 @@ final class MenuThemeScreen extends Screen {
             if (chooseShader == null) {
                 all.add(MenuTheme.builtin("Minimalistic"));
                 all.add(MenuTheme.builtin("Skeet"));
+                all.add(MenuTheme.builtin(XpTheme.NAME));
             }
             for (String file : shaders) all.add(FabricMenuThemes.automatic(file));
         }
@@ -343,7 +344,8 @@ final class MenuThemeScreen extends Screen {
             int px = x + 7, py = y + 25, pw = width - 14, ph = height - 32;
             if (ph <= 2) return;
             TextureTarget texture = thumbnails.get(theme.shader);
-            if (!theme.background) {
+            if (theme.menuStyle.equals(XpTheme.NAME)) XpDesktop.thumbnail(graphics, px, py, pw, ph);
+            else if (!theme.background) {
                 Glass.round(graphics, px, py, pw, ph, 4, theme.menuStyle.equals("Skeet") ? 0xff181818 : 0xff171c24);
                 graphics.fill(px + 8, py + 7, px + pw - 8, py + 8, accent);
                 for (int column = 0; column < 3; column++)

@@ -15,7 +15,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 /** Small glossy icons shared by the browser, taskbar and window title bars. */
 enum XpIcon {
     BROWSER, FLAG, BACK, NEXT, HOME, FAVORITES, SEARCH, FOLDER, FOLDER_OPEN, PAGE, INTERNET, REFRESH,
-    CLOCK, KEYBOARD, CALCULATOR, HEART, SHIELD, SPEAKER, CHART, USER, CHAT, DISPLAY;
+    CLOCK, KEYBOARD, CALCULATOR, HEART, SHIELD, SPEAKER, CHART, USER, CHAT, DISPLAY,
+    GRASS, GEAR, POWER;
 
     void draw(GuiGraphicsExtractor g, int x, int y, int size) { draw(g, x, y, size, -1); }
 
@@ -206,6 +207,40 @@ enum XpIcon {
                 polygon(g, 0x55544a, 3,5,45,5,45,36,30,36,33,44,15,44,18,36,3,36);
                 gradient(g, 0x8cc4ff, 0x1c55c6, 9, 32);
                 g.fillRect(8, 10, 32, 21);
+            }
+            case GRASS -> {
+                gradient(g, 0xb4e86a, 0x5fae2c, 3, 24);
+                polygon(g, 0x3c7a1c, 24,2,45,13,24,24,3,13);
+                gradient(g, 0xa9784a, 0x7a4f2b, 13, 46);
+                polygon(g, 0x51321a, 3,13,24,24,24,46,3,35);
+                gradient(g, 0x86582f, 0x57371c, 13, 46);
+                polygon(g, 0x51321a, 24,24,45,13,45,35,24,46);
+                g.setColor(new Color(0x62ad30));
+                g.fillPolygon(new int[]{3,24,24,19,15,11,7,3}, new int[]{13,24,31,26,27,21,22,18}, 8);
+                g.setColor(new Color(0x4b8f22));
+                g.fillPolygon(new int[]{24,45,45,41,36,32,28,24}, new int[]{24,13,19,18,25,23,29,30}, 8);
+            }
+            case GEAR -> {
+                var gear = new Area(new Ellipse2D.Float(9, 9, 30, 30));
+                for (int i = 0; i < 8; i++) {
+                    var turn = java.awt.geom.AffineTransform.getRotateInstance(i * Math.PI / 4, 24, 24);
+                    gear.add(new Area(turn.createTransformedShape(new Rectangle2D.Float(19.5f, 2, 9, 12))));
+                }
+                gear.subtract(new Area(new Ellipse2D.Float(17, 17, 14, 14)));
+                gradient(g, 0xf2f5fb, 0x7f92b8, 3, 45);
+                g.fill(gear);
+                g.setColor(new Color(0x3d4f78));
+                g.draw(gear);
+            }
+            case POWER -> {
+                gradient(g, 0xff9a78, 0xc42a0c, 3, 45);
+                g.fillRoundRect(2, 2, 44, 44, 12, 12);
+                g.setColor(Color.WHITE);
+                g.setStroke(new BasicStroke(2.5f));
+                g.drawRoundRect(2, 2, 44, 44, 12, 12);
+                g.setStroke(new BasicStroke(5, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawArc(12, 13, 24, 24, 125, 290);
+                g.drawLine(24, 9, 24, 23);
             }
             case PAGE -> {
                 gradient(g, 0xffffff, 0xbcdcff, 14, 45);

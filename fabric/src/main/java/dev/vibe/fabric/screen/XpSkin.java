@@ -58,7 +58,11 @@ final class XpSkin {
         pen.scale(key.scale / 2d, key.scale / 2d);
         painter.paint(pen, key.w * 2, key.h * 2);
         pen.dispose();
-        var id = Identifier.fromNamespaceAndPath("vibe", "xp/" + key.name + "_" + key.w + "_" + key.h + "_" + key.scale);
+        return upload(key.name + "_" + key.w + "_" + key.h + "_" + key.scale, image);
+    }
+
+    static Identifier upload(String name, BufferedImage image) {
+        var id = Identifier.fromNamespaceAndPath("vibe", "xp/" + name);
         var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
         try (NativeImage pixels = new NativeImage(image.getWidth(), image.getHeight(), false)) {
             for (int y = 0; y < image.getHeight(); y++)

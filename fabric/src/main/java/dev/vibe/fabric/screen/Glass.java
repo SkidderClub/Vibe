@@ -31,6 +31,8 @@ final class Glass {
         NANO(0xe41b1b22, 0xff303038, 0xff0cf4f7, 6),
         PHANTOM(0xff020203, 0xff141217, 0xff5522b7, 2),
         XP(0xffece9d8, 0xff193b75, 0xff316ac5, 1),
+        /** Windows XP for menus, whose labels are light. */
+        LUNA(0xff17386d, 0xff102b57, 0xff8fbcff, 3),
         LIQUIDGLASS(0xb11e3747, 0xb4223e50, 0xff8ad9f8, 8),
         MINIMALISTIC(0xde171d26, 0xea27313c, 0xffc7d7e4, 4);
 
@@ -90,6 +92,16 @@ final class Glass {
             }
             return;
         }
+        if (theme == Theme.LUNA) {
+            XpTheme.menuButton(graphics, x, y, width, height, hover > .5f, primary, active);
+            int color = active ? 0xffffffff : 0xff93a8cc;
+            if (detail.isEmpty()) XpTheme.MENU.centered(graphics, XpTheme.MENU.fit(label, width - inset - 6), x + inset, y, width - inset, height, color);
+            else {
+                XpTheme.MENU.aligned(graphics, XpTheme.MENU.fit(label, width - 24 - inset), x + 12 + inset, y + height / 2f - 5.5f, color);
+                XpTheme.TEXT.aligned(graphics, XpTheme.TEXT.fit(detail, width - 24 - inset), x + 12 + inset, y + height / 2f + 5.5f, 0xffd6e4ff);
+            }
+            return;
+        }
         int accent = active ? (primary ? 160 : 62) + (int)(hover * 80) : 26;
         if (theme == Theme.VIBE) vibe(graphics, x, y, width, height, theme.radius,
                 ClickThemeDesign.mix(theme.control, base, active ? Math.max(primary ? .3f : 0, hover * .24f) : 0), base, accent);
@@ -138,6 +150,11 @@ final class Glass {
             vibe(graphics, x, y, width, height, theme.radius, theme.control, theme.accent, focused ? 210 : 70);
             return;
         }
+        if (theme == Theme.LUNA) {
+            graphics.fill(x, y, x + width, y + height, focused ? 0xfff8b636 : 0xff5f86c4);
+            graphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, theme.control);
+            return;
+        }
         round(graphics, x, y, width, height, theme.radius, alpha(activeAccent(theme), focused ? 180 : 85));
         round(graphics, x + 1, y + 1, width - 2, height - 2, theme.radius - 1, theme.control);
     }
@@ -164,6 +181,10 @@ final class Glass {
         if (theme == Theme.VIBE) {
             for (int i = 4; i > 0; i--) round(graphics, x - i, y - i + 2, width + 2 * i, height + 2 * i, 10 + i, 0x14000000);
             vibe(graphics, x, y, width, height, 10, theme.canvas, theme.accent, 150);
+            return;
+        }
+        if (theme == Theme.LUNA) {
+            XpTheme.menuPanel(graphics, x, y, width, height);
             return;
         }
         round(graphics, x, y, width, height, theme.radius, alpha(activeAccent(theme), 92));

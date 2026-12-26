@@ -14,6 +14,7 @@ public final class XpThemeSmoke {
 
     public static void verify(ClientGameTestContext context) {
         var modules = VibeFabric.MODULES;
+        mainMenu(context);
         context.runOnClient(c -> {
             modules.theme.set("Skeet");
             c.gui.setScreen(new ClickGui(c.gui.screen()));
@@ -159,6 +160,59 @@ public final class XpThemeSmoke {
             context.waitTicks(10);
             context.takeScreenshot("xp-preset");
         }
+    }
+
+    private static void mainMenu(ClientGameTestContext context) {
+        var previous = context.computeOnClient(c -> MenuBackdrops.selected());
+        context.runOnClient(c -> {
+            c.gui.setScreen(new VibeHome());
+            click(c, "Themes");
+            c.gui.screen().children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast)
+                    .findFirst().orElseThrow().setValue("Windows");
+            click(c, "Windows XP");
+        });
+        context.waitTicks(4);
+        context.takeScreenshot("xp-menu-themes");
+        context.runOnClient(c -> {
+            c.gui.screen().onClose();
+            if (MenuBackdrops.theme() != Glass.Theme.LUNA) throw new AssertionError("XP main menu not selected");
+        });
+        context.waitTicks(4);
+        context.takeScreenshot("xp-menu-small");
+        int width = context.computeOnClient(c -> c.getWindow().getWidth()), height = context.computeOnClient(c -> c.getWindow().getHeight());
+        context.runOnClient(c -> c.getWindow().setWindowed(1600, 900));
+        context.waitFor(c -> c.getWindow().getWidth() >= 1500, 100);
+        context.waitTicks(6);
+        context.takeScreenshot("xp-menu");
+        context.runOnClient(c -> click(c, "Changelog"));
+        context.waitTicks(10);
+        context.takeScreenshot("xp-menu-changelog");
+        context.runOnClient(c -> {
+            click(c, "Close");
+            click(c, "Start");
+            if (c.gui.screen().children().stream().anyMatch(w -> w instanceof AbstractButton b && b.isActive() && b.getMessage().getString().equals("Quit")))
+                throw new AssertionError("The start menu stayed open");
+        });
+        context.waitTicks(10);
+        context.takeScreenshot("xp-menu-desktop");
+        for (String name : List.of("Singleplayer", "Multiplayer", "Alt Manager", "Mods", "Language")) {
+            context.runOnClient(c -> {
+                c.options.skipMultiplayerWarning = true;
+                c.gui.setScreen(new VibeHome());
+                click(c, name);
+                if (c.gui.screen() instanceof VibeHome) throw new AssertionError(name + " did not open");
+            });
+            context.waitTicks(8);
+            context.takeScreenshot("xp-menu-" + name.toLowerCase(java.util.Locale.ROOT).replace(' ', '-'));
+        }
+        context.runOnClient(c -> {
+            try { dev.vibe.ui.menu.FabricMenuThemes.activate(previous); }
+            catch (java.io.IOException error) { throw new java.io.UncheckedIOException(error); }
+            c.gui.setScreen(new VibeHome());
+            c.getWindow().setWindowed(width, height);
+        });
+        context.waitFor(c -> c.getWindow().getWidth() == width, 100);
+        context.waitTicks(4);
     }
 
     private static void search(Minecraft c, String text) {

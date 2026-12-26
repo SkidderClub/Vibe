@@ -30,6 +30,8 @@ public final class VibeHome extends TitleScreen {
     private long drawerFrame;
     private final List<Note> notes = new ArrayList<>();
     private Glass.Control drawerClose;
+    private final XpDesktop desktop = new XpDesktop(this);
+    private boolean xp;
 
     @Override public Component getTitle() { return Component.literal("Vibe"); }
 
@@ -42,7 +44,62 @@ public final class VibeHome extends TitleScreen {
         }
     }
 
+    /** What each menu entry does, shared by both layouts. */
+    void act(String name) {
+        switch (name) {
+            case "Singleplayer" -> minecraft.gui.setScreen(new VibeWorlds(this));
+            case "Multiplayer" -> minecraft.gui.setScreen(minecraft.options.skipMultiplayerWarning
+                    ? new VibeMultiplayer(this) : new SafetyScreen(this));
+            case "Alt Manager" -> minecraft.gui.setScreen(new AccountsScreen(this));
+            case "Discord" -> ConfirmLinkScreen.confirmLinkNow(this, URI.create("https://dsc.gg/vibe-skidder-club"));
+            case "Themes" -> minecraft.gui.setScreen(new MenuThemeScreen(this));
+            case "Mods" -> minecraft.gui.setScreen(new MenuDocumentScreen(this, "Mods", null));
+            case "Options" -> minecraft.gui.setScreen(new OptionsScreen(this, minecraft.options));
+            case "Licenses" -> minecraft.gui.setScreen(new MenuDocumentScreen(this, "Licences", "THIRD_PARTY_NOTICES.md"));
+            case "Changelog" -> toggleDrawer(!drawerOpen);
+            case "Language" -> minecraft.gui.setScreen(new VibeLanguages(this));
+            case "Click GUI" -> minecraft.gui.setScreen(new ClickGui(this));
+            case "HUD Editor" -> minecraft.gui.setScreen(HudEditor.create(this));
+            case "Quit" -> minecraft.stop();
+            default -> throw new IllegalArgumentException(name);
+        }
+    }
+
+    void place(Glass.Control control) { addRenderableWidget(control); }
+
+    private void initDesktop() {
+        desktop.init(width, height);
+        int room = height - XpDesktop.TASKBAR;
+        drawerOverlay = false;
+        drawerWidth = Math.min(300, width - 24);
+        drawerX = width - drawerWidth - 10;
+        h = Math.min(300, room - 16);
+        y = Math.max(8, (room - h) / 3);
+        drawerClose = new Glass.Control(MenuBackdrops.theme(), drawerX + drawerWidth - 13, y + 1, 12, 12, "Close", false,
+                () -> toggleDrawer(false)) {
+            @Override protected void extractContents(GuiGraphicsExtractor graphics) {
+                XpTheme.caption(graphics, getX(), getY(), "Close", isHovered() || isFocused());
+            }
+        };
+        place(drawerClose);
+    }
+
+    private void finishInit() {
+        drawerClose.shown(drawerOpen);
+        desktop.changelogShown(drawerOpen);
+        notes.clear();
+        if (drawerOpen) toggleDrawer(true);
+        totalSettings = 0;
+        VibeFabric.MODULES.visitSettings(setting -> totalSettings++);
+    }
+
     @Override protected void init() {
+        xp = MenuBackdrops.theme() == Glass.Theme.LUNA;
+        if (xp) {
+            initDesktop();
+            finishInit();
+            return;
+        }
         w = Math.min(360, width - 24);
         h = Math.min(height >= 300 ? 300 : 252, height - 20);
         x = (width - w) / 2;
@@ -57,10 +114,8 @@ public final class VibeHome extends TitleScreen {
         int bottom = footer + smallHeight + gap;
         int third = (innerWidth - 2 * gap) / 3, half = (innerWidth - gap) / 2;
         var singleplayer = add("Singleplayer", left, body, innerWidth, mainHeight, true,
-                () -> minecraft.gui.setScreen(new VibeWorlds(this)));
-        var multiplayer = add("Multiplayer", left, body + mainHeight + gap, innerWidth, mainHeight, true, () ->
-                minecraft.gui.setScreen(minecraft.options.skipMultiplayerWarning
-                        ? new VibeMultiplayer(this) : new SafetyScreen(this)));
+                () -> act("Singleplayer"));
+        var multiplayer = add("Multiplayer", left, body + mainHeight + gap, innerWidth, mainHeight, true, () -> act("Multiplayer"));
         multiplayer.active = minecraft.allowsMultiplayer();
         if (large) {
             singleplayer.detail("Your worlds, ready to explore", 0);
@@ -70,35 +125,31 @@ public final class VibeHome extends TitleScreen {
         headX = left + 7;
         headY = accountY + (accountHeight - headSize) / 2;
         add("Alt Manager", left, accountY, innerWidth, accountHeight, false,
-                () -> minecraft.gui.setScreen(new AccountsScreen(this)))
+                () -> act("Alt Manager"))
                 .detail(minecraft.getUser().getName(), headSize + 5).title("Playing as");
         add("Discord", left, footer, third, smallHeight, false,
-                () -> ConfirmLinkScreen.confirmLinkNow(this, URI.create("https://dsc.gg/vibe-skidder-club")));
+                () -> act("Discord"));
         add("Themes", left + third + gap, footer, third, smallHeight, false,
-                () -> minecraft.gui.setScreen(new MenuThemeScreen(this)));
+                () -> act("Themes"));
         add("Mods", left + 2 * (third + gap), footer, innerWidth - 2 * (third + gap), smallHeight, false,
-                () -> minecraft.gui.setScreen(new MenuDocumentScreen(this, "Mods", null)));
+                () -> act("Mods"));
         add("Options", left, bottom, half, smallHeight, false,
-                () -> minecraft.gui.setScreen(new OptionsScreen(this, minecraft.options)));
+                () -> act("Options"));
         add("Quit", left + half + gap, bottom, innerWidth - half - gap, smallHeight, false, minecraft::stop);
         int headerWidth = Math.min(72, (w - 100) / 2);
         int licensesWidth = Math.min(84, (w - 100) / 2);
         add("Licenses", x + w - 24 - headerWidth - licensesWidth, y + 13, licensesWidth, 22, false,
-                () -> minecraft.gui.setScreen(new MenuDocumentScreen(this, "Licences", "THIRD_PARTY_NOTICES.md")));
+                () -> act("Licenses"));
         add("Changelog", x + w - 16 - headerWidth, y + 13, headerWidth, 22, false,
-                () -> toggleDrawer(!drawerOpen));
+                () -> act("Changelog"));
         int available = width - (x + w) - 24;
         drawerOverlay = available < 260;
         drawerWidth = drawerOverlay ? w : Math.min(300, available);
         drawerX = drawerOverlay ? x : x + w + 12;
         drawerClose = add("Close", drawerX + drawerWidth - 60, y + 12, 46, 24, false, () -> toggleDrawer(false));
-        drawerClose.shown(drawerOpen);
-        notes.clear();
-        if (drawerOpen) toggleDrawer(true);
         add("Language", 8, height - 32, 34, 24, false,
-                () -> minecraft.gui.setScreen(new VibeLanguages(this))).title("");
-        totalSettings = 0;
-        VibeFabric.MODULES.visitSettings(setting -> totalSettings++);
+                () -> act("Language")).title("");
+        finishInit();
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor graphics) {
@@ -107,6 +158,15 @@ public final class VibeHome extends TitleScreen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
+        String version = "v" + FabricLoader.getInstance().getModContainer("vibe").orElseThrow()
+                .getMetadata().getVersion().getFriendlyString();
+        String counts = VibeFabric.MODULES.all.size() + " modules and " + totalSettings + " settings loaded";
+        if (xp) {
+            desktop.draw(graphics, "Vibe " + version, counts);
+            drawDrawer(graphics);
+            desktop.tooltip(graphics);
+            return;
+        }
         Glass.Theme theme = MenuBackdrops.theme();
         Glass.panel(graphics, theme, x, y, w, h);
         int logo = h >= 280 ? 40 : 28, name = x + 16 + logo;
@@ -114,11 +174,8 @@ public final class VibeHome extends TitleScreen {
         LegacyMenuFont.TITLE.draw(graphics, "Vibe", name, y + 18, 0xb0000000);
         LegacyMenuFont.TITLE.draw(graphics, "Vibe", name, y + 17, 0x6e000000 | (MenuBackdrops.accent() & 0x00ffffff));
         LegacyMenuFont.TITLE.draw(graphics, "Vibe", name, y + 16, 0xfff2f3f5);
-        String version = "v" + FabricLoader.getInstance().getModContainer("vibe").orElseThrow()
-                .getMetadata().getVersion().getFriendlyString();
         LegacyMenuFont.BODY.draw(graphics, version, name + 52, y + 22, 0xa0000000);
         LegacyMenuFont.BODY.draw(graphics, version, name + 52, y + 21, Glass.TEXT);
-        String counts = VibeFabric.MODULES.all.size() + " modules and " + totalSettings + " settings loaded";
         graphics.text(font, counts, width - font.width(counts) - 9, 6, 0xffffffff, true);
         for (var widget : children()) {
             if (widget != drawerClose && widget instanceof Renderable renderable) renderable.extractRenderState(graphics);
@@ -133,6 +190,7 @@ public final class VibeHome extends TitleScreen {
         drawerOpen = open;
         draggingDrawer = false;
         drawerClose.shown(open);
+        desktop.changelogShown(open);
         drawerFrame = System.nanoTime();
         if (!open || !notes.isEmpty()) return;
         drawerHeight = 0;
@@ -187,49 +245,63 @@ public final class VibeHome extends TitleScreen {
         float eased = 1 - (float)Math.pow(1 - drawerProgress, 3);
         if (drawerOverlay) graphics.fill(0, 0, width, height, (int)(105 * eased) << 24);
         graphics.enableScissor(drawerX, y, drawerX + drawerWidth, y + Math.max(1, Math.round(h * eased)));
-        Glass.panel(graphics, MenuBackdrops.theme(), drawerX, y, drawerWidth, h);
-        LegacyMenuFont.TITLE.draw(graphics, "Changelog", drawerX + 14, y + 15, Glass.TEXT);
-        LegacyMenuFont.SMALL.draw(graphics, "Latest & previous updates", drawerX + 14, y + 35, Glass.MUTED);
+        if (xp) {
+            // The only caption button is the one that works.
+            XpTheme.title(graphics, "Changelog", drawerX, y, drawerWidth, XpIcon.PAGE, true, false);
+            XpTheme.border(graphics, drawerX, y + XpTheme.TITLE, drawerWidth, h - XpTheme.TITLE);
+            graphics.fill(drawerX + XpTheme.BORDER, y + XpTheme.TITLE, drawerX + drawerWidth - XpTheme.BORDER,
+                    y + h - XpTheme.BORDER, XpTheme.PAPER);
+        } else {
+            Glass.panel(graphics, MenuBackdrops.theme(), drawerX, y, drawerWidth, h);
+            LegacyMenuFont.TITLE.draw(graphics, "Changelog", drawerX + 14, y + 15, Glass.TEXT);
+            LegacyMenuFont.SMALL.draw(graphics, "Latest & previous updates", drawerX + 14, y + 35, Glass.MUTED);
+        }
+        int heading = xp ? XpTheme.LINK : MenuBackdrops.accent(), text = xp ? XpTheme.INK : Glass.TEXT;
         drawerClose.extractRenderState(graphics);
-        graphics.enableScissor(drawerX + 12, y + 54, drawerX + drawerWidth - 13, y + h - 26);
+        graphics.enableScissor(drawerX + 12, drawerTop(), drawerX + drawerWidth - 13, drawerBottom());
         for (Note note : notes) {
-            int row = y + 61 + note.y - drawerOffset;
-            if (row + 12 < y + 54 || row >= y + h - 26) continue;
+            int row = drawerTop() + 7 + note.y - drawerOffset;
+            if (row + 12 < drawerTop() || row >= drawerBottom()) continue;
             if (note.kind == 'V') {
-                LegacyMenuFont.SMALL.draw(graphics, note.text, drawerX + 16, row, MenuBackdrops.accent());
+                LegacyMenuFont.SMALL.draw(graphics, note.text, drawerX + 16, row, heading);
                 graphics.fill(drawerX + 16, row + 16, drawerX + drawerWidth - 22, row + 17, 0x555d8499);
             } else {
                 if (note.kind != ' ') LegacyMenuFont.SMALL.draw(graphics, String.valueOf(note.kind), drawerX + 16, row,
-                        note.kind == '+' ? 0xff7dddc3 : note.kind == '-' ? 0xffff969f : MenuBackdrops.accent());
-                LegacyMenuFont.SMALL.draw(graphics, note.text, drawerX + 28, row, Glass.TEXT);
+                        note.kind == '+' ? xp ? 0xff1f7a1f : 0xff7dddc3 : note.kind == '-' ? xp ? 0xffb3261e : 0xffff969f : heading);
+                LegacyMenuFont.SMALL.draw(graphics, note.text, drawerX + 28, row, text);
             }
         }
         graphics.disableScissor();
         if (drawerMaxScroll() > 0) {
             int trackX = drawerX + drawerWidth - 17, thumbY = thumbTop();
-            Glass.round(graphics, trackX, y + 54, 3, drawerViewport(), 1, 0x69354252);
-            Glass.round(graphics, trackX, thumbY, 3, thumbHeight(), 1, MenuBackdrops.accent());
+            if (xp) XpTheme.scrollbar(graphics, drawerX + drawerWidth - 11, drawerTop(), 8, drawerViewport(), thumbY, thumbHeight());
+            else {
+                Glass.round(graphics, trackX, drawerTop(), 3, drawerViewport(), 1, 0x69354252);
+                Glass.round(graphics, trackX, thumbY, 3, thumbHeight(), 1, MenuBackdrops.accent());
+            }
         }
-        LegacyMenuFont.SMALL.draw(graphics, LanguageManager.translate("Scroll for more"), drawerX + 16, y + h - 16, Glass.MUTED);
+        if (!xp) LegacyMenuFont.SMALL.draw(graphics, LanguageManager.translate("Scroll for more"), drawerX + 16, y + h - 16, Glass.MUTED);
         graphics.disableScissor();
     }
 
-    private int drawerViewport() { return Math.max(1, h - 80); }
+    private int drawerTop() { return y + (xp ? XpTheme.TITLE + 2 : 54); }
+    private int drawerBottom() { return y + h - (xp ? 4 : 26); }
+    private int drawerViewport() { return Math.max(1, drawerBottom() - drawerTop()); }
     private int drawerMaxScroll() { return Math.max(0, drawerHeight + 10 - drawerViewport()); }
     private int thumbHeight() { return Math.min(drawerViewport(), Math.max(18, drawerViewport() * drawerViewport() / Math.max(1, drawerHeight + 10))); }
     private int thumbTop() {
-        return y + 54 + Math.round((drawerViewport() - thumbHeight()) * drawerOffset / (float)Math.max(1, drawerMaxScroll()));
+        return drawerTop() + Math.round((drawerViewport() - thumbHeight()) * drawerOffset / (float)Math.max(1, drawerMaxScroll()));
     }
     private void clampDrawerScroll() { drawerOffset = Math.clamp(drawerOffset, 0, drawerMaxScroll()); }
     private void dragDrawer(double mouseY) {
-        drawerOffset = (int)Math.round((mouseY - y - 54 - dragOffset) * drawerMaxScroll()
+        drawerOffset = (int)Math.round((mouseY - drawerTop() - dragOffset) * drawerMaxScroll()
                 / Math.max(1, drawerViewport() - thumbHeight()));
         clampDrawerScroll();
     }
 
     @Override public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
         if (!drawerOpen || mouseX < drawerX || mouseX >= drawerX + drawerWidth || mouseY < y || mouseY >= y + h) return false;
-        if (mouseY >= y + 54 && mouseY < y + h - 26) {
+        if (mouseY >= drawerTop() && mouseY < drawerBottom()) {
             drawerOffset -= (int)Math.signum(vertical) * 36;
             clampDrawerScroll();
         }
@@ -241,7 +313,7 @@ public final class VibeHome extends TitleScreen {
                 && event.y() >= y && event.y() < y + h) {
             if (drawerClose.mouseClicked(event, doubleClick)) return true;
             if (event.buttonInfo().isLeftMouse() && drawerMaxScroll() > 0 && event.x() >= drawerX + drawerWidth - 23
-                    && event.y() >= y + 54 && event.y() <= y + h - 26) {
+                    && event.y() >= drawerTop() && event.y() <= drawerBottom()) {
                 int thumbY = thumbTop();
                 dragOffset = event.y() >= thumbY && event.y() <= thumbY + thumbHeight()
                         ? (int)event.y() - thumbY : thumbHeight() / 2;
@@ -249,6 +321,11 @@ public final class VibeHome extends TitleScreen {
                 dragDrawer(event.y());
             }
             return true;
+        }
+        if (xp && !desktop.insideMenu(event.x(), event.y())) {
+            boolean used = super.mouseClicked(event, doubleClick);
+            if (!used) desktop.clickedDesktop(event.y());
+            return used;
         }
         return super.mouseClicked(event, doubleClick);
     }
@@ -281,6 +358,10 @@ public final class VibeHome extends TitleScreen {
                 case InputConstants.KEY_END -> drawerOffset = drawerMaxScroll();
             }
             clampDrawerScroll();
+            return true;
+        }
+        if (xp && desktop.open() && event.key() == InputConstants.KEY_ESCAPE) {
+            desktop.show(false);
             return true;
         }
         if (event.key() == InputConstants.KEY_RSHIFT) {

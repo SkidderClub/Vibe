@@ -21,6 +21,7 @@ final class XpTheme {
     static final LegacyMenuFont TEXT = LegacyMenuFont.desktop("Tahoma", Font.PLAIN, 8);
     static final LegacyMenuFont BOLD = LegacyMenuFont.desktop("Tahoma", Font.BOLD, 8);
     static final LegacyMenuFont SMALL = LegacyMenuFont.desktop("Tahoma", Font.PLAIN, 7);
+    static final LegacyMenuFont MENU = LegacyMenuFont.desktop("Tahoma", Font.PLAIN, 10);
     private static final LegacyMenuFont CAPTION = LegacyMenuFont.desktop("Trebuchet MS", Font.BOLD, 8);
     private static final LegacyMenuFont START_TEXT = LegacyMenuFont.desktop("Trebuchet MS", Font.BOLD | Font.ITALIC, 11);
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.US);
@@ -62,6 +63,29 @@ final class XpTheme {
             ring(pen, 0, pw, ph, 4, 1, new Color(0x003c74));
         });
         TEXT.centered(g, TEXT.fit(label, w - 4), x, y, w, h, INK);
+    }
+
+    /** Blue taskbar button for menus. The pointer adds the orange rim of XP buttons. */
+    static void menuButton(GuiGraphicsExtractor g, int x, int y, int w, int h, boolean hot, boolean primary, boolean active) {
+        String name = "menu_button" + (active ? (primary ? "_primary" : "") + (hot ? "_hot" : "") : "_off");
+        XpSkin.draw(g, name, x, y, w, h, 4, -1, (pen, pw, ph) -> {
+            pen.setPaint(!active ? new Color(0x274a86)
+                    : primary ? XpSkin.vertical(0, ph, 0, 0x8dc0ff, 12, 0x4f98fb, 85, 0x3b84f0, 100, 0x2a66cf)
+                    : XpSkin.vertical(0, ph, 0, 0x5b8fe0, 12, 0x3166bf, 85, 0x2a5cb2, 100, 0x1f4a96));
+            pen.fill(rounded(0, 0, pw, ph, 5));
+            if (hot) ring(pen, 1, pw, ph, 5, 2, new Color(0xf8b636));
+            ring(pen, 0, pw, ph, 5, 1, new Color(0x0c2a66));
+        });
+    }
+
+    static void menuPanel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        XpSkin.draw(g, "menu_panel", x, y, w, h, 8, -1, (pen, pw, ph) -> {
+            pen.setPaint(XpSkin.vertical(0, 64, 0, 0x2c62b8, 100, 0x17386d));
+            pen.fill(rounded(0, 0, pw, ph, 8));
+            ring(pen, 3, pw, ph, 8, 1, new Color(0x166aee));
+            ring(pen, 0, pw, ph, 8, 3, new Color(0x0855dd));
+            ring(pen, 0, pw, ph, 8, 1, new Color(0x001ea0));
+        });
     }
 
     /** Item counts are white, so the slot needs some depth behind them. */

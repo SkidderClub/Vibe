@@ -52,14 +52,19 @@ public final class MenuBackdrops {
 
     static Glass.Theme theme() {
         MenuTheme current = preview == null ? FabricMenuThemes.active() : preview;
-        return Glass.Theme.from(current == null ? VibeFabric.MODULES.menuStyle.value() : current.menuStyle);
+        return menu(current == null ? VibeFabric.MODULES.menuStyle.value() : current.menuStyle);
+    }
+
+    private static Glass.Theme menu(String style) {
+        var theme = Glass.Theme.from(style);
+        return theme == Glass.Theme.XP ? Glass.Theme.LUNA : theme;
     }
 
     /** In a world, a menu left on lava takes the general HUD theme, so one switch turns the look off in game. */
     static Glass.Theme screenTheme() {
         var theme = theme();
         return theme == Glass.Theme.LAVALAMP && Minecraft.getInstance().level != null
-                ? Glass.Theme.from(VibeFabric.HUD.general.theme.value()) : theme;
+                ? menu(VibeFabric.HUD.general.theme.value()) : theme;
     }
 
     static MenuTheme selected() {
@@ -154,6 +159,10 @@ public final class MenuBackdrops {
     }
 
     private static boolean fallback(GuiGraphicsExtractor graphics) {
+        if (theme() == Glass.Theme.LUNA) {
+            XpDesktop.wallpaper(graphics, 0, 0, graphics.guiWidth(), graphics.guiHeight());
+            return false;
+        }
         int top = theme() == Glass.Theme.SKEET ? 0xff171717 : 0xff101724;
         int bottom = theme() == Glass.Theme.SKEET ? 0xff242424 : 0xff263447;
         graphics.fillGradient(0, 0, graphics.guiWidth(), graphics.guiHeight(), top, bottom);

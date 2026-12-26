@@ -5,6 +5,7 @@ public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
             new Entry("26.12.2026", new String[] {
                     "+ Windows XP theme for the ClickGUI, HUD, Target HUD and containers, with its own HUD preset",
+                    "+ Windows XP main menu with a desktop and start menu, found in Themes",
                     "+ IQ zellen plays every sound five times at half volume",
                     "+ Advancements appear as Vibe notifications in five designs",
                     "~ Vanilla effects are hidden while Effects is on in the HUD"
