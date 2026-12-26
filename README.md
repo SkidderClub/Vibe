@@ -18,7 +18,7 @@ Vibe 1.0.0 targets Fabric. See the [Fabric guide](fabric/README.md) for controls
 2. Open it with **Java 8 or newer**. You can double-click the JAR or run `java -jar VibeLauncher.jar` from its download folder.
 3. Select **Vibe 26.4** and press **Play**. The launcher installs the selected Vibe build, Minecraft 26.4, Java 25, Fabric Loader, Fabric API, Sodium and Iris. Use **Vibe Legacy** for Forge 1.8.9.
 
-Use the launcher's **Versions** page to switch builds for the selected game mode and read their release notes. The [Legacy extensions guide](docs/EXTENSIONS.md) covers Cosmetica and the example extension.
+Use the launcher's **Versions** page to switch builds for the selected game mode and read their release notes. The [extensions guide](docs/EXTENSIONS.md) covers LocalGrim, Cosmetica and the example extension.
 
 ### Manual Forge installation
 
@@ -84,9 +84,9 @@ For Forge development, use the [Legacy branch and its build guide](https://githu
 ## Checks
 
 Run `build.bat` on Windows or `./gradlew build` on Linux and macOS with Java 25.
-The build runs the core and Cosmetica tests and writes the client and Example JARs to `fabric/build/libs`.
-The development client loads both extensions from those files. In an installed client,
-put the core JAR in `mods` and the optional Example JAR in `vibe/extensions-jar`. The client JAR includes Cosmetica.
+The build runs the core and Cosmetica tests and writes the client, LocalGrim and Example JARs to `fabric/build/libs`.
+The development client loads the extensions from those files. In an installed client,
+put the core JAR in `mods` and the optional LocalGrim or Example JAR in `vibe/extensions-jar`. The client JAR includes Cosmetica.
 
 ## Project layout
 
@@ -95,7 +95,7 @@ put the core JAR in `mods` and the optional Example JAR in `vibe/extensions-jar`
 | `fabric/src/main/java/dev/vibe/` | Fabric entry point, modules, screens, renderers and shared libraries |
 | `fabric/src/main/resources/` | Fabric metadata, mixins, shaders and textures |
 | `src/main/resources/` | Media, game assets, translations and other resources used by Fabric |
-| `extensions/` | Cosmetica and Example sources and assets |
+| `extensions/` | Cosmetica, LocalGrim and Example sources and assets |
 | `fabric/src/test/` | Core tests and extension loading checks |
 | `launcher/` | Standalone launcher |
 | `tools/` | Launch workers and asset generators |

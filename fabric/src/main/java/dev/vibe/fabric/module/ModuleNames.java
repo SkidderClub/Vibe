@@ -27,6 +27,7 @@ public final class ModuleNames {
             case "leftclicker" -> "Left Clicker";
             case "fullbright" -> "Full Bright";
             case "killsay" -> "Kill Say";
+            case "localgrim" -> "LocalGrim";
             default -> original.replaceAll("(?<=[a-z0-9])(?=[A-Z])", " ")
                     .replaceAll("(?<=[A-Z])(?=[A-Z][a-z])", " ");
         };

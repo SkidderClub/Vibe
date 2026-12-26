@@ -2,13 +2,16 @@ package dev.vibe.fabric.extension;
 
 import dev.vibe.fabric.module.Modules;
 import dev.vibe.fabric.module.Modules.Module;
+import io.netty.channel.Channel;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.Connection;
 
 /** Startup registration API for Fabric 26.4 extensions. All registrations roll back on failure. */
 public final class ExtensionContext {
@@ -88,6 +91,18 @@ public final class ExtensionContext {
         var entry = new ExtensionManager.Guarded<>(getId(), callback);
         owner.worldCallbacks.add(entry);
         cleanup.add(() -> owner.worldCallbacks.remove(entry));
+    }
+
+    /**
+     * Called for every outgoing connection once its pipeline is built, on its network thread and before the first packet.
+     * Server list pings are included. Keep the callback short.
+     */
+    public void onConnection(BiConsumer<Connection, Channel> callback) {
+        checkOpen();
+        if (callback == null) throw new IllegalArgumentException("Missing connection callback");
+        var entry = new ExtensionManager.Guarded<>(getId(), callback);
+        owner.connectionCallbacks.add(entry);
+        cleanup.add(() -> owner.connectionCallbacks.remove(entry));
     }
 
     public void onShutdown(Runnable callback) {

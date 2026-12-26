@@ -54,6 +54,8 @@ public final class ReleaseCatalog {
         public final Asset asset;
         /** The Fabric 26.4 JAR asset, or {@code null} when the release predates Fabric 26.4. */
         public final Asset fabricAsset;
+        /** The LocalGrim extension built with {@link #fabricAsset}, or {@code null} for older releases. */
+        public final Asset localGrimAsset;
         public final boolean prerelease;
 
         Release(String tag, String name, String body, String url, long published, Asset asset, boolean prerelease) {
@@ -61,6 +63,11 @@ public final class ReleaseCatalog {
         }
 
         Release(String tag, String name, String body, String url, long published, Asset asset, Asset fabricAsset, boolean prerelease) {
+            this(tag, name, body, url, published, asset, fabricAsset, null, prerelease);
+        }
+
+        Release(String tag, String name, String body, String url, long published, Asset asset, Asset fabricAsset,
+                Asset localGrimAsset, boolean prerelease) {
             this.tag = tag;
             this.name = name;
             this.body = body;
@@ -68,6 +75,7 @@ public final class ReleaseCatalog {
             this.published = published;
             this.asset = asset;
             this.fabricAsset = fabricAsset;
+            this.localGrimAsset = localGrimAsset;
             this.prerelease = prerelease;
         }
 
@@ -154,6 +162,7 @@ public final class ReleaseCatalog {
             if (tag.isEmpty()) continue;
             List<Asset> assets = new ArrayList<Asset>();
             List<Asset> fabricAssets = new ArrayList<Asset>();
+            List<Asset> localGrimAssets = new ArrayList<Asset>();
             Map<String, String> sums = new java.util.LinkedHashMap<String, String>();
             String fallbackSum = null;
             for (Object assetItem : Json.array(entry, "assets")) {
@@ -164,11 +173,15 @@ public final class ReleaseCatalog {
                 String digest = Json.string(asset, "digest");
                 if (name.endsWith(".sha256")) {
                     sums.put(name.substring(0, name.length() - 7).toLowerCase(Locale.ROOT), url);
-                    fallbackSum = url;
+                    if (!name.startsWith(VersionStore.LOCAL_GRIM_JAR_PREFIX)) fallbackSum = url;
                     continue;
                 }
                 if (isFabricVibeJar(name)) {
                     fabricAssets.add(new Asset(name, url, sha256Of(digest), null, Json.number(asset, "size", 0)));
+                    continue;
+                }
+                if (VersionStore.isLocalGrimJar(name)) {
+                    localGrimAssets.add(new Asset(name, url, sha256Of(digest), null, Json.number(asset, "size", 0)));
                     continue;
                 }
                 if (!isVibeJar(name)) continue;
@@ -177,9 +190,10 @@ public final class ReleaseCatalog {
             Asset jar = pick(tag, assets, "Vibe-1.8.9-", sums, fallbackSum);
             Asset fabricJar = pick(tag, fabricAssets, "Vibe-Fabric-26.4-", sums, null);
             if (jar == null && fabricJar == null) continue;
+            Asset localGrim = pick(tag, localGrimAssets, VersionStore.LOCAL_GRIM_JAR_PREFIX, sums, null);
             releases.add(new Release(tag, Json.string(entry, "name"), Json.string(entry, "body"),
                     Json.string(entry, "html_url"), parseTime(Json.string(entry, "published_at")),
-                    jar, fabricJar, Json.bool(entry, "prerelease")));
+                    jar, fabricJar, localGrim, Json.bool(entry, "prerelease")));
         }
         Collections.sort(releases, new Comparator<Release>() {
             @Override public int compare(Release left, Release right) {

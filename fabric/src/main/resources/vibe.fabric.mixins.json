@@ -4,6 +4,7 @@
   "package": "dev.vibe.fabric.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "ExtensionConnectionMixin",
     "FluidRendererMixin",
     "SodiumLavaMixin",
     "ShulkerTooltipMixin",

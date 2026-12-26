@@ -69,6 +69,14 @@ public final class I18n {
         de("Drop extension JARs anywhere in this window", "Erweiterungs-JARs in dieses Fenster ziehen");
         de("Vibe extensions (*.jar)", "Vibe-Erweiterungen (*.jar)");
         de("Cosmetica accessories and editor. CustomCosmetics is included in Vibe.", "Cosmetica-Accessoires und Editor. CustomCosmetics ist in Vibe enthalten.");
+        de("Runs the Grim anticheat on your own packets and shows its flags in chat.", "Lässt das Anticheat Grim deine eigenen Pakete prüfen und zeigt seine Meldungen im Chat.");
+        de("Downloading LocalGrim", "LocalGrim wird heruntergeladen");
+        de("LocalGrim could not be downloaded.", "LocalGrim konnte nicht heruntergeladen werden.");
+        de("LocalGrim was damaged during the download and was discarded.", "LocalGrim wurde beim Download beschädigt und verworfen.");
+        de("LocalGrim has no checksum and was not installed.", "LocalGrim hat keine Prüfsumme und wurde nicht installiert.");
+        de("LocalGrim could not be prepared", "LocalGrim konnte nicht vorbereitet werden");
+        de("LocalGrim is not available", "LocalGrim ist nicht verfügbar");
+        de("Vibe {0} was published without LocalGrim. Pick a newer version on the Versions page.", "Vibe {0} wurde ohne LocalGrim veröffentlicht. Wähle auf der Versionen-Seite eine neuere Version.");
         de("The Test module for extension developers.", "Das Test-Modul für Erweiterungsentwickler.");
         de("Ready on next launch", "Bereit ab dem nächsten Start");
         de("Available with Vibe", "Mit Vibe verfügbar");

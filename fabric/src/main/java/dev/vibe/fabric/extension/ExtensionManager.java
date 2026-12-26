@@ -1,6 +1,7 @@
 package dev.vibe.fabric.extension;
 
 import dev.vibe.fabric.module.Modules;
+import io.netty.channel.Channel;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -17,11 +18,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.jar.JarFile;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.Connection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -36,6 +39,7 @@ public final class ExtensionManager implements AutoCloseable {
     final List<Guarded<Consumer<Minecraft>>> tickEndCallbacks = new CopyOnWriteArrayList<>();
     final List<Guarded<Consumer<GuiGraphicsExtractor>>> hudCallbacks = new CopyOnWriteArrayList<>();
     final List<Guarded<Consumer<LevelSubmitContext>>> worldCallbacks = new CopyOnWriteArrayList<>();
+    final List<Guarded<BiConsumer<Connection, Channel>>> connectionCallbacks = new CopyOnWriteArrayList<>();
     final Map<Class<?>, Object> services = new HashMap<>();
 
     private final List<ExtensionContext> contexts = new ArrayList<>();
@@ -178,6 +182,17 @@ public final class ExtensionManager implements AutoCloseable {
             catch (RuntimeException | LinkageError | AssertionError error) {
                 cb.failed = true;
                 report(cb.id, "Tick callback disabled after an error", error);
+            }
+        }
+    }
+
+    public void connectionOpened(Connection connection, Channel channel) {
+        for (Guarded<BiConsumer<Connection, Channel>> cb : connectionCallbacks) {
+            if (cb.failed) continue;
+            try { cb.target.accept(connection, channel); }
+            catch (RuntimeException | LinkageError | AssertionError error) {
+                cb.failed = true;
+                report(cb.id, "Connection callback disabled after an error", error);
             }
         }
     }

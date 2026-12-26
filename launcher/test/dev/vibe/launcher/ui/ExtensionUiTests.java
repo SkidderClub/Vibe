@@ -49,12 +49,12 @@ public final class ExtensionUiTests {
                     page[0] = new ExtensionsPage(controller);
                     List<Toggle> switches = new ArrayList<Toggle>();
                     collect(page[0], Toggle.class, switches);
-                    Check.equal(2, switches.size());
-                    Check.isTrue(switches.get(0).isOn() && !switches.get(1).isOn(), "Cosmetica is on by default; example is off");
+                    Check.equal(1, switches.size());
+                    Check.isTrue(!switches.get(0).isOn(), "LocalGrim is off until it is chosen");
                     List<FlatButton> buttons = new ArrayList<FlatButton>();
                     collect(page[0], FlatButton.class, buttons);
                     Check.isTrue(buttons.stream().anyMatch(button -> "Add JAR".equals(button.getText())), "generic Add JAR button is present");
-                    Check.equal(2, controller.extensions().size());
+                    Check.equal("localgrim", controller.extensions().get(0).id);
                     render(controller, page[0], 1240, 780, output.resolve("extensions-wide.png"));
                     render(controller, page[0], 940, 600, output.resolve("extensions-compact.png"));
                 });
@@ -66,12 +66,16 @@ public final class ExtensionUiTests {
                             System.currentTimeMillis(), 0, 10, 10, 1, false));
                 });
                 Check.isTrue(changed.await(5, TimeUnit.SECONDS), "controller applied the switch");
-                Check.isTrue(!controller.extensions().get(0).enabled, "Cosmetica opt-out persists for next launch");
+                Check.isTrue(controller.extensions().get(0).enabled, "LocalGrim starts with the next launch");
                 SwingUtilities.invokeAndWait(() -> {
-                    render(controller, page[0], 1240, 780, output.resolve("extensions-disabled.png"));
+                    render(controller, page[0], 1240, 780, output.resolve("extensions-enabled.png"));
                     I18n.init("de", "");
                     render(controller, new ExtensionsPage(controller), 940, 600, output.resolve("extensions-german.png"));
                     I18n.init("en", "");
+                    controller.setMode(dev.vibe.launcher.game.LaunchMode.VIBE);
+                    List<Toggle> switches = new ArrayList<Toggle>(); collect(new ExtensionsPage(controller), Toggle.class, switches);
+                    Check.equal(2, switches.size());
+                    Check.isTrue(switches.get(0).isOn() && !switches.get(1).isOn(), "Legacy keeps its own choices, Cosmetica on and example off");
                 });
             } finally { controller.shutdown(); }
         });

@@ -24,7 +24,9 @@ both editions as ready-made JARs from GitHub Releases.
 - **Mods** accepts JARs for the selected edition. Mods can be switched off
   or removed. The launcher manages core Vibe and its bundled dependencies.
 - **Appearance**: the six menu themes are shared with Vibe in both directions.
-- **Extensions**: Cosmetica is enabled by default; the example Test module is optional.
+- **Extensions** for the selected edition. Vibe 26.4 offers LocalGrim, which is downloaded
+  with the matching Vibe version once it is switched on. In Vibe Legacy, Cosmetica is
+  enabled by default and the example Test module is optional.
   Use **Add JAR** or drag a custom extension JAR onto the window to install it.
   Installed extensions have enable/disable switches and can be removed. Their
   settings and progress remain in the persistent profile when disabled.

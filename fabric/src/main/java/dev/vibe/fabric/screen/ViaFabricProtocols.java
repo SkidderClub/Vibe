@@ -35,7 +35,7 @@ public final class ViaFabricProtocols {
     }
 
     // Only the temporary loopback entry speaks 1.8.9 (protocol 47).
-    static boolean configureMiniblox(ServerData server) {
+    public static boolean configureMiniblox(ServerData server) {
         return forceServerVersion(server, "Miniblox bridge", protocol -> protocol.getField("v1_8").get(null));
     }
 
@@ -53,6 +53,18 @@ public final class ViaFabricProtocols {
     public static boolean isOlderThanNative(Connection connection) {
         var lookup = ConnectionProtocols.LOOKUP;
         return lookup != null && lookup.atMost(connection, lookup.nativeVersion, false);
+    }
+
+    /** The protocol number the server speaks on this connection, or Minecraft's own when nothing translates it. */
+    public static int targetProtocol(Connection connection) {
+        var lookup = ConnectionProtocols.LOOKUP;
+        Object target = lookup == null || connection == null || connection.isMemoryConnection() ? null : lookup.targetOf(connection);
+        try {
+            if (target != null) return (int) target.getClass().getMethod("getVersion").invoke(target);
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+            VibeFabric.LOGGER.debug("Could not read the connection protocol", error);
+        }
+        return SharedConstants.getProtocolVersion();
     }
 
     private record ConnectionProtocols(Object api, Method targetVersion, Object v1_8, Object nativeVersion,

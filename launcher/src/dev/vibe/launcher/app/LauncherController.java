@@ -118,6 +118,8 @@ public final class LauncherController {
     private final ModLibrary fabricMods;
     private final ModLibrary extensionMods;
     private final ExtensionLibrary extensions;
+    private final ModLibrary fabricExtensionMods;
+    private final ExtensionLibrary fabricExtensions;
     private final ConsoleBuffer console = new ConsoleBuffer();
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<Listener>();
     private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
@@ -173,10 +175,13 @@ public final class LauncherController {
         this.fabricMods = new ModLibrary(paths.profile264().resolve("mods"), true);
         this.extensionMods = new ModLibrary(profile.vibe().resolve("extensions-jar"));
         this.extensions = new ExtensionLibrary(extensionMods, profile.vibe().resolve("extensions.properties"));
-        this.extensionList = extensions.list(extensionMods.list());
+        Path fabricVibe = paths.profile264().resolve("vibe");
+        this.fabricExtensionMods = new ModLibrary(fabricVibe.resolve("extensions-jar"));
+        this.fabricExtensions = new ExtensionLibrary(fabricExtensionMods, fabricVibe.resolve("extensions.properties"), true);
         Theme shared = profile.readTheme();
         this.theme = shared != null ? shared : Theme.parse(settings.theme());
         this.mode = LaunchMode.parse(settings.launchMode());
+        this.extensionList = activeExtensions().list(activeExtensionMods().list());
         log.addListener((level, message) -> {
             if (!"INFO".equals(level)) console.append("[Launcher] " + level + ": " + message);
         });
@@ -706,15 +711,18 @@ public final class LauncherController {
 
     private ModLibrary activeMods() { return mode != null && mode.isFabric264() ? fabricMods : mods; }
 
+    private ModLibrary activeExtensionMods() { return mode.isFabric264() ? fabricExtensionMods : extensionMods; }
+    private ExtensionLibrary activeExtensions() { return mode.isFabric264() ? fabricExtensions : extensions; }
+
     public void reloadMods() {
         modList = activeMods().list();
-        extensionList = extensions.list(extensionMods.list());
+        extensionList = activeExtensions().list(activeExtensionMods().list());
         fire(Event.MODS);
     }
 
     public Path modsFolder() { return activeMods().folder(); }
 
-    public Path extensionsFolder() { return extensionMods.folder(); }
+    public Path extensionsFolder() { return activeExtensionMods().folder(); }
 
     public void importMods(final List<File> files) { importMods(files, null); }
 
@@ -728,8 +736,8 @@ public final class LauncherController {
                     else normal.add(file);
                 }
                 ModLibrary.ImportResult result = activeMods().importFiles(normal);
-                merge(result, extensionMods.importFiles(extensionFiles));
-                extensions.imported(result.extensionIds);
+                merge(result, activeExtensionMods().importFiles(extensionFiles));
+                activeExtensions().imported(result.extensionIds);
                 reloadMods();
                 if (!result.added.isEmpty()) {
                     notice(Notice.Level.SUCCESS, result.extensionsAdded > 0 ? I18n.t("Extensions added") :
@@ -758,16 +766,18 @@ public final class LauncherController {
     }
 
     public void setExtensionEnabled(ExtensionLibrary.Entry extension, boolean enabled) {
+        ExtensionLibrary library = activeExtensions();
         worker.execute(() -> {
-            try { extensions.setEnabled(extension, enabled, state == State.IDLE); }
+            try { library.setEnabled(extension, enabled, state == State.IDLE); }
             catch (IOException error) { fail(I18n.t("Could not change the extension"), error, ErrorCode.FILE_ERROR, false, null, null); }
             reloadMods();
         });
     }
 
     public void deleteExtension(ExtensionLibrary.Entry extension) {
+        ExtensionLibrary library = activeExtensions();
         worker.execute(() -> {
-            try { extensions.delete(extension); }
+            try { library.delete(extension); }
             catch (IOException error) { fail(I18n.t("Could not remove the extension"), error, ErrorCode.FILE_ERROR, false, null, null); }
             reloadMods();
         });
@@ -915,6 +925,7 @@ public final class LauncherController {
                         I18n.t("No Vibe Fabric 26.4 release JAR is available yet."));
             }
         }
+        prepareLocalGrim();
         if (!fabricRuntime.isReady()) {
             requireSpace(Collections.singletonMap(paths.minecraft264(), MINECRAFT_SPACE));
         }
@@ -925,6 +936,27 @@ public final class LauncherController {
         settings.setJava25Home(java25.toString());
         fabricRuntime.ensure(progressRange(0.28, 1), false);
         if (!forLaunch) console.append("[Launcher] Vibe 26.4 (Fabric) is ready.");
+    }
+
+    /** Vibe starts without LocalGrim when it cannot be provided. */
+    private void prepareLocalGrim() throws IOException {
+        try {
+            fabricExtensions.applyChoices();
+            ExtensionLibrary.Entry entry = fabricExtensions.find(ExtensionLibrary.LOCAL_GRIM);
+            boolean managed = entry.installed == null || entry.installed.fileName.equals(VersionStore.MANAGED_LOCAL_GRIM_JAR);
+            VersionStore.Installed vibe = versions.installed(settings.selectedVibeVersion(true), true);
+            if (!entry.enabled || !managed || vibe == null) return;
+            if (!versions.installLocalGrim(vibe, release(vibe.tag), fabricExtensionMods.folder(), progressRange(0.1, 0.15))) {
+                Files.deleteIfExists(fabricExtensionMods.folder().resolve(VersionStore.MANAGED_LOCAL_GRIM_JAR));
+                notice(Notice.Level.WARNING, I18n.t("LocalGrim is not available"),
+                        I18n.t("Vibe {0} was published without LocalGrim. Pick a newer version on the Versions page.", vibe.displayVersion()), null, null);
+            }
+        } catch (IOException error) {
+            if (LauncherException.cancelled(error) || Thread.currentThread().isInterrupted()) throw error;
+            fail(I18n.t("LocalGrim could not be prepared"), error, ErrorCode.VIBE_DOWNLOAD, false, null, null);
+        } finally {
+            reloadMods();
+        }
     }
 
     private Path findLocalFabricJar() {

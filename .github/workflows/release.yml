@@ -81,8 +81,9 @@ jobs:
           mkdir -p dist
           fjar="Vibe-Fabric-26.4-${{ steps.version.outputs.version }}.jar"
           cp "fabric/build/libs/Vibe-Fabric-26.4-${{ steps.version.outputs.base }}.jar" "dist/$fjar"
-          (cd dist && sha256sum "$fjar" > "$fjar.sha256")
-          cat "dist/$fjar.sha256"
+          gjar="Vibe-LocalGrim-Fabric-26.4-${{ steps.version.outputs.version }}.jar"
+          cp "fabric/build/libs/Vibe-LocalGrim-Fabric-26.4-${{ steps.version.outputs.base }}.jar" "dist/$gjar"
+          (cd dist && for jar in "$fjar" "$gjar"; do sha256sum "$jar" | tee "$jar.sha256"; done)
 
       - name: Write the release notes
         if: steps.existing.outputs.exists != 'true'
@@ -137,6 +138,7 @@ jobs:
           fi
           gh release create "$tag" --verify-tag \
             "dist/Vibe-Fabric-26.4-$version.jar" "dist/Vibe-Fabric-26.4-$version.jar.sha256" \
+            "dist/Vibe-LocalGrim-Fabric-26.4-$version.jar" "dist/Vibe-LocalGrim-Fabric-26.4-$version.jar.sha256" \
             --title "$title" --notes-file notes.md $flags
 
       - name: Remove old commit pre-releases

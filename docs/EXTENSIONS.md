@@ -1,5 +1,29 @@
 # Vibe extensions
 
+## LocalGrim (Fabric 26.4)
+
+LocalGrim runs the core of the [Grim anticheat](https://github.com/GrimAnticheat/Grim) inside the client, as if it were installed on the server you play on. It reads the packets you send and receive, and the **LocalGrim** module in **Client** prints Grim's flags in chat. The server does not need Grim.
+
+Turn it on in the launcher under **Extensions**, or put `Vibe-LocalGrim-Fabric-26.4-<version>.jar` from the same release as your Vibe JAR in `vibe/extensions-jar/`. `run.bat` always loads it. The module starts switched off.
+
+| Setting | Effect |
+| --- | --- |
+| Output: Every flag | Shows each flag as it happens. Grim calls this verbose. |
+| Output: Alerts | Shows only what Grim would alert staff about, with the thresholds from its `punishments.yml`. |
+| Experimental checks | Also runs the checks Grim marks as experimental. |
+
+- Nothing LocalGrim does reaches the server. It adds pings to the packets your own client receives, as Grim does on a server, and keeps the answers to itself. It does not cancel packets or set you back.
+- Grim's own configuration is in `vibe/extensions/localgrim/`. Changes apply after a restart.
+- A server with Grim can still decide differently. It has another version or configuration, and it sees your real connection delay.
+- Servers for older versions work through ViaFabricPlus. Grim then checks you as a player of that version.
+- While the extension is installed, connections are followed from the login on, so the module can be turned on at any time.
+
+`gradlew runClientGameTest -PlocalGrimSmoke` plays normally and then cheats in a singleplayer world. Add `-PlocalGrimServer=<folder>` for a running server on this computer with RCON, and `-PlocalGrimLegacy` when it is a 1.8.9 server.
+
+Fabric extensions can follow a connection with `ExtensionContext.onConnection`, which is called with the connection and its Netty channel before the first packet.
+
+## Legacy extensions (Forge 1.8.9)
+
 Extensions are optional Java 8 JARs for Forge 1.8.9. Put core Vibe in the game directory's `mods/` folder and extension JARs in `vibe/extensions-jar/`, then restart Minecraft. Vibe also checks `mods/1.8.9/` for core itself. Extensions need Vibe; they are not standalone Forge mods.
 
 | JAR | Contents |

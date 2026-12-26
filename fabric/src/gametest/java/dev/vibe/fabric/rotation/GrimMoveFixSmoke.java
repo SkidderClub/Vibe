@@ -137,7 +137,7 @@ public final class GrimMoveFixSmoke {
         options.keySprint.setDown(false);
     }
 
-    static String rcon(int port, String password, String command) {
+    public static String rcon(int port, String password, String command) {
         try (var socket = new Socket("127.0.0.1", port)) {
             socket.setSoTimeout(15000);
             packet(socket, 3, password);

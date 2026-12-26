@@ -36,6 +36,9 @@ import java.util.zip.ZipFile;
 public final class VersionStore {
     public static final String JAR_PREFIX = "Vibe-1.8.9-";
     public static final String FABRIC_JAR_PREFIX = "Vibe-Fabric-26.4-";
+    public static final String LOCAL_GRIM_JAR_PREFIX = "Vibe-LocalGrim-Fabric-26.4-";
+    /** The launcher's own copy in {@code extensions-jar}. A JAR the user added under another name stays theirs. */
+    public static final String MANAGED_LOCAL_GRIM_JAR = LOCAL_GRIM_JAR_PREFIX + "Launcher.jar";
     private static final String MANAGED_FABRIC_JAR = FABRIC_JAR_PREFIX + "Launcher.jar";
     private static final java.util.regex.Pattern OLDER_FABRIC_NAME =
             java.util.regex.Pattern.compile("(?:Vibe-Fabric-26\\.4-|vibe-)[0-9][A-Za-z0-9.+_-]*\\.jar",
@@ -369,6 +372,62 @@ public final class VersionStore {
         }
         writeMeta(release, asset, target, expected, FABRIC_PROPERTIES);
         return read(directory, true);
+    }
+
+    static boolean isLocalGrimJar(String name) {
+        return name.startsWith(LOCAL_GRIM_JAR_PREFIX) && name.endsWith(".jar");
+    }
+
+    /**
+     * Puts the LocalGrim build that belongs to {@code vibe} into {@code extensionsDir}.
+     *
+     * @param release the release of {@code vibe}, or {@code null} when GitHub was never reachable
+     * @return false when that Vibe version was published without LocalGrim
+     */
+    public boolean installLocalGrim(Installed vibe, ReleaseCatalog.Release release, Path extensionsDir, Progress progress) throws IOException {
+        ReleaseCatalog.Asset asset = release == null ? null : release.localGrimAsset;
+        Path jar = null;
+        if (asset == null) {
+            // Offline: a copy that was verified when it was downloaded still belongs to this version.
+            for (Path child : FileUtil.children(vibe.directory)) if (isLocalGrimJar(child.getFileName().toString())) jar = child;
+            if (jar == null) {
+                if (release != null) return false;
+                throw new LauncherException(ErrorCode.VIBE_DOWNLOAD, I18n.t("LocalGrim could not be downloaded."));
+            }
+        } else {
+            jar = FileUtil.resolveInside(vibe.directory, asset.name);
+            String expected = asset.sha256;
+            if (expected.isEmpty() && asset.sumUrl != null) expected = fetchSum(asset.sumUrl);
+            if (expected.isEmpty()) throw new LauncherException(ErrorCode.RELEASE_CHECKSUM,
+                    I18n.t("LocalGrim has no checksum and was not installed."));
+            if (!Files.isRegularFile(jar) || !expected.equals(Http.sha256(jar))) {
+                String message = I18n.t("Downloading LocalGrim");
+                progress.update(message, asset.name, -1);
+                Path download = jar.resolveSibling(asset.name + ".part");
+                try {
+                    Http.download(asset.url, download, asset.size > 0 ? asset.size + 1024L * 1024L : DEFAULT_LIMIT, progress.bytes(message));
+                    if (!expected.equals(Http.sha256(download))) throw new LauncherException(ErrorCode.RELEASE_CHECKSUM,
+                            I18n.t("LocalGrim was damaged during the download and was discarded."));
+                    FileUtil.move(download, jar);
+                } catch (IOException error) {
+                    throw LauncherException.wrap(error, ErrorCode.VIBE_DOWNLOAD, I18n.t("LocalGrim could not be downloaded."));
+                } finally {
+                    Files.deleteIfExists(download);
+                }
+            }
+        }
+        Files.createDirectories(extensionsDir);
+        Path destination = extensionsDir.resolve(MANAGED_LOCAL_GRIM_JAR);
+        if (!Files.isRegularFile(destination) || !Http.sha256(jar).equals(Http.sha256(destination))) {
+            Path staging = Files.createTempFile(extensionsDir, ".localgrim-", ".tmp");
+            try {
+                Files.copy(jar, staging, StandardCopyOption.REPLACE_EXISTING);
+                FileUtil.move(staging, destination);
+            } finally {
+                Files.deleteIfExists(staging);
+            }
+        }
+        return true;
     }
 
     public void selectFabric(Installed installed) throws IOException {

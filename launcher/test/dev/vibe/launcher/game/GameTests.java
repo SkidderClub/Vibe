@@ -170,6 +170,23 @@ public final class GameTests {
             Check.isTrue(!new ExtensionLibrary(library, choices).list(library.list()).get(0).enabled, "deferred disable persists for the next launch");
         });
 
+        check.test("the Fabric profile offers LocalGrim, off until it is chosen", () -> {
+            ModLibrary library = new ModLibrary(temp.resolve("fabric-profile/vibe/extensions-jar"));
+            Path choices = temp.resolve("fabric-profile/vibe/extensions.properties");
+            ExtensionLibrary extensions = new ExtensionLibrary(library, choices, true);
+            Check.equal(1, extensions.list(library.list()).size());
+            ExtensionLibrary.Entry entry = extensions.find(ExtensionLibrary.LOCAL_GRIM);
+            Check.isTrue(entry.bundled && !entry.enabled && entry.installed == null, "available but switched off");
+            extensions.setEnabled(entry, true);
+            Check.isTrue(new ExtensionLibrary(library, choices, true).find(ExtensionLibrary.LOCAL_GRIM).enabled, "the choice waits for the next launch");
+            library.importFiles(Collections.singletonList(extensionJar(temp.resolve("grim.jar"), "localgrim", "LocalGrim", 1, true)));
+            Check.equal(1, extensions.list(library.list()).size());
+            extensions.setEnabled(extensions.find(ExtensionLibrary.LOCAL_GRIM), false, false);
+            Check.isTrue(library.list().get(0).enabled, "an open JAR stays in place");
+            extensions.applyChoices();
+            Check.isTrue(!library.list().get(0).enabled, "the next launch applies the choice");
+        });
+
         check.test("extension validation rejects incompatible and incomplete archives", () -> {
             ModLibrary library = new ModLibrary(temp.resolve("bad-extension-profile/mods"));
             File wrongApi = extensionJar(temp.resolve("api.jar"), "wrong_api", "Bad API", 2, true);

@@ -221,6 +221,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             else dev.vibe.fabric.rotation.GrimMoveFixSmoke.verify(context);
             return;
         }
+        if (Boolean.getBoolean("vibe.localGrimSmoke")) {
+            dev.vibe.fabric.module.LocalGrimSmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.movefixSmoke")) {
             testMoveFix(context);
             return;

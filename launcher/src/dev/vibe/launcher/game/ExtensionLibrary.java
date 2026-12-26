@@ -7,8 +7,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 
-/** Public extension choices and imported JARs. */
+/** Public extension choices and imported JARs of one game profile. */
 public final class ExtensionLibrary {
+    /** Published with every Vibe build for Fabric 26.4 and downloaded once it is switched on. */
+    public static final String LOCAL_GRIM = "localgrim";
+
     public static final class Entry {
         public final String id, name, description;
         public final ModLibrary.Mod installed;
@@ -22,14 +25,25 @@ public final class ExtensionLibrary {
 
     private final ModLibrary mods;
     private final Path choices;
+    private final boolean fabric;
 
-    public ExtensionLibrary(ModLibrary mods, Path choices) { this.mods = mods; this.choices = choices; }
+    public ExtensionLibrary(ModLibrary mods, Path choices) { this(mods, choices, false); }
+
+    public ExtensionLibrary(ModLibrary mods, Path choices, boolean fabric) {
+        this.mods = mods;
+        this.choices = choices;
+        this.fabric = fabric;
+    }
 
     public List<Entry> list(List<ModLibrary.Mod> installed) {
         Properties preferences = FileUtil.readProperties(choices);
         List<Entry> result = new ArrayList<Entry>();
-        add(result, installed, preferences, "cosmetica", "Cosmetica", "Cosmetica accessories and editor. CustomCosmetics is included in Vibe.", true);
-        add(result, installed, preferences, "example", "Example extension", "The Test module for extension developers.", true);
+        if (fabric) {
+            add(result, installed, preferences, LOCAL_GRIM, "LocalGrim", "Runs the Grim anticheat on your own packets and shows its flags in chat.", true);
+        } else {
+            add(result, installed, preferences, "cosmetica", "Cosmetica", "Cosmetica accessories and editor. CustomCosmetics is included in Vibe.", true);
+            add(result, installed, preferences, "example", "Example extension", "The Test module for extension developers.", true);
+        }
         for (ModLibrary.Mod mod : installed) {
             if (!mod.extension || isKnown(mod.extensionId)) continue;
             result.add(new Entry(mod.extensionId, mod.name, mod.description, mod, false,
@@ -48,7 +62,21 @@ public final class ExtensionLibrary {
         result.add(new Entry(id, found == null ? name : found.name, description, found, bundled, enabled));
     }
 
-    private static boolean isKnown(String id) { return "cosmetica".equals(id) || "example".equals(id); }
+    private boolean isKnown(String id) {
+        return fabric ? LOCAL_GRIM.equals(id) : "cosmetica".equals(id) || "example".equals(id);
+    }
+
+    public Entry find(String id) {
+        for (Entry entry : list(mods.list())) if (entry.id.equals(id)) return entry;
+        return null;
+    }
+
+    /** Renames the JARs whose switch was changed while Minecraft had them open. */
+    public void applyChoices() throws IOException {
+        for (Entry entry : list(mods.list())) {
+            if (entry.installed != null) mods.setEnabled(entry.installed, entry.enabled);
+        }
+    }
 
     public void setEnabled(Entry entry, boolean enabled) throws IOException {
         setEnabled(entry, enabled, true);

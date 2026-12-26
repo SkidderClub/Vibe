@@ -88,6 +88,58 @@ def exampleExtensionJar = tasks.register('exampleExtensionJar', Jar) {
     from '../LICENSE'
 }
 
+// LocalGrim runs Grim's platform independent core. Its libraries come from the pinned Fabric build.
+def localGrimBuild = configurations.create('localGrimBuild') { transitive = false }
+dependencies { add 'localGrimBuild', 'maven.modrinth:LJNGWSvH:N4ek6AyQ' } // Grim 2.3.75-9372374
+def unpackLocalGrim = tasks.register('unpackLocalGrim') {
+    def source = files(localGrimBuild)
+    def target = layout.buildDirectory.dir('localgrim/libs')
+    inputs.files source
+    outputs.dir target
+    doLast {
+        def wanted = ~/(common|shared|grim-internal|GrimAPI|packetevents-api|packetevents-netty-common|adventure-.*|examination-.*|configuralize|dynamics|fluent|json-simple|snakeyaml|disruptor|HikariCP)-\d.*\.jar/
+        def folder = target.get().asFile
+        folder.deleteDir()
+        folder.mkdirs()
+        def unpack
+        unpack = { InputStream stream ->
+            def zip = new java.util.zip.ZipInputStream(stream)
+            for (def entry = zip.nextEntry; entry != null; entry = zip.nextEntry) {
+                def name = entry.name.substring(entry.name.lastIndexOf('/') + 1)
+                if (!name.endsWith('.jar') || name.contains('intermediary')) continue
+                byte[] bytes = zip.readAllBytes()
+                if (name ==~ wanted) new File(folder, name).bytes = bytes
+                else if (name.startsWith('grimac-fabric-official') || name.startsWith('packetevents-fabric')) unpack(new ByteArrayInputStream(bytes))
+            }
+        }
+        source.singleFile.withInputStream { unpack(it) }
+        if (!new File(folder, 'common-2.3.75-9372374.jar').file) throw new GradleException('The Grim build has an unexpected layout')
+    }
+}
+def localGrimLibraries = fileTree(layout.buildDirectory.dir('localgrim/libs')) { include '*.jar'; builtBy unpackLocalGrim }
+
+sourceSets.create('localGrimExtension') {
+    java.srcDir '../extensions/localgrim/src/main/java'
+    resources.srcDir '../extensions/localgrim/src/main/resources'
+    compileClasspath += sourceSets.main.output + localGrimLibraries + sourceSets.main.compileClasspath
+}
+
+def localGrimExtensionJar = tasks.register('localGrimExtensionJar', Jar) {
+    group = 'build'
+    description = 'Builds the optional LocalGrim extension with Grim inside.'
+    archiveBaseName = 'Vibe-LocalGrim-Fabric-26.4'
+    manifest { attributes 'Multi-Release': 'true' }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from sourceSets.localGrimExtension.output
+    from('../LICENSE')
+    from('../extensions/localgrim/LICENSES') { into 'LICENSES' }
+    dependsOn unpackLocalGrim
+    from({ localGrimLibraries.files.sort { it.name }.collect { zipTree(it) } }) {
+        exclude 'META-INF/MANIFEST.MF', 'META-INF/maven/**', 'META-INF/proguard/**', '**/module-info.class', 'fabric.mod.json',
+                'META-INF/LICENSE*', 'META-INF/NOTICE*', 'LICENSE*', 'META-INF/jars/**'
+    }
+}
+
 def practiceWorldPack = tasks.register('practiceWorldPack', Zip) {
     from('src/practiceWorld')
     archiveFileName = 'vibe-practice-world.zip'
@@ -102,7 +154,7 @@ processResources {
     from('../extensions/cosmetica/LICENSES') { into 'LICENSES/cosmetica' }
 }
 
-def bundled = files(exampleExtensionJar)
+def bundled = files(exampleExtensionJar, localGrimExtensionJar)
 tasks.named('assemble') { dependsOn bundled }
 
 // Loom normally runs from the compiler output directories. A rebuild can remove
@@ -130,8 +182,9 @@ if (project.hasProperty('vibeFreshRun')) {
 }
 tasks.named('runClient') {
     dependsOn stageDevClient
-    systemProperty 'vibe.bundledExtensions', devClientSnapshot.dir('extensions')
-            .file(exampleExtensionJar.get().archiveFileName.get()).asFile.absolutePath
+    systemProperty 'vibe.bundledExtensions', [exampleExtensionJar, localGrimExtensionJar].collect {
+        devClientSnapshot.dir('extensions').file(it.get().archiveFileName.get()).asFile.absolutePath
+    }.join(File.pathSeparator)
     if (project.hasProperty('vibeLocalHitDebug')) systemProperty 'vibe.localHitDebug', 'true'
 }
 
@@ -354,6 +407,15 @@ if (project.hasProperty('movefixSmoke')) {
     tasks.named('runClientGameTest') {
         dependsOn bundled
         systemProperty 'vibe.movefixSmoke', 'true'
+        systemProperty 'vibe.bundledExtensions', bundled.asPath
+    }
+}
+if (project.hasProperty('localGrimSmoke')) {
+    tasks.named('runClientGameTest') {
+        dependsOn bundled
+        systemProperty 'vibe.localGrimSmoke', 'true'
+        systemProperty 'vibe.localGrimLegacy', project.hasProperty('localGrimLegacy').toString()
+        systemProperty 'vibe.localGrimServer', project.findProperty('localGrimServer') ?: ''
         systemProperty 'vibe.bundledExtensions', bundled.asPath
     }
 }

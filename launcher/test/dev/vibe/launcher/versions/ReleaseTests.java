@@ -77,6 +77,47 @@ public final class ReleaseTests {
             Check.equal("v0.0.6", releases.get(1).tag);
         });
 
+        check.test("LocalGrim is taken from the same release as the Fabric JAR", () -> {
+            String json = "[{\"tag_name\":\"v1.0.0-dev.50\",\"prerelease\":true,\"assets\":["
+                    + "{\"name\":\"Vibe-LocalGrim-Fabric-26.4-1.0.0-dev.50.jar\",\"browser_download_url\":\"https://github.com/x/grim.jar\","
+                    + "\"digest\":\"sha256:" + repeat("d", 64) + "\",\"size\":9},"
+                    + "{\"name\":\"Vibe-Fabric-26.4-1.0.0-dev.50.jar\",\"browser_download_url\":\"https://github.com/x/vibe.jar\","
+                    + "\"digest\":\"sha256:" + repeat("e", 64) + "\"}]},"
+                    + "{\"tag_name\":\"v1.0.0\",\"assets\":[{\"name\":\"Vibe-Fabric-26.4-1.0.0.jar\",\"browser_download_url\":\"https://github.com/x/1.jar\"}]}]";
+            List<ReleaseCatalog.Release> releases = ReleaseCatalog.parse(json);
+            Check.equal("Vibe-Fabric-26.4-1.0.0-dev.50.jar", releases.get(0).fabricAsset.name);
+            Check.equal(null, releases.get(0).asset);
+            Check.equal(repeat("d", 64), releases.get(0).localGrimAsset.sha256);
+            Check.equal(null, releases.get(1).localGrimAsset);
+        });
+
+        check.test("LocalGrim follows the installed Vibe version", () -> {
+            Path root = Files.createDirectories(temp.resolve("localgrim"));
+            System.setProperty("vibe.launcher.home", root.toString());
+            AppPaths paths;
+            try { paths = AppPaths.detect(); }
+            finally { System.clearProperty("vibe.launcher.home"); }
+            AppLog log = new AppLog(root.resolve("logs"));
+            VersionStore store = new VersionStore(paths, new Settings(paths.settingsFile(), log), log);
+            Path folder = root.resolve("extensions-jar"), slot = folder.resolve(VersionStore.MANAGED_LOCAL_GRIM_JAR);
+            for (String tag : Arrays.asList("v1", "v2", "v3")) {
+                Path directory = Files.createDirectories(store.directory(tag));
+                try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(directory.resolve("Vibe-Fabric-26.4-" + tag + ".jar")))) {
+                    zip.putNextEntry(new ZipEntry("fabric.mod.json"));
+                    zip.write("{\"id\":\"vibe\"}".getBytes(StandardCharsets.UTF_8));
+                }
+                if (!tag.equals("v3")) Files.write(directory.resolve(VersionStore.LOCAL_GRIM_JAR_PREFIX + tag + ".jar"), tag.getBytes(StandardCharsets.UTF_8));
+            }
+            Check.isTrue(store.installLocalGrim(store.installed("v1", true), null, folder, dev.vibe.launcher.core.Progress.NONE), "cached build is reused offline");
+            Check.equal("v1", new String(Files.readAllBytes(slot), StandardCharsets.UTF_8));
+            Check.isTrue(store.installLocalGrim(store.installed("v2", true), null, folder, dev.vibe.launcher.core.Progress.NONE), "updated with Vibe");
+            Check.equal("v2", new String(Files.readAllBytes(slot), StandardCharsets.UTF_8));
+            Check.fails(IOException.class, () -> store.installLocalGrim(store.installed("v3", true), null, folder, dev.vibe.launcher.core.Progress.NONE));
+            ReleaseCatalog.Release without = ReleaseCatalog.parse("[{\"tag_name\":\"v3\",\"assets\":[{\"name\":\"Vibe-Fabric-26.4-v3.jar\"}]}]").get(0);
+            Check.isTrue(!store.installLocalGrim(store.installed("v3", true), without, folder, dev.vibe.launcher.core.Progress.NONE), "older versions have none");
+            Check.equal(1, dev.vibe.launcher.core.FileUtil.children(folder).size());
+        });
+
         check.test("launches follow development builds until an older build is selected", () -> {
             Path root = Files.createDirectories(temp.resolve("version-selection"));
             System.setProperty("vibe.launcher.home", root.toString());

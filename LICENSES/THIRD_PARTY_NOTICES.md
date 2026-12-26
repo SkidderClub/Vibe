@@ -22,6 +22,10 @@ by Vibe. Each component retains its own license and attribution; Vibe's
 
 The Fabric client bundles [ViaFabricPlus 5.2.0](https://github.com/ViaVersion/ViaFabricPlus/tree/d043d546) by Florian Reuth, RK_01 and contributors under GPLv3. The nested JAR retains its upstream metadata and libraries.
 
+## LocalGrim
+
+The optional LocalGrim extension JAR bundles the core of [Grim 2.3.75](https://github.com/GrimAnticheat/Grim/tree/9372374) and [PacketEvents](https://github.com/retrooper/packetevents/tree/15c3cc2) under GPLv3, with their MIT and Apache-2.0 libraries. Its `LICENSES` folder lists them. The client JAR does not contain them.
+
 ## License scope
 
 This is the central license and attribution guide. The project README covers
