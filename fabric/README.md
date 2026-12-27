@@ -1,6 +1,6 @@
 # Vibe 1.0.0 for Fabric
 
-The Fabric port targets Minecraft 26.4 and Java 25. For the released build, download [Vibe Launcher](https://github.com/SkidderClub/Vibe/releases/tag/launcher-v2.4.0) and choose **Vibe 26.4**. To run from source on Windows, double-click the repository's `run.bat`. Gradle loads Sodium 0.9.4, Iris 1.12.4 and Simple Voice Chat 2.6.28 in the Fabric development instance in `fabric/run`. You can set `VIBE_FABRIC_JAVA_HOME` to the path to your Java 25 JDK.
+The Fabric port targets Minecraft 26.4 and Java 25. For the released build, download [Vibe Launcher](https://github.com/SkidderClub/Vibe/releases/tag/launcher-v2.5.0) and choose **Vibe 26.4**. To run from source on Windows, double-click the repository's `run.bat`. Gradle loads Sodium 0.9.4, Iris 1.12.4 and Simple Voice Chat 2.6.28 in the Fabric development instance in `fabric/run`. You can set `VIBE_FABRIC_JAVA_HOME` to the path to your Java 25 JDK.
 
 The startup console exits once a menu is visible. Logs continue in the repository's `logs` directory. Pass `--keep-console` to keep the console for the whole session.
 
