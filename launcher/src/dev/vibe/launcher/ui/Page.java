@@ -4,6 +4,7 @@ package dev.vibe.launcher.ui;
 enum Page {
     HOME("Home", Icons.HOME),
     VERSIONS("Versions", Icons.DOWNLOAD),
+    CHANGELOG("Changelog", Icons.LIST),
     MODS("Mods", Icons.MODS),
     EXTENSIONS("Extensions", Icons.PLUS),
     ACCOUNTS("Accounts", Icons.ACCOUNTS),

@@ -14,7 +14,7 @@ import java.awt.geom.RoundRectangle2D;
 /** Line icons drawn on a 24-unit grid, so they stay sharp at every size and colour. */
 public enum Icons {
     HOME, MODS, ACCOUNTS, APPEARANCE, SETTINGS, CONSOLE, PLAY, STOP, FOLDER, REFRESH, TRASH, DOWNLOAD, DISCORD, GITHUB,
-    CHECK, CLOSE, MINIMIZE, MAXIMIZE, RESTORE, EXTERNAL, WARNING, INFO, CHEVRON_DOWN, PLUS, COPY, SHIELD, CUBE, CAR, CITY, USER_PLUS, BROOM, JAVA;
+    CHECK, CLOSE, MINIMIZE, MAXIMIZE, RESTORE, EXTERNAL, WARNING, INFO, CHEVRON_DOWN, PLUS, COPY, SHIELD, CUBE, CAR, CITY, USER_PLUS, BROOM, JAVA, LIST;
 
     public void paint(Graphics2D graphics, double x, double y, double size, Color color) {
         Graphics2D g = (Graphics2D) graphics.create();
@@ -39,6 +39,14 @@ public enum Icons {
                 body.moveTo(5.8, 9.5); body.lineTo(5.8, 20); body.lineTo(18.2, 20); body.lineTo(18.2, 9.5);
                 g.draw(body);
                 g.draw(new RoundRectangle2D.Double(10, 14, 4, 6, 1, 1));
+                break;
+            }
+            case LIST: {
+                for (int row = 0; row < 3; row++) {
+                    double y = 6 + row * 6;
+                    g.fill(new Ellipse2D.Double(3.6, y - 1.4, 2.8, 2.8));
+                    g.draw(new Line2D.Double(10, y, 20, y));
+                }
                 break;
             }
             case MODS: {

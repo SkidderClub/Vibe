@@ -27,6 +27,9 @@ echo [Vibe Launcher] Compiling Java 8-compatible sources...
 javac --release 8 -encoding UTF-8 -Xlint:-options -sourcepath "%ROOT%src" -d "%CLASSES%" "%ROOT%src\dev\vibe\launcher\VibeLauncher.java"
 if errorlevel 1 goto :failed
 
+copy /y "%ROOT%..\docs\CHANGELOG.md" "%CLASSES%\vibe-changelog.md" >nul
+if errorlevel 1 goto :failed
+
 if defined SKIP_TESTS goto :package
 echo [Vibe Launcher] Running tests...
 javac --release 8 -encoding UTF-8 -Xlint:-options -cp "%CLASSES%" -sourcepath "%ROOT%test" -d "%TEST_CLASSES%" "%ROOT%test\dev\vibe\launcher\LauncherTests.java"

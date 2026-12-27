@@ -3,16 +3,15 @@ package dev.vibe.launcher.ui;
 import dev.vibe.launcher.app.LauncherController;
 import dev.vibe.launcher.core.I18n;
 import dev.vibe.launcher.install.ChangelogSection;
+import dev.vibe.launcher.versions.Changelog;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.FontMetrics;
 import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 import java.util.List;
 import javax.swing.BorderFactory;
@@ -29,8 +28,10 @@ final class HomePage extends JPanel {
     private final Stack.Panel chips = Stack.row(8);
     private final Stack.Panel news = Stack.column(10);
     private final Stack.Panel newsColumn;
+    private static final int NEWS_DAYS = 3;
+    private List<Changelog.Entry> shownHistory;
 
-    HomePage(LauncherController controller) {
+    HomePage(LauncherController controller, Runnable openChangelog) {
         super(new BorderLayout());
         this.controller = controller;
         setOpaque(false);
@@ -74,7 +75,10 @@ final class HomePage extends JPanel {
         newsColumn.setBorder(BorderFactory.createEmptyBorder(24, 0, 24, 24));
         Card card = new Card(true, 12, 18, 18);
         card.fill(() -> Style.alpha(Style.surface(), 235));
-        card.add(Label.heading(I18n.t("What's new")));
+        Stack.Panel newsHeader = Stack.row(8);
+        newsHeader.add(Label.heading(I18n.t("What's new")), Stack.FILL);
+        newsHeader.add(new FlatButton(I18n.t("Full changelog"), Icons.LIST, FlatButton.Kind.GHOST, openChangelog).height(32));
+        card.add(newsHeader);
         JScrollPane scroll = Scroll.of(news);
         card.add(scroll, Stack.FILL);
         newsColumn.add(card, Stack.FILL);
@@ -124,7 +128,22 @@ final class HomePage extends JPanel {
     }
 
     private void rebuildNews() {
+        List<Changelog.Entry> history = controller.mode().isFabric264() ? controller.history() : java.util.Collections.<Changelog.Entry>emptyList();
+        if (!history.isEmpty() && history == shownHistory) return;
+        shownHistory = history;
         news.removeAll();
+        if (!history.isEmpty()) {
+            // The newest days; the changelog page has the rest.
+            for (Changelog.Entry entry : history.subList(0, Math.min(NEWS_DAYS, history.size()))) {
+                Label day = new Label(I18n.date(entry.title), Style.bodyBold(), Label.Tone.TEXT);
+                day.setBorder(BorderFactory.createEmptyBorder(news.getComponentCount() == 0 ? 0 : 10, 0, 0, 0));
+                news.add(day);
+                ChangelogPage.addGroups(news, entry, 5);
+            }
+            news.revalidate();
+            news.repaint();
+            return;
+        }
         List<ChangelogSection> sections = controller.changelog();
         if (sections.isEmpty()) {
             news.add(Label.body(controller.sourceInstalled() ? I18n.t("No release notes found for this Vibe version.")
@@ -136,7 +155,7 @@ final class HomePage extends JPanel {
             news.add(heading);
             int shown = 0;
             for (String entry : section.entries) {
-                news.add(new Bullet(entry));
+                news.add(new Bullet(entry, 5));
                 if (++shown >= 12) break;
             }
         }
@@ -179,37 +198,6 @@ final class HomePage extends JPanel {
                 Style.panel(g, 0, 0, getWidth(), getHeight(), 14, Style.alpha(Style.surface(), 220), Style.border());
                 icon.paint(g, 10, (getHeight() - 14) / 2.0, 14, Style.accent());
                 Style.textMiddle(g, text, 30, 0, getHeight(), Style.smallBold(), Style.text());
-            } finally {
-                g.dispose();
-            }
-        }
-    }
-
-    /** A changelog entry with a bullet. */
-    private static final class Bullet extends JComponent implements Stack.Wrapping {
-        private static final long serialVersionUID = 1L;
-        private final String text;
-        Bullet(String text) { this.text = text; }
-
-        @Override public int heightFor(int width) {
-            FontMetrics metrics = getFontMetrics(Style.small());
-            return Style.wrap(metrics, text, Math.max(40, width - 16), 5).size() * (metrics.getHeight() + 1);
-        }
-
-        @Override public Dimension getPreferredSize() { return new Dimension(300, heightFor(300)); }
-
-        @Override protected void paintComponent(Graphics graphics) {
-            Graphics2D g = Style.prepare(graphics);
-            try {
-                g.setFont(Style.small());
-                FontMetrics metrics = g.getFontMetrics();
-                g.setColor(Style.alpha(Style.accent(), 180));
-                g.fill(new Ellipse2D.Double(2, metrics.getAscent() / 2.0 + 1, 5, 5));
-                int y = metrics.getAscent();
-                for (String line : Style.wrap(metrics, text, Math.max(40, getWidth() - 16), 5)) {
-                    Style.text(g, line, 16, y, Style.small(), Style.mix(Style.muted(), Style.text(), 0.35));
-                    y += metrics.getHeight() + 1;
-                }
             } finally {
                 g.dispose();
             }

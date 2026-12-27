@@ -20,6 +20,8 @@ mkdir -p "$CLASSES" "$TEST_CLASSES"
 echo "[Vibe Launcher] Compiling Java 8-compatible sources..."
 javac --release 8 -encoding UTF-8 -Xlint:-options -sourcepath "$ROOT/src" -d "$CLASSES" "$ROOT/src/dev/vibe/launcher/VibeLauncher.java"
 
+cp "$ROOT/../docs/CHANGELOG.md" "$CLASSES/vibe-changelog.md"
+
 if [ "${1:-}" != "--skip-tests" ]; then
     echo "[Vibe Launcher] Running tests..."
     javac --release 8 -encoding UTF-8 -Xlint:-options -cp "$CLASSES" -sourcepath "$ROOT/test" -d "$TEST_CLASSES" "$ROOT/test/dev/vibe/launcher/LauncherTests.java"

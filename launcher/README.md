@@ -20,10 +20,12 @@ both editions as ready-made JARs from GitHub Releases.
   Manager for Microsoft or offline sign-in. *Automatic* leaves the choice to
   Vibe's Auto Login.
 - **Home** with the account's real skin and cape as a rotating 3D model, framed
-  by Vibe's default 2D ESP, plus the release notes of the selected version.
+  by Vibe's default 2D ESP, plus the newest changelog entries.
 - **Mods** accepts JARs for the selected edition. Mods can be switched off
   or removed. The launcher manages core Vibe and its bundled dependencies.
 - **Appearance**: the six menu themes are shared with Vibe in both directions.
+- **Changelog** with every update by date, read from `docs/CHANGELOG.md` on GitHub. The
+  launcher JAR contains a copy for use without a connection.
 - **Extensions** for the selected edition. Vibe 26.4 offers LocalGrim, which is downloaded
   with the matching Vibe version once it is switched on. In Vibe Legacy, Cosmetica is
   enabled by default and the example Test module is optional.
@@ -67,6 +69,7 @@ Windows, `~/Library/Application Support/VibeLauncher` on macOS and
 | `runtime/temurin-8` | Private Java 8 runtime, SHA-256 verified, started with Minecraft. |
 | `runtime/temurin-25` | Private Java 25 runtime for Minecraft 26.4. |
 | `cache/releases.json` | The last GitHub release list, so versions stay visible offline. |
+| `cache/changelog.md` | The last changelog read from GitHub. |
 | `cache/skins/` | Cached skins and capes. |
 | `logs/launcher.log`, `logs/game/` | Launcher log and one log per game session. |
 | `launcher.properties` | Launcher settings, including the selected version. |

@@ -104,8 +104,9 @@ public final class LauncherFrame extends JFrame {
         titleBar = new TitleBar(this);
         sidebar = new Sidebar(controller, this::show);
         playBar = new PlayBar(controller, () -> show(Page.ACCOUNTS));
-        pages.put(Page.HOME, new HomePage(controller));
+        pages.put(Page.HOME, new HomePage(controller, () -> show(Page.CHANGELOG)));
         pages.put(Page.VERSIONS, new VersionsPage(controller));
+        pages.put(Page.CHANGELOG, new ChangelogPage(controller));
         pages.put(Page.MODS, new ModsPage(controller));
         pages.put(Page.EXTENSIONS, new ExtensionsPage(controller));
         pages.put(Page.ACCOUNTS, new AccountsPage(controller));

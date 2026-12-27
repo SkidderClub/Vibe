@@ -179,6 +179,33 @@ public final class ReleaseTests {
             Check.equal(0, ReleaseNotes.parse("   ").size());
         });
 
+        check.test("the whole changelog is split into days and versions", () -> {
+            List<Changelog.Entry> entries = Changelog.parse("# Vibe changelog\n\n## Unreleased\n\n### 27 December 2026\n\n#### New\n\n- A `page`\n  continued\n- Two\n"
+                    + "\n#### Fixed\n- Three\n\n### 26 December 2026\n- Four\n\n## 1.0.0\n\n11 December 2026\n\n### Minecraft 26.4\n- Five\n"
+                    + "\n## Vibe Legacy 1.8.9\n\n### 9 December 2026\n#### New\n- Six\n\n## v0.0.3\n- Seven");
+            Check.equal(5, entries.size());
+            Check.equal("27 December 2026", entries.get(0).title);
+            Check.equal("", entries.get(0).detail);
+            Check.equal(2, entries.get(0).groups.size());
+            Check.equal("A page continued", entries.get(0).groups.get(0).entries.get(0));
+            Check.equal("Fixed", entries.get(0).groups.get(1).title);
+            Check.equal("", entries.get(1).groups.get(0).title);
+            Check.equal("1.0.0", entries.get(2).title);
+            Check.equal("11 December 2026", entries.get(2).detail);
+            Check.equal("Vibe Legacy 1.8.9", entries.get(3).detail);
+            Check.equal("Seven", entries.get(4).groups.get(0).entries.get(0));
+
+            Path file = java.nio.file.Paths.get("launcher/build/classes/vibe-changelog.md");
+            if (!Files.isRegularFile(file)) file = java.nio.file.Paths.get("build/classes/vibe-changelog.md");
+            int bullets = 0, shown = 0;
+            if (Files.isRegularFile(file)) {
+                for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) if (line.startsWith("- ")) bullets++;
+                for (Changelog.Entry entry : Changelog.bundled()) for (ChangelogSection group : entry.groups) shown += group.entries.size();
+                Check.isTrue(bullets > 100, "the bundled changelog has its entries");
+                Check.equal(bullets, shown);
+            }
+        });
+
         check.test("installed versions are read, linked and removed", () -> {
             Path root = Files.createDirectories(temp.resolve("store"));
             System.setProperty("vibe.launcher.home", root.toString());

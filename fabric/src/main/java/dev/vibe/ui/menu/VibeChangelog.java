@@ -8,7 +8,8 @@ public final class VibeChangelog {
                     "~ Speed keeps working in the GUIs selected in GUI Move",
                     "~ Killaura attacks in GUIs when GUI Move allows it",
                     "~ Rewound Fly stays on and waits until it can fly",
-                    "~ The Slots casino captures the mouse as soon as you enter"
+                    "~ The Slots casino captures the mouse as soon as you enter",
+                    "+ Vibe Launcher has a Changelog page with every update"
             }),
             new Entry("26.12.2026", new String[] {
                     "+ Added seven Counter-Strike style knives for swords in Animations, with a Knife Inspect key",
@@ -23,7 +24,13 @@ public final class VibeChangelog {
                     "~ HUD presets show a picture of the game with their real elements",
                     "+ IQ zellen plays every sound five times at half volume",
                     "+ Advancements appear as Vibe notifications in five designs",
-                    "~ Vanilla effects are hidden while Effects is on in the HUD"
+                    "~ Vanilla effects are hidden while Effects is on in the HUD",
+                    "+ LocalGrim extension shows what the Grim anticheat would flag",
+                    "~ AutoSeller compares wool colors and wood types and buys the cheapest",
+                    "~ Sigma target ESP is a narrow ring with a smooth trail",
+                    "~ Jesus rises to the surface when it starts inside the water",
+                    "~ Inventory Manager no longer repeats moves the server undoes",
+                    "~ Scaffold towers keep the bridge with Hypixel rotations"
             }),
             new Entry("25.12.2026", new String[] {
                     "+ Five HUD presets and a new picker with a live preview",
@@ -53,7 +60,168 @@ public final class VibeChangelog {
                     "~ Target Manager shows every entity in its own square with a preview",
                     "~ Ambience's fog blur no longer blurs snow, rain, particles, water or glass in front of it",
                     "~ Opening the inventory keeps the view direction with MoveFix, Killaura and Free Look",
-                    "~ Calculator uses the inventory's background and the menu font for results"
+                    "~ Calculator uses the inventory's background and the menu font for results",
+                    "+ Auto Farm harvests, replants and walks between crops",
+                    "+ Bamboo Planter and Elytra Swap",
+                    "+ Copy NBT and disable module buttons on container screens",
+                    "~ Build Manager is a 3D view and opens dense builds without freezing",
+                    "~ Vibe menus keep their size at every GUI scale"
+            }),
+            new Entry("23.12.2026", new String[] {
+                    "+ N an o Glow for Trajectories and Cute Visuals",
+                    "+ Hotbar Selection Style for the Custom Hotbar, including a glow around the selected item",
+                    "+ Own Bed protection in BedAura on 26.4",
+                    "~ Scaffold, its path preview and the block counter agree on which blocks can be placed",
+                    "~ Trajectories follow the rules of the server version chosen in ViaFabricPlus and show the straight path of fire charges",
+                    "~ Text and icons are centred across the client",
+                    "~ The Vibe theme has a darker surface with a violet to cyan rim",
+                    "~ The calculator keeps its state when the inventory is opened again"
+            }),
+            new Entry("22.12.2026", new String[] {
+                    "+ A small HUD editor you can move and resize, with general settings that every element follows unless it has its own",
+                    "+ ClientBrand sets the brand and mod list the server sees",
+                    "+ Skycron in the account manager",
+                    "+ Scaffold Prediction shows the path of the next blocks",
+                    "+ Glow for Block Overlay and Bed ESP, and Jump Glow for every Jump Circle mode",
+                    "+ Wait For Critical in Killaura with Smart, None and Always",
+                    "~ The Array List has one smooth background, and rounded corners are drawn by one shared shader",
+                    "~ The break circle of the crosshair can be moved or kept outside it",
+                    "~ Dragging in the Phantom ClickGUI is smoother",
+                    "~ The pause menu and tool screens follow the chosen theme",
+                    "~ Fixed: Blurry menu font and broken menu shaders"
+            }),
+            new Entry("21.12.2026", new String[] {
+                    "+ Phantom and N an o ClickGUI themes",
+                    "+ Chatter on 26.4, with its rule editor, password generator, hotkeys and BlinkPhase",
+                    "+ Rewound flight on 26.4, and more Step modes",
+                    "+ A blocking animation of its own for each item type",
+                    "+ N an o torus for hitmarkers, and glow for the China Hat and Trail",
+                    "+ QOL features on 26.4: AntiInvisibility, RealRewoundPlayers, Visible Barriers, AntiCrash, Portal Screens and Drop Confirm",
+                    "+ Grow mode in Chunk Animation",
+                    "~ Scaffold switches stacks at the chosen reserve and has start options",
+                    "~ The config editor shows upload dates for online configs and has separate buttons to load with or without visuals and keybinds"
+            }),
+            new Entry("20.12.2026", new String[] {
+                    "+ CrystalAura, AutoTotem and PearlBind",
+                    "+ Builder with the Build Manager",
+                    "+ BaseFinder marks possible bases and mature amethyst geodes in loaded chunks",
+                    "+ Practice World, a local Grim server to test on",
+                    "+ N an o glow shader for ESP, with core brightness, inner glow and fill",
+                    "+ Sword blocking on servers that run old versions",
+                    "~ Every account keeps its own cache of server resource packs",
+                    "~ Online configs skip modes that are not available instead of failing"
+            }),
+            new Entry("19.12.2026", new String[] {
+                    "+ Disabler with two CubeCraft modes",
+                    "+ Creative mode in Fly",
+                    "+ AntiBot options in Targets",
+                    "+ Flag Detector reports setbacks, unusual damage and velocity, and changed reach",
+                    "~ Attack cooldowns take the server tick rate into account",
+                    "~ LeftClicker can time jumps for critical hits",
+                    "~ Double click an account to use it"
+            }),
+            new Entry("18.12.2026", new String[] {
+                    "+ Codex ClickGUI theme",
+                    "+ Login with an access or refresh token, and automatic import from the cookie folder",
+                    "+ A disconnect screen in the Vibe style",
+                    "+ Offhand Totem Override in the Inventory Editor puts a totem in the offhand at low health",
+                    "+ Fast Sneak snaps the camera to its new height",
+                    "+ Glow for the crosshair cooldown indicator",
+                    "~ Autotrap can predict movement and place without rotating",
+                    "~ Trajectories match the real flight of arrows, snowballs, potions and bottles"
+            }),
+            new Entry("17.12.2026", new String[] {
+                    "+ Autotrap places cobwebs or lava at the player you look at, and can pick the lava up again",
+                    "+ Graphs in the calculator, with up to four functions, panning and zoom",
+                    "+ Protocol dropdown on the multiplayer screen",
+                    "~ Module search understands other names, typos and settings"
+            }),
+            new Entry("16.12.2026", new String[] {
+                    "~ Fixed: Silent and Strict MoveFix on 26.4, checked against a local Grim server"
+            }),
+            new Entry("15.12.2026", new String[] {
+                    "+ Calculator in the inventory with unit, date and currency conversion and a programmer mode",
+                    "+ Interact Aura",
+                    "+ HUD presets you can save and load",
+                    "+ Drag Clicking, Butterfly and Cooldown clicking modes in Killaura",
+                    "+ Search in the HUD editor",
+                    "+ ChestESP for shulker boxes, Exposed Only for Block ESP and Lockview for Killaura",
+                    "+ Separate scale for containers and the inventory",
+                    "~ Fixed: Cooldown combat on multiplayer servers",
+                    "~ Fixed: Phone numpad keys and text entry in Slots"
+            }),
+            new Entry("14.12.2026", new String[] {
+                    "+ ShieldBreaker uses an axe from the hotbar against a raised shield",
+                    "+ Transparent Lava",
+                    "+ Cosmetics and the Cosmetics Editor on 26.4, with 1,318 accessories and 419 capes",
+                    "+ Cooldown mode in LeftClicker",
+                    "+ Block ESP Editor with outline, fill and tracer for each block",
+                    "+ Chat translation and message buttons on 26.4",
+                    "+ Out of FOV Arrows, Block Debris, trajectories and path lines from 1.8.9",
+                    "~ Target ESP and hit effects from 1.8.9 are back",
+                    "~ Your chosen ViaFabricPlus version is saved with the profile",
+                    "~ Resizing the window no longer crashes the client started with run.bat"
+            }),
+            new Entry("13.12.2026", new String[] {
+                    "+ ViaFabricPlus is built in, so 26.4 can join servers on older versions",
+                    "+ Shulker box preview in the inventory",
+                    "+ Block Overlay, CustomCosmetics, the custom crosshair and Landing Dust with all their 1.8.9 settings",
+                    "+ Attack cooldown indicator for the crosshair",
+                    "~ Tutorial steps and their messages are skipped",
+                    "~ Fixed: Miniblox connections and scoreboard team lookup"
+            }),
+            new Entry("12.12.2026", new String[] {
+                    "+ The last meme modules came to 26.4: Emote Wheel, Pocket Pets, NES Emulator, GTA7, GTA8, Battlefront 3, Girlfriend, Slots, Phone, Hypixel and Rewound Pit",
+                    "+ ESP editor with player, friend and target profiles, Image ESP, Skeletal and four shader modes",
+                    "+ Theme editor with previews and imported shaders",
+                    "+ Switching accounts without a restart"
+            }),
+            new Entry("v1.0.0 - 11.12.2026", new String[] {
+                    "+ First full release for Minecraft 26.4 on Fabric",
+                    "+ Vibe Launcher 2.3.0 installs Minecraft, Java, Fabric API, Sodium and Iris for you",
+                    "~ ClickGUI themes rebuilt from the 1.8.9 version, with their own controls and settings panels"
+            }),
+            new Entry("9.12.2026 (1.8.9)", new String[] {
+                    "+ Bed Defender builds a chosen defense around a nearby bed",
+                    "~ Chatter rules are saved with your config, while passwords stay with the account"
+            }),
+            new Entry("8.12.2026 (1.8.9)", new String[] {
+                    "+ Chat translation for received and sent messages",
+                    "+ April Fools quiz when Vibe starts on 1 April"
+            }),
+            new Entry("7.12.2026 (1.8.9)", new String[] {
+                    "+ Liquid glass shader for ESP, and shader modes for ChestESP and ItemESP",
+                    "+ Shine effect in Ambience",
+                    "+ Bigbrain gives mobs big heads too",
+                    "~ Background sorting leaves open chests and manual clicks alone"
+            }),
+            new Entry("6.12.2026 (1.8.9)", new String[] {
+                    "+ Silent and Smart options in ChestStealer",
+                    "+ Limits for food and block slots in Inventory Manager",
+                    "+ Santa skin for you during the Christmas event",
+                    "~ Inventory Manager can sort a full inventory and waits while Killaura has a target",
+                    "~ Crafter crafts whole stacks at once",
+                    "~ ESP shaders have their own colour behind walls"
+            }),
+            new Entry("5.12.2026 (1.8.9)", new String[] {
+                    "+ Glow and Waves shaders for ESP, with a global gradient"
+            }),
+            new Entry("4.12.2026 (1.8.9)", new String[] {
+                    "+ Fire shader for ESP"
+            }),
+            new Entry("2.12.2026 (1.8.9)", new String[] {
+                    "+ Bar HUD element with the progress of Rewound Fly, BedAura, Phase and BlinkPhase",
+                    "~ ESP effect tags stay beside the box without overlapping",
+                    "~ More of the client runs on Mixin",
+                    "~ Removed the RewoundNovoline autoblock and the Rewound mode of NoSlow"
+            }),
+            new Entry("1.12.2026 (1.8.9)", new String[] {
+                    "+ Block In builds walls and a roof around you",
+                    "+ Fade and rainbow colours for the Target Strafe radius",
+                    "~ Scaffold can choose stacks by size and keep some blocks"
+            }),
+            new Entry("30.11.2026", new String[] {
+                    "+ Vibe Launcher 2.2.2 updates itself"
             }),
             new Entry("v0.0.8 - 29.11.2026", new String[] {
                     "+ Chatter BlinkPhase with a block picker, instant start and three-second duration defaults",

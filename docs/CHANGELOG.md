@@ -2,55 +2,295 @@
 
 ## Unreleased
 
-### New
+### 27 December 2026
+
+#### New
+
+- Changelog page in the launcher with every update and its date. Home shows the newest entries and links to it.
+
+#### Fixed
+
+- Speed keeps working in the GUIs selected in GUI Move.
+- Killaura attacks in GUIs when GUI Move allows it.
+- Rewound Fly stays on and waits until it can fly.
+- Configs save your Vibe username instead of your Minecraft name.
+- The Slots casino captures the mouse as soon as you enter.
+
+### 26 December 2026
+
+#### New
 
 - Counter-Strike style knives for swords. Set Swords Animation in Animations to CounterStrike and pick a Knife: Butterfly, Karambit, M9 Bayonet, Flip Knife, Huntsman, Talon or Skeleton. Each has its own model, draw and inspect animation, and slashes alternate direction. Knife Inspect in Visual has its own key (V by default) that starts and stops the inspect. Knife Skin puts a finish you have won on any of them.
 - Knife Case in the casino. It costs 100 tokens and always holds one of 18 knife skins in four rarities, from Rust and Carbon to Nebula and Aurora. A skin you already own pays tokens instead. Click a won skin under the case to put it on your knife, or pick it under Knife Skin in Animations.
 - Slots is now a 3D casino you can walk through. Six games have their own tables or machines, with dealers who explain the rules and guests walking between them. Tab opens any game directly. Reels stop one at a time, cards are dealt and turned over, and the roulette wheel and cases are animated. Book of Vibe has a paytable, and leaving an unfinished hand asks first.
 - Wii look for the whole client. The main menu is the channel screen with its silver bar, clock and round buttons. As a ClickGUI theme every module is a channel on pages that turn sideways, and enabled ones light up. As a HUD theme the elements become glossy channels, with white message cards, a silver hotbar and rounded bars. "Wii" is also a HUD preset.
 - Windows 8 look for the whole client. As a ClickGUI theme it is a start screen: every module is a coloured tile, wide tiles flip to the description, a tick marks what is on, and settings slide in on the right. As a menu theme it turns the main menu into tiles. As a HUD theme every element, from the radar to the notifications, becomes a flat tile. "Windows 8" is also a HUD preset.
+- Windows XP theme for the ClickGUI, the HUD, Target HUD and container screens.
+- Windows XP main menu theme with a desktop, a taskbar and a start menu.
+- Notifications in the Windows XP theme are separate message boxes that rise into view, each with its own title bar, icon and progress bar.
+- HUD presets for Windows XP, Windows 8 and Wii, next to the five from 25 December.
 - LocalGrim extension with a LocalGrim module in Client. It runs the Grim anticheat inside your game, checks everything you send and shows the flags in chat. It works on any server and never changes what the server gets. Switch it on under Extensions in Vibe Launcher 2.4.0.
 - IQ zellen in Meme plays every Minecraft and Vibe sound five times in quick succession, each at half volume.
 - Advancements appear as Vibe notifications with the item, a frame for the type and its own colour. They replace the vanilla toast while Notifications is on in the HUD Editor. "Notifications Advancements" turns this off.
-- Windows XP theme for the ClickGUI, the HUD, Target HUD and container screens.
-- Notifications in the Windows XP theme are separate message boxes that rise into view, each with its own title bar, icon and progress bar.
-- Windows XP main menu theme with a desktop, a taskbar and a start menu.
-- Eight built-in HUD presets: Vibe, Minimal, Glass, PvP, Survival, Windows XP, Windows 8 and Wii.
+
+#### Improved
+
+- AutoSeller compares prices before it buys. It compares every selected wool color and wood type and uses the cheapest pair whose bed still sells with a profit. Choose By can go by the best profit instead.
+- The HUD preset picker shows a picture of every HUD, with its real elements on your current game screen, and a live preview of the one you pick. Only Apply keeps it. Your own saved HUDs are in the same list, and online configs are no longer part of it.
+- The vanilla effect icons and the inventory effect list are hidden while Effects is on in the HUD.
+- The Sigma target ESP is a narrow ring with a smooth glow that trails behind its direction of travel.
+
+#### Fixed
+
+- Five matching symbols on a Book of Vibe line paid nothing. They now pay the four-match prize.
+- Jesus Rewound and RewoundAdjust rise to the surface when they start inside the water.
+- Inventory Manager makes room for a held stack and stops repeating moves the server undoes.
+- Scaffold towers with Hypixel rotations keep the bridge while moving, and the Novoline tower climbs without a vanilla jump.
+- HUD text sits on whole pixels.
+
+### 25 December 2026
+
+#### New
+
 - Pocket Pets has Anton, a dog on a leash, and Carl, a baby pig. Several pets can follow you at once, and each one keeps its own spot.
-- Crystal PVP category with Crystal Aura, Auto Totem, Anchor Aura and the new Surround module.
 - Surround Breaker mines the block at an enemy's feet that exposes them most to crystals.
 - Hole ESP marks nearby holes that are safe from crystals, coloured by bedrock or obsidian.
 - Area Miner digs out everything between two corners. Turn it on and click both corners, or use `.area pos1` and `.area pos2`.
-- AutoSeller buys ingredients in the auction house, crafts them at a crafting table next to you and lists the result. Beds are the default, and other recipes can be chosen or typed in. It compares every selected wool color and wood type and uses the cheapest pair whose bed still sells with a profit. Choose By can go by the best profit instead. It never lists below what the ingredients cost plus tax. Min Sell Price takes one amount such as `10K`, or one for each item such as `white bed: 10K, chest: 2K`.
+- AutoSeller buys ingredients in the auction house, crafts them at a crafting table next to you and lists the result. Beds are the default, and other recipes can be chosen or typed in. It never lists below what the ingredients cost plus tax. Min Sell Price takes one amount such as `10K`, or one for each item such as `white bed: 10K, chest: 2K`.
 - Money Graph HUD element with the balance from the server's scoreboard.
 - Inventory Editor slots for end crystals, obsidian, respawn anchors, glowstone, ender chests and bottles o' enchanting.
-- Lava lamp loading screen with the animated ghost and a dripping progress bar. It uses the colours of the active menu theme.
-- The ghost is the logo in the main menu and the window icon.
-- Chest Aura options in ChestStealer, ported from 1.8.9.
-- Copy Screen NBT button on custom screens opened by a server. The copied text works with `/dialog show`.
+- Five built-in HUD presets: Vibe, Minimal, Glass, PvP and Survival. The new picker has a live preview.
 
-### Improved
+#### Improved
 
-- The vanilla effect icons and the inventory effect list are hidden while Effects is on in the HUD.
-- The HUD preset picker shows a picture of every HUD, with its real elements on your current game screen, and a live preview of the one you pick. Only Apply keeps it. Your own saved HUDs are in the same list, and online configs are no longer part of it.
 - Hovering a module in the ClickGUI shows a card in the colours of the theme with its name, key and description.
 - Chunk Animation leaves out the chunk you spawn in and the four chunks next to it.
 - Polar lights in Ambience are moving curtains with fine rays that cover the whole sky.
 - Stars, balls, hearts, crosses and snowflakes in Particles are redrawn with smooth edges, shading and a soft glow.
 - Searching the N an o ClickGUI also finds modules by their settings and modes.
 - "Fade Alpha At Max" in ChestESP also fades the shader outlines.
-- Target Manager shows every entity in its own square with a preview.
 
-### Fixed
+#### Fixed
 
-- Five matching symbols on a Book of Vibe line paid nothing. They now pay the four-match prize.
 - Jesus works on ViaFabricPlus versions up to 1.15.2. Rewound and RewoundNovoline no longer sink into the water first, and RewoundAdjust stands on it.
 - Items in the blocking animations have their 1.8 size and angle again.
 - The China Hat follows the rotation the server sees with MoveFix.
 - The Copy NBT and disable buttons keep their size at every GUI scale and inventory scale. The module list no longer shows through them in the inventory.
+
+### 24 December 2026
+
+#### New
+
+- Crystal PVP category with Crystal Aura, Auto Totem, Anchor Aura and Surround. Anchor Aura places, charges and detonates respawn anchors, and Surround keeps a ring of obsidian around your feet.
+- Auto Farm harvests ripe crops, replants them and walks between them.
+- Bamboo Planter plants bamboo on suitable blocks within reach.
+- Elytra Swap trades your chestplate and elytra from the hotbar or inventory.
+- Target Manager picks single entities or whole groups as targets.
+- Lava lamp loading screen with the animated ghost and a dripping progress bar. It uses the colours of the active menu theme.
+- The ghost is the logo in the main menu and the window icon.
+- Chest Aura options in ChestStealer, ported from 1.8.9.
+- Copy Screen NBT button on custom screens opened by a server. The copied text works with `/dialog show`.
+- Copy NBT and disable module buttons on container screens, brought back from 1.8.9.
+
+#### Improved
+
+- Build Manager is a large 3D view with the real block models, a searchable block picker, layers, panning and zoom.
+- Target Manager shows every entity in its own square with a preview.
+- Vibe menus keep their size at every GUI scale.
+
+#### Fixed
+
+- Opening dense builds in the Build Manager no longer freezes the game for minutes.
 - Ambience's fog blur no longer blurs snow, rain, particles, water or glass in front of it.
 - Opening the inventory keeps the view direction with MoveFix, Killaura and Free Look.
 - The calculator uses the same background as the themed inventory, and its results use the menu font.
+
+### 23 December 2026
+
+#### New
+
+- N an o Glow for Trajectories and Cute Visuals.
+- Hotbar Selection Style for the Custom Hotbar, including a glow around the selected item.
+- Own Bed protection in BedAura on 26.4.
+
+#### Improved
+
+- Scaffold, its path preview and the block counter agree on which blocks can be placed.
+- Trajectories follow the rules of the server version chosen in ViaFabricPlus and show the straight path of fire charges.
+- Text and icons are centred across the client.
+- The Vibe theme has a darker surface with a violet to cyan rim. Accounts, multiplayer and language screens follow the theme in game.
+
+#### Fixed
+
+- The calculator keeps its state when the inventory is opened again.
+
+### 22 December 2026
+
+#### New
+
+- A small HUD editor you can move and resize, with general settings that every element follows unless it has its own. The full editor is still there, with preview zoom.
+- ClientBrand sets the brand and mod list the server sees.
+- Skycron in the account manager.
+- Scaffold Prediction shows the path of the next blocks.
+- Glow for Block Overlay and Bed ESP, and Jump Glow for every Jump Circle mode.
+- Wait For Critical in Killaura with Smart, None and Always.
+
+#### Improved
+
+- The Array List has one smooth background, and rounded corners are drawn by one shared shader.
+- The break circle of the crosshair can be moved or kept outside it.
+- Dragging in the Phantom ClickGUI is smoother.
+- The pause menu and tool screens follow the chosen theme.
+
+#### Fixed
+
+- Blurry menu font and broken menu shaders.
+
+### 21 December 2026
+
+#### New
+
+- Phantom and N an o ClickGUI themes.
+- Chatter on 26.4, with its rule editor, password generator, hotkeys and BlinkPhase.
+- Rewound flight on 26.4, and more Step modes.
+- A blocking animation of its own for each item type.
+- N an o torus for hitmarkers, and glow for the China Hat and Trail.
+- QOL features on 26.4: AntiInvisibility, RealRewoundPlayers, Visible Barriers, AntiCrash, Portal Screens and Drop Confirm.
+- Grow mode in Chunk Animation.
+
+#### Improved
+
+- Scaffold switches stacks at the chosen reserve and has start options.
+- The config editor shows upload dates for online configs and has separate buttons to load with or without visuals and keybinds.
+
+### 20 December 2026
+
+#### New
+
+- CrystalAura, AutoTotem and PearlBind.
+- Builder with the Build Manager. It loads, edits and places Litematica schematics.
+- BaseFinder marks possible bases and mature amethyst geodes in loaded chunks.
+- Practice World, a local Grim server to test on.
+- N an o glow shader for ESP, with core brightness, inner glow and fill.
+- Sword blocking on servers that run old versions.
+
+#### Improved
+
+- Every account keeps its own cache of server resource packs.
+- Online configs skip modes that are not available instead of failing.
+
+### 19 December 2026
+
+#### New
+
+- Disabler with two CubeCraft modes.
+- Creative mode in Fly.
+- AntiBot options in Targets.
+- Flag Detector reports setbacks, unusual damage and velocity, and changed reach.
+
+#### Improved
+
+- Attack cooldowns take the server tick rate into account.
+- LeftClicker can time jumps for critical hits.
+- Double click an account to use it.
+
+### 18 December 2026
+
+#### New
+
+- Codex ClickGUI theme.
+- Login with an access or refresh token, and automatic import from the cookie folder.
+- A disconnect screen in the Vibe style.
+- Offhand Totem Override in the Inventory Editor puts a totem in the offhand at low health.
+- Fast Sneak snaps the camera to its new height.
+- Glow for the crosshair cooldown indicator.
+
+#### Improved
+
+- Autotrap can predict movement and place without rotating.
+- Trajectories match the real flight of arrows, snowballs, potions and bottles.
+
+### 17 December 2026
+
+#### New
+
+- Autotrap places cobwebs or lava at the player you look at, and can pick the lava up again.
+- Graphs in the calculator, with up to four functions, panning and zoom.
+- Protocol dropdown on the multiplayer screen.
+
+#### Improved
+
+- Module search understands other names, typos and settings.
+
+### 16 December 2026
+
+#### Fixed
+
+- Silent and Strict MoveFix on 26.4, checked against a local Grim server.
+
+### 15 December 2026
+
+#### New
+
+- Calculator in the inventory with unit, date and currency conversion and a programmer mode.
+- Interact Aura.
+- HUD presets you can save and load.
+- Drag Clicking, Butterfly and Cooldown clicking modes in Killaura.
+- Search in the HUD editor.
+- ChestESP for shulker boxes, Exposed Only for Block ESP and Lockview for Killaura.
+- Separate scale for containers and the inventory.
+
+#### Fixed
+
+- Cooldown combat on multiplayer servers.
+- Phone numpad keys and text entry in Slots.
+
+### 14 December 2026
+
+#### New
+
+- ShieldBreaker uses an axe from the hotbar against a raised shield.
+- Transparent Lava.
+- Cosmetics and the Cosmetics Editor on 26.4, with 1,318 accessories and 419 capes.
+- Cooldown mode in LeftClicker.
+- Block ESP Editor with outline, fill and tracer for each block.
+- Chat translation and message buttons on 26.4.
+- Out of FOV Arrows, Block Debris, trajectories and path lines from 1.8.9.
+
+#### Improved
+
+- Target ESP and hit effects from 1.8.9 are back.
+- Your chosen ViaFabricPlus version is saved with the profile.
+
+#### Fixed
+
+- Resizing the window no longer crashes the client started with run.bat.
+
+### 13 December 2026
+
+#### New
+
+- ViaFabricPlus is built in, so 26.4 can join servers on older versions.
+- Shulker box preview in the inventory.
+- Block Overlay, CustomCosmetics, the custom crosshair and Landing Dust with all their 1.8.9 settings.
+- Attack cooldown indicator for the crosshair.
+
+#### Improved
+
+- Tutorial steps and their messages are skipped.
+
+#### Fixed
+
+- Miniblox connections and scoreboard team lookup.
+
+### 12 December 2026
+
+#### New
+
+- The last meme modules came to 26.4: Emote Wheel, Pocket Pets, NES Emulator, GTA7, GTA8, Battlefront 3, Girlfriend, Slots, Phone, Hypixel and Rewound Pit.
+- ESP editor with player, friend and target profiles, Image ESP, Skeletal and four shader modes.
+- Theme editor with previews and imported shaders.
+- Switching accounts without a restart.
 
 ## 1.0.0
 
@@ -62,6 +302,92 @@
 - Updated the ClickGUI layouts from the 1.8.9 source. Skeet uses its original icons and compact settings cards, Futuristic wraps category panels, and NeverLose uses two columns when space allows.
 - Restored theme-specific dropdown controls and settings panels for Novoline, PacketV3, SuizideX, Wurst, Diablo, Adjust and Fan. Breeze uses the original SVG icons.
 - The launcher keeps separate installations and version choices for Fabric 26.4 and Forge 1.8.9.
+
+## Vibe Legacy 1.8.9
+
+### 9 December 2026
+
+#### New
+
+- Bed Defender builds a chosen defense around a nearby bed. The Layout Manager has a 3D preview, presets and your own layouts.
+
+#### Improved
+
+- Chatter rules are saved with your config, while passwords stay with the account.
+
+### 8 December 2026
+
+#### New
+
+- Chat translation for received and sent messages.
+- April Fools quiz when Vibe starts on 1 April.
+
+### 7 December 2026
+
+#### New
+
+- Liquid glass shader for ESP, and shader modes for ChestESP and ItemESP.
+- Shine effect in Ambience.
+- Bigbrain gives mobs big heads too.
+
+#### Fixed
+
+- Background sorting leaves open chests and manual clicks alone.
+
+### 6 December 2026
+
+#### New
+
+- Silent and Smart options in ChestStealer.
+- Limits for food and block slots in Inventory Manager.
+- Santa skin for you during the Christmas event.
+
+#### Improved
+
+- Inventory Manager can sort a full inventory and waits while Killaura has a target.
+- Crafter crafts whole stacks at once.
+- ESP shaders have their own colour behind walls.
+
+### 5 December 2026
+
+#### New
+
+- Glow and Waves shaders for ESP, with a global gradient.
+
+### 4 December 2026
+
+#### New
+
+- Fire shader for ESP.
+
+### 2 December 2026
+
+#### New
+
+- Bar HUD element with the progress of Rewound Fly, BedAura, Phase and BlinkPhase.
+
+#### Improved
+
+- ESP effect tags stay beside the box without overlapping.
+- More of the client runs on Mixin.
+- Removed the RewoundNovoline autoblock and the Rewound mode of NoSlow.
+
+### 1 December 2026
+
+#### New
+
+- Block In builds walls and a roof around you.
+- Fade and rainbow colours for the Target Strafe radius.
+
+#### Improved
+
+- Scaffold can choose stacks by size and keep some blocks.
+
+### 30 November 2026
+
+#### New
+
+- Vibe Launcher 2.2.2 updates itself.
 
 ## 0.0.8
 
@@ -136,7 +462,7 @@
 - Kept Novoline animation timing consistent when ItemGlow renders an item in multiple passes.
 - Replaced Projectile Dodge's all-or-nothing direction search with LiquidBounce's trajectory danger zones, perpendicular escape planning, momentum adjustment and obstacle rays, adapted to 1.8.9. It can act while movement keys are held, excludes embedded arrows, and validates both escape sides against voids and loaded terrain. MoveFix correction is included in the prediction.
 
-## Unreleased
+## 0.0.6
 
 - Moved Cosmetica Cosmetics, Cosmetics Editor, friend presets and the 629-entry offline catalog into the optional `Vibe-Cosmetica` extension. CustomCosmetics stays in core. Existing presets, assignments and caches retain their paths; NameProtect's skin masking remains available without Cosmetica.
 

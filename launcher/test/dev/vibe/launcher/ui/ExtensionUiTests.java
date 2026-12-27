@@ -81,6 +81,54 @@ public final class ExtensionUiTests {
         });
     }
 
+    /** The pages that show the changelog, with the copy packed into the launcher. */
+    public static void changelog(Check check, Path temp) {
+        check.test("changelog page shows every change and home links to it", () -> {
+            String previousHome = System.getProperty("vibe.launcher.home");
+            System.setProperty("vibe.launcher.home", temp.resolve("changelog-profile").toString());
+            AppPaths paths;
+            try { paths = AppPaths.detect(); }
+            finally {
+                if (previousHome == null) System.clearProperty("vibe.launcher.home");
+                else System.setProperty("vibe.launcher.home", previousHome);
+            }
+            AppLog log = new AppLog(paths.logs());
+            LauncherController controller = new LauncherController(paths, new Settings(paths.settingsFile(), log), log);
+            try {
+                Path output = Paths.get(System.getProperty("vibe.launcher.renderDir", "build/launcher-extension-ui"));
+                Files.createDirectories(output);
+                SwingUtilities.invokeAndWait(() -> {
+                    I18n.init("en", ""); Anim.enabled = false; Style.setTheme(Theme.LAVENDER);
+                    int expected = 0;
+                    for (dev.vibe.launcher.versions.Changelog.Entry entry : controller.history())
+                        for (dev.vibe.launcher.install.ChangelogSection group : entry.groups) expected += group.entries.size();
+                    ChangelogPage page = new ChangelogPage(controller);
+                    List<Bullet> bullets = new ArrayList<Bullet>();
+                    collect(page, Bullet.class, bullets);
+                    Check.equal(expected, bullets.size());
+                    render(controller, page, Page.CHANGELOG, 1240, 780, output.resolve("changelog-wide.png"));
+                    List<javax.swing.JScrollPane> panes = new ArrayList<javax.swing.JScrollPane>();
+                    collect(page, javax.swing.JScrollPane.class, panes);
+                    panes.get(0).getViewport().setViewPosition(new java.awt.Point(0, 5200));
+                    render(controller, page, Page.CHANGELOG, 1240, 780, output.resolve("changelog-scrolled.png"));
+                    render(controller, new ChangelogPage(controller), Page.CHANGELOG, 940, 600, output.resolve("changelog-compact.png"));
+                    boolean[] opened = {false};
+                    HomePage home = new HomePage(controller, () -> opened[0] = true);
+                    render(controller, home, Page.HOME, 1240, 780, output.resolve("home-wide.png"));
+                    List<FlatButton> buttons = new ArrayList<FlatButton>();
+                    collect(home, FlatButton.class, buttons);
+                    for (FlatButton button : buttons) if ("Full changelog".equals(button.getText())) button.click();
+                    Check.isTrue(opened[0], "the button opens the changelog page");
+                    I18n.init("de", "");
+                    home = new HomePage(controller, () -> { });
+                    home.setCompact(true);
+                    render(controller, home, Page.HOME, 940, 600, output.resolve("home-german.png"));
+                    I18n.init("en", "");
+                });
+            } finally { controller.shutdown(); }
+        });
+    }
+
     private static <T> void collect(Container root, Class<T> type, List<T> result) {
         for (Component child : root.getComponents()) {
             if (type.isInstance(child)) result.add(type.cast(child));
@@ -94,8 +142,12 @@ public final class ExtensionUiTests {
     }
 
     private static void render(LauncherController controller, ExtensionsPage page, int width, int height, Path file) {
+        render(controller, page, Page.EXTENSIONS, width, height, file);
+    }
+
+    private static void render(LauncherController controller, JPanel page, Page selected, int width, int height, Path file) {
         JPanel shell = new JPanel(new BorderLayout()); shell.setBackground(Style.background());
-        Sidebar sidebar = new Sidebar(controller, ignored -> { }); sidebar.setCompact(width < 1100); sidebar.select(Page.EXTENSIONS);
+        Sidebar sidebar = new Sidebar(controller, ignored -> { }); sidebar.setCompact(width < 1100); sidebar.select(selected);
         shell.add(sidebar, BorderLayout.WEST); shell.add(page, BorderLayout.CENTER);
         shell.setSize(width, height); layout(shell); layout(shell);
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);

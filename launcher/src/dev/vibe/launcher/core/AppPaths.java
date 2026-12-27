@@ -56,6 +56,8 @@ public final class AppPaths {
     public Path versions() { return root.resolve("versions"); }
     /** The last GitHub release list, kept so versions stay visible offline. */
     public Path releasesCache() { return cache().resolve("releases.json"); }
+    /** The last changelog read from GitHub. */
+    public Path changelogCache() { return cache().resolve("changelog.md"); }
     public Path profile() { return source().resolve("run").resolve("client"); }
     public Path profile264() { return source().resolve("run").resolve("client-26.4"); }
 }

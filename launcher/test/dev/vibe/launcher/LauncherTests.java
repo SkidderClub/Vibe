@@ -39,6 +39,7 @@ public final class LauncherTests {
             dev.vibe.launcher.minecraft.MinecraftTests.run(check, temp);
             System.out.println("extensions UI");
             dev.vibe.launcher.ui.ExtensionUiTests.run(check, temp);
+            dev.vibe.launcher.ui.ExtensionUiTests.changelog(check, temp);
             System.out.println("skin");
             dev.vibe.launcher.skin.SkinTests.run(check);
             System.out.println("errors");

@@ -27,6 +27,7 @@ import dev.vibe.launcher.minecraft.FabricRuntime;
 import dev.vibe.launcher.minecraft.GameRuntime;
 import dev.vibe.launcher.minecraft.LaunchCommand;
 import dev.vibe.launcher.skin.SkinService;
+import dev.vibe.launcher.versions.Changelog;
 import dev.vibe.launcher.versions.ReleaseCatalog;
 import dev.vibe.launcher.versions.ReleaseNotes;
 import dev.vibe.launcher.versions.VersionStore;
@@ -155,6 +156,8 @@ public final class LauncherController {
     private volatile String releasesError = "";
     private volatile boolean releasesBusy;
     private volatile List<ChangelogSection> changelog = Collections.emptyList();
+    private final Changelog changelogSource;
+    private volatile List<Changelog.Entry> history;
     private volatile LauncherUpdater.Release launcherUpdate;
     private volatile String launcherUpdateStatus = "";
     private volatile SkinService.Skin skin;
@@ -164,6 +167,8 @@ public final class LauncherController {
         this.settings = settings;
         this.log = log;
         this.catalog = new ReleaseCatalog(paths.releasesCache(), log);
+        this.changelogSource = new Changelog(paths.changelogCache(), log);
+        this.history = changelogSource.local();
         this.versions = new VersionStore(paths, settings, log);
         this.runtime = new GameRuntime(paths, log);
         this.fabricRuntime = new FabricRuntime(paths, log);
@@ -363,6 +368,9 @@ public final class LauncherController {
                 ? ReleaseNotes.parse(release(installedRevision()).body) : sections;
     }
 
+    /** Every update of Vibe, newest first. */
+    public List<Changelog.Entry> history() { return history; }
+
     private void refreshVersionList() {
         versionList = versions.listInstalled(mode.isFabric264());
     }
@@ -388,6 +396,8 @@ public final class LauncherController {
         releasesBusy = true;
         fire(Event.VERSIONS);
         try {
+            List<Changelog.Entry> newest = changelogSource.fetch();
+            if (!newest.isEmpty()) history = newest;
             ReleaseCatalog.Snapshot snapshot = catalog.fetch();
             releases = snapshot.releases;
             releasesError = snapshot.warning == null ? "" : snapshot.warning;

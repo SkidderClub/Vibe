@@ -55,6 +55,14 @@ public final class I18n {
         return years <= 1 ? t("1 year ago") : t("{0} years ago", years);
     }
 
+    /** Localises a changelog date such as "27 December 2026"; other text stays as it is. */
+    public static String date(String text) {
+        String[] parts = text.split(" ");
+        if (!german || parts.length != 3) return text;
+        String month = GERMAN.get(parts[1]);
+        return month == null ? text : parts[0] + ". " + month + " " + parts[2];
+    }
+
     private static void de(String english, String german) { GERMAN.put(english, german); }
 
     static {
@@ -242,6 +250,13 @@ public final class I18n {
                 "Zeigt das Standard-2D-ESP von Vibe um die Vorschau. Zieh am Spieler, um ihn zu drehen.");
         de("What's new", "Neuigkeiten");
         de("Changelog", "Changelog");
+        de("Full changelog", "Ganzes Changelog");
+        de("New", "Neu");
+        de("Improved", "Verbessert");
+        de("Fixed", "Behoben");
+        de("January", "Januar"); de("February", "Februar"); de("March", "März"); de("April", "April");
+        de("May", "Mai"); de("June", "Juni"); de("July", "Juli"); de("August", "August");
+        de("September", "September"); de("October", "Oktober"); de("November", "November"); de("December", "Dezember");
         de("Commits", "Commits");
         de("No changelog found in this Vibe version.", "In dieser Vibe-Version gibt es kein Changelog.");
         de("The changelog appears once Vibe has been downloaded.", "Das Changelog erscheint, sobald Vibe heruntergeladen ist.");
