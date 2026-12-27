@@ -65,6 +65,8 @@ public final class RewoundFlight {
 
     /** Fly is on, but nothing lets it fly yet. */
     private boolean needsGround, retrying;
+    /** Gliding at walking speed, because fall damage is off or not possible yet. */
+    private boolean gliding;
     private long retryAt;
 
     boolean flying() { return owner != null && state != null; }
@@ -109,10 +111,13 @@ public final class RewoundFlight {
                 }
             }
         }
-        if (player.onGround()) {
-            // Another round of fall damage must not finish off a weakened player.
-            if (withoutDamage() || canDamage() && (!retrying || player.getHealth() >= 6)) state = State.DAMAGE;
-        } else if (module.rewoundDrop.on() && player.fallDistance > 4 && player.getHealth() >= 6) state = State.DROP;
+        if (player.onGround()) state = State.DAMAGE;
+        else if (module.rewoundDrop.on() && player.fallDistance > 4 && player.getHealth() >= 6) state = State.DROP;
+    }
+
+    /** Another round of fall damage must not finish off a weakened player. */
+    private boolean mayDamage() {
+        return !withoutDamage() && canDamage() && (!retrying || owner.getHealth() >= 6);
     }
 
     private boolean withoutDamage() { return module.rewoundDamage.value().equals("None"); }
@@ -181,7 +186,10 @@ public final class RewoundFlight {
                 moveSpeed = Math.max(Math.max(lastDistance - lastDistance / 160,
                         lastDistance - (lastDistance - base) / 33.3), lastDistance - (lastDistance - base) * .02) - .00001;
                 y = 0;
-                if (owner.onGround() && (moveSpeed > base || !withoutDamage())) { waitAgain(""); return original; }
+                if (owner.onGround() && moveSpeed > base) {
+                    if (!gliding) { waitAgain(""); return original; }
+                    moveSpeed = base;
+                }
             }
             if (owner.tickCount < 10) moveSpeed = waiting ? 0 : base;
             else if (!waiting) moveSpeed = Math.max(moveSpeed, base);
@@ -214,12 +222,16 @@ public final class RewoundFlight {
         lastZ = owner.getZ();
         observeGround();
         if (state == State.DAMAGE) {
+            // The glide becomes a real flight once damage is possible and there is ground to take it on.
+            if (gliding && mayDamage() && !owner.level().noBlockCollision(owner, owner.getBoundingBox().move(0, -.01, 0))) {
+                gliding = false;
+                stage = 0;
+            }
             if (stage == 0 && owner.onGround() && lastDistance > 0 && damageDeadline == 0) {
-                if (withoutDamage()) { moveSpeed = 0; stage = 4; }
-                else if (canDamage() && damage()) {
+                if (mayDamage() && damage()) {
                     damageDeadline = System.nanoTime() + 2_000_000_000L;
                     if (!module.rewoundDamage.value().equals("Wait")) stage = 1;
-                } else { waitAgain(""); return; }
+                } else { moveSpeed = 0; stage = 4; gliding = true; }
                 if (module.rewoundTimer.on()) boostUntil = System.currentTimeMillis() + module.rewoundTimerTime.number();
             } else if (stage != 0 && (groundTicks++ & 1) == 0)
                 owner.setPos(owner.getX(), owner.getY() + 1e-9 - Math.random() * 9.9999e-10, owner.getZ());
@@ -366,6 +378,7 @@ public final class RewoundFlight {
         state = null;
         owner = null;
         stage = groundTicks = projectileStage = 0;
+        gliding = false;
         damageDeadline = hoverStarted = boostUntil = 0;
         moveSpeed = lastDistance = 0;
     }

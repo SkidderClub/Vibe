@@ -34,7 +34,7 @@ public final class LegacyMovementSmoke {
 
     public static void groundDamage(ClientGameTestContext context) {
         float health = context.computeOnClient(client -> client.player.getHealth());
-        // Outside a game it cannot fly yet, so it stays on and leaves walking alone.
+        // Outside a game it cannot take damage, so it glides from the ground and over the platform edge.
         Vec3 start = context.computeOnClient(client -> {
             var fly = VibeFabric.MODULES.movement.fly;
             fly.mode.set("Rewound");
@@ -45,12 +45,14 @@ public final class LegacyMovementSmoke {
             fly.module.enabled().set("On");
             return client.player.position();
         });
-        context.waitTicks(8);
+        context.waitTicks(16);
         context.runOnClient(client -> {
             var fly = VibeFabric.MODULES.movement.fly;
             client.options.keyUp.setDown(false);
-            if (!fly.module.active() || fly.flying()) throw new AssertionError("Rewound Fly did not wait for a chance to fly");
-            if (client.player.position().subtract(start).horizontalDistance() < .5) throw new AssertionError("Waiting Fly blocked walking");
+            var moved = client.player.position().subtract(start);
+            if (!fly.module.active() || !fly.flying()) throw new AssertionError("Rewound Fly did not start on the ground");
+            if (moved.horizontalDistance() < 3.2 || Math.abs(moved.y) > .01)
+                throw new AssertionError("Rewound Fly did not glide off the platform: " + moved);
         });
         context.runOnClient(client -> {
             var fly = VibeFabric.MODULES.movement.fly;
@@ -66,12 +68,13 @@ public final class LegacyMovementSmoke {
                 started.setLong(flight, System.currentTimeMillis() - 10_000);
                 game.set(flight, "SKYWARS");
             } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
-            client.options.keyUp.setDown(true);
+            client.options.keyDown.setDown(true);
         });
-        context.waitFor(client -> client.player.getHealth() < health, 120);
+        // Back over the platform, the glide turns into the damage flight without switching Fly on again.
+        context.waitFor(client -> client.player.getHealth() < health, 60);
         context.waitFor(client -> VibeFabric.MODULES.movement.fly.flying() && !client.player.onGround(), 40);
-        context.runOnClient(client -> client.options.keyUp.setDown(false));
-        context.waitFor(client -> !VibeFabric.MODULES.movement.fly.flying(), 400);
+        context.runOnClient(client -> client.options.keyDown.setDown(false));
+        context.waitTicks(20);
         context.runOnClient(client -> {
             var fly = VibeFabric.MODULES.movement.fly;
             boolean on = fly.module.active();

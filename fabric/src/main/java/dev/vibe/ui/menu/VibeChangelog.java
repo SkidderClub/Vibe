@@ -15,6 +15,7 @@ public final class VibeChangelog {
                     "~ Speed keeps working in the GUIs selected in GUI Move",
                     "~ Killaura attacks in GUIs when GUI Move allows it",
                     "~ Rewound Fly stays on and waits until it can fly",
+                    "~ Rewound Fly glides from the ground again when it cannot take fall damage",
                     "~ The Slots casino captures the mouse as soon as you enter",
                     "+ Vibe Launcher has a Changelog page with every update"
             }),

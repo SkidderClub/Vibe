@@ -111,6 +111,9 @@ public final class LegacyCompatibilitySmoke {
             LegacyPortSmoke.silentChest(context);
             if (swordOnly) {
                 dev.vibe.fabric.module.LegacyMovementSmoke.rewoundSpeed(context);
+                command(console, "tp " + name + " " + center + " 0 0");
+                context.waitFor(client -> client.player.getY() == 100 && client.player.onGround()
+                        && Math.abs(client.player.getZ() - z - .5) < .02, 100);
                 dev.vibe.fabric.module.LegacyMovementSmoke.groundDamage(context);
                 stop(context, console, server);
                 return;

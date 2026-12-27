@@ -21,6 +21,7 @@
 - Speed keeps working in the GUIs selected in GUI Move.
 - Killaura attacks in GUIs when GUI Move allows it.
 - Rewound Fly stays on and waits until it can fly.
+- Rewound Fly glides from the ground again when it cannot take fall damage.
 - Configs save your Vibe username instead of your Minecraft name.
 - The Slots casino captures the mouse as soon as you enter.
 
