@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.AnimationSettings;
+import dev.vibe.fabric.render.GunView;
 import dev.vibe.fabric.render.KnifeView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
@@ -38,7 +39,8 @@ abstract class HandAnimationMixin {
             boolean sword = stack.is(ItemTags.SWORDS);
             if (visual.animations.active() && AnimationSettings.COUNTER_STRIKE.equals(animation)
                     && !hands.isScoping && local != null && player.avatarRenderState != null) {
-                KnifeView.submit(player.avatarRenderState, hands, hand, pose, submits, light, partial, style);
+                if (style.gunFor(stack)) GunView.submit(player.avatarRenderState, hands, hand, pose, submits, light, partial, style);
+                else KnifeView.submit(player.avatarRenderState, hands, hand, pose, submits, light, partial, style);
                 return;
             }
             boolean using = local != null && (local.isUsingItem() && local.getUsedItemHand() == hand

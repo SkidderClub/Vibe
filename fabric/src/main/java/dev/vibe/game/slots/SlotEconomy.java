@@ -67,7 +67,7 @@ public final class SlotEconomy {
         public String getResult() { return result; }
         public long getPayout() { return payout; }
         public long getStartedAt() { return startedAt; }
-        /** A knife skin this round adds to the collection, or null. */
+        /** A weapon finish this round adds to the collection, or null. */
         public String getPrize() { return prize; }
     }
 
@@ -100,7 +100,7 @@ public final class SlotEconomy {
     public synchronized boolean isAdultVerified() { return adultVerified; }
     public synchronized String getSaveError() { return saveError; }
     public synchronized List<Transaction> getHistory() { return Collections.unmodifiableList(new ArrayList<Transaction>(history)); }
-    /** Knife skins won so far, in the order they were won. */
+    /** Weapon finishes won so far as WEAPON:FINISH, in the order they were won. */
     public synchronized java.util.Set<String> getSkins() { return Collections.unmodifiableSet(new java.util.LinkedHashSet<String>(skins)); }
     public synchronized PendingRound getPendingRound() { return pendingRound; }
 
@@ -137,7 +137,7 @@ public final class SlotEconomy {
         return beginRound(game, bet, result, payout, null, now);
     }
 
-    /** Also locks a knife skin, which joins the collection when the round completes. */
+    /** Also locks a weapon finish, which joins the collection when the round completes. */
     public synchronized PendingRound beginRound(String game, int bet, String result, long payout, String prize, long now) {
         if (prize != null && (prize.isEmpty() || prize.length() > 48) || !adultVerified || pendingRound != null || game == null || game.length() > 48 || result == null || result.length() > 160
                 || bet <= 0 || payout < 0L || balance < bet || !clockIsValid(now)) return null;
@@ -158,13 +158,14 @@ public final class SlotEconomy {
         balance = safeAdd(balance, completed.payout);
         lastObservedClock = Math.max(lastObservedClock, now);
         pendingRound = null;
-        boolean won = completed.prize != null && skins.add(completed.prize);
+        var won = new java.util.ArrayList<String>();
+        if (completed.prize != null) for (String id : dev.vibe.fabric.render.Weapon.expand(completed.prize)) if (skins.add(id)) won.add(id);
         Transaction transaction = new Transaction(UUID.randomUUID().toString(), completed.game, completed.bet, completed.result,
                 completed.payout, now, completed.id);
         add(transaction);
         if (save()) return transaction;
         balance = oldBalance; lastObservedClock = oldClock; pendingRound = completed; history.remove(0);
-        if (won) skins.remove(completed.prize);
+        skins.removeAll(won);
         return null;
     }
 
@@ -249,8 +250,8 @@ public final class SlotEconomy {
         java.util.Set<String> loadedSkins = new java.util.LinkedHashSet<String>();
         if (root.has("skins")) for (JsonElement element : root.getAsJsonArray("skins")) {
             String skin = element.getAsString();
-            if (skin.isEmpty() || skin.length() > 48 || loadedSkins.size() >= 256) throw new IOException("Invalid knife skins");
-            loadedSkins.add(skin);
+            if (skin.isEmpty() || skin.length() > 48 || loadedSkins.size() >= 2048) throw new IOException("Invalid weapon skins");
+            loadedSkins.addAll(dev.vibe.fabric.render.Weapon.expand(skin));
         }
         skins.clear(); skins.addAll(loadedSkins);
         balance = loadedBalance; lastAllowanceAt = loadedAllowance; lastObservedClock = loadedClock;

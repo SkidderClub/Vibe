@@ -1,5 +1,6 @@
 package dev.vibe.fabric.command;
 
+import dev.vibe.fabric.module.SettingKeys;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import java.util.ArrayList;
@@ -220,6 +221,20 @@ public final class FabricSettingCommands {
         if (desired != null && current == desired) return unchanged(label, current ? "enabled" : "disabled");
         option.toggle(choice);
         return changed(label, option.selected(choice) ? "enabled" : "disabled");
+    }
+
+    /** The setting or single choice that a bind command names. */
+    static SettingKeys.Target keyTarget(Module module, String text) {
+        for (Option option : module.options()) {
+            if (compact(option.label()).equals(compact(text)) && SettingKeys.bindable(option, null)) return new SettingKeys.Target(option, null);
+            for (String choice : option.choices())
+                if (compact(option.label() + choice).equals(compact(text)) && SettingKeys.bindable(option, choice)) return new SettingKeys.Target(option, choice);
+        }
+        for (Option option : module.options()) {
+            String choice = option.multi() ? findChoice(option.choices(), text) : null;
+            if (choice != null) return new SettingKeys.Target(option, choice);
+        }
+        return null;
     }
 
     private static Match findSetting(Module module, String[] words) {

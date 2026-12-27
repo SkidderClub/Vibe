@@ -3,7 +3,7 @@ package dev.vibe.fabric.render;
 import java.util.Arrays;
 
 /** The selectable knives, with the point the fist holds and the point they spin around on a finger. */
-public enum KnifeType {
+public enum KnifeType implements Weapon {
     BUTTERFLY("Butterfly", 29, 1, 32, 1),
     KARAMBIT("Karambit", 23, -1.5f, 36.2f, -7.2f),
     M9_BAYONET("M9 Bayonet", 23, 0, 8, 0),
@@ -23,6 +23,8 @@ public enum KnifeType {
         this.spinX = spinX;
         this.spinY = spinY;
     }
+
+    @Override public String label() { return label; }
 
     KnifeModel model() {
         if (model == null) model = KnifeModel.create(this);

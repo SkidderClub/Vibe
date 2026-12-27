@@ -15,6 +15,8 @@ abstract class VisualSettings {
         return setting;
     }
 
+    protected final void addOption(Option option) { options.add(option); }
+
     final Module module(String name, String description, Option... extra) {
         options.addAll(List.of(extra));
         return VisualModules.visual(name, description, options.toArray(Option[]::new));

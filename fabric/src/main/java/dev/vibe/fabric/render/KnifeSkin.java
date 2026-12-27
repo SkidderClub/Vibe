@@ -3,7 +3,6 @@ package dev.vibe.fabric.render;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
-import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;
@@ -11,7 +10,7 @@ import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
 /**
- * Vibe's own knife finishes, all computed here without any image files.
+ * Vibe's own weapon finishes, all computed here without any image files.
  * A texture spans the whole knife from the side: 100 units along the blade and 50 across, the guard near x = 0.
  */
 public enum KnifeSkin {
@@ -51,11 +50,6 @@ public enum KnifeSkin {
         this.label = label;
         this.metal = metal;
         this.trim = trim;
-    }
-
-    /** The choices for a wallet with these won skins. Vanilla is always there. */
-    public static java.util.List<String> labels(java.util.Collection<String> won) {
-        return Arrays.stream(values()).filter(skin -> skin == VANILLA || won.contains(skin.name())).map(KnifeSkin::label).toList();
     }
 
     public static KnifeSkin of(String label) {

@@ -26,10 +26,13 @@ import dev.vibe.game.slots.SlotConfig;
 import dev.vibe.game.slots.SlotEconomy;
 import dev.vibe.game.slots.SlotEconomy.Transaction;
 import dev.vibe.game.slots.VibeCaseTable;
-import dev.vibe.game.slots.KnifeCaseTable;
+import dev.vibe.game.slots.WeaponCase;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.AnimationSettings;
+import dev.vibe.fabric.render.GunType;
 import dev.vibe.fabric.render.KnifeSkin;
+import dev.vibe.fabric.render.KnifeType;
+import dev.vibe.fabric.render.Weapon;
 
 
 public final class SlotsScreen extends Screen {
@@ -59,7 +62,7 @@ public final class SlotsScreen extends Screen {
 
     private static final Path SAVE = Path.of("vibe","slots-economy.dat");
 
-    /** Knife skins in the saved wallet, without creating one. */
+    /** Weapon skins in the saved wallet, without creating one. */
     public static java.util.Set<String> wonSkins() {
         return java.nio.file.Files.exists(SAVE) ? SlotEconomy.load(SAVE).getSkins() : java.util.Set.of();
     }
@@ -144,7 +147,7 @@ public final class SlotsScreen extends Screen {
         layout();
         if (economy != null) { addAgeField(); return; }
         economy = SlotEconomy.load(save);
-        knives().offerSkins(economy.getSkins());
+        weapons().offerSkins(economy.getSkins());
         SlotEconomy.PendingRound pending = economy.getPendingRound();
         if (pending != null) {
             atTable = true;
@@ -154,12 +157,12 @@ public final class SlotsScreen extends Screen {
                 spinStartedAt = System.currentTimeMillis();
                 notice = "Restoring a previously locked Book of Vibe spin";
             } else if ("Vibe Cases".equals(pending.getGame())) {
-                selectedGame = Game.CASES.ordinal(); caseRoundId = pending.getId(); caseStartedAt = System.currentTimeMillis();
+                selectedGame = Game.CASES.ordinal(); box = null; caseRoundId = pending.getId(); caseStartedAt = System.currentTimeMillis();
                 notice = "Restoring a previously locked Vibe Case";
-            } else if (KNIFE_CASE.equals(pending.getGame())) {
-                selectedGame = Game.CASES.ordinal(); knifeCase = true;
+            } else if (WeaponCase.of(pending.getGame()) != null) {
+                selectedGame = Game.CASES.ordinal(); show(WeaponCase.of(pending.getGame()));
                 caseRoundId = pending.getId(); caseStartedAt = System.currentTimeMillis();
-                notice = "Restoring a previously locked Knife Case";
+                notice = "Restoring a previously locked " + pending.getGame();
             } else {
                 // Hidden decks and mine layouts cannot be reconstructed. Their in-progress
                 // payout is already zero. Preserve a result saved just before an interruption.
@@ -207,11 +210,11 @@ public final class SlotsScreen extends Screen {
             }
             if (!spinning()) finishAnimatedRound();
         }
-        if (caseRoundId != null && now-caseStartedAt>=(knifeCase ? CasinoMotion.KNIFE_MS : CasinoMotion.CASE_MS)) finishCaseOpening();
-        if (caseRoundId != null && knifeCase && knifeResult != null) {
-            int tile = (int)Math.round(CasinoMotion.knife(now-caseStartedAt,reelRest));
-            if (tile != reelTile) clickSound(1.5f);
-            reelTile = tile;
+        if (caseRoundId != null && now-caseStartedAt>=(box != null ? CasinoMotion.STRIP_MS : CasinoMotion.CASE_MS)) finishCaseOpening();
+        if (caseRoundId != null && box != null && weaponResult != null) {
+            int tile = (int)Math.round(CasinoMotion.strip(now-caseStartedAt,stripRest));
+            if (tile != stripTile) clickSound(1.35f+.3f*tile/CasinoMotion.STRIP_STOP);
+            stripTile = tile;
         }
         if (rouletteRoundId != null && now-rouletteStarted>=CasinoMotion.ROULETTE_MS) {
             if (finishTableRound(rouletteRoundId)) rouletteRoundId = null;
@@ -612,100 +615,202 @@ public final class SlotsScreen extends Screen {
         label(trim(notice, right - x), x, bottom - 30, GOLD);
     }
 
-    private static final String KNIFE_CASE = "Knife Case";
-    private static final List<KnifeSkin> SKINS = KnifeCaseTable.skins();
-    private static final String ODDS = KnifeCaseTable.odds();
-    private boolean knifeCase;
-    private KnifeCaseTable.Result knifeResult;
-    private List<KnifeSkin> reel = SKINS;
-    /** Where inside the winning tile the reel stops, and the tile that last clicked past. */
-    private double reelRest;
-    private int reelTile;
+    private static final List<KnifeSkin> SKINS = WeaponCase.skins();
+    private static final String ODDS = WeaponCase.odds();
+    private static final WeaponCase[] BOXES = WeaponCase.values();
+    /** The open tab, or null for the Vibe Case. */
+    private WeaponCase box = WeaponCase.KNIVES;
+    private WeaponCase.Result weaponResult;
+    /** The won item covers the table until it is put away. */
+    private boolean reveal;
+    /** The weapon whose skins are listed below the case. */
+    private Weapon listed = KnifeType.of(weapons().knife.getValue());
+    private List<WeaponCase.Item> strip = sample(WeaponCase.KNIVES);
+    /** Where inside the winning tile the strip stops, and the tile that last clicked past. */
+    private double stripRest;
+    private int stripTile;
 
-    private static AnimationSettings knives() { return VibeFabric.MODULES.visuals.animation; }
+    private static AnimationSettings weapons() { return VibeFabric.MODULES.visuals.animation; }
 
-    private void drawKnifeCase(int x, int y, int right, int mouseX, int mouseY) {
-        label("Every skin works on all seven knives. A skin you already own pays tokens.",x,y,DIM);
-        boolean opening = caseRoundId != null;
-        int top = y+19, tile = 88, cx = (x+right)/2;
-        double at = knifeResult == null ? 3 : opening ? CasinoMotion.knife(System.currentTimeMillis()-caseStartedAt,reelRest)
-                : CasinoMotion.KNIFE_STOP+reelRest;
-        Glass.round(g,x,top,right-x,78,7,DARK);
-        g.enableScissor(x+4,top,right-4,top+78);
-        for (int i=0;i<reel.size();i++) {
+    private void show(WeaponCase next) {
+        box = next;
+        reveal = false;
+        weaponResult = null;
+        if (next == null) return;
+        listed = next == WeaponCase.KNIVES ? KnifeType.of(weapons().knife.getValue()) : GunType.of(weapons().gun.getValue());
+        strip = sample(next);
+    }
+
+    /** One of each weapon with changing skins, for the strip of a closed case. */
+    private static List<WeaponCase.Item> sample(WeaponCase box) {
+        var items = new java.util.ArrayList<WeaponCase.Item>();
+        for (int i=0;i<14;i++) items.add(new WeaponCase.Item(box.weapons.get(i%box.weapons.size()),SKINS.get((i*7+4)%SKINS.size())));
+        return items;
+    }
+
+    private void drawStrip(int x, int top, int right, int tile, int tall, double at) {
+        int cx = (x+right)/2;
+        Glass.round(g,x,top,right-x,tall+12,7,DARK);
+        g.enableScissor(x+4,top,right-4,top+tall+12);
+        for (int i=0;i<strip.size();i++) {
             int l = cx+(int)Math.round((i-at)*tile)-tile/2;
             if (l>right || l+tile<x) continue;
-            var skin = reel.get(i);
-            boolean won = knifeResult != null && !opening && i == CasinoMotion.KNIFE_STOP;
-            Glass.round(g,l+3,top+6,tile-6,66,5,won ? 0xff543047 : 0xff292335);
-            Glass.round(g,l+3,top+68,tile-6,4,2,caseRarityColor(KnifeCaseTable.rarity(skin)));
-            KnifeArt.icon(g,skin,l+9,top+11,tile-18,-1);
-            UI.centered(g,skin.label(),l,top+49,tile,17,won ? GOLD : PAPER);
+            var item = strip.get(i);
+            int color = caseRarityColor(item.rarity());
+            boolean under = Math.abs(i-at)<.5;
+            Glass.round(g,l+2,top+6,tile-4,tall,5,under ? 0xff3b3347 : 0xff272130);
+            // The rarity shines up from the bottom of the tile.
+            for (int k=0;k<4;k++) g.fill(l+4,top+6+tall-(k+1)*tall/8,l+tile-4,top+4+tall,HudPrimitives.alpha(color,.07f));
+            Glass.round(g,l+2,top+2+tall,tile-4,4,2,color);
+            int w = Math.min(tile-10,(tall-34)*2);
+            WeaponArt.icon(g,item,false,l+(tile-w)/2,top+9,w,-1);
+            UI.centered(g,item.weapon().label(),l,top+tall-27,tile,14,DIM);
+            UI.centered(g,item.skin().label(),l,top+tall-14,tile,14,under ? GOLD : PAPER);
         }
         g.disableScissor();
-        Glass.round(g,cx-1,top-3,2,84,1,GOLD);
-        if (knifeResult != null && !opening && !knifeResult.duplicate())
-            sparkles(cx,top+39,System.currentTimeMillis()-caseStartedAt-CasinoMotion.KNIFE_MS);
-        boolean ready = !opening && economy.getPendingRound()==null && economy.getBalance()>=KnifeCaseTable.PRICE;
-        button(x,y+104,right,y+126,opening ? "Opening..." : ready ? "Open for "+KnifeCaseTable.PRICE+" tokens" : "Insufficient tokens",ready);
-        label(trim(notice,right-x),x,y+134,GOLD);
+        for (int k=0;k<18;k++) {
+            int shade = HudPrimitives.alpha(DARK,.9f*(18-k)/18f);
+            g.fill(x+4+k*3,top+2,x+7+k*3,top+tall+10,shade);
+            g.fill(right-7-k*3,top+2,right-4-k*3,top+tall+10,shade);
+        }
+        Glass.round(g,cx-1,top-3,2,tall+18,1,GOLD);
+        for (int k=0;k<5;k++) {
+            g.fill(cx-5+k,top-4+k,cx+5-k,top-3+k,GOLD);
+            g.fill(cx-5+k,top+tall+15-k,cx+5-k,top+tall+16-k,GOLD);
+        }
+    }
+
+    private void drawWeaponCase(int x, int y, int right, int mouseX, int mouseY) {
+        if (caseRoundId != null || reveal) { drawOpening(x,y,right); return; }
+        label("Each skin is for one weapon. A skin you already own pays tokens.",x,y,DIM);
+        drawStrip(x,y+17,right,92,74,3+(System.currentTimeMillis()%60000)/60000.0*box.weapons.size());
+        boolean ready = economy.getPendingRound()==null && economy.getBalance()>=WeaponCase.PRICE;
+        button(x,y+110,right,y+131,ready ? "Open for "+WeaponCase.PRICE+" tokens" : "Insufficient tokens",ready);
+        int[] tabs = weaponTabs(x,right);
+        for (int i=0;i<box.weapons.size();i++) button(tabs[i],y+136,tabs[i+1]-4,y+154,box.weapons.get(i).label(),box.weapons.get(i)==listed);
         var won = economy.getSkins();
-        label("Your skins",x,y+154,PAPER);
-        String count = SKINS.stream().filter(skin -> won.contains(skin.name())).count()+" of "+SKINS.size();
-        label(count,right-UI.width(count),y+154,DIM);
+        String count = SKINS.stream().filter(skin -> won.contains(listed.id(skin))).count()+" of "+SKINS.size();
+        label(count,right-4-UI.width(count),y+156,DIM);
+        label(trim(notice.isEmpty() ? listed.label()+" skins" : notice,right-x-60),x,y+156,notice.isEmpty() ? PAPER : GOLD);
         int w = (right-x)/6;
         for (int i=0;i<SKINS.size();i++) {
             var skin = SKINS.get(i);
-            int l = x+i%6*w, t = y+170+i/6*46;
-            boolean owned = won.contains(skin.name()), on = knives().knifeSkin.is(skin.label());
+            int l = x+i%6*w, t = y+172+i/6*46;
+            boolean owned = won.contains(listed.id(skin)), on = weapons().skinSetting(listed).is(skin.label());
             row(l,t,l+w-4,t+42,on,owned && hit(l,t,l+w-4,t+42,mouseX,mouseY));
-            KnifeArt.icon(g,skin,l+(w-4)/2-25,t+2,50,owned ? -1 : 0xff3a3542);
+            WeaponArt.icon(g,new WeaponCase.Item(listed,skin),false,l+(w-4)/2-28,t+1,56,owned ? -1 : 0xff6d6676);
             UI.centered(g,skin.label(),l,t+26,w-4,14,on ? GOLD : owned ? PAPER : 0xff81768a);
-            Glass.round(g,l+6,t+39,w-16,2,1,caseRarityColor(KnifeCaseTable.rarity(skin)));
+            Glass.round(g,l+6,t+39,w-16,2,1,caseRarityColor(WeaponCase.rarity(skin)));
         }
         label(ODDS,x,y+314,DIM);
     }
 
-    private void clickKnifeCase(int mouseX, int mouseY, int x, int y, int right) {
-        int w = (right-x)/6;
-        for (int i=0;i<SKINS.size();i++) {
-            int l = x+i%6*w, t = y+170+i/6*46;
-            if (hit(l,t,l+w-4,t+42,mouseX,mouseY)) { equip(SKINS.get(i)); return; }
-        }
-        if (!hit(x,y+104,right,y+126,mouseX,mouseY)) return;
-        var result = KnifeCaseTable.open(economy.getSkins(),outcomeRandom);
-        var pending = economy.beginRound(KNIFE_CASE,KnifeCaseTable.PRICE,result.label(),result.payout(),result.prize(),System.currentTimeMillis());
-        if (pending == null) {
-            notice = economy.getSaveError() != null ? economy.getSaveError() : economy.getBalance()<KnifeCaseTable.PRICE
-                    ? "A Knife Case costs "+KnifeCaseTable.PRICE+" tokens" : "Unable to open Knife Case";
+    /** The strip takes the whole table, then the item it stopped on. */
+    private void drawOpening(int x, int y, int right) {
+        int cx = (x+right)/2, tall = 326;
+        Glass.round(g,x,y,right-x,tall,8,DARK);
+        long elapsed = System.currentTimeMillis()-caseStartedAt;
+        if (weaponResult == null) { UI.centered(g,"Opening...",x,y,right-x,tall,PAPER); return; }
+        if (!reveal) {
+            float enter = (float)CasinoMotion.easeOut(elapsed,420);
+            UI.centered(g,box.title,x,y+36,right-x,20,HudPrimitives.alpha(PAPER,enter));
+            drawStrip(x+6,y+90+(int)((1-enter)*26),right-6,132,112,CasinoMotion.strip(elapsed,stripRest));
             return;
         }
-        var tiles = new java.util.ArrayList<KnifeSkin>();
-        for (int i=0;i<CasinoMotion.KNIFE_STOP+5;i++) tiles.add(i==CasinoMotion.KNIFE_STOP ? result.skin() : KnifeCaseTable.draw(outcomeRandom));
-        reel = tiles;
-        reelRest = outcomeRandom.nextDouble()*.7-.35;
-        knifeResult = result;
+        var item = weaponResult.item();
+        int color = caseRarityColor(item.rarity());
+        long shown = elapsed-CasinoMotion.STRIP_MS;
+        float enter = (float)CasinoMotion.easeOut(shown,520);
+        for (int k=0;k<9;k++) {
+            int r = (int)((150-k*14)*enter);
+            Glass.round(g,cx-r,y+118-r*2/3,r*2,r*4/3,r*2/3,HudPrimitives.alpha(color,.05f));
+        }
+        int w = (int)(300*(.72f+.28f*enter));
+        WeaponArt.icon(g,item,true,cx-w/2,y+118-w/4,w,HudPrimitives.alpha(0xffffffff,enter));
+        UI.centered(g,item.label(),x,y+208,right-x,20,PAPER);
+        UI.centered(g,item.rarity().title,x,y+225,right-x,18,color);
+        if (weaponResult.duplicate()) UI.centered(g,"You already own it, so it paid "+weaponResult.payout()+" tokens",x,y+243,right-x,18,DIM);
+        else sparkles(cx,y+118,shown);
+        button(cx-134,y+276,cx-4,y+300,"Use it",true);
+        button(cx+4,y+276,cx+134,y+300,"Continue",true);
+    }
+
+    /** The left edges of the weapon buttons and the end of the last one. Longer names get more room. */
+    private int[] weaponTabs(int x, int right) {
+        int n = box.weapons.size(), text = 0;
+        for (var weapon : box.weapons) text += UI.width(weapon.label());
+        float space = (float)(right+4-x-text)/n, at = x;
+        int[] edges = new int[n+1];
+        for (int i=0;i<n;i++) {
+            edges[i] = Math.round(at);
+            at += UI.width(box.weapons.get(i).label())+space;
+        }
+        edges[n] = right+4;
+        return edges;
+    }
+
+    private void clickWeaponCase(int mouseX, int mouseY, int x, int y, int right) {
+        if (caseRoundId != null) return;
+        if (reveal) {
+            int cx = (x+right)/2;
+            boolean use = hit(cx-134,y+276,cx-4,y+300,mouseX,mouseY);
+            if (!use && !hit(cx+4,y+276,cx+134,y+300,mouseX,mouseY)) return;
+            var item = weaponResult.item();
+            show(box);
+            listed = item.weapon();
+            notice = "";
+            if (use) wear(item,true);
+            return;
+        }
+        int[] tabs = weaponTabs(x,right);
+        for (int i=0;i<box.weapons.size();i++) if (hit(tabs[i],y+136,tabs[i+1]-4,y+154,mouseX,mouseY)) {
+            listed = box.weapons.get(i);
+            notice = "";
+            return;
+        }
+        int w = (right-x)/6;
+        for (int i=0;i<SKINS.size();i++) {
+            int l = x+i%6*w, t = y+172+i/6*46;
+            if (!hit(l,t,l+w-4,t+42,mouseX,mouseY)) continue;
+            var item = new WeaponCase.Item(listed,SKINS.get(i));
+            if (economy.getSkins().contains(item.id())) wear(item,!weapons().skinSetting(listed).is(item.skin().label()));
+            else notice = "Win "+item.label()+" in a "+box.title+" first";
+            return;
+        }
+        if (!hit(x,y+110,right,y+131,mouseX,mouseY)) return;
+        var result = box.open(economy.getSkins(),outcomeRandom);
+        var pending = economy.beginRound(box.title,WeaponCase.PRICE,result.label(),result.payout(),result.prize(),System.currentTimeMillis());
+        if (pending == null) {
+            notice = economy.getSaveError() != null ? economy.getSaveError() : economy.getBalance()<WeaponCase.PRICE
+                    ? "A "+box.title+" costs "+WeaponCase.PRICE+" tokens" : "Unable to open "+box.title;
+            return;
+        }
+        var tiles = new java.util.ArrayList<WeaponCase.Item>();
+        for (int i=0;i<CasinoMotion.STRIP_STOP+5;i++) tiles.add(i==CasinoMotion.STRIP_STOP ? result.item() : box.draw(outcomeRandom));
+        WeaponArt.prepare(result.item(),true);
+        for (var tile : tiles) WeaponArt.prepare(tile,false);
+        strip = tiles;
+        stripRest = outcomeRandom.nextDouble()*.88-.44;
+        stripTile = 3;
+        weaponResult = result;
         caseRoundId = pending.getId(); caseStartedAt = System.currentTimeMillis(); notice = "";
     }
 
-    /** Puts a won skin on the knife, or takes it off when it is already there. */
-    private void equip(KnifeSkin skin) {
-        if (!economy.getSkins().contains(skin.name())) { notice = "Win "+skin.label()+" in a Knife Case first"; return; }
-        var setting = knives().knifeSkin;
-        boolean on = !setting.is(skin.label());
-        setting.setValue(on ? skin.label() : KnifeSkin.VANILLA.label());
+    /** Puts a won skin on its weapon and picks that weapon, or takes the skin off again. */
+    private void wear(WeaponCase.Item item, boolean on) {
+        var settings = weapons();
+        settings.skinSetting(item.weapon()).setValue(on ? item.skin().label() : KnifeSkin.VANILLA.label());
+        if (on) settings.use(item.weapon());
         VibeFabric.saveSettings();
         clickSound(1.2f);
-        boolean shown = VibeFabric.MODULES.visuals.animations.active() && knives().itemTypes.isSelected("Swords")
-                && knives().itemStyles.get("Swords").is(AnimationSettings.COUNTER_STRIKE);
-        notice = !on ? "Back to the Vanilla knife" : skin.label()+" is on your knife"
-                + (shown ? "" : ". To see it, set Swords to CounterStrike in Animations");
+        boolean shown = VibeFabric.MODULES.visuals.animations.active() && settings.uses(item.weapon());
+        notice = !on ? item.weapon().label()+" is back to Vanilla" : item.label()+" is in use"
+                + (shown ? "" : ". To see it, set "+(box==WeaponCase.KNIVES ? "Swords" : "Bow")+" to CounterStrike in Animations");
     }
 
     private void drawCases(int x, int y, int right, int bottom, int mouseX, int mouseY) {
-        button(right-172,y-27,right-88,y-8,"Vibe Case",!knifeCase);
-        button(right-84,y-27,right,y-8,"Knife Case",knifeCase);
-        if (knifeCase) { drawKnifeCase(x,y,right,mouseX,mouseY); return; }
+        for (int i=0;i<3;i++) button(right-256+i*86,y-27,right-174+i*86,y-8,i<2 ? BOXES[i].title : "Vibe Case",box==(i<2 ? BOXES[i] : null));
+        if (box != null) { drawWeaponCase(x,y,right,mouseX,mouseY); return; }
         label("Each case holds a random collectible and a token payout",x,y,DIM);
         int cy = y+74, cx=(x+right)/2;
         boolean opening=caseRoundId!=null;
@@ -1082,12 +1187,13 @@ public final class SlotsScreen extends Screen {
     }
 
     private void clickCases(int mouseX, int mouseY, int x, int y, int right) {
-        if (hit(right-172,y-27,right,y-8,mouseX,mouseY)) {
-            knifeCase = mouseX >= right-86;
+        for (int i=0;i<3;i++) if (hit(right-256+i*86,y-27,right-174+i*86,y-8,mouseX,mouseY)) {
+            if (caseRoundId != null) return;
+            show(i<2 ? BOXES[i] : null);
             notice = "";
             return;
         }
-        if (knifeCase) { clickKnifeCase(mouseX,mouseY,x,y,right); return; }
+        if (box != null) { clickWeaponCase(mouseX,mouseY,x,y,right); return; }
         int betTop = y + 151;
         if (chooseBet(mouseX, mouseY, x, betTop)) return;
         int openLeft = x + 34 + SlotConfig.BETS.length * 53 + 10;
@@ -1104,9 +1210,13 @@ public final class SlotsScreen extends Screen {
         if (transaction == null) { saveFailure(); return; }
         recordRound(transaction);
         caseRoundId = null;
-        if (knifeCase) {
-            knives().offerSkins(economy.getSkins());
-            notice = transaction.getResult() + (transaction.getPayout() > 0 ? ", paid " + transaction.getPayout() + " tokens" : ". Click it below to use it");
+        if (box != null) {
+            weapons().offerSkins(economy.getSkins());
+            reveal = weaponResult != null;
+            // A case from before the last restart has no strip to show.
+            notice = reveal ? "" : transaction.getResult() + (transaction.getPayout() > 0 ? ", paid " + transaction.getPayout() + " tokens" : "");
+            if (reveal) minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+                    net.minecraft.sounds.SoundEvents.NOTE_BLOCK_CHIME,.9f+.15f*weaponResult.item().rarity().ordinal(),.35f));
             return;
         }
         notice = transaction.getResult() + (transaction.getNet() >= 0L ? ", won " + transaction.getNet() : ", lost " + (-transaction.getNet()));

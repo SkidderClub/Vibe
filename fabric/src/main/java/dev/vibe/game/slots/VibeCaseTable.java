@@ -6,7 +6,7 @@ import java.security.SecureRandom;
 public final class VibeCaseTable {
     public enum Rarity {
         COMMON("Common", 700, 0), RARE("Rare", 240, 1), MYTHIC("Mythic", 55, 4), PRISMATIC("Prismatic", 5, 16);
-        final String title; final int weight, multiplier;
+        public final String title; final int weight, multiplier;
         Rarity(String title, int weight, int multiplier) { this.title = title; this.weight = weight; this.multiplier = multiplier; }
     }
     private static final String[][] ITEMS = {

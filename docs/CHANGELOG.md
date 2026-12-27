@@ -9,8 +9,11 @@
 - Light mode for the main menu. The moon button turns smoothly into a sun, and every menu page fades with it, the Alt Manager included. It works with the shader backgrounds, Minimalistic and Skeet.
 - Gallery in the main menu shows every background at full size. Going back keeps the one you see, and backgrounds change with a shader transition.
 - Font in the main menu changes the typeface to Roboto, Segoe UI, Inter or Nunito. New users start with Roboto. Your font stays as it is.
+- Settings can have their own key, in every ClickGUI theme. Middle click a setting or one choice of a mode, then press the key. Escape removes it.
+- Bows have a CounterStrike animation in Animations with six guns: Heavy Pistol, SMG, Rifle, Bullpup Rifle, Shotgun and Sniper Rifle. Each has its own model, aim, recoil and inspect animation.
+- Gun Case in the casino, next to the Knife Case. It holds 18 skins for each of the six guns.
 - Minigames button in the server list, with GommeHD and BlocksMC. BlocksMC uses blocksmc.com, and saved premium.blocksmc.com entries are changed.
-- Simple Voice Chat comes with Vibe, next to Sodium and Iris. Vibe Launcher 2.5.0 downloads it, and run.bat starts with it. You can talk on any server that has Simple Voice Chat installed. The voice chat menu opens with B, because V is Knife Inspect, and the key that hides its icons is unbound.
+- Simple Voice Chat comes with Vibe, next to Sodium and Iris. Vibe Launcher 2.5.0 downloads it, and run.bat starts with it. You can talk on any server that has Simple Voice Chat installed. The voice chat menu opens with B, because V is the Inspect Key, and the key that hides its icons is unbound.
 - Voice Chat element in the HUD Editor. It shows your microphone, who is talking and who is in your group, in the look of your HUD. ESP names show a speaker next to players who talk.
 - The Simple Voice Chat menus use your Vibe menu theme. Themed Menus in the Voice Chat element turns this off.
 
@@ -24,6 +27,10 @@
 
 #### Improved
 
+- You win skins one by one. Each one is for a single knife or gun, and every weapon keeps its own skin. Skins you won before stay unlocked on all seven knives.
+- The Knife Case and the Gun Case come first at the case machine. Opening one runs a strip of weapons past a marker that slows down on your win.
+- The seven knives have new models with ground edges, grooves and reflections, and new inspect animations.
+- The inspect key is now Inspect Key in Animations, for knives and guns. The Knife Inspect module is gone, and your key is kept.
 - The Alt Manager opens inside the main menu panel, out of the account you click.
 - The NeverLose ClickGUI is redrawn. Rows, switches, sliders and icons line up, and modes open as a list.
 - The Augustus ClickGUI looks like Augustus b4, with its written settings, a reset link and a switch for the Array List on every module.

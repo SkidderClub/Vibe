@@ -363,8 +363,8 @@ final class PanelClickView {
                         host.saved();
                     }
                     case OPTION -> {
-                        if (o == modules.theme) host.showThemes();
-                        else if (o.color()) host.openColorPicker(o, x + w, y + h);
+                        if (host.opensElsewhere(o)) return;
+                        if (o.color()) host.openColorPicker(o, x + w, y + h);
                         else if (ClickGui.isSwitch(o)) { o.adjust(1); host.saved(); }
                         else if (!o.numeric() && !o.editableText()) {
                             expanded = expanded == o ? null : o;
@@ -380,12 +380,13 @@ final class PanelClickView {
                     case SECTION -> style.caption.aligned(g, row.label, x - style.pad, y + h * .6f, MUTED);
                     case EDITOR, CHOICE -> {
                         boolean selected = o != null && o.selected(row.label);
+                        String name = o == null ? row.label : ClickGui.keyed(style.small, row.label, o, row.label, w - style.px(26));
                         if (style instanceof PhantomStyle p) {
-                            p.choice(g, x, y, w, h, row.label, selected || o == null, hot);
+                            p.choice(g, x, y, w, h, name, selected || o == null, hot);
                             break;
                         }
                         box(g, x, y, w, h - 1, style.pad, hot ? 0x26ffffff : 0x12000000);
-                        style.small.aligned(g, style.small.fit(row.label, w - style.px(26)), x + style.pad,
+                        style.small.aligned(g, style.small.fit(name, w - style.px(26)), x + style.pad,
                                 y + (h - 1) * .5f, selected || o == null ? style.iconTint : SOFT);
                         if (selected || o == null) style.icon(g, selected ? "check" : "right",
                                 x + w - style.px(10), y + (h - 1) * .5f, style.px(14), style.iconTint);
@@ -405,6 +406,7 @@ final class PanelClickView {
                 button.slider = o;
                 button.track = new Box(x + style.pad, y + h - style.px(20), w - style.pad * 2, style.px(20));
             }
+            if (o != null) button.middle = () -> host.captureKey(o, row.kind == Kind.CHOICE ? row.label : null);
             if (o != null) button.hint(row.kind == Kind.CHOICE ? row.label : o.editableText()
                     ? o.label() : o.label() + ": " + o.display());
             if (row.kind == Kind.OPTION && o.editableText()) {

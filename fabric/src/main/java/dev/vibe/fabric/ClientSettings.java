@@ -12,6 +12,7 @@ import dev.vibe.config.OnlineConfigService;
 import dev.vibe.chatter.ChatterEngine;
 import dev.vibe.fabric.command.FabricCommands;
 import dev.vibe.fabric.command.FabricSettingCommands;
+import dev.vibe.fabric.module.SettingKeys;
 import dev.vibe.fabric.module.Modules;
 import dev.vibe.fabric.module.VisualModules;
 import dev.vibe.fabric.module.Modules.Module;
@@ -450,6 +451,7 @@ public final class ClientSettings {
     }
 
     public JsonObject snapshot(Modules modules, JsonObject previous) {
+        previous = moveInspectKey(previous);
         JsonObject root = previous == null ? new JsonObject() : previous.deepCopy();
         root.remove("sessionVersion");
         root.remove("profile");
@@ -490,7 +492,9 @@ public final class ClientSettings {
             }
             JsonObject settings = data.has("settings") && data.get("settings").isJsonObject()
                     ? data.getAsJsonObject("settings") : new JsonObject();
+            data.add("settingKeys", SettingKeys.save(module));
             for (Option option : module.options()) {
+                if (option.action()) continue;
                 JsonElement value = writeOption(option);
                 if (espModule(modules, module) != null && option.multi() && settings.get(option.label()) instanceof JsonArray oldModes
                         && value instanceof JsonArray savedModes) {
@@ -518,6 +522,7 @@ public final class ClientSettings {
         if (root == null || modules == null) return false;
         loading = true;
         try {
+            root = moveInspectKey(root);
             if (withVisuals && root.has("menu") && root.get("menu").isJsonObject()) {
                 JsonObject menu = root.getAsJsonObject("menu");
                 for (Option option : modules.menu) {
@@ -686,6 +691,11 @@ public final class ClientSettings {
         }
         if (module == visuals.animations) {
             var settings = old.deepCopy();
+            // One skin used to count for all knives.
+            if (old.has("Knife Skin")) for (var knife : dev.vibe.fabric.render.KnifeType.values()) {
+                String own = visuals.animation.skinSetting(knife).getRawName();
+                if (!settings.has(own)) settings.add(own, old.get("Knife Skin"));
+            }
             if (old.has("Blocking style") && !old.has("Blocking Style")) {
                 settings.add("Blocking Style", old.get("Blocking style"));
                 if (!old.has("Items")) {
@@ -984,12 +994,35 @@ public final class ClientSettings {
         catch (RuntimeException ignored) { return InputConstants.UNKNOWN; }
     }
 
+    /** Inspecting was a module of its own until 27 December 2026. Its key now belongs to a setting of Animations. */
+    static JsonObject moveInspectKey(JsonObject root) {
+        if (root == null || !(root.get("modules") instanceof JsonArray saved)) return root;
+        JsonObject inspect = null;
+        for (var element : saved) if (element instanceof JsonObject data && "knifeinspect".equals(getString(data, "id", ""))) inspect = data;
+        if (inspect == null) return root;
+        var moved = root.deepCopy();
+        var entries = moved.getAsJsonArray("modules");
+        entries.remove(inspect);
+        String key = getString(inspect, "keyName", "");
+        for (var element : entries) if (!key.isEmpty() && element instanceof JsonObject data
+                && "animations".equals(getString(data, "id", "")) && !data.has("settingKeys")) {
+            var entry = new JsonObject();
+            entry.addProperty("setting", "Inspect Key");
+            entry.addProperty("key", key);
+            var keys = new JsonArray();
+            keys.add(entry);
+            data.add("settingKeys", keys);
+        }
+        return moved;
+    }
+
     private void applyKeybind(Module module, JsonObject data) {
         try {
             String name = getString(data, "keyName", "");
             InputConstants.Key key = name.isEmpty() ? LegacyKeys.key(getInt(data, "key", Integer.MIN_VALUE))
                     : FabricCommands.parseKey(name);
             if (key != null) keybinds.set(module, key);
+            SettingKeys.load(module, data.get("settingKeys"), FabricCommands::parseKey);
         } catch (RuntimeException ignored) { }
     }
 

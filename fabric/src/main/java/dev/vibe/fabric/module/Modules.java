@@ -78,7 +78,7 @@ public final class Modules {
 
     public boolean arrayVisible(Module module) {
         String names = hiddenArray.value();
-        if (module.alwaysEnabled() || module == visuals.knifeInspect) return false;
+        if (module.alwaysEnabled()) return false;
         if (names.isEmpty()) return true;
         if (!names.equals(hiddenNames)) {
             hiddenKeys = java.util.Set.copyOf(List.of(names.split(",")));
@@ -186,7 +186,7 @@ public final class Modules {
             visuals.cute, visuals.trajectories, fullbright, visuals.saturation, visuals.breakProgress,
             visuals.fovChanger, noHurtCam, noBob, visuals.fakePlayer, visuals.smoothF5, visuals.fastSneak, visuals.freeLook,
             visuals.itemGlow, visuals.itemPhysics, visuals.totems.module, visuals.damageEsp, visuals.crosshair, visuals.shulkerPreview, visuals.cosmetics,
-            visuals.customModels, visuals.chunkAnimation, client.music, visuals.animations, visuals.knifeInspect, visuals.ambience,
+            visuals.customModels, visuals.chunkAnimation, client.music, visuals.animations, visuals.ambience,
             targets.module, keepSprint, client.disabler,
             movement.jesus.module, movement.phase.module, combat.aimAssist.module, combat.projectiles.antiFireball,
             combat.projectiles.bowAimbot, combat.projectiles.projectileAura, combat.network.backtrack, combat.network.lagRange,
@@ -231,6 +231,7 @@ public final class Modules {
         for (Module module : all) {
             if (module.enabled() != null) visitor.accept(new SettingRef(module.key() + ".enabled", module.enabled()));
             for (Option option : module.options()) {
+                if (option.action()) continue;
                 visitor.accept(new SettingRef(module.key() + "." + key(option.label()), option));
             }
         }
@@ -326,6 +327,8 @@ public final class Modules {
         private volatile String value;
         private java.util.function.Consumer<String> afterChange;
         private java.util.function.BooleanSupplier visible = () -> true;
+        private Runnable action;
+        private int initialKey;
 
         private Option(String label, String value, UnaryOperator<String> normalize, List<String> choices, double step) {
             this.label = label;
@@ -357,6 +360,19 @@ public final class Modules {
             option.editableText = true;
             option.maxLength = maxLength;
             return option;
+        }
+
+        /** Something a key does. The setting has no value of its own, menus show and change its key. */
+        public static Option action(String label, int initialKey, Runnable action) {
+            var option = new Option(label, "", value -> "", List.of(), 0);
+            option.action = action;
+            option.initialKey = initialKey;
+            return option;
+        }
+        public boolean action() { return action != null; }
+        public void run() { action.run(); }
+        public com.mojang.blaze3d.platform.InputConstants.Key initialKey() {
+            return com.mojang.blaze3d.platform.InputConstants.Type.KEYBOARD.getOrCreate(initialKey);
         }
 
         /** Present the original setting object through the Fabric controls. */
@@ -516,7 +532,7 @@ public final class Modules {
         public double decimal() { return legacySetting instanceof NumberSetting n ? n.getDouble() : Double.parseDouble(value); }
         public boolean numeric() { return step != 0; }
         public boolean json() { return legacySetting instanceof dev.vibe.setting.JsonSetting; }
-        public boolean text() { return step == 0 && choices().isEmpty() && !color && !editableText; }
+        public boolean text() { return step == 0 && choices().isEmpty() && !color && !editableText && action == null; }
         public boolean editableText() { return editableText; }
         public int maxLength() { return maxLength; }
         public boolean color() { return color; }
@@ -529,6 +545,7 @@ public final class Modules {
         public boolean selected(String choice) { return multiple != null ? multiple.isSelected(choice) : value().equals(choice); }
 
         public String display() {
+            if (action != null) return SettingKeys.label(this, null);
             if (ranged()) return scalar(lower()) + " – " + scalar(upper());
             if (multi()) return multiple.getValue().size() + " selected";
             return value();

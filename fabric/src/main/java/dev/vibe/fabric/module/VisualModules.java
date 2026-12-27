@@ -121,8 +121,6 @@ public final class VisualModules {
             chunkMode, chunkDuration, chunkDistance);
     public final AnimationSettings animation = new AnimationSettings();
     public final Module animations = animation.module("Animations", "Customize first-person item use");
-    /** On while the inspect animation plays, so its key starts and stops it. */
-    public final Module knifeInspect = visual("Knife Inspect", "Inspect the knife when Swords Animation in Animations is CounterStrike. Bind a key to start and stop it.");
 
     public final CosmeticSettings effects = new CosmeticSettings();
     public final Module cosmetics = effects.module("CustomCosmetics", "China hat, player trail and detailed jump circles");

@@ -314,8 +314,8 @@ final class MetroClickView {
                 host.saved();
             };
             case OPTION -> () -> {
-                if (o == modules.theme) host.showThemes();
-                else if (o.color()) host.openColorPicker(o, area.right(), area.bottom());
+                if (host.opensElsewhere(o)) return;
+                if (o.color()) host.openColorPicker(o, area.right(), area.bottom());
                 else if (ClickGui.isSwitch(o)) {
                     o.adjust(1);
                     host.saved();
@@ -329,6 +329,8 @@ final class MetroClickView {
         Item item = new Item(row.label.isEmpty() ? "Description" : row.label, area, paneBody, action,
                 (g, a, hot) -> paint(g, row, a, hot, lines));
         item.active = row.kind != Kind.TEXT && !(row.kind == Kind.OPTION && o.editableText());
+        if (o != null && (row.kind == Kind.OPTION || row.kind == Kind.CHOICE))
+            item.middle = () -> host.captureKey(o, row.kind == Kind.CHOICE ? row.label : null);
         if (row.kind != Kind.OPTION) return;
         if (o.numeric()) {
             item.slider = o;
@@ -374,11 +376,11 @@ final class MetroClickView {
                 boolean on = o.selected(row.label);
                 g.fill(a.x, a.y, a.right(), a.bottom(), hot ? 0xffdadada : wii ? 0xfffafbfc : 0xfff0f0f0);
                 if (on) g.fill(a.x, a.y, a.right(), a.bottom(), accent);
-                label().aligned(g, label().fit(row.label, a.w - 26), a.x + 6, middle, on ? 0xffffffff : wii ? Wii.INK : 0xff1d1d1d);
+                label().aligned(g, label().fit(ClickGui.keyed(label(), row.label, o, row.label, a.w - 26), a.w - 26), a.x + 6, middle, on ? 0xffffffff : wii ? Wii.INK : 0xff1d1d1d);
                 if (on && o.multi()) Metro.icon(g, "check", a.right() - 9, middle, 9, 0xffffffff);
             }
             case OPTION -> {
-                if (ClickGui.isSwitch(o)) toggle(g, row.label, a, o.on(), o);
+                if (ClickGui.isSwitch(o)) toggle(g, ClickGui.keyed(body(), row.label, o, null, a.w - 58), a, o.on(), o);
                 else if (o.color()) {
                     body().scroll(g, row.label, a.x, a.y, a.w - 40, a.h, text(), false);
                     if (wii) {
@@ -410,7 +412,7 @@ final class MetroClickView {
                     if (o.ranged()) thumb(g, a.x + (int)Math.round(track * from), y, h);
                     thumb(g, a.x + (int)Math.round(track * to), y, h);
                 } else {
-                    body().scroll(g, row.label, a.x, a.y, a.w, 14, text(), false);
+                    body().scroll(g, ClickGui.keyed(body(), row.label, o, null, a.w), a.x, a.y, a.w, 14, text(), false);
                     if (wii) Wii.field(g, a.x, a.y + 15, a.w, 17, hot || expanded == o);
                     else g.fill(a.x, a.y + 15, a.right(), a.y + 32, hot || o.editableText() ? 0xffffffff : 0xffe4e4e4);
                     if (o.editableText()) return;
@@ -540,6 +542,10 @@ final class MetroClickView {
                 if (event.buttonInfo().isRightMouse()) open(tile.module);
                 else if (event.buttonInfo().isMiddleMouse() && tile.module.enabled() != null) host.captureKey(tile.module);
                 else return false;
+                return true;
+            }
+            if (child instanceof Item item && item.middle != null && event.buttonInfo().isMiddleMouse() && item.isMouseOver(x, y)) {
+                item.middle.run();
                 return true;
             }
             if (child instanceof Item item && item.slider != null && event.isLeftMouse() && item.isMouseOver(x, y)) {
@@ -756,6 +762,7 @@ final class MetroClickView {
         private final boolean inPane;
         Option slider;
         Box track;
+        Runnable middle;
 
         Item(String label, Box area, Box clip, Runnable action, Paint paint) {
             this(label, area, clip, action, paint, true);

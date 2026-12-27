@@ -6,7 +6,6 @@ import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.AnimationSettings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
 import net.minecraft.world.InteractionHand;
@@ -19,7 +18,7 @@ public final class KnifeView {
     private static final float SCALE = .0108f, BLEND_TICKS = 3, COMBO_TICKS = 16;
     private static KnifeType type = KnifeType.BUTTERFLY;
     private static KnifeMotion.Clip clip;
-    private static boolean inspecting, backhand;
+    private static boolean inspecting, backhand, request;
     private static float time, previousTime, use, previousUse;
     /** The pose shown when the current clip took over, and how far it has faded. */
     private static float[] from;
@@ -34,15 +33,19 @@ public final class KnifeView {
 
     public static boolean inspecting() { return inspecting; }
 
+    /** Starts the inspect, or stops it when it runs. */
+    public static void inspect() { request = true; }
+
     public static void tick(Minecraft client) {
         var visual = VibeFabric.MODULES.visuals;
-        var toggle = visual.knifeInspect.enabled();
+        boolean asked = request;
+        request = false;
         var player = client.player;
         var settings = visual.animation;
         InteractionHand hand = null;
         if (player != null && visual.animations.active() && client.options.getCameraType().isFirstPerson()) {
-            if (AnimationSettings.COUNTER_STRIKE.equals(settings.styleFor(player.getMainHandItem()))) hand = InteractionHand.MAIN_HAND;
-            else if (AnimationSettings.COUNTER_STRIKE.equals(settings.styleFor(player.getOffhandItem()))) hand = InteractionHand.OFF_HAND;
+            if (settings.knifeFor(player.getMainHandItem())) hand = InteractionHand.MAIN_HAND;
+            else if (settings.knifeFor(player.getOffhandItem())) hand = InteractionHand.OFF_HAND;
         }
         previousTime = time;
         previousUse = use;
@@ -63,7 +66,6 @@ public final class KnifeView {
         }
         if (hand == null) {
             inspecting = false;
-            if (visual.knifeInspect.active()) toggle.set("Off");
             return;
         }
         if (client.isPaused()) return;
@@ -76,7 +78,6 @@ public final class KnifeView {
         if (clip != null) {
             time += rate;
             if (previousTime >= clip.length()) {
-                if (inspecting) toggle.set("Off");
                 inspecting = false;
                 clip = null;
             }
@@ -92,14 +93,9 @@ public final class KnifeView {
             change(backhand ? set.backhand() : set.slash(), false);
         }
         boolean busy = started || using || screen || player.isUsingItem();
-        if (inspecting && (busy || !visual.knifeInspect.active())) {
-            toggle.set("Off");
-            change(null, false);
-        } else if (!inspecting && visual.knifeInspect.active() && !screen) {
-            // A press during a slash or while using an item is dropped, not queued.
-            if (busy || clip == set.slash() || clip == set.backhand()) toggle.set("Off");
-            else change(inspection(set, settings), true);
-        }
+        if (inspecting && (busy || asked)) change(null, false);
+        // A press during a slash or while using an item is dropped, not queued.
+        else if (asked && !busy && clip != set.slash() && clip != set.backhand()) change(inspection(set, settings), true);
     }
 
     private static KnifeMotion.Clip inspection(KnifeMotion.Set set, AnimationSettings settings) {
@@ -149,43 +145,30 @@ public final class KnifeView {
         try {
             pose.translate(side * settings.offsetX.getFloat(), settings.offsetY.getFloat() + breathe, settings.offsetZ.getFloat());
             float left = grip[KnifeMotion.LEFT];
-            if (left > .01f && main && hands.offHandItem.isEmpty() && !avatar.isInvisible) {
+            if (left > .01f && main && hands.offHandItem.isEmpty()) {
                 pose.pushPose();
                 pose.translate(-side * (.30f + .22f * (1 - left)), -.30f - .55f * (1 - left) - breathe * 1.5f, -.80f);
-                forearm(pose, submits, avatar, arm.getOpposite(), -side, light, 10, -6);
+                Hands.submit(pose, submits, avatar, arm.getOpposite(), light, 1, 10, -6);
                 pose.popPose();
             }
             pose.translate(side * (grip[KnifeMotion.X] + drift), grip[KnifeMotion.Y], grip[KnifeMotion.Z]);
-            if (!avatar.isInvisible) forearm(pose, submits, avatar, arm, side, light, grip[KnifeMotion.ARM], grip[KnifeMotion.FOREARM]);
-            // The handle crosses the fist just in front of the knuckles.
-            float front = grip[KnifeMotion.FRONT];
-            pose.translate(-side * .07f * front, .026f + .035f * front, .022f + .10f * front);
-            pose.rotateDegrees(Axis.YP, side * grip[KnifeMotion.TURN]);
-            pose.rotateDegrees(Axis.ZP, side * grip[KnifeMotion.TILT]);
-            pose.rotateDegrees(Axis.XP, grip[KnifeMotion.ROLL]);
-            pose.scale(side * SCALE, SCALE, SCALE);
-            float spin = grip[KnifeMotion.SPIN];
-            pose.translate(-(shown.gripX + (shown.spinX - shown.gripX) * spin), -(shown.gripY + (shown.spinY - shown.gripY) * spin), 0);
-            shown.model().submit(pose, submits, light, KnifeSkin.of(settings.knifeSkin.getValue()), grip[KnifeMotion.BLADE], grip[KnifeMotion.BITE]);
+            Hands.submit(pose, submits, avatar, arm, light, 1, grip[KnifeMotion.ARM], grip[KnifeMotion.FOREARM]);
+            hold(pose, side, grip, shown);
+            var skin = settings.skin(shown);
+            shown.model().draw(pose, grip[KnifeMotion.BLADE], grip[KnifeMotion.BITE], (mesh, at) -> mesh.submit(at, submits, light, skin));
         } finally { pose.popPose(); }
     }
 
-    private static void forearm(PoseStack pose, SubmitNodeCollector submits, AvatarRenderState state, HumanoidArm arm,
-                                float side, int light, float swing, float twist) {
-        AvatarRenderer<?> renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(state);
-        var skin = state.skin.body().texturePath();
-        pose.pushPose();
-        try {
-            // Rotate the forearm about the grip. Undo the model's shoulder pivot and default arm splay.
-            pose.rotateDegrees(Axis.ZP, side * (41 + swing));
-            pose.rotateDegrees(Axis.XP, -44);
-            pose.rotateDegrees(Axis.YP, side * (12 + twist));
-            pose.scale(.86f, 1.18f, .86f);
-            pose.translate(side * .056f, -.526f, 0);
-            pose.rotateDegrees(Axis.ZP, -side * 5.72958f);
-            pose.translate(side * 5 / 16f, -2 / 16f, 0);
-            if (arm == HumanoidArm.RIGHT) renderer.submitRightHand(pose, submits, light, skin, state.showRightSleeve);
-            else renderer.submitLeftHand(pose, submits, light, skin, state.showLeftSleeve);
-        } finally { pose.popPose(); }
+    /** From the fist to the space of the model. */
+    static void hold(PoseStack pose, float side, float[] grip, KnifeType shown) {
+        // The handle crosses the fist just in front of the knuckles.
+        float front = grip[KnifeMotion.FRONT];
+        pose.translate(-side * .07f * front, .026f + .035f * front, .022f + .10f * front);
+        pose.rotateDegrees(Axis.YP, side * grip[KnifeMotion.TURN]);
+        pose.rotateDegrees(Axis.ZP, side * grip[KnifeMotion.TILT]);
+        pose.rotateDegrees(Axis.XP, grip[KnifeMotion.ROLL]);
+        pose.scale(side * SCALE, SCALE, SCALE);
+        float spin = grip[KnifeMotion.SPIN];
+        pose.translate(-(shown.gripX + (shown.spinX - shown.gripX) * spin), -(shown.gripY + (shown.spinY - shown.gripY) * spin), 0);
     }
 }

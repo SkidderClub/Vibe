@@ -31,6 +31,7 @@
     "GuiMixin",
     "ScreenOverlaysMixin",
     "GuiMoveInputMixin",
+    "SettingKeyMixin",
     "QolMixins$Markers",
     "QolMixins$Portal",
     "QolMixins$Models",

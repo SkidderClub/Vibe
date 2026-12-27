@@ -4,6 +4,7 @@ import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.command.FabricSettingCommands;
 import dev.vibe.fabric.module.ModuleNames;
 import dev.vibe.fabric.module.Modules;
+import dev.vibe.fabric.module.SettingKeys;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import java.util.ArrayList;
@@ -281,7 +282,7 @@ final class CodexClickView {
     private int addSetting(int y, Option option, String value) {
         int width = feed.w - 5;
         int split = settingDivider(width);
-        List<String> label = wrap(option.label(), Math.max(1, split - 16));
+        List<String> label = wrap((dev.vibe.language.LanguageManager.translate(option.label()) + " " + SettingKeys.tag(option, null)).strip(), Math.max(1, split - 16));
         List<String> values = wrap(value, Math.max(1, width - split - 16));
         int height = Math.max(label.size(), values.size()) * LINE + 4;
         blocks.add(new Block(new Box(feed.x, y, width, height), label, values, Kind.SETTING, 8, 0, option));
@@ -387,10 +388,19 @@ final class CodexClickView {
         double rowY = y - feed.y + conversation().scroll;
         for (Block block : blocks) {
             if (block.option == null || !block.bounds.has(x, rowY)) continue;
+            if (block.option.action()) return host.captureKey(block.option, null);
             composer.setValue(block.kind == Kind.STATUS ? "toggle" : "set " + block.option.label() + " to ");
             host.setFocused(composer);
             return true;
         }
+        return false;
+    }
+
+    boolean bindSetting(double x, double y) {
+        if (selected == null || !feed.has(x, y)) return false;
+        double rowY = y - feed.y + conversation().scroll;
+        for (Block block : blocks)
+            if (block.kind == Kind.SETTING && block.bounds.has(x, rowY)) return host.captureKey(block.option, null);
         return false;
     }
 

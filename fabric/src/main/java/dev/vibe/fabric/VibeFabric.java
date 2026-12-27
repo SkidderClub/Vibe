@@ -1,5 +1,6 @@
 package dev.vibe.fabric;
 
+import dev.vibe.fabric.module.SettingKeys;
 import dev.vibe.fabric.module.Modules;
 import dev.vibe.fabric.render.EspRenderer;
 import dev.vibe.fabric.render.VisualWorld;
@@ -88,6 +89,7 @@ public final class VibeFabric implements ClientModInitializer {
         if (key.equals(InputConstants.UNKNOWN)) return;
         moduleKeys.values().stream().filter(binding -> binding.matches(key))
                 .forEach(binding -> binding.setKey(InputConstants.UNKNOWN));
+        SettingKeys.clear(key, MODULES);
         KeyMapping.resetMapping();
         Minecraft.getInstance().options.save();
     }
@@ -134,8 +136,7 @@ public final class VibeFabric implements ClientModInitializer {
         keys = java.util.List.of(clickGui, hudEditor, bookmark, freeLookKey);
         var moduleCategory = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("vibe", "modules"));
         for (var module : MODULES.all) if (module.enabled() != null) {
-            int defaultKey = module == MODULES.movement.teleport.module ? InputConstants.KEY_G
-                    : module == MODULES.visuals.knifeInspect ? InputConstants.KEY_V : InputConstants.UNKNOWN.getValue();
+            int defaultKey = module == MODULES.movement.teleport.module ? InputConstants.KEY_G : InputConstants.UNKNOWN.getValue();
             moduleKeys.put(module, module == MODULES.visuals.freeLook ? freeLookKey
                     : KeyMappingHelper.registerKeyMapping(new KeyMapping(module.name(), defaultKey, moduleCategory)));
         }
@@ -168,8 +169,7 @@ public final class VibeFabric implements ClientModInitializer {
         MODULES.interfaceLanguage.set(IDENTITY.getLanguage());
         MODULES.interfaceLanguage.onChange(IDENTITY::setLanguage);
         dev.vibe.language.LanguageManager.bind(MODULES.interfaceLanguage::value);
-        for (var module : MODULES.all) if (module.enabled() != null && module != pearlBind.module
-                && module != MODULES.visuals.knifeInspect) {
+        for (var module : MODULES.all) if (module.enabled() != null && module != pearlBind.module) {
             module.enabled().onChange(value -> {
                 if (module == MODULES.killsayModule()) MODULES.killsay.reset();
                 if (CONFIG.loading()) return;
@@ -330,7 +330,15 @@ public final class VibeFabric implements ClientModInitializer {
                 }
                 if (changed) saveSettings();
             }
+            SettingKeys.tick(MODULES, client.gui.screen() == null, (module, target) -> {
+                var option = target.option();
+                boolean list = option.multi();
+                HUD.notice("setting/" + module.key() + "/" + option.label(), module.name(),
+                        (list ? target.choice() : option.label()) + ": " + (list ? option.selected(target.choice()) ? "On" : "Off" : option.display()));
+                saveSettings();
+            });
             dev.vibe.fabric.render.KnifeView.tick(client);
+            dev.vibe.fabric.render.GunView.tick(client);
             while (bookmark.consumeClick()) HUD.bookmark();
             while (hudEditor.consumeClick()) {
                 if (client.gui.screen() instanceof HudEditor editor) editor.onClose();

@@ -8,6 +8,7 @@ import static dev.vibe.fabric.screen.LegacyMenuFont.*;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules;
+import dev.vibe.fabric.module.SettingKeys;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.screen.ClickThemeDesign.Layout;
@@ -75,6 +76,7 @@ public final class ClickGui extends Screen {
     private String draggingPanel;
     private Option expanded;
     private Module bindCapture;
+    private long capturedAt;
     private Gauge draggingGauge;
     private java.util.function.DoubleConsumer gaugeDrag;
     private ColorPicker picker;
@@ -465,7 +467,7 @@ public final class ClickGui extends Screen {
                         expandable ? inlineOpen(module) ? "⌃" : "⌄" : "",
                         x + 11, top, cardW - 19, 18, false, false, module.category(), () -> showModule(module));
                 header.right = () -> showModule(module);
-                if (module.enabled() != null) header.middle = () -> { bindCapture = module; rebuildWidgets(); };
+                if (module.enabled() != null) header.middle = () -> captureKey(module);
                 header.hint = module;
             }
             if (lane.row(top + 19, 28)) {
@@ -545,7 +547,7 @@ public final class ClickGui extends Screen {
         if (module.enabled() != null) {
             String key = "Key: " + (bindCapture == module ? "..." : VibeFabric.moduleKeyLabel(module).equals("Unbound") ? "None" : VibeFabric.moduleKeyLabel(module));
             int keyW = (int)Math.ceil(face.width(key)) + 1;
-            control(LINK, key, "", at, row, keyW, 13, bindCapture == module, false, "", () -> { bindCapture = module; rebuildWidgets(); });
+            control(LINK, key, "", at, row, keyW, 13, bindCapture == module, false, "", () -> captureKey(module));
             at = Math.max(at + keyW + 16, first + 100);
             String shown = "ShowInArrayList: ";
             int shownW = (int)Math.ceil(face.width(shown));
@@ -622,7 +624,7 @@ public final class ClickGui extends Screen {
         if (module.enabled() != null) {
             String key = bindCapture == module ? "..." : VibeFabric.moduleKeyLabel(module).equals("Unbound") ? "None" : VibeFabric.moduleKeyLabel(module);
             int keyW = Math.max(16, (int)Math.ceil(ClickThemeDesign.LATEST_SMALL.width(key)) + 10);
-            control(VALUE, key, "", edge - keyW, cy + 2, keyW, 13, bindCapture == module, false, "", () -> { bindCapture = module; rebuildWidgets(); });
+            control(VALUE, key, "", edge - keyW, cy + 2, keyW, 13, bindCapture == module, false, "", () -> captureKey(module));
             edge -= keyW + 5;
             int keyLabel = (int)Math.ceil(face.width("Key")) + 1;
             label(face, "Key", edge - keyLabel, cy + 2, keyLabel + 1, 13, design.text);
@@ -688,12 +690,11 @@ public final class ClickGui extends Screen {
         } else {
             int top = y + (h - 13) / 2;
             control(VALUE, option.display(), "⌄", right - box, top, box, 13, modePopup != null && modePopup.option == option, false, group, () -> {
-                if (option == modules.theme) showThemes();
-                else openModePopup(option, right - box, top + 14, box);
+                if (!opensElsewhere(option)) openModePopup(option, right - box, top + 14, box);
             });
             labelRight = right - box - 5;
         }
-        label(face, option.label(), x, y, labelRight - x, h, design.text);
+        label(face, keyed(face, option.label(), option, null, labelRight - x), x, y, labelRight - x, h, design.text);
     }
 
     /** One word of a mode setting: b4 writes every mode after the name, separated by commas. */
@@ -703,11 +704,11 @@ public final class ClickGui extends Screen {
 
     private List<Word> words(Option option, int width) {
         var face = ClickThemeDesign.AUGUSTUS;
-        int start = (int)Math.ceil(face.width(option.label() + ": ")), comma = (int)Math.ceil(face.width(", ")), x = start, line = 0;
+        int start = (int)Math.ceil(face.width(keyed(face, option.label(), option, null, width) + ": ")), comma = (int)Math.ceil(face.width(", ")), x = start, line = 0;
         if (start > width / 2) { x = start = 10; line = 1; }
         List<Word> words = new ArrayList<>();
         for (String value : option.choices()) {
-            int w = (int)Math.ceil(face.width(value)) + 1;
+            int w = (int)Math.ceil(face.width(keyed(face, value, option, value, width))) + 1;
             if (x > start && x + w > width) { x = start; line++; }
             words.add(new Word(value, x, line, Math.min(w, width - x)));
             x += w + comma;
@@ -718,13 +719,15 @@ public final class ClickGui extends Screen {
     private void writtenModes(Option option, Area area, int y, String group) {
         var face = ClickThemeDesign.AUGUSTUS;
         int x = area.x, width = area.w - 8;
-        if (area.row(y, 12)) label(face, option.label() + ":", x, y, width, 12, design.text);
+        if (area.row(y, 12)) label(face, keyed(face, option.label(), option, null, width) + ":", x, y, width, 12, design.text);
+        bindRow(option, null, area, x, y, width, 12);
         var words = words(option, width);
         for (int i = 0; i < words.size(); i++) {
             Word word = words.get(i);
             int top = y + word.line * 12;
             if (!area.row(top, 12)) continue;
-            control(LINK, word.value, "", x + word.x, top, word.w, 12, option.selected(word.value), false, group, () -> {
+            bindRow(option, word.value, area, x + word.x, top, word.w, 12);
+            control(LINK, keyed(face, word.value, option, word.value, word.w), "", x + word.x, top, word.w, 12, option.selected(word.value), false, group, () -> {
                 option.toggle(word.value);
                 saved();
             });
@@ -734,7 +737,7 @@ public final class ClickGui extends Screen {
 
     private void augustusSetting(Option option, int x, int y, int w, int h, String group) {
         var face = ClickThemeDesign.AUGUSTUS;
-        String name = option.label() + ": ";
+        String name = keyed(face, option.label(), option, null, w * 3 / 5 - 8) + ": ";
         int labelW = Math.min((int)Math.ceil(face.width(name)), w * 3 / 5), at = x + labelW + 1;
         label(face, name, x, y, labelW + 1, h, design.text);
         if (option.numeric()) {
@@ -754,7 +757,7 @@ public final class ClickGui extends Screen {
         else {
             // Too many choices to write out. The full list opens beside the name.
             control(LINK, option.display(), "", at, y, x + w - at, h, option == expanded, false, group,
-                    () -> { expanded = expanded == option ? null : option; rebuildWidgets(); });
+                    () -> { if (!opensElsewhere(option)) { expanded = expanded == option ? null : option; rebuildWidgets(); } });
         }
     }
 
@@ -1057,7 +1060,7 @@ public final class ClickGui extends Screen {
             else showModule(module);
         });
         row.right = design.layout == Layout.LATEST && module.enabled() != null ? () -> toggle(module) : () -> showModule(module);
-        if (module.enabled() != null) row.middle = () -> { bindCapture = module; rebuildWidgets(); };
+        if (module.enabled() != null) row.middle = () -> captureKey(module);
         row.motionKey = module;
         row.hint = module;
         if (arrow) control(ARROW, "Settings", "", x + w - 12, y, 12, h, state.expanded.contains(module), false, module.category(), () -> showModule(module));
@@ -1201,6 +1204,7 @@ public final class ClickGui extends Screen {
             if (design.layout == Layout.AUGUSTUS && written(option) && !isSwitch(option)) writtenModes(option, area, y, module.category());
             else if (area.row(y, row - 1)) setting(option, area.x + 3, y, area.w - 6,
                     design.layout == Layout.LAVALAMP ? row - 1 : row, narrow, module.category());
+            bindRow(option, null, area, area.x, y, area.w, row);
             y += row;
             if (option == inlineColor) {
                 int height = inlinePickerHeight();
@@ -1218,15 +1222,17 @@ public final class ClickGui extends Screen {
                 y += 4;
             }
             for (String value : option.choices()) {
+                bindRow(option, value, area, area.x, y, area.w, choice);
                 if (design.layout == Layout.LATEST) {
                     if (area.row(y, choice - 1)) {
                         int right = area.right() - 7;
-                        label(ClickThemeDesign.LATEST, value, area.x + 11, y, area.w - 45, choice, design.text);
+                        label(ClickThemeDesign.LATEST, keyed(ClickThemeDesign.LATEST, value, option, value, area.w - 45), area.x + 11, y, area.w - 45, choice, design.text);
                         var toggle = control(TOGGLE, value, "", right - 17, y + (choice - 9) / 2, 17, 9, option.selected(value), option.selected(value),
                                 module.category(), () -> { option.toggle(value); saved(); });
                         toggle.motionKey = option.label() + "/" + value;
                     }
-                } else if (area.row(y, choice - 1)) control(lava ? PICK : design.layout == Layout.AUGUSTUS ? LINK : CHOICE, value, "", area.x + 5, y, area.w - 10, choice - 2,
+                } else if (area.row(y, choice - 1)) control(lava ? PICK : design.layout == Layout.AUGUSTUS ? LINK : CHOICE,
+                        keyed(design.settingFont(), value, option, value, area.w - 26), "", area.x + 5, y, area.w - 10, choice - 2,
                         option.selected(value), false, module.category(), () -> {
                             option.toggle(value);
                             if (!option.multi()) expanded = null;
@@ -1258,20 +1264,20 @@ public final class ClickGui extends Screen {
         } else if (isSwitch(option)) {
             var toggle = control(TOGGLE, "", "", x, y, 11, 11, option.on(), option.on(), group, () -> { option.adjust(1); saved(); });
             toggle.hitbox = new Area(x, y, w, 11, "Boolean");
-            label(null, option.label(), x + 13, y, w - 13, 11, design.text);
+            label(null, keyed(null, option.label(), option, null, w - 13), x + 13, y, w - 13, 11, design.text);
         } else if (option.color()) {
             label(null, option.label(), x, y, w - 30, 11, design.text);
             int bottom = y + 11;
             var swatch = control(SWATCH, option.label(), "", x + w - 26, y, 26, 11, false, false, "", () -> openColorPicker(option, x + w, bottom));
             swatch.swatch = option;
         } else {
-            int boxW = option.choices().stream().mapToInt(font::width).max().orElse(0) + 18;
+            int boxW = option.choices().stream().mapToInt(font::width).max().orElse(option.action() ? font.width(option.display()) : 0) + 18;
             boxW = Math.clamp(Math.min(boxW, w - font.width(option.label()) - 5), Math.min(44, w / 2), w * 2 / 3);
             int boxX = x + w - boxW, bottom = y + 11, wide = boxW;
-            label(null, option.label(), x, y, w - boxW - 3, 11, design.text);
+            label(null, keyed(null, option.label(), option, null, w - boxW - 3), x, y, w - boxW - 3, 11, design.text);
             control(VALUE, option.display(), "⌄", boxX, y, boxW, 11, option == expanded || modePopup != null && modePopup.option == option, false, group, () -> {
-                if (option == modules.theme) showThemes();
-                else if (!option.multi()) openModePopup(option, boxX, bottom, wide);
+                if (opensElsewhere(option)) return;
+                if (!option.multi()) openModePopup(option, boxX, bottom, wide);
                 else { expanded = expanded == option ? null : option; rebuildWidgets(); }
             });
         }
@@ -1334,7 +1340,7 @@ public final class ClickGui extends Screen {
             boolean inFront = design.layout == Layout.XANAX;
             int toggleW = lava ? 40 : never ? 26 : legacyText || narrow && !compactBar ? 25 : compactBar || inFront ? 13 : 31;
             int toggleH = Math.min(h - 2, lava ? 22 : never ? 14 : compactBar || inFront ? 11 : 15);
-            label(face, option.label(), x + (inFront ? 21 : 1), y, w - toggleW - 4, h, design.text);
+            label(face, keyed(face, option.label(), option, null, w - toggleW - 4), x + (inFront ? 21 : 1), y, w - toggleW - 4, h, design.text);
             var toggle = control(TOGGLE, legacyText ? option.on() ? "ON" : "OFF" : "", "",
                     inFront ? x + 3 : x + w - toggleW, y + (h - toggleH) / 2, toggleW, toggleH,
                     option.on(), option.on(), group, () -> { option.adjust(1); saved(); });
@@ -1343,15 +1349,16 @@ public final class ClickGui extends Screen {
             toggle.setTooltip(Tooltip.create(Component.literal(option.label())));
         } else {
             boolean beneath = design.layout == Layout.XANAX;
-            label(face, option.label(), x + 1, y, beneath ? w - 4 : w - controlW - 4, beneath ? 18 : h, design.text);
+            int labelW = beneath ? w - 4 : w - controlW - 4;
+            label(face, keyed(face, option.label(), option, null, labelW), x + 1, y, labelW, beneath ? 18 : h, design.text);
             int valueX = beneath ? x + 18 : x + w - controlW;
             int valueW = beneath ? w - 22 : controlW;
             int valueH = lava ? Math.min(27, h - 2) : beneath ? h - 21 : never ? 18 : h - 2;
             int valueY = lava || never ? y + (h - valueH) / 2 : beneath ? y + 19 : y + 1;
             var control = control(lava ? SELECT : VALUE, option.display(), never ? "⌄" : "", valueX, valueY, valueW, valueH,
                     option == expanded, false, group, () -> {
-                if (option == modules.theme) showThemes();
-                else if ((design.theme == Glass.Theme.DIABLO || design.theme == Glass.Theme.ADJUST) && !option.multi()) cycle(option, 1);
+                if (opensElsewhere(option)) return;
+                if ((design.theme == Glass.Theme.DIABLO || design.theme == Glass.Theme.ADJUST) && !option.multi()) cycle(option, 1);
                 else if (!option.multi() && (design.theme == Glass.Theme.SUIZIDEX || design.theme == Glass.Theme.FAN
                         || never || design.layout == Layout.XANAX))
                     openModePopup(option, valueX, valueY + valueH, valueW);
@@ -1395,11 +1402,11 @@ public final class ClickGui extends Screen {
     private void keyButton(Module module, int x, int y, int w, int h) {
         String label = bindCapture == module ? "Press a key" : VibeFabric.moduleKeyLabel(module);
         if (design.layout == Layout.NEVERLOSE) label = bindCapture == module ? "..." : label.equals("Unbound") ? "None" : label;
-        control(VALUE, label, "", x, y, w, h, bindCapture == module, false, "", () -> { bindCapture = module; rebuildWidgets(); });
+        control(VALUE, label, "", x, y, w, h, bindCapture == module, false, "", () -> captureKey(module));
     }
 
     public boolean blocksMovementInput() {
-        return bindCapture != null || dev.vibe.fabric.module.GuiMove.typing(this);
+        return capturing() || dev.vibe.fabric.module.GuiMove.typing(this);
     }
 
     boolean hasEditor(Module module) {
@@ -1460,7 +1467,49 @@ public final class ClickGui extends Screen {
         rebuildWidgets();
     }
     boolean xpFavoriteSelected(Module module) { return state.favorites.contains(module); }
-    void captureKey(Module module) { bindCapture = module; rebuildWidgets(); }
+    void captureKey(Module module) {
+        SettingKeys.capture(null);
+        bindCapture = module;
+        rebuildWidgets();
+    }
+    /** Waits for the key of one setting, or of one choice of it. */
+    boolean captureKey(Option option, String choice) {
+        if (!SettingKeys.bindable(option, choice)) return false;
+        bindCapture = null;
+        SettingKeys.capture(new SettingKeys.Target(option, choice));
+        rebuildWidgets();
+        return true;
+    }
+    private boolean capturing() { return bindCapture != null || SettingKeys.capturing() != null; }
+    /** Settings that open something of their own instead of a list. */
+    boolean opensElsewhere(Option option) {
+        if (option == modules.theme) showThemes();
+        else return option.action() && captureKey(option, null);
+        return true;
+    }
+    private void bindRow(Option option, String choice, Area area, int x, int y, int w, int h) {
+        if (SettingKeys.bindable(option, choice)) layer.binds.add(new BindRow(new Area(x, y, w, h, "Key"), area, option, choice));
+    }
+    /** A name with its key behind it. The key stays readable when the name has to be cut. */
+    static String keyed(LegacyMenuFont face, String text, Option option, String choice, int w) {
+        String tag = SettingKeys.tag(option, choice);
+        if (tag.isEmpty()) return text;
+        text = dev.vibe.language.LanguageManager.translate(text);
+        if (face != null) return face.fit(text, w - (int)Math.ceil(face.width(" " + tag)) - 1) + " " + tag;
+        var font = net.minecraft.client.Minecraft.getInstance().font;
+        return Glass.fit(font, text, w - font.width(" " + tag) - 1) + " " + tag;
+    }
+    private void finishCapture(InputConstants.Key key) {
+        if (bindCapture != null) VibeFabric.setModuleKey(bindCapture, key);
+        else {
+            SettingKeys.set(SettingKeys.capturing(), key);
+            VibeFabric.saveSettings();
+        }
+        bindCapture = null;
+        SettingKeys.capture(null);
+        capturedAt = System.nanoTime();
+        rebuildWidgets();
+    }
     boolean capturingKey(Module module) { return bindCapture == module; }
     private boolean codexActive() { return !choosingTheme && design != null && design.theme == Glass.Theme.CODEX; }
     private boolean metroActive() { return !choosingTheme && design != null && (design.theme == Glass.Theme.METRO || design.theme == Glass.Theme.WII); }
@@ -1614,7 +1663,7 @@ public final class ClickGui extends Screen {
         }
         if (panelsActive() && picker == null) panelView.finish(g);
         else if (metroActive() && picker == null) metro.finish(g, design.hint());
-        else moduleHint.draw(g, design.hint(), panelsActive() || choosingTheme || picker != null || modePopup != null || bindCapture != null
+        else moduleHint.draw(g, design.hint(), panelsActive() || choosingTheme || picker != null || modePopup != null || capturing()
                 || draggingPanel != null || draggingScrollbar != null || draggingGauge != null || inlineDrag != null
                 || dragPan || moveFrame || resizeFrame);
         if (picker != null) {
@@ -2007,8 +2056,13 @@ public final class ClickGui extends Screen {
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (capturing() && event.button() > 2) {
+            finishCapture(InputConstants.Type.MOUSE.getOrCreate(event.button()));
+            return true;
+        }
         if (codexActive()) return super.mouseClicked(event, doubleClick) || codex.press(event, doubleClick)
-                || event.isLeftMouse() && codex.clickSetting(event.x(), event.y());
+                || event.isLeftMouse() && codex.clickSetting(event.x(), event.y())
+                || event.buttonInfo().isMiddleMouse() && codex.bindSetting(event.x(), event.y());
         double mx = event.x(), my = event.y();
         if (modePopup != null) {
             ModePopup popup = modePopup;
@@ -2019,7 +2073,10 @@ public final class ClickGui extends Screen {
                 saved();
                 return true;
             }
-            if (choice != null) return true;
+            if (choice != null) {
+                if (event.buttonInfo().isMiddleMouse() && captureKey(popup.option, choice)) modePopup = popup;
+                return true;
+            }
         }
         if (picker != null) {
             if (!picker.area.contains(mx, my) || !event.buttonInfo().isLeftMouse()) closePicker();
@@ -2080,6 +2137,9 @@ public final class ClickGui extends Screen {
                 draggingPanel = top.panel.name;
                 return true;
             }
+        }
+        if (event.buttonInfo().isMiddleMouse() && !choosingTheme) for (BindRow row : top.binds.reversed()) {
+            if (row.row.contains(mx, my) && row.clip.contains(mx, my) && captureKey(row.option, row.choice)) return true;
         }
         for (Control control : controls.reversed()) {
             if (!control.isMouseOver(mx, my)) continue;
@@ -2187,6 +2247,8 @@ public final class ClickGui extends Screen {
     }
 
     @Override public boolean charTyped(net.minecraft.client.input.CharacterEvent event) {
+        // The letter of a key that was just bound is not text for the search or a field.
+        if (capturing() || System.nanoTime() - capturedAt < 60_000_000L) return true;
         if (metroActive() && picker == null && bindCapture == null && !(getFocused() instanceof EditBox)
                 && metro.directSearch(event)) return true;
         if (panelsActive() && picker == null && bindCapture == null && !(getFocused() instanceof EditBox)
@@ -2195,6 +2257,10 @@ public final class ClickGui extends Screen {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
+        if (capturing()) {
+            finishCapture(event.key() == InputConstants.KEY_ESCAPE ? InputConstants.UNKNOWN : InputConstants.getKey(event));
+            return true;
+        }
         if (design.layout == Layout.EXPLORER && !choosingTheme && picker == null && bindCapture == null && browser.keyPressed(event)) return true;
         if (codexActive() && codex.keyPressed(event)) return true;
         if (metroActive() && bindCapture == null && picker == null && metro.keyPressed(event)) return true;
@@ -2211,12 +2277,6 @@ public final class ClickGui extends Screen {
             closePicker();
             return true;
         }
-        if (bindCapture != null) {
-            VibeFabric.setModuleKey(bindCapture, event.key() == InputConstants.KEY_ESCAPE ? InputConstants.UNKNOWN : InputConstants.getKey(event));
-            bindCapture = null;
-            rebuildWidgets();
-            return true;
-        }
         if (escape && choosingTheme) {
             choosingTheme = false;
             expanded = null;
@@ -2224,6 +2284,11 @@ public final class ClickGui extends Screen {
             return true;
         }
         return super.keyPressed(event);
+    }
+
+    @Override public void removed() {
+        SettingKeys.capture(null);
+        super.removed();
     }
 
     @Override public void onClose() { VibeFabric.saveSettings(); minecraft.gui.setScreen(parent); }
@@ -2346,12 +2411,16 @@ public final class ClickGui extends Screen {
         Offset offset(String group) { return offsets.getOrDefault(group, new Offset(0, 0)); }
     }
 
+    /** Where a middle click gives a setting its own key. */
+    private record BindRow(Area row, Area clip, Option option, String choice) { }
+
     private static final class Layer {
         final Area panel;
         final List<Caption> labels = new ArrayList<>();
         final List<Gauge> gauges = new ArrayList<>();
         final List<ModuleCard> cards = new ArrayList<>();
         final List<InlinePicker> pickers = new ArrayList<>();
+        final List<BindRow> binds = new ArrayList<>();
         final List<AbstractWidget> widgets = new ArrayList<>();
 
         Layer(Area panel) { this.panel = panel; }
@@ -2361,6 +2430,7 @@ public final class ClickGui extends Screen {
             gauges.clear();
             cards.clear();
             pickers.clear();
+            binds.clear();
             widgets.clear();
         }
     }
@@ -2419,12 +2489,12 @@ public final class ClickGui extends Screen {
                     boolean selected = option.selected(value);
                     if (wurst) {
                         if (selected || value.equals(hovered)) fill(g, inner.x, y, inner.w, row, selected ? 0x8000ff00 : 0x80606060);
-                        ClickThemeDesign.plainText(g, value, inner.x + 2, y, inner.w - 3, row, design.text);
+                        ClickThemeDesign.plainText(g, keyed(null, value, option, value, inner.w - 3), inner.x + 2, y, inner.w - 3, row, design.text);
                         continue;
                     }
                     if (selected || value.equals(hovered))
                         Glass.round(g, inner.x, y, inner.w, row - 1, 3, ClickThemeDesign.mix(surface, design.accent, .24f));
-                    design.settingFont().scroll(g, value, inner.x + 6, y, inner.w - 12, row,
+                    design.settingFont().scroll(g, keyed(design.settingFont(), value, option, value, inner.w - 12), inner.x + 6, y, inner.w - 12, row,
                             selected ? design.accent : light ? 0xff20272b : design.text, false);
                 }
             } finally { g.disableScissor(); }

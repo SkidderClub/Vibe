@@ -119,7 +119,7 @@ final class NanoStyle extends PanelStyle {
             small.aligned(g, small.fit(value, width - px(29)), right - width + px(9), cy, iconTint);
             icon(g, expanded ? "right" : "down", right - px(11), cy, px(14), iconTint);
         }
-        small.aligned(g, small.fit(option.label(), labelW), x, cy, hot || on > .5f ? TEXT : SOFT);
+        small.aligned(g, small.fit(ClickGui.keyed(small, option.label(), option, null, labelW), labelW), x, cy, hot || on > .5f ? TEXT : SOFT);
     }
 
     private void dot(GuiGraphicsExtractor g, float x, float y, float r) {

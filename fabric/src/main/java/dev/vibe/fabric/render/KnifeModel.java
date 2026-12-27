@@ -12,6 +12,7 @@ record KnifeModel(KnifeMesh body, KnifeMesh blade, float hingeY, KnifeMesh bite,
     private static final Material GROOVE = new Material(KnifeMesh.PLAIN, 0xff424a58, .6f).painted(.45f), GOLD = new Material(KnifeMesh.PLAIN, 0xfff0ba50, 1);
     private static final Material BRASS = new Material(KnifeMesh.PLAIN, 0xffc79a4e, 1), RUBBER = new Material(KnifeMesh.KNURLED, 0xff3b4048, .25f);
     private static final Material OLIVE = new Material(KnifeMesh.KNURLED, 0xff566046, .2f), WOOD = new Material(KnifeMesh.BRUSHED, 0xff96562e, .3f);
+    private static final Material HOLE = new Material(KnifeMesh.PLAIN, 0xff14171c, .1f);
     private static final Material TAN = new Material(KnifeMesh.KNURLED, 0xffa88a5e, .2f), CORD = new Material(KnifeMesh.CORD, 0xff6d7350, .1f);
 
     static KnifeModel create(KnifeType type) {
@@ -26,29 +27,38 @@ record KnifeModel(KnifeMesh body, KnifeMesh blade, float hingeY, KnifeMesh bite,
         };
     }
 
-    void submit(PoseStack pose, SubmitNodeCollector submits, int light, KnifeSkin skin, float bladeAngle, float biteAngle) {
-        body.submit(pose, submits, light, skin);
+    void draw(PoseStack pose, float bladeAngle, float biteAngle, java.util.function.BiConsumer<KnifeMesh, PoseStack> out) {
+        out.accept(body, pose);
         if (blade == null) return;
         pose.pushPose();
         try {
             pose.translate(0, hingeY, 0);
             pose.rotateDegrees(Axis.ZP, bladeAngle);
-            blade.submit(pose, submits, light, skin);
+            out.accept(blade, pose);
             if (bite != null) {
                 // The second handle is pinned to the blade, so it travels along with it.
                 pose.translate(0, biteY, 0);
                 pose.rotateDegrees(Axis.ZP, biteAngle - bladeAngle);
-                bite.submit(pose, submits, light, skin);
+                out.accept(bite, pose);
             }
         } finally { pose.popPose(); }
     }
 
+    private static float[] p(float x, float y) { return new float[]{x, y}; }
+
+    /** Thumb grooves along a spine. */
+    private static void jimping(KnifeMesh mesh, float from, float y, float slope, int count, float half) {
+        for (int i = 0; i < count; i++) {
+            float x = from - i * 1.05f, top = y + slope * i;
+            mesh.slab(DARK_STEEL, 0, half, .08f, p(x, top - .5f), p(x, top + .3f), p(x - .3f, top + .5f), p(x - .6f, top + .3f), p(x - .6f, top - .5f));
+        }
+    }
+
     private static KnifeModel butterfly() {
         var blade = new KnifeMesh().blade(DARK_STEEL, STEEL, EDGE, .56f, new float[][]{
-                {2.4f,.5f,2.4f,-4.9f,.52f}, {-3.5f,.7f,-3.5f,-5.1f,.55f}, {-8,1.5f,-8,-5.6f,.56f}, {-20,2.1f,-20,-6.2f,.54f},
-                {-29,2,-29,-6.1f,.46f}, {-36.5f,.2f,-36,-5.4f,.32f}, {-43,-2.9f,-43,-3,.03f}});
-        blade.sides(GROOVE, -28, .35f, -10, 1.05f, .3f, .585f);
-        blade.pin(GOLD, -5.6f, -2.2f, .75f, .56f);
+                {2.4f,.5f,2.4f,-4.9f,.52f,.95f,0,0}, {-3.4f,.7f,-3.4f,-5.1f,.55f,.95f,0,0}, {-6,1.1f,-6,-5.3f,.56f,.7f,0,0}, {-9,1.7f,-9,-5.7f,.56f,.56f,0,1},
+                {-20,2.2f,-20,-6.3f,.54f,.54f,0,1}, {-28,2.1f,-28,-6.2f,.47f,.52f,.15f,1}, {-31.5f,1.7f,-31.5f,-6,.43f,.5f,.6f,0}, {-37,.1f,-36.6f,-5.2f,.3f,.48f,1,0}, {-43.6f,-3,-43.6f,-3.1f,.03f,.5f,1,0}});
+        blade.pin(GOLD, -5.4f, -2.2f, .75f, .56f).pin(EDGE, -5.4f, -2.2f, .35f, .66f);
         return new KnifeModel(channel(1), blade, 2.2f, channel(-1), -4.4f);
     }
 
@@ -71,13 +81,15 @@ record KnifeModel(KnifeMesh body, KnifeMesh blade, float hingeY, KnifeMesh bite,
 
     private static KnifeModel karambit() {
         var mesh = new KnifeMesh().blade(DARK_STEEL, STEEL, EDGE, .5f, new float[][]{
-                {3,3.4f,3,-3.2f,.95f}, {-5,4.4f,-4,-3.1f,.95f}, {-14,4.3f,-11,-3.9f,.9f}, {-23,1.8f,-18,-6.4f,.78f},
-                {-30,-3.4f,-24,-10.4f,.6f}, {-34.5f,-10.5f,-30,-15.5f,.38f}, {-36.5f,-20,-36.3f,-20.1f,.03f}});
-        mesh.sides(GROOVE, -15, .6f, -4, 1.7f, .5f, .97f);
-        float[][] handle = {{1.5f,3.5f,1.5f,-3.4f,1.7f}, {7,3.5f,7.5f,-3.1f,2}, {14,2.9f,13.5f,-4.3f,2.1f}, {21,1.5f,19.5f,-4.7f,2},
-                {27,-.7f,25,-6.4f,1.8f}, {31,-2.4f,29,-7.6f,1.5f}};
+                {3,3.4f,3,-3.2f,.95f,.95f,0,0}, {-2.6f,4.2f,-2,-3,.95f,.92f,0,0}, {-5.4f,4.5f,-4.4f,-3.1f,.95f,.6f,0,0}, {-9.5f,4.7f,-7.8f,-3.4f,.93f,.52f,.1f,1}, {-17,3.8f,-13.4f,-4.6f,.86f,.5f,.35f,1},
+                {-23.6f,1.4f,-18.4f,-6.9f,.76f,.49f,.7f,.6f}, {-30.4f,-3.8f,-24.6f,-10.9f,.58f,.48f,1,0}, {-34.8f,-10.8f,-30.6f,-15.8f,.36f,.46f,1,0}, {-37,-21,-36.8f,-21.1f,.03f,.5f,1,0}});
+        jimping(mesh, -1.4f, 4.5f, .1f, 5, .8f);
+        float[][] handle = {{1.5f,3.5f,1.5f,-3.6f,1.7f}, {5,3.7f,5.2f,-2.7f,2}, {9,3.5f,9.2f,-3.9f,2.12f}, {13.4f,3,13.2f,-3.5f,2.15f}, {18,2.3f,17,-4.9f,2.1f}, {22.4f,1,20.8f,-4.5f,2},
+                {27,-.7f,25,-6.6f,1.85f}, {32.3f,-3,30.2f,-8.2f,1.35f}};
         mesh.grip(RUBBER, .72f, handle).grip(GUNMETAL, .5f, inset(handle, .35f, -.55f));
-        mesh.ring(GUNMETAL, 36.2f, -7.2f, 5, 1.25f, 1.25f);
+        // Polished bolster in front of the scales, and a double rim on the ring.
+        mesh.grip(DARK_STEEL, .5f, new float[]{.4f,3.7f,.4f,-3.7f,1.6f}, new float[]{1.8f,3.8f,1.8f,-3.7f,1.86f}, new float[]{3,3.8f,3,-3.4f,1.95f});
+        mesh.ring(GUNMETAL, 36.2f, -7.2f, 5, 1.25f, 1.2f).ring(DARK_STEEL, 36.2f, -7.2f, 5, .8f, 1.42f);
         return new KnifeModel(mesh.pin(EDGE, 6, .1f, .85f, 2).pin(EDGE, 22.5f, -2.3f, .85f, 1.95f), null, 0, null, 0);
     }
 
@@ -93,12 +105,15 @@ record KnifeModel(KnifeMesh body, KnifeMesh blade, float hingeY, KnifeMesh bite,
 
     private static KnifeModel bayonet() {
         var mesh = new KnifeMesh().blade(DARK_STEEL, STEEL, EDGE, .6f, new float[][]{
-                {2,3.7f,2,-3.7f,1.05f}, {-6,3.7f,-6,-3.9f,1.05f}, {-20,3.7f,-20,-4.1f,1.02f}, {-32,3.6f,-32,-4.1f,.95f},
-                {-38,2,-39,-3.7f,.75f}, {-44,.5f,-46,-2.3f,.45f}, {-51,.05f,-51,-.05f,.03f}});
-        mesh.sides(GROOVE, -31, .9f, -5, 2, .6f, 1.075f);
+                {2,3.7f,2,-3.7f,1.05f,.95f,0,0}, {-3.6f,3.7f,-3.6f,-3.7f,1.05f,.95f,0,0}, {-6.6f,3.7f,-6.6f,-3.9f,1.05f,.68f,0,.2f}, {-9,3.7f,-9,-4,1.05f,.6f,0,1}, {-20,3.7f,-20,-4.2f,1.02f,.59f,0,1},
+                {-31,3.6f,-31,-4.2f,.95f,.58f,0,1}, {-35,3.1f,-35,-4.1f,.88f,.56f,.4f,0}, {-39,1.9f,-39.6f,-3.7f,.74f,.52f,1,0}, {-45,.6f,-46.4f,-2.3f,.45f,.5f,1,0}, {-51.4f,.05f,-51.4f,-.05f,.03f,.5f,1,0}});
         // Saw teeth along the spine.
-        for (int i = 0; i < 9; i++) mesh.plate(DARK_STEEL, -28 + i * 2.4f, 3.3f, -.75f, -26.7f + i * 2.4f, 4.6f, .75f);
+        for (int i = 0; i < 11; i++) {
+            float x = -28 + i * 1.95f;
+            mesh.slab(DARK_STEEL, 0, .8f, .1f, p(x, 3.2f), p(x + 1.7f, 3.2f), p(x + 1.7f, 4.7f), p(x + 1.2f, 4.7f));
+        }
         mesh.plate(GUNMETAL, .8f, -5.4f, -1.7f, 3, 5, 1.7f).ring(GUNMETAL, 1.9f, 7.3f, 2.5f, .8f, 1);
+        mesh.pin(EDGE, 1.9f, -4.2f, .5f, 1.72f).pin(HOLE, 34.2f, 0, 1, 2.5f);
         mesh.grip(OLIVE, .8f, new float[][]{{3,3,3,-3,2.3f}, {9,3.3f,9,-3.3f,2.5f}, {17,3.1f,17,-3.5f,2.5f}, {25,3.1f,25,-3.1f,2.4f}, {32,3.4f,32,-3.4f,2.4f}});
         for (int i = 0; i < 7; i++) {
             float x = 6 + i * 3.6f;
@@ -110,9 +125,10 @@ record KnifeModel(KnifeMesh body, KnifeMesh blade, float hingeY, KnifeMesh bite,
 
     private static KnifeModel flip() {
         var blade = new KnifeMesh().blade(DARK_STEEL, STEEL, EDGE, .5f, new float[][]{
-                {3,2.1f,3,-2.4f,.6f}, {-4,2.6f,-4,-2.7f,.68f}, {-14,2.4f,-14,-3.7f,.66f}, {-24,2.7f,-25,-4,.58f},
-                {-33,4.3f,-35,-1.8f,.42f}, {-42.5f,8.2f,-42.6f,8,.03f}});
-        blade.sides(GROOVE, -21, .7f, -7, 1.4f, .3f, .69f).pin(DARK_STEEL, -3, 2.4f, .8f, 1.3f);
+                {3,2.1f,3,-2.4f,.6f,.95f,0,0}, {-3.4f,2.5f,-3.4f,-2.6f,.68f,.95f,0,0}, {-6,2.6f,-6,-2.9f,.68f,.62f,0,0}, {-9,2.6f,-9,-3.3f,.67f,.52f,0,1}, {-16,2.4f,-16,-3.9f,.65f,.5f,.1f,1},
+                {-24,2.7f,-25,-4.1f,.58f,.49f,.45f,.7f}, {-29,3.4f,-31,-3.4f,.5f,.48f,.8f,0}, {-34,4.7f,-36.6f,-1.2f,.4f,.47f,1,0}, {-43.4f,8.7f,-43.5f,8.5f,.03f,.5f,1,0}});
+        blade.pin(DARK_STEEL, -4.6f, 2.2f, .7f, 1.5f).pin(EDGE, -4.6f, 2.2f, .3f, 1.62f);
+        jimping(blade, -7, 2.7f, 0, 4, .55f);
         float[][] handle = {{-3,2.6f,-3,-2.9f,1.7f}, {4,3,4,-3.3f,2}, {13,2.6f,13,-3,2.05f}, {22,1.5f,21,-4.2f,2}, {30,-.7f,29,-6.1f,1.85f}, {34,-3,33,-6.6f,1.4f}};
         var body = new KnifeMesh().grip(WOOD, .6f, handle).grip(BRASS, .5f, inset(handle, .3f, -.5f));
         // Polished bolsters at both ends of the wooden scales.
@@ -123,11 +139,11 @@ record KnifeModel(KnifeMesh body, KnifeMesh blade, float hingeY, KnifeMesh bite,
 
     private static KnifeModel huntsman() {
         var mesh = new KnifeMesh().blade(GUNMETAL, DARK_STEEL, EDGE, .52f, new float[][]{
-                {2,3.6f,2,-3.3f,1.05f}, {-6,4,-6,-3.7f,1.05f}, {-18,4.7f,-18,-4.7f,1}, {-28,5.1f,-28,-5.2f,.95f}, {-36,4.9f,-37,-4.8f,.8f}});
+                {2,3.6f,2,-3.3f,1.05f,.95f,0,0}, {-3.6f,3.8f,-3.6f,-3.5f,1.05f,.95f,0,0}, {-7,4.1f,-7,-3.8f,1.05f,.6f,0,0}, {-11,4.4f,-11,-4.2f,1.04f,.54f,0,1}, {-19,4.8f,-19,-4.8f,1,.53f,0,1},
+                {-28,5.1f,-28,-5.2f,.95f,.52f,.2f,1}, {-32,5.1f,-32.4f,-5.1f,.9f,.52f,.6f,0}, {-36,4.9f,-37,-4.8f,.8f,.52f,1,0}});
         // The angular point is ground separately, so the corners stay sharp.
-        mesh.blade(GUNMETAL, DARK_STEEL, EDGE, .52f, new float[]{-36,4.9f,-37,-4.8f,.8f}, new float[]{-48,.6f,-47.8f,.4f,.03f});
-        for (int i = 0; i < 4; i++) mesh.plate(GUNMETAL, -4 - i * 2.6f, 3.4f, -.8f, -2.6f - i * 2.6f, 5, .8f);
-        mesh.sides(GROOVE, -30, 1.2f, -12, 2.1f, .5f, 1.03f);
+        mesh.blade(GUNMETAL, DARK_STEEL, EDGE, .52f, new float[]{-36,4.9f,-37,-4.8f,.8f,.52f,1,0}, new float[]{-48.6f,.6f,-48.4f,.4f,.03f,.5f,1,0});
+        jimping(mesh, -1.6f, 4.1f, .1f, 8, .9f);
         mesh.plate(GUNMETAL, .6f, -5.6f, -1.9f, 2.8f, 4.6f, 1.9f);
         float[][] handle = {{2.6f,3.4f,2.6f,-3.4f,2.1f}, {8,3.6f,8,-2.9f,2.3f}, {14,3.2f,14,-4,2.4f}, {20,3.3f,20,-3.1f,2.35f}, {26,3,26,-4.1f,2.3f}, {33,3,34,-4.8f,2.1f}};
         mesh.grip(TAN, .62f, handle).grip(GUNMETAL, .5f, inset(handle, .3f, -.6f));
@@ -137,9 +153,11 @@ record KnifeModel(KnifeMesh body, KnifeMesh blade, float hingeY, KnifeMesh bite,
 
     private static KnifeModel talon() {
         var mesh = new KnifeMesh().blade(DARK_STEEL, STEEL, EDGE, .46f, new float[][]{
-                {3,3,3,-3,.9f}, {-6,4.3f,-5,-3.2f,.92f}, {-15,5,-13,-3.9f,.88f}, {-24,3.6f,-20,-5.6f,.78f}, {-32,-.8f,-27,-8.6f,.55f}, {-39.5f,-10.4f,-39.2f,-10.6f,.03f}});
-        mesh.pin(GROOVE, -5, 1, .9f, .93f).pin(GROOVE, -9, 1.3f, .75f, .92f).pin(GROOVE, -12.6f, 1.5f, .6f, .9f);
-        float[][] handle = {{1,3.2f,1,-3.3f,1.7f}, {8,3.4f,8,-3,2}, {16,2.4f,15.5f,-4.1f,2.1f}, {24,.4f,22.5f,-5.4f,1.95f}, {30.5f,-2,28.5f,-7.4f,1.6f}};
+                {3,3,3,-3,.9f,.95f,0,0}, {-2.6f,3.8f,-2.2f,-3,.92f,.95f,0,0}, {-6,4.4f,-5,-3.3f,.92f,.6f,0,0}, {-11,5,-9.4f,-3.6f,.91f,.5f,.1f,0}, {-17,4.9f,-14.6f,-4.3f,.87f,.47f,.3f,.8f},
+                {-24.4f,3.6f,-20,-6,.78f,.46f,.6f,.8f}, {-32.4f,-1,-27.2f,-9.2f,.55f,.45f,1,0}, {-37,-6,-33.6f,-11.6f,.33f,.45f,1,0}, {-41,-13.4f,-40.8f,-13.5f,.03f,.5f,1,0}});
+        mesh.pin(HOLE, -5, 1, 1, .8f).pin(HOLE, -8.6f, 1.6f, .85f, .82f).pin(HOLE, -11.8f, 1.9f, .7f, .84f);
+        jimping(mesh, -1.2f, 3.9f, .12f, 5, .75f);
+        float[][] handle = {{1,3.2f,1,-3.3f,1.7f}, {8,3.4f,8,-3,2}, {16,2.4f,15.5f,-4.1f,2.1f}, {24,.4f,22.5f,-5.4f,1.95f}, {31.8f,-2.7f,29.8f,-8.1f,1.4f}};
         mesh.grip(WOOD, .7f, handle).grip(BRASS, .5f, inset(handle, .32f, -.5f));
         mesh.grip(BRASS, .7f, new float[][]{{.4f,3.4f,.4f,-3.5f,1.8f}, {3,3.5f,3,-3.4f,1.95f}, {5,3.6f,5,-3.3f,2.02f}});
         mesh.ring(BRASS, 35.6f, -7, 4.9f, 1.2f, 1.3f);
@@ -148,8 +166,9 @@ record KnifeModel(KnifeMesh body, KnifeMesh blade, float hingeY, KnifeMesh bite,
 
     private static KnifeModel skeleton() {
         var mesh = new KnifeMesh().blade(DARK_STEEL, STEEL, EDGE, .5f, new float[][]{
-                {1,3.2f,1,-3.4f,.95f}, {-8,3.9f,-8,-4,.95f}, {-20,4,-20,-4.8f,.9f}, {-30,3.4f,-31,-4.4f,.75f}, {-38,1.4f,-38.5f,-2.8f,.45f}, {-44,-.9f,-44,-1,.03f}});
-        mesh.sides(GROOVE, -26, 1, -9, 1.8f, .5f, .97f);
+                {1,3.2f,1,-3.4f,.95f,.95f,0,0}, {-3.4f,3.5f,-3.4f,-3.6f,.95f,.95f,0,0}, {-6.4f,3.8f,-6.4f,-3.9f,.95f,.6f,0,0}, {-10,4,-10,-4.2f,.94f,.52f,0,1}, {-19,4.1f,-19,-4.9f,.9f,.5f,0,1},
+                {-27,3.8f,-28,-4.8f,.8f,.49f,.4f,1}, {-32,3.1f,-33,-4.2f,.7f,.48f,.8f,0}, {-38.6f,1.3f,-39.2f,-2.7f,.44f,.48f,1,0}, {-45,-1,-45,-1.1f,.03f,.5f,1,0}});
+        jimping(mesh, -1.6f, 3.6f, .06f, 6, .8f);
         // An open steel frame: finger ring first, then two wrapped rails that meet at the end.
         mesh.ring(DARK_STEEL, 6, -.4f, 4.6f, 1.3f, 1.05f);
         mesh.grip(CORD, .7f, new float[]{11,3.7f,11,1,1.5f}, new float[]{19,3.6f,19,1.2f,1.6f}, new float[]{28,2.9f,28,.6f,1.5f});

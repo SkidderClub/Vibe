@@ -6,28 +6,83 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class KnifeMotionTest {
-    @Test public void onlySwordsOfferTheKnifeAndVanillaStaysDefault() {
+    @Test public void onlySwordsAndBowsOfferWeaponsAndVanillaStaysDefault() {
         var settings = new AnimationSettings();
         settings.itemStyles.forEach((type, mode) -> {
             assertEquals(type, "Vanilla", mode.getValue());
-            assertEquals(type, type.equals("Swords"), mode.getModes().contains("CounterStrike"));
+            assertEquals(type, type.equals("Swords") || type.equals("Bow"), mode.getModes().contains("CounterStrike"));
         });
         assertFalse(settings.knife.isVisible());
+        assertFalse(settings.inspect.visible());
         settings.itemStyles.get("Swords").setValue("CounterStrike");
         assertTrue(settings.knife.isVisible());
         assertTrue(settings.butterflyInspect.isVisible());
+        assertTrue(settings.inspect.visible());
+        assertTrue(settings.skinSetting(KnifeType.BUTTERFLY).isVisible());
+        assertFalse(settings.skinSetting(KnifeType.KARAMBIT).isVisible());
+        assertFalse(settings.gun.isVisible());
+        settings.itemTypes.setValue(java.util.Set.of("Swords", "Bow"));
+        settings.itemStyles.get("Bow").setValue("CounterStrike");
+        assertTrue(settings.gun.isVisible());
+        assertTrue(settings.skinSetting(GunType.RIFLE).isVisible());
+        assertFalse(settings.skinSetting(GunType.SNIPER).isVisible());
         settings.knife.setValue("Karambit");
         assertFalse(settings.butterflyInspect.isVisible());
         assertFalse(settings.blockingStyle.getModes().contains("CounterStrike"));
     }
 
-    @Test public void inspectIsABindableToggleThatStaysOutOfTheModuleList() {
+    @Test public void inspectIsAnActionOfAnimationsWithItsOwnKey() {
         var modules = new Modules();
-        var inspect = modules.visuals.knifeInspect;
-        assertTrue(modules.all.contains(inspect));
-        assertNotNull(inspect.enabled());
-        assertFalse(inspect.active());
-        assertFalse(modules.arrayVisible(inspect));
+        var option = modules.visuals.animations.options().stream().filter(Modules.Option::action).findFirst().orElseThrow();
+        assertSame(modules.visuals.animation.inspect, option);
+        assertEquals(com.mojang.blaze3d.platform.InputConstants.KEY_V, option.initialKey().getValue());
+        assertTrue(modules.all.stream().noneMatch(module -> module.name().equals("Knife Inspect")));
+    }
+
+    @Test public void everyGunHasAModelAndSmoothClipsThatEndInItsGrip() {
+        assertEquals(GunType.values().length, new AnimationSettings().gun.getModes().size());
+        for (var type : GunType.values()) {
+            assertEquals(type, GunType.of(type.label()));
+            assertTrue(type.name(), type.model().body().size() > 200);
+            var set = GunMotion.of(type);
+            for (var clip : new KnifeMotion.Clip[]{set.draw(), set.fire(), set.inspect()}) {
+                assertArrayEquals(type.name(), set.ready(), clip.at(clip.length()), .001f);
+                if (clip != set.draw()) assertArrayEquals(type.name(), set.ready(), clip.at(0), .001f);
+                float[] last = clip.at(0);
+                for (float time = .1f; time <= clip.length(); time += .1f) {
+                    float[] pose = clip.at(time);
+                    for (int i = KnifeMotion.TURN; i <= KnifeMotion.ROLL; i++) assertTrue(type + " turn at " + time, Math.abs(pose[i] - last[i]) < 5);
+                    for (int i = 0; i < 3; i++) assertTrue(type + " position at " + time, Math.abs(pose[i] - last[i]) < .03f);
+                    assertTrue(pose[GunMotion.SLIDE] >= 0 && pose[GunMotion.SLIDE] <= 1);
+                    assertTrue(pose[GunMotion.DROP] >= 0 && pose[GunMotion.DROP] <= 1);
+                    last = pose;
+                }
+            }
+            // The muzzle stays below the crosshair at rest and while aiming.
+            for (float aim : new float[]{0, 1}) {
+                var pose = new com.mojang.blaze3d.vertex.PoseStack();
+                GunView.hold(pose, 1, GunView.aimed(type, set.ready(), aim), type);
+                var muzzle = pose.last().pose().transformPosition(type.muzzle[0], type.muzzle[1] + 2, 0, new org.joml.Vector3f());
+                assertTrue(type + " points forward", muzzle.z < -.6f);
+                assertTrue(type + " covers the crosshair", muzzle.y < 0 && muzzle.x > 0);
+            }
+            boolean left = false, right = false;
+            for (float time = 0; time < set.inspect().length(); time += .5f) {
+                float turn = set.inspect().at(time)[KnifeMotion.TURN];
+                left |= turn > -35;
+                right |= turn < -145;
+            }
+            assertTrue(type.name(), left && right);
+        }
+    }
+
+    @Test public void everyWeaponHasAPicture() {
+        for (var weapon : Weapon.all()) {
+            int[] plain = WeaponImage.of(weapon, KnifeSkin.VANILLA, 84, 42), painted = WeaponImage.of(weapon, KnifeSkin.KOI, 84, 42);
+            assertTrue(weapon.label(), java.util.Arrays.stream(plain).filter(pixel -> pixel >>> 24 > 128).count() > 250);
+            assertFalse(weapon.label(), java.util.Arrays.equals(plain, painted));
+            for (int y = 0; y < 42; y++) assertEquals(weapon.label() + " is cut off", 0, plain[y * 84] >>> 24 | plain[y * 84 + 83] >>> 24);
+        }
     }
 
     @Test public void everyKnifeHasAModelAndSmoothClipsThatEndInItsGrip() {
@@ -82,13 +137,15 @@ public class KnifeMotionTest {
 
     @Test public void everySkinPaintsItsOwnOpaquePattern() {
         var settings = new AnimationSettings();
-        assertEquals("Vanilla", settings.knifeSkin.getValue());
-        assertEquals(java.util.List.of("Vanilla"), settings.knifeSkin.getModes());
-        settings.offerSkins(java.util.Arrays.stream(KnifeSkin.values()).map(Enum::name).toList());
-        assertEquals(KnifeSkin.values().length, settings.knifeSkin.getModes().size());
+        var karambit = settings.skinSetting(KnifeType.KARAMBIT);
+        assertEquals("Vanilla", karambit.getValue());
+        assertEquals(java.util.List.of("Vanilla"), karambit.getModes());
+        settings.offerSkins(java.util.Arrays.stream(KnifeSkin.values()).map(KnifeType.KARAMBIT::id).toList());
+        assertEquals(KnifeSkin.values().length, karambit.getModes().size());
+        for (var weapon : Weapon.all()) if (weapon != KnifeType.KARAMBIT) assertEquals(1, settings.skinSetting(weapon).getModes().size());
         var seen = new java.util.HashSet<Integer>();
         for (var skin : KnifeSkin.values()) {
-            assertEquals(skin, KnifeSkin.of(settings.knifeSkin.getModes().get(skin.ordinal())));
+            assertEquals(skin, KnifeSkin.of(karambit.getModes().get(skin.ordinal())));
             if (skin == KnifeSkin.VANILLA) continue;
             int[] pixels = skin.paint();
             assertEquals(KnifeSkin.WIDTH * KnifeSkin.HEIGHT, pixels.length);

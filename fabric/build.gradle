@@ -374,6 +374,10 @@ if (project.hasProperty('knifeSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.knifeSmoke=true', "-Dvibe.knifeSkins=${project.hasProperty('knifeSkins')}") }
 }
 
+if (project.hasProperty('settingKeySmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.settingKeySmoke=true', "-Dvibe.settingKeyTheme=${project.findProperty('settingKeyTheme') ?: ''}") }
+}
+
 if (project.hasProperty('xpThemeSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.xpThemeSmoke=true') }
 }

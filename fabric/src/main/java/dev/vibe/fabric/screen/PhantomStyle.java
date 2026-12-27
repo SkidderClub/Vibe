@@ -137,6 +137,7 @@ final class PhantomStyle extends PanelStyle {
                 HudPrimitives.line(g, x + 4 * scale, cy, x + 9 * scale, cy + 5 * scale, 2.4f * scale, check);
                 HudPrimitives.line(g, x + 9 * scale, cy + 5 * scale, x + 17 * scale, cy - 6 * scale, 2.4f * scale, check);
             }
+            label = ClickGui.keyed(small, label, option, null, w - px(29));
             small.aligned(g, small.fit(label, w - px(29)), x + 28 * scale, cy, light ? quiet : ink);
         } else if (option.color()) {
             highlight(g, x, y + scale, w, h - 2 * scale, 1);
@@ -150,6 +151,7 @@ final class PhantomStyle extends PanelStyle {
             String selection = option.display();
             if (small.width(detail + ": " + selection) <= room) detail += ": " + selection;
             else if (!option.multi()) detail = selection;
+            detail = ClickGui.keyed(small, detail, option, null, room);
             center(g, small, small.fit(detail, room), x, y, w, h, light ? quiet : ink, false);
             arrow(g, x + w - 9 * scale, cy, !expanded, color);
         }

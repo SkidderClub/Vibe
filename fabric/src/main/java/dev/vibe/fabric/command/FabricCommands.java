@@ -6,6 +6,7 @@ import dev.vibe.easter.HolidayTimeline;
 import dev.vibe.fabric.FriendRoster;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.easter.FabricEasterEggs;
+import dev.vibe.fabric.module.SettingKeys;
 import dev.vibe.fabric.module.AreaMinerModule;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
@@ -313,14 +314,15 @@ public final class FabricCommands {
 
     private void bind(String[] parts) {
         if (parts.length < 3) {
-            say("Usage: §b.bind <module> <key|none>");
+            say("Usage: §b.bind <module> [setting] [choice] <key|none>");
             return;
         }
         String keyText = parts[parts.length - 1];
         String moduleName = joinParts(parts, 1, parts.length - 1);
         Module module = findModule(moduleName);
+        if (module == null && bindSetting(parts, keyText)) return;
         if (module == null || !VibeFabric.bindableModules().contains(module)) {
-            say("No bindable module named §c" + moduleName);
+            say("No bindable module or setting named §c" + moduleName);
             return;
         }
         InputConstants.Key key = parseKey(keyText);
@@ -333,6 +335,24 @@ public final class FabricCommands {
         say("§f" + module.name() + " §7bound to §b" + VibeFabric.moduleKeyLabel(module));
     }
 
+    private boolean bindSetting(String[] parts, String keyText) {
+        for (int split = parts.length - 2; split > 1; split--) {
+            Module module = findModule(joinParts(parts, 1, split));
+            var target = module == null ? null : FabricSettingCommands.keyTarget(module, joinParts(parts, split, parts.length - 1));
+            if (target == null) continue;
+            InputConstants.Key key = parseKey(keyText);
+            if (key == null) say("Unknown key §c" + keyText);
+            else {
+                SettingKeys.set(target, key);
+                VibeFabric.saveSettings();
+                say("§f" + new SettingKeys.Bound(module, target, key).name() + " §7bound to §b"
+                        + SettingKeys.label(target.option(), target.choice()));
+            }
+            return true;
+        }
+        return false;
+    }
+
     private void binds() {
         boolean found = false;
         for (Module module : VibeFabric.bindableModules()) {
@@ -341,6 +361,10 @@ public final class FabricCommands {
                 say("§b" + VibeFabric.moduleKeyLabel(module) + " §8» §f" + module.name());
                 found = true;
             }
+        }
+        for (var bound : SettingKeys.bound(VibeFabric.MODULES)) if (!bound.key().equals(InputConstants.UNKNOWN)) {
+            say("§b" + SettingKeys.label(bound.target().option(), bound.target().choice()) + " §8» §f" + bound.name());
+            found = true;
         }
         if (!found) say("No module keybinds are set.");
     }

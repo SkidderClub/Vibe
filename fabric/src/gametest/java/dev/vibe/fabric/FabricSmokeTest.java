@@ -159,6 +159,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             dev.vibe.fabric.screen.KnifeSmoke.verify(context);
             return;
         }
+        if (Boolean.getBoolean("vibe.settingKeySmoke")) {
+            dev.vibe.fabric.screen.SettingKeySmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.xpThemeSmoke")) {
             dev.vibe.fabric.screen.XpThemeSmoke.verify(context);
             return;

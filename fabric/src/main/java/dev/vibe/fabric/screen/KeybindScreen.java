@@ -5,8 +5,11 @@ import static com.mojang.blaze3d.platform.InputConstants.*;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Module;
+import dev.vibe.fabric.module.SettingKeys;
 import dev.vibe.language.LanguageManager;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Tooltip;
@@ -28,7 +31,7 @@ public final class KeybindScreen extends Screen {
 
     private final Screen parent;
     private InputConstants.Key selected;
-    private List<Module> modules;
+    private List<Entry> entries;
     private int x, y, w, h, sidebar, listScroll, visibleRows, keyLeft, keyWidth;
 
     public KeybindScreen(Screen parent) {
@@ -44,25 +47,25 @@ public final class KeybindScreen extends Screen {
         sidebar = Math.min(206, w / 3);
         keyLeft = x + sidebar + 26;
         keyWidth = x + w - 14 - keyLeft;
-        modules = VibeFabric.bindableModules();
-        if (selected == null) selected = modules.stream().map(VibeFabric::moduleKey)
+        entries = entries();
+        if (selected == null) selected = entries.stream().map(Entry::key)
                 .filter(key -> !key.equals(UNKNOWN)).findFirst().orElse(UNKNOWN);
         int bottom = y + h - 13;
         int first = y + 66;
         visibleRows = Math.max(0, (bottom - first + 2) / 20);
-        listScroll = Math.clamp(listScroll, 0, Math.max(0, modules.size() - visibleRows));
-        for (int slot = 0; slot < visibleRows && listScroll + slot < modules.size(); slot++) {
-            Module module = modules.get(listScroll + slot);
-            InputConstants.Key key = VibeFabric.moduleKey(module);
+        listScroll = Math.clamp(listScroll, 0, Math.max(0, entries.size() - visibleRows));
+        for (int slot = 0; slot < visibleRows && listScroll + slot < entries.size(); slot++) {
+            Entry entry = entries.get(listScroll + slot);
+            InputConstants.Key key = entry.key;
             boolean checked = !selected.equals(UNKNOWN) && key.equals(selected);
             String status = checked ? "[x]" : key.equals(UNKNOWN) ? "[ ]" : "[" + label(key) + "]";
-            var row = addRenderableWidget(new Cell(x + 15, first + slot * 20, sidebar - 8, 18, module.name(),
+            var row = addRenderableWidget(new Cell(x + 15, first + slot * 20, sidebar - 8, 18, entry.name,
                     status, checked, !key.equals(UNKNOWN), false, () -> {
                         if (selected.equals(UNKNOWN)) return;
-                        VibeFabric.setModuleKey(module, checked ? UNKNOWN : selected);
+                        entry.set.accept(checked ? UNKNOWN : selected);
                         rebuildWidgets();
                     }));
-            row.setTooltip(Tooltip.create(Component.literal(module.name())));
+            row.setTooltip(Tooltip.create(Component.literal(entry.name)));
         }
 
         int top = y + 93;
@@ -112,9 +115,9 @@ public final class KeybindScreen extends Screen {
             String text = bound.isEmpty() ? LanguageManager.translate("No modules bound") : String.join(", ", bound);
             graphics.text(font, font.plainSubstrByWidth(text, keyWidth), keyLeft, y + 75, SkeetToolPaint.MUTED, true);
         }
-        if (visibleRows > 0 && modules.size() > visibleRows) {
-            int track = h - 82, thumb = Math.max(12, track * visibleRows / modules.size());
-            int top = y + 67 + (track - thumb) * listScroll / (modules.size() - visibleRows);
+        if (visibleRows > 0 && entries.size() > visibleRows) {
+            int track = h - 82, thumb = Math.max(12, track * visibleRows / entries.size());
+            int top = y + 67 + (track - thumb) * listScroll / (entries.size() - visibleRows);
             graphics.fill(x + sidebar + 7, top, x + sidebar + 9, top + thumb, SkeetToolPaint.accent(.2F));
         }
         super.extractRenderState(graphics);
@@ -132,7 +135,21 @@ public final class KeybindScreen extends Screen {
     @Override public boolean isPauseScreen() { return false; }
 
     private List<String> boundNames(InputConstants.Key key) {
-        return modules.stream().filter(module -> VibeFabric.moduleKey(module).equals(key)).map(Module::name).toList();
+        return entries.stream().filter(entry -> entry.key.equals(key)).map(Entry::name).toList();
+    }
+
+    private record Entry(String name, InputConstants.Key key, Consumer<InputConstants.Key> set) { }
+
+    /** The modules, then the single settings that have a key. */
+    private static List<Entry> entries() {
+        var result = new ArrayList<Entry>();
+        for (Module module : VibeFabric.bindableModules())
+            result.add(new Entry(module.name(), VibeFabric.moduleKey(module), key -> VibeFabric.setModuleKey(module, key)));
+        for (var bound : SettingKeys.bound(VibeFabric.MODULES)) result.add(new Entry(bound.name(), bound.key(), key -> {
+            SettingKeys.set(bound.target(), key);
+            VibeFabric.saveSettings();
+        }));
+        return result;
     }
 
     private int desiredWidth(InputConstants.Key key) {
