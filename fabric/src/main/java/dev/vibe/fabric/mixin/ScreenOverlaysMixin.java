@@ -24,7 +24,10 @@ abstract class ScreenOverlaysMixin {
     private void vibe$screenOverlays(Screen screen, GuiGraphicsExtractor graphics, Operation<Void> draw) {
         boolean behind = GuiParticleOverlay.behindControls(screen);
         if (behind) GuiParticleOverlay.extract(screen, graphics, true);
-        ContainerScale.extract(graphics, ContainerScale.current(screen), () -> dev.vibe.fabric.screen.Wii.lettering(screen, () -> draw.call(screen, graphics)));
+        ContainerScale.extract(graphics, ContainerScale.current(screen), () -> dev.vibe.fabric.screen.Wii.lettering(screen, () -> {
+            dev.vibe.fabric.screen.VoiceMenus.setupPanel(graphics, screen);
+            draw.call(screen, graphics);
+        }));
         if (!behind && VibeFabric.MODULES.guiParticles.module.active()) GuiParticleOverlay.extract(screen, graphics, false);
         WaifuOverlay.extract(screen, graphics);
         VibeFabric.HUD.drawChestProgress(graphics, net.minecraft.client.Minecraft.getInstance());

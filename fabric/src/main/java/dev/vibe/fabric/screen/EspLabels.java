@@ -63,7 +63,11 @@ public final class EspLabels {
 
     public static Map<String, Rect> draw(GuiGraphicsExtractor g, EspProfile profile, Player player, Rect box,
                                          float blocks, boolean hurt) {
-        return new EspLabels(g, profile, player, box, blocks, hurt).render();
+        var labels = new EspLabels(g, profile, player, box, blocks, hurt);
+        var placed = labels.render();
+        var name = placed.get(labels.settings.name.title);
+        if (player != null && name != null) VibeFabric.HUD.voice.nameTag(g, player.getUUID(), name, labels.visibility);
+        return placed;
     }
 
     private EspLabels(GuiGraphicsExtractor g, EspProfile profile, Player player, Rect box, float blocks, boolean hurt) {

@@ -29,7 +29,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Minecraft 26.4 + Fabric Loader + Fabric API + Sodium + Iris runtime managed by the launcher.
+ * Minecraft 26.4 + Fabric Loader + Fabric API + Sodium + Iris + Simple Voice Chat runtime managed by the launcher.
  * Mirrors {@link GameRuntime} while isolating libraries, assets, and mods from 1.8.9 Forge.
  */
 public final class FabricRuntime {
@@ -38,6 +38,7 @@ public final class FabricRuntime {
     public static final String FABRIC_API_VERSION = "0.169.3+26.4";
     public static final String SODIUM_MODRINTH = "https://api.modrinth.com/maven/maven/modrinth/AANobbMI/Q5eO2uNw/AANobbMI-Q5eO2uNw.jar";
     public static final String IRIS_MODRINTH = "https://api.modrinth.com/maven/maven/modrinth/YL57xq9U/ZPKMScvh/YL57xq9U-ZPKMScvh.jar";
+    public static final String VOICE_CHAT_MODRINTH = "https://api.modrinth.com/maven/maven/modrinth/9eGKb6K1/jIagR3Ed/9eGKb6K1-jIagR3Ed.jar";
     private static final String FABRIC_LOADER_SHA256 = "d0c5a082e07410aaff9de7ab196aa6b4236002870f9ba3ad5c1260fcce5110ad";
     private static final String FABRIC_API_MAVEN = "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/"
             + FABRIC_API_VERSION + "/fabric-api-" + FABRIC_API_VERSION + ".jar";
@@ -58,7 +59,10 @@ public final class FabricRuntime {
         SODIUM("sodium-0.9.4+mc26.4.jar", SODIUM_MODRINTH,
                 "bc0ba7ee823b83b141064d7cc6a6c4ad1c364675ca9004d0bfa39dcb3e1004ce", "Downloading Sodium"),
         IRIS("iris-1.12.4+mc26.4.jar", IRIS_MODRINTH,
-                "e9110a5cff5a9529d022bf94e36a9fdcb531fea31d7c647147a480ed40eebc45", "Downloading Iris");
+                "e9110a5cff5a9529d022bf94e36a9fdcb531fea31d7c647147a480ed40eebc45", "Downloading Iris"),
+        // The Vibe build runs against the same file, see fabric/build.gradle.
+        VOICE_CHAT("voicechat-fabric-2.6.28+26.4.jar", VOICE_CHAT_MODRINTH,
+                "544df9062b39cb77524712b53a39a6bf7e17f30991c8fd090c1e0758b52abda7", "Downloading Simple Voice Chat");
 
         final String filename, url, sha256, message;
 

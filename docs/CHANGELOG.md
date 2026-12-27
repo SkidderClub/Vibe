@@ -6,6 +6,10 @@
 
 #### New
 
+- Simple Voice Chat comes with Vibe, next to Sodium and Iris. Vibe Launcher 2.5.0 downloads it, and run.bat starts with it. You can talk on any server that has Simple Voice Chat installed. The voice chat menu opens with B, because V is Knife Inspect, and the key that hides its icons is unbound.
+- Voice Chat element in the HUD Editor. It shows your microphone, who is talking and who is in your group, in the look of your HUD. ESP names show a speaker next to players who talk.
+- The Simple Voice Chat menus use your Vibe menu theme. Themed Menus in the Voice Chat element turns this off.
+
 - Changelog page in the launcher with every update and its date. Home shows the newest entries and links to it.
 
 #### Fixed

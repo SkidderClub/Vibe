@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.vibe.fabric.voice.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "VoiceIconsMixin",
+    "VoiceKeysMixin",
+    "VoiceScreenMixin"
+  ],
+  "injectors": { "defaultRequire": 0 }
+}

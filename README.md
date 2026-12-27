@@ -16,7 +16,7 @@ Vibe 1.0.0 targets Fabric. See the [Fabric guide](fabric/README.md) for controls
 
 1. Open [Releases](https://github.com/SkidderClub/Vibe/releases) and download **`VibeLauncher.jar`** from the launcher release's **Assets**.
 2. Open it with **Java 8 or newer**. You can double-click the JAR or run `java -jar VibeLauncher.jar` from its download folder.
-3. Select **Vibe 26.4** and press **Play**. The launcher installs the selected Vibe build, Minecraft 26.4, Java 25, Fabric Loader, Fabric API, Sodium and Iris. Use **Vibe Legacy** for Forge 1.8.9.
+3. Select **Vibe 26.4** and press **Play**. The launcher installs the selected Vibe build, Minecraft 26.4, Java 25, Fabric Loader, Fabric API, Sodium, Iris and Simple Voice Chat. Use **Vibe Legacy** for Forge 1.8.9.
 
 Use the launcher's **Versions** page to switch builds for the selected game mode and read their release notes. The [extensions guide](docs/EXTENSIONS.md) covers LocalGrim, Cosmetica and the example extension.
 
@@ -76,7 +76,7 @@ or `sh launcher/buildLauncher.sh` on Linux/macOS.
 
 ## Build and run from source
 
-Double-click `run.bat` on Windows to start the Fabric development client with Sodium and Iris.
+Double-click `run.bat` on Windows to start the Fabric development client with Sodium, Iris and Simple Voice Chat.
 See the [Fabric build instructions](fabric/README.md#build-and-verification) for Java 25 and Gradle setup.
 
 For Forge development, use the [Legacy branch and its build guide](https://github.com/SkidderClub/Vibe/tree/Legacy#build-and-run-from-source).

@@ -1021,6 +1021,32 @@
       "horizontalAnchor": "RIGHT",
       "verticalAnchor": "TOP"
     },
+    "hud.voice_chat": {
+      "shown": true,
+      "General Size": "On",
+      "General Style": "Off",
+      "theme": "Lavalamp",
+      "scale": "100",
+      "x": 8,
+      "y": 8,
+      "horizontalAnchor": "LEFT",
+      "verticalAnchor": "BOTTOM",
+      "options": {
+        "Voice Chat Background": "#141B27C4",
+        "Voice Chat Accent": "#79BFFFFF",
+        "Voice Chat Text": "#F0F3F9FF",
+        "Voice Chat Corner Radius": "6",
+        "Voice Chat Text Shadow": "On",
+        "Voice Chat Border": "On",
+        "Voice Chat Show Yourself": "On",
+        "Voice Chat Group Members": "On",
+        "Voice Chat Player Heads": "On",
+        "Voice Chat Rows": "6",
+        "Voice Chat Muted Color": "#FF7D72FF",
+        "Voice Chat ESP Name Icons": "On",
+        "Voice Chat Themed Menus": "On"
+      }
+    },
     "hud.general": {
       "Theme": "Lavalamp",
       "Scale": "100",

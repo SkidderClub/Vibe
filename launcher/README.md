@@ -1,7 +1,7 @@
 # Vibe Launcher
 
 `VibeLauncher.jar` runs on Java 8 or newer. For **Vibe 26.4**, it installs Minecraft,
-Fabric Loader, Fabric API, Sodium, Iris and a private Java 25 runtime. **Vibe Legacy**
+Fabric Loader, Fabric API, Sodium, Iris, Simple Voice Chat and a private Java 25 runtime. **Vibe Legacy**
 uses Forge 1.8.9, OptiFine and a private Java 8 runtime. The launcher downloads
 both editions as ready-made JARs from GitHub Releases.
 

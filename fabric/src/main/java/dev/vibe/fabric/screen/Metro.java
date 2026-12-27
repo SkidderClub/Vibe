@@ -27,7 +27,7 @@ final class Metro {
             Map.entry("Block Counter", GREEN), Map.entry("Keybind List", PURPLE), Map.entry("Match Countdowns", ORANGE),
             Map.entry("Session Timeline", INDIGO), Map.entry("Network Graph", BLUE), Map.entry("Money Graph", GREEN),
             Map.entry("Candle", INDIGO), Map.entry("CPS", CRIMSON), Map.entry("Health", CRIMSON),
-            Map.entry("Dynamic Island", NAVY),
+            Map.entry("Dynamic Island", NAVY), Map.entry("Voice Chat", GREEN),
             // Item grids and coloured server text need a neutral tile.
             Map.entry("Scoreboard", DARK), Map.entry("Custom Tab", DARK), Map.entry("Custom Chat", DARK),
             Map.entry("Custom GUIs", DARK), Map.entry("Custom Hotbar", DARK), Map.entry("Stalker", DARK));

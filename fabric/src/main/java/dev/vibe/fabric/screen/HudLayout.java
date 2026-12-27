@@ -36,6 +36,7 @@ public final class HudLayout {
     final HudClock clock = new HudClock();
     final HudWatermark watermark = new HudWatermark();
     final HudArrayList array = new HudArrayList();
+    final HudVoice voice = new HudVoice();
     final HudGhosts ghosts = new HudGhosts();
     final HudIsland island = new HudIsland();
     final HudEffects effects = new HudEffects();
@@ -73,12 +74,13 @@ public final class HudLayout {
             effects.element,
             containers.element, keystrokes.element,
             radar.element, extras.network, extras.moneyGraph, dashboard.killFeed, dashboard.timeline,
-            instruments.candle, instruments.bindList, instruments.countdown
+            instruments.candle, instruments.bindList, instruments.countdown, voice.element
         );
         array.element.position(9, 9, Horizontal.RIGHT, Vertical.TOP);
         music.element.position(12, 88, Horizontal.RIGHT, Vertical.BOTTOM);
         ghosts.element.position(12, 142, Horizontal.LEFT, Vertical.BOTTOM);
         chat.position(4, 48, Horizontal.LEFT, Vertical.BOTTOM);
+        voice.element.position(9, 100, Horizontal.LEFT, Vertical.TOP);
         tab.position(0, 12, Horizontal.CENTER, Vertical.TOP);
         island.element.position(0, 8, Horizontal.CENTER, Vertical.TOP);
         extras.scoreboard.position(9, 0, Horizontal.RIGHT, Vertical.CENTER);
@@ -502,6 +504,7 @@ public final class HudLayout {
         if (element == coordinates) return List.of(coordinatesOutline);
         if (element == armor) return List.of(armorDisplay);
         if (element == tab) return customTab.options;
+        if (element == voice.element) return voice.options;
         if (element == containers.element) return containers.options();
         if (element == radar.element) return radar.options();
         if (element == island.element) return island.options();
@@ -589,6 +592,7 @@ public final class HudLayout {
         dashboard.measure(preview);
         dashboard.measureSession(client);
         instruments.measure(client, preview);
+        voice.measure(client, preview);
     }
 
     private static int belowDefaultWindow(Element element, int top, int next) {
@@ -831,6 +835,7 @@ public final class HudLayout {
                     case "Motion Graph" -> speed(graphics, client, preview);
                     case "Dynamic Island" -> VibeFabric.HUD.island.draw(graphics, client, VibeFabric.HUD.customTab);
                     case "Music" -> VibeFabric.HUD.music.draw(graphics, client, preview);
+                    case "Voice Chat" -> VibeFabric.HUD.voice.draw(graphics, client);
                     case "Radar" -> VibeFabric.HUD.radar.draw(graphics, client, preview);
                     case "Kill Feed", "Session Timeline", "Session Info", "Stalker" -> VibeFabric.HUD.dashboard.draw(graphics, client, this, preview);
                     case "Custom GUIs" -> VibeFabric.HUD.containers.preview(graphics, client);

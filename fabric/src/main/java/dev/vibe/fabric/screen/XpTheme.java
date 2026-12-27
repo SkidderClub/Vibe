@@ -261,7 +261,7 @@ final class XpTheme {
             case "Calculator" -> XpIcon.CALCULATOR;
             case "Health" -> XpIcon.HEART;
             case "Armor" -> XpIcon.SHIELD;
-            case "Music", "Now Playing" -> XpIcon.SPEAKER;
+            case "Music", "Now Playing", "Voice Chat" -> XpIcon.SPEAKER;
             case "Motion Graph", "CPS Graph", "Money Graph", "Statistics", "Session Info" -> XpIcon.CHART;
             case "Target HUD", "Stalker", "Tab", "Scoreboard" -> XpIcon.USER;
             case "Chat", "Notifications", "Kill Feed" -> XpIcon.CHAT;

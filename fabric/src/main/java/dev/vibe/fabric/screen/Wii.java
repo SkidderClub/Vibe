@@ -61,7 +61,7 @@ public final class Wii {
     /** Menus print light text everywhere. On the white panels of this look it has to be dark. */
     public static void lettering(Screen screen, Runnable draw) {
         boolean before = ink;
-        ink = MenuBackdrops.screenTheme() == Glass.Theme.WIIMENU && screen.getClass().getName().startsWith("dev.vibe.")
+        ink = MenuBackdrops.screenTheme() == Glass.Theme.WIIMENU && (screen.getClass().getName().startsWith("dev.vibe.") || VoiceMenus.active(screen))
                 && !(screen instanceof ClickGui || dark(screen));
         try { draw.run(); } finally { ink = before; }
     }

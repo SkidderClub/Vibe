@@ -20,7 +20,8 @@ public enum HudPresets {
                     .set("Array Accent Rail", "None").set("ArrayList Outline", "Off").set("Array Color Mode", "Static")
                     .set("ArrayList Primary Color", "#F0F3F9FF"),
             at("Coordinates", "LEFT", "BOTTOM", 6, 6, 80),
-            at("Effects", "LEFT", "CENTER", 6, 0, 75)),
+            at("Effects", "LEFT", "CENTER", 6, 0, 75),
+            at("Voice Chat", "RIGHT", "BOTTOM", 6, 6, 80)),
     GLASS("Glass", "LiquidGlass",
             at("Dynamic Island", "CENTER", "TOP", 0, 8, 100),
             at("Clock", "LEFT", "TOP", 10, 10, 100),
@@ -32,7 +33,8 @@ public enum HudPresets {
             at("Block Counter", "CENTER", "CENTER_TOP", 0, 36, 90),
             at("Custom Chat", "LEFT", "BOTTOM", 10, 10, 90).set("Chat Width", "260").set("Chat Height", "110"),
             at("Custom Health", "CENTER", "BOTTOM", 0, 46, 100),
-            at("Custom Hotbar", "CENTER", "BOTTOM", 0, 6, 100).set("Hotbar Selection Style", "Fill")),
+            at("Custom Hotbar", "CENTER", "BOTTOM", 0, 6, 100).set("Hotbar Selection Style", "Fill"),
+            at("Voice Chat", "LEFT", "BOTTOM", 10, 122, 90)),
     PVP("PvP", "Skeet",
             at("Watermark", "LEFT", "TOP", 8, 8, 95),
             at("Array List", "RIGHT", "TOP", 8, 8, 95).set("Array Color Mode", "Gradient")
@@ -44,7 +46,8 @@ public enum HudPresets {
             at("Health", "CENTER", "CENTER_TOP", 0, 18, 100),
             at("Target HUD", "CENTER", "CENTER_TOP", 140, 24, 100).theme("Rise"),
             at("Armor", "CENTER", "BOTTOM", 146, 4, 90),
-            at("Notifications", "RIGHT", "BOTTOM", 8, 8, 85)),
+            at("Notifications", "RIGHT", "BOTTOM", 8, 8, 85),
+            at("Voice Chat", "LEFT", "BOTTOM", 8, 8, 90)),
     SURVIVAL("Survival", "Vibe",
             at("Radar", "LEFT", "TOP", 8, 8, 85).set("Radar View", "Map"),
             at("Coordinates", "LEFT", "TOP", 8, 136, 95),
@@ -55,7 +58,8 @@ public enum HudPresets {
             at("Scoreboard", "RIGHT", "CENTER", 8, 0, 95),
             at("Armor", "CENTER", "BOTTOM", 146, 4, 90),
             at("Inventory", "RIGHT", "BOTTOM", 8, 8, 90),
-            at("Notifications", "RIGHT", "BOTTOM", 8, 74, 85)),
+            at("Notifications", "RIGHT", "BOTTOM", 8, 74, 85),
+            at("Voice Chat", "LEFT", "BOTTOM", 8, 8, 90)),
     WINDOWS("Windows 8", "Windows 8",
             at("Watermark", "LEFT", "TOP", 8, 8, 100),
             at("Radar", "LEFT", "TOP", 8, 38, 65),
@@ -69,7 +73,8 @@ public enum HudPresets {
             at("Custom GUIs", "CENTER", "CENTER", 0, 0, 100),
             at("Custom Health", "CENTER", "BOTTOM", 0, 46, 100).theme("Windows 8"),
             at("Custom Hotbar", "CENTER", "BOTTOM", 0, 6, 100).set("Hotbar Selection Style", "Fill"),
-            at("Notifications", "RIGHT", "BOTTOM", 8, 8, 90)),
+            at("Notifications", "RIGHT", "BOTTOM", 8, 8, 90),
+            at("Voice Chat", "LEFT", "BOTTOM", 8, 112, 90)),
     WII("Wii", "Wii",
             at("Watermark", "LEFT", "TOP", 8, 8, 100),
             at("Radar", "LEFT", "TOP", 8, 38, 65),
@@ -83,7 +88,8 @@ public enum HudPresets {
             at("Custom GUIs", "CENTER", "CENTER", 0, 0, 100),
             at("Custom Health", "CENTER", "BOTTOM", 0, 46, 100).theme("Wii"),
             at("Custom Hotbar", "CENTER", "BOTTOM", 0, 6, 100).set("Hotbar Selection Style", "Fill"),
-            at("Notifications", "RIGHT", "BOTTOM", 8, 8, 90)),
+            at("Notifications", "RIGHT", "BOTTOM", 8, 8, 90),
+            at("Voice Chat", "LEFT", "BOTTOM", 8, 112, 90)),
     /** A desktop: the taskbar has the clock, and the other windows stay above its experience bar and item name. */
     WINDOWS_XP(XpTheme.NAME, XpTheme.NAME,
             at("Custom Hotbar", "CENTER", "BOTTOM", 0, 0, 100),
@@ -96,7 +102,8 @@ public enum HudPresets {
             at("Custom Chat", "LEFT", "BOTTOM", 8, 52, 90).set("Chat Width", "230").set("Chat Height", "110"),
             at("Custom Health", "CENTER", "BOTTOM", 0, 60, 100),
             at("Inventory", "LEFT", "TOP", 8, 102, 85),
-            at("Notifications", "RIGHT", "BOTTOM", 8, 52, 85));
+            at("Notifications", "RIGHT", "BOTTOM", 8, 52, 85),
+            at("Voice Chat", "LEFT", "BOTTOM", 8, 164, 90));
 
     public final String title;
     private final String theme;

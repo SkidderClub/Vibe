@@ -146,6 +146,21 @@ public abstract class OverlaySettings {
             accent.setValue(0xFF6BE58A);
         }
     }
+    public static final class VoiceChat extends OverlaySettings {
+        public final BooleanSetting self, group, heads, nameTags, menus;
+        public final NumberSetting rows;
+        public final ColorSetting silent;
+        public VoiceChat(Function<Setting<?>, Setting<?>> register) {
+            super(register, "Voice Chat");
+            self = bool("Show Yourself", true);
+            group = bool("Group Members", true);
+            heads = bool("Player Heads", true);
+            rows = number("Rows", 6, 1, 16, 1);
+            silent = color("Muted Color", 0xFFFF7D72);
+            nameTags = bool("ESP Name Icons", true);
+            menus = bool("Themed Menus", true);
+        }
+    }
     public static final class Tab extends OverlaySettings {
         public final BooleanSetting toggle,heads,ping,header,footer,serverScores;
         public final NumberSetting columns,rows,rowHeight,width;

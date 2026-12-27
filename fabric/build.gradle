@@ -46,6 +46,11 @@ dependencies {
         include modCoord
     }
     runtimeOnly 'maven.modrinth:YL57xq9U:ZPKMScvh' // Iris 1.12.4, built for Sodium 0.9.4
+    // Simple Voice Chat 2.6.28 for 26.4. Its licence forbids bundling, so it is only downloaded.
+    // The launcher pins the same file in FabricRuntime.
+    def simpleVoiceChat = 'maven.modrinth:9eGKb6K1:jIagR3Ed'
+    compileOnly simpleVoiceChat
+    runtimeOnly simpleVoiceChat
 
     // ViaFabricPlus 5.2.0 for 26.4, including its protocol libraries.
     // Native-only launches use Minecraft's own protocol without loading the translator.
@@ -277,6 +282,7 @@ fabricApi {
         enableClientGameTests = true
     }
 }
+dependencies { gametestCompileOnly 'maven.modrinth:9eGKb6K1:jIagR3Ed' }
 
 tasks.named('processGametestResources') {
     inputs.property 'version', project.version
@@ -304,6 +310,9 @@ if (project.hasProperty('metroSmoke')) {
 }
 if (project.hasProperty('wiiSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.wiiSmoke=true') }
+}
+if (project.hasProperty('voiceChatSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.voiceChatSmoke=true') }
 }
 if (project.hasProperty('phantomSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.phantomSmoke=true') }

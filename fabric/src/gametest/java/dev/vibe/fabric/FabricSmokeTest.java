@@ -34,8 +34,8 @@ public final class FabricSmokeTest implements FabricClientGameTest {
 
     @Override public void runTest(ClientGameTestContext context) {
         var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
-        if (!loader.isModLoaded("sodium") || !loader.isModLoaded("iris"))
-            throw new AssertionError("The Fabric runtime must load Sodium and Iris");
+        if (!loader.isModLoaded("sodium") || !loader.isModLoaded("iris") || !loader.isModLoaded("voicechat"))
+            throw new AssertionError("The Fabric runtime must load Sodium, Iris and Simple Voice Chat");
         if (!loader.isModLoaded("viafabricplus")) throw new AssertionError("ViaFabricPlus must load at launch");
         context.waitForScreen(dev.vibe.fabric.screen.GamertagSetup.class);
         click(context, "Continue");
@@ -75,6 +75,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         }
         if (Boolean.getBoolean("vibe.wiiSmoke")) {
             dev.vibe.fabric.screen.MetroSmoke.verify(context, "Wii");
+            return;
+        }
+        if (Boolean.getBoolean("vibe.voiceChatSmoke")) {
+            dev.vibe.fabric.screen.VoiceChatSmoke.verify(context);
             return;
         }
         if (Boolean.getBoolean("vibe.phantomSmoke")) {

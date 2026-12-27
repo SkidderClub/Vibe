@@ -4,6 +4,9 @@ package dev.vibe.ui.menu;
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
             new Entry("27.12.2026", new String[] {
+                    "+ Simple Voice Chat comes with Vibe; its menu opens with B",
+                    "+ Voice Chat HUD element, and a speaker next to ESP names of players who talk",
+                    "+ Voice chat menus use your Vibe menu theme",
                     "~ Configs save your Vibe username instead of your Minecraft name",
                     "~ Speed keeps working in the GUIs selected in GUI Move",
                     "~ Killaura attacks in GUIs when GUI Move allows it",

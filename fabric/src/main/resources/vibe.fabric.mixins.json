@@ -65,6 +65,8 @@
     "ClickStatsMixin",
     "SdlMouseInputMixin",
     "ContainerPaintMixin",
+    "VoiceMenuPaintMixin",
+    "VoiceMenuLabelMixin",
     "ContainerEffectLayoutMixin",
     "ContainerScaleDimensionsMixin",
     "ContainerScaleGraphicsMixin",
