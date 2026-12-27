@@ -260,6 +260,8 @@ public final class VibeFabric implements ClientModInitializer {
             MODULES.combat.anchorAura.prepare(client);
             MODULES.combat.surroundBreaker.prepare(client);
             MODULES.autoFarm.prepare(client);
+            MODULES.autoBreeder.prepare(client);
+            MODULES.animalHarvester.prepare(client);
             MODULES.areaMiner.prepare(client);
             MODULES.autoSeller.prepare(client);
             MODULES.world.inventory.chestAura.prepare(client);

@@ -10,6 +10,10 @@
 - Voice Chat element in the HUD Editor. It shows your microphone, who is talking and who is in your group, in the look of your HUD. ESP names show a speaker next to players who talk.
 - The Simple Voice Chat menus use your Vibe menu theme. Themed Menus in the Voice Chat element turns this off.
 
+- Small Totems in Visual makes the totem pop animation smaller, with sliders for its size and speed.
+- Auto Breeder in SMP feeds animals in pairs. Pick the animals and set item switching, rotation, range and delay.
+- Auto Animal Harvester in SMP shears sheep and takes honeycomb and honey from full hives. Milking cows is optional.
+- Item Counter in the HUD counts your End Crystals, Totems, Respawn Anchors and Glowstone. Pick the items in the HUD editor.
 - Changelog page in the launcher with every update and its date. Home shows the newest entries and links to it.
 
 #### Fixed

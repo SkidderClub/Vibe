@@ -105,14 +105,14 @@ public class PortedModulesTest {
             counts.merge(module.category(), 1, Integer::sum);
         }
         assertEquals(Integer.valueOf(25), counts.get("Combat"));
-        assertEquals(Integer.valueOf(45), counts.get("Visual"));
+        assertEquals(Integer.valueOf(46), counts.get("Visual"));
         assertEquals(Integer.valueOf(24), counts.get("Movement"));
         assertEquals(Integer.valueOf(18), counts.get("World"));
         assertEquals(Integer.valueOf(18), counts.get("Meme"));
         assertEquals(Integer.valueOf(28), counts.get("Client"));
-        assertEquals(Integer.valueOf(7), counts.get("SMP"));
+        assertEquals(Integer.valueOf(9), counts.get("SMP"));
         assertEquals(Integer.valueOf(6), counts.get("Crystal PVP"));
-        assertEquals(171, modules.all.size());
+        assertEquals(174, modules.all.size());
         assertEquals("Crystal PVP", modules.combat.autoTotem.module.category());
         assertEquals("Crystal PVP", modules.combat.crystalAura.module.category());
         assertEquals("SMP", modules.visuals.blocks.category());
@@ -123,6 +123,9 @@ public class PortedModulesTest {
         assertEquals("Crystal PVP", modules.combat.surround.module.category());
         assertEquals("Crystal PVP", modules.combat.surroundBreaker.module.category());
         assertEquals("Crystal PVP", modules.combat.holeEsp.module.category());
+        assertEquals("SMP", modules.autoBreeder.module.category());
+        assertEquals("SMP", modules.animalHarvester.module.category());
+        assertEquals("Visual", modules.visuals.totems.module.category());
         assertEquals("SMP", modules.areaMiner.module.category());
         assertEquals("SMP", modules.autoSeller.module.category());
         assertEquals("Movement", modules.movement.elytraSwap.module.category());

@@ -128,6 +128,17 @@ public abstract class OverlaySettings {
             high=super.color("Full Health",0xFF6BE58A);low=super.color("Low Health",0xFFFF5968);shield=super.color("Absorption Color",0xFF65B6FF);empty=super.color("Empty Bar",0x90333B47);
             barGlow=add(new BooleanSetting("Custom Health Bar Glow",true,()->mode.is("Fortnite")));barGlowStrength=add(new NumberSetting("Custom Health Bar Glow Strength",.8,0,2,.05,()->mode.is("Fortnite")&&barGlow.isEnabled()));}
     }
+    public static final class ItemCounter extends OverlaySettings {
+        public final MultiSelectSetting items;
+        public final ModeSetting layout;
+        public final BooleanSetting hideEmpty;
+        public ItemCounter(Function<Setting<?>, Setting<?>> register, List<String> names) {
+            super(register, "Item Counter");
+            items = add(new MultiSelectSetting("Item Counter Items", names, names));
+            layout = add(new ModeSetting("Item Counter Layout", "Horizontal", "Horizontal", "Vertical"));
+            hideEmpty = bool("Hide Empty", false);
+        }
+    }
     public static final class MoneyGraph extends OverlaySettings {
         public final NumberSetting width, height, minutes, thickness;
         public final BooleanSetting fill, change, limits;

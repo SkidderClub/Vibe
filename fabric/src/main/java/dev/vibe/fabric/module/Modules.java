@@ -165,6 +165,8 @@ public final class Modules {
     public final BuilderModule builder = new BuilderModule();
     public final BambooPlanter bambooPlanter = new BambooPlanter();
     public final AutoFarmModule autoFarm = new AutoFarmModule();
+    public final AutoBreederModule autoBreeder = new AutoBreederModule();
+    public final AnimalHarvesterModule animalHarvester = new AnimalHarvesterModule();
     public final AreaMinerModule areaMiner = new AreaMinerModule();
     public final AutoSellerModule autoSeller = new AutoSellerModule();
     // Keep the relative order of ported modules from Legacy's ModuleManager.
@@ -179,7 +181,7 @@ public final class Modules {
             chests.module, visuals.bedEsp.module, visuals.blockChange, visuals.blocks, visuals.transparentLava, visuals.blockOverlay.module,
             visuals.cute, visuals.trajectories, fullbright, visuals.saturation, visuals.breakProgress,
             visuals.fovChanger, noHurtCam, noBob, visuals.fakePlayer, visuals.smoothF5, visuals.fastSneak, visuals.freeLook,
-            visuals.itemGlow, visuals.itemPhysics, visuals.damageEsp, visuals.crosshair, visuals.shulkerPreview, visuals.cosmetics,
+            visuals.itemGlow, visuals.itemPhysics, visuals.totems.module, visuals.damageEsp, visuals.crosshair, visuals.shulkerPreview, visuals.cosmetics,
             visuals.customModels, visuals.chunkAnimation, client.music, visuals.animations, visuals.knifeInspect, visuals.ambience,
             targets.module, keepSprint, client.disabler,
             movement.jesus.module, movement.phase.module, combat.aimAssist.module, combat.projectiles.antiFireball,
@@ -190,7 +192,7 @@ public final class Modules {
             guiMove.module, movement.antiAfk.module, noSlow.module, moveFix,
             combat.killAura.module, combat.aiAura.aiAura, combat.aiAura.aiAuraV2, combat.autoTotem.module, combat.pearlBind.module,
             combat.crystalAura.module, combat.anchorAura.module, combat.surround.module, combat.surroundBreaker.module, combat.holeEsp.module,
-            baseFinder.module, builder.module, bambooPlanter.module, autoFarm.module, areaMiner.module, autoSeller.module,
+            baseFinder.module, builder.module, bambooPlanter.module, autoFarm.module, autoBreeder.module, animalHarvester.module, areaMiner.module, autoSeller.module,
             movement.speed.module, movement.fly.module, visuals.freecam, movement.longJump.module, movement.noFall.module,
             client.blur, waifu.module, meme.dab, meme.wheel, nes.module, boardGames.chess, boardGames.ticTacToe, boardGames.fourWins,
             client.statistics, client.flagDetector, guiParticles.module, client.debug, debugInfo.module, language, discord.module,

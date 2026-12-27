@@ -29,7 +29,7 @@ final class Metro {
             Map.entry("Candle", INDIGO), Map.entry("CPS", CRIMSON), Map.entry("Health", CRIMSON),
             Map.entry("Dynamic Island", NAVY), Map.entry("Voice Chat", GREEN),
             // Item grids and coloured server text need a neutral tile.
-            Map.entry("Scoreboard", DARK), Map.entry("Custom Tab", DARK), Map.entry("Custom Chat", DARK),
+            Map.entry("Item Counter", DARK), Map.entry("Scoreboard", DARK), Map.entry("Custom Tab", DARK), Map.entry("Custom Chat", DARK),
             Map.entry("Custom GUIs", DARK), Map.entry("Custom Hotbar", DARK), Map.entry("Stalker", DARK));
 
     /** The first matching word decides, so narrower words come first. */
@@ -47,7 +47,7 @@ final class Metro {
             {"jesus", "drop"}, {"water", "drop"}, {"lava", "flame"}, {"fire", "flame"}, {"blink", "clock"}, {"lag", "clock"},
             {"delay", "clock"}, {"timer", "clock"}, {"ping", "clock"}, {"time", "clock"},
             {"scaffold", "box"}, {"block", "box"}, {"build", "box"}, {"tower", "box"}, {"place", "box"},
-            {"mine", "pick"}, {"miner", "pick"}, {"tool", "pick"}, {"break", "pick"}, {"nuker", "pick"}, {"farm", "leaf"}, {"plant", "leaf"},
+            {"mine", "pick"}, {"miner", "pick"}, {"tool", "pick"}, {"break", "pick"}, {"nuker", "pick"}, {"farm", "leaf"}, {"harvest", "leaf"}, {"breed", "heart"}, {"plant", "leaf"},
             {"music", "music"}, {"sound", "music"}, {"chat", "chat"}, {"say", "chat"}, {"spam", "chat"}, {"language", "globe"},
             {"key", "key"}, {"bind", "key"}, {"config", "gear"}, {"brand", "gear"}, {"statistic", "list"}, {"cosmetic", "brush"},
             {"color", "brush"}, {"model", "person"}, {"skin", "person"}, {"cape", "person"}, {"name", "person"}, {"pet", "smile"},

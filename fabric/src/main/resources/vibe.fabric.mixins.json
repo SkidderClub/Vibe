@@ -168,7 +168,10 @@
     "VanillaEffectsMixin",
     "InventoryEffectsMixin",
     "SoundEchoMixin",
-    "StreamingChannelsMixin"
+    "StreamingChannelsMixin",
+    "SmallTotemMixin",
+    "SmallTotemMixin$Length",
+    "AnimalHeartsMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

@@ -134,6 +134,8 @@ final class WorldModulesMixin {
             VibeFabric.MODULES.combat.surroundBreaker.input(client);
             VibeFabric.MODULES.builder.input(client);
             VibeFabric.MODULES.autoFarm.input(client);
+            VibeFabric.MODULES.autoBreeder.input(client);
+            VibeFabric.MODULES.animalHarvester.input(client);
             VibeFabric.MODULES.areaMiner.input(client);
             VibeFabric.MODULES.autoSeller.input(client);
             VibeFabric.MODULES.world.inventory.chestAura.input(client);

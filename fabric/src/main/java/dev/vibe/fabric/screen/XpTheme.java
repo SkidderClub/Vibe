@@ -268,7 +268,7 @@ final class XpTheme {
             case "Effects" -> XpIcon.FAVORITES;
             case "Radar" -> XpIcon.SEARCH;
             case "Display Properties" -> XpIcon.DISPLAY;
-            case "Inventory" -> XpIcon.FOLDER_OPEN;
+            case "Inventory", "Item Counter" -> XpIcon.FOLDER_OPEN;
             default -> XpIcon.PAGE;
         };
     }

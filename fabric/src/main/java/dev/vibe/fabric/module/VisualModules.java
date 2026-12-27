@@ -103,6 +103,7 @@ public final class VisualModules {
     public final Option itemAirSpin = Option.toggle("Spin In Air", true);
     public final Module itemPhysics = visual("Item Physics", "Dropped items tumble in the air and settle flat on the ground",
             itemSpin, itemSettle, itemAirSpin);
+    public final SmallTotems totems = new SmallTotems();
     public final Ambience atmosphere = new Ambience();
     public final Module ambience = visual("Ambience", "Local time, weather, fog and atmospheric world effects",
             atmosphere.options().toArray(Option[]::new));

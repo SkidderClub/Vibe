@@ -13,8 +13,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.BooleanSupplier;
-import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -25,7 +23,6 @@ import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Input;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
@@ -73,8 +70,7 @@ public final class AutoFarmModule {
     private ClientLevel world;
     private Aim pending;
     private BlockPos mining;
-    /** The selected item stays held between actions. Switching back each time would flicker through the hotbar. */
-    private HotbarSwitches.Lease held;
+    private final HeldItem held;
     private int idleTicks;
     private long nextBreak, nextPlant;
 
@@ -90,6 +86,7 @@ public final class AutoFarmModule {
         var options = new ArrayList<>(List.of(crops, harvest, replant, fillSoil, range, rotationSpeed, breakDelay, plantDelay, raycast,
                 pathfinding, pathRange, collect, sprint, autoJump, showPath, stopFull));
         switching = new ItemSwitching(setting -> options.add(Option.legacy(setting)), "Silent");
+        held = new HeldItem(switching);
         module = Modules.toggle("Auto Farm", "SMP", "Harvests ripe crops, replants them and walks between them", false,
                 options.toArray(Option[]::new));
     }
@@ -111,7 +108,7 @@ public final class AutoFarmModule {
         }
         if (!canAct(client) || MoveFix.hasOtherRotationOwner(OWNER)) {
             stopMining(client);
-            releaseItem();
+            held.release();
             MoveFix.release(OWNER);
             return;
         }
@@ -126,7 +123,7 @@ public final class AutoFarmModule {
         if (aim == null || mining != null && !aim.job().cell().equals(mining)) stopMining(client);
         // A short pause can just mean the server hasn't confirmed the last crop yet. Collecting drops needs no item.
         idleTicks = aim == null && (goal == null || drop != null) ? idleTicks + 1 : 0;
-        if (idleTicks > HOLD_TICKS) releaseItem();
+        if (idleTicks > HOLD_TICKS) held.release();
         if (aim != null) {
             float[] wanted = CombatSupport.rotationsTo(player.getEyePosition(), aim.hit().getLocation());
             if (rotate(player, wanted[0], wanted[1])) pending = aim;
@@ -156,10 +153,10 @@ public final class AutoFarmModule {
             return;
         }
         boolean plant = job.kind() == Kind.PLANT;
-        if (!hold(client, player, slotFor(player, job))) return;
-        InteractionHand hand = plant && !player.getInventory().getItem(heldSlot(player)).is(job.crop().seed())
+        if (!held.hold(client, player, slotFor(player, job))) return;
+        InteractionHand hand = plant && !player.getInventory().getItem(held.slot(player)).is(job.crop().seed())
                 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-        boolean used = perform(() -> NativeInput.withSentRotation(player, () -> NativeInput.use(client, player, hand, hit)));
+        boolean used = held.perform(() -> NativeInput.withSentRotation(player, () -> NativeInput.use(client, player, hand, hit)));
         // Give the server time to confirm. A refused cell is retried after nearby work.
         recent.put(job.cell(), now + 1_000_000_000L);
         if (used && plant) harvested.remove(job.cell());
@@ -169,8 +166,8 @@ public final class AutoFarmModule {
 
     private void harvest(Minecraft client, LocalPlayer player, Job job, BlockHitResult hit, long now) {
         BlockState before = world.getBlockState(job.cell());
-        if (!hold(client, player, slotFor(player, job))) return;
-        boolean clicked = perform(() -> NativeInput.mine(client, hit));
+        if (!held.hold(client, player, slotFor(player, job))) return;
+        boolean clicked = held.perform(() -> NativeInput.mine(client, hit));
         if (!clicked) return;
         mining = job.cell();
         if (world.getBlockState(job.cell()).is(before.getBlock())) return;
@@ -213,7 +210,7 @@ public final class AutoFarmModule {
             jobs.add(job);
         }
         // Finish everything the held item can do before switching to another one.
-        int current = heldSlot(player);
+        int current = held.slot(player);
         jobs.sort(Comparator.<Job>comparingInt(job -> slotFor(player, job) == current ? 0 : 1).thenComparingDouble(job -> eyes.distanceToSqr(Vec3.atCenterOf(job.cell()))
                 - (job.kind() == Kind.PLANT ? 4 : 0)));
         for (int i = 0; i < Math.min(jobs.size(), 40); i++) {
@@ -441,35 +438,24 @@ public final class AutoFarmModule {
         }
     }
 
-    private int heldSlot(LocalPlayer player) {
-        return held != null && held.valid() ? held.slot() : player.getInventory().getSelectedSlot();
-    }
-
     /** The held slot whenever it can do the job, so switches only happen when they are needed. */
     private int slotFor(LocalPlayer player, Job job) {
         return switch (job.kind()) {
             case PLANT -> seedSlot(player, job.crop());
             // Bone meal in the hand would fertilise a berry bush instead of picking it.
-            case PICK -> slotWhere(player, stack -> !stack.is(Items.BONE_MEAL));
+            case PICK -> held.find(player, stack -> !stack.is(Items.BONE_MEAL));
             case BREAK -> toolSlot(player, world.getBlockState(job.cell()));
         };
     }
 
     private int seedSlot(LocalPlayer player, FarmCrop crop) {
-        int slot = slotWhere(player, stack -> stack.is(crop.seed()));
-        return slot < 0 && player.getOffhandItem().is(crop.seed()) ? heldSlot(player) : slot;
-    }
-
-    private int slotWhere(LocalPlayer player, Predicate<ItemStack> wanted) {
-        int current = heldSlot(player);
-        if (wanted.test(player.getInventory().getItem(current))) return current;
-        for (int i = 0; i < 9; i++) if (wanted.test(player.getInventory().getItem(i))) return i;
-        return -1;
+        int slot = held.find(player, stack -> stack.is(crop.seed()));
+        return slot < 0 && player.getOffhandItem().is(crop.seed()) ? held.slot(player) : slot;
     }
 
     private int toolSlot(LocalPlayer player, BlockState state) {
         // Spears stab instead of breaking the block.
-        int current = slotWhere(player, stack -> !stack.has(DataComponents.PIERCING_WEAPON));
+        int current = held.find(player, stack -> !stack.has(DataComponents.PIERCING_WEAPON));
         if (state.getDestroySpeed(world, BlockPos.ZERO) == 0) return current;
         int best = VibeFabric.MODULES.world.autoToolAndWater.bestToolForBlock(player, state);
         var inventory = player.getInventory();
@@ -477,35 +463,19 @@ public final class AutoFarmModule {
                 && inventory.getItem(best).getDestroySpeed(state) <= inventory.getItem(current).getDestroySpeed(state) ? current : best;
     }
 
-    /** Keeps or changes the held slot. False while another module owns the hotbar. */
-    private boolean hold(Minecraft client, LocalPlayer player, int slot) {
-        if (slot < 0) return false;
-        if (held != null && held.valid() && held.slot() == slot) return true;
-        releaseItem();
-        if (slot == player.getInventory().getSelectedSlot()) return HotbarSwitches.selectedSlot(client) == slot;
-        held = HotbarSwitches.acquire(client, switching, slot);
-        return held != null;
-    }
-
-    private boolean perform(BooleanSupplier action) {
-        return held == null ? action.getAsBoolean() : held.perform(action::getAsBoolean);
-    }
-
-    private void releaseItem() {
-        if (held == null) return;
-        held.close();
-        held = null;
-    }
-
     private double reach(LocalPlayer player) { return Math.min(range.decimal(), player.blockInteractionRange()); }
 
     private boolean canAct(Minecraft client) {
+        return module.active() && handsFree(client) && (mining != null || !client.gameMode.isDestroying());
+    }
+
+    /** Leaves the hands to the player, combat, building and other mining. */
+    static boolean handsFree(Minecraft client) {
         var modules = VibeFabric.MODULES;
-        return module.active() && MovementSupport.controlling(client) && !client.player.isSpectator()
+        return MovementSupport.controlling(client) && !client.player.isSpectator()
                 && client.gameMode != null && client.getCameraEntity() == client.player
                 && !client.player.isUsingItem() && !client.player.isHandsBusy() && !client.player.isSecondaryUseActive()
                 && !client.options.keyAttack.isDown() && !client.options.keyUse.isDown()
-                && (mining != null || !client.gameMode.isDestroying())
                 && !modules.world.bed.ownsMining(client) && !modules.builder.ownsMining(client)
                 && !modules.world.scaffoldAndBlockIn.scaffold.active()
                 && !modules.combat.shieldBreaker.busy() && !modules.combat.auraHasTarget();
@@ -520,7 +490,7 @@ public final class AutoFarmModule {
     private void reset(Minecraft client) {
         if (owner == null) return;
         stopMining(client);
-        releaseItem();
+        held.release();
         idleTicks = 0;
         MoveFix.release(OWNER);
         MoveFix.clearForcedMovement(OWNER);

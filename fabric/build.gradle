@@ -413,6 +413,9 @@ if (project.hasProperty('crystalCombatSmoke')) {
 if (project.hasProperty('smpModulesSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.smpModulesSmoke=true') }
 }
+if (project.hasProperty('smpAnimalsSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.smpAnimalsSmoke=' + project.property('smpAnimalsSmoke')) }
+}
 if (project.hasProperty('autoSellerSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.autoSellerSmoke=true') }
 }

@@ -764,6 +764,24 @@
       "horizontalAnchor": "LEFT",
       "verticalAnchor": "TOP"
     },
+    "hud.item_counter": {
+      "shown": false,
+      "theme": "LiquidGlass",
+      "scale": "100",
+      "x": 9,
+      "y": 178,
+      "options": {
+        "Item Counter Background": "#141B27C4",
+        "Item Counter Accent": "#79BFFFFF",
+        "Item Counter Text": "#F0F3F9FF",
+        "Item Counter Corner Radius": "6",
+        "Item Counter Text Shadow": "On",
+        "Item Counter Border": "On",
+        "Item Counter Items": "End Crystals,Totems,Respawn Anchors,Glowstone",
+        "Item Counter Layout": "Horizontal",
+        "Item Counter Hide Empty": "Off"
+      }
+    },
     "hud.money_graph": {
       "shown": false,
       "theme": "LiquidGlass",

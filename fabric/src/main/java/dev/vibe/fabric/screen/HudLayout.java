@@ -42,6 +42,7 @@ public final class HudLayout {
     final HudEffects effects = new HudEffects();
     final HudKeystrokes keystrokes = new HudKeystrokes();
     final HudBlockCounter blockCounter = new HudBlockCounter();
+    final HudItemCounter itemCounter = new HudItemCounter();
     private final Element coordinates = new Element("Coordinates", 9, 42, 128, 24, true);
     private final Element armor = new Element("Armor", -2, -1, 82, 28, false);
     private final Option coordinatesOutline = Option.toggle("Coordinates Outline", true);
@@ -69,7 +70,7 @@ public final class HudLayout {
             extras.health, extras.cps, extras.cpsGraph, extras.target, extras.notifications, music.element,
             ghosts.element,
             chat, hotbar, health, tab,
-            blockCounter.element,
+            blockCounter.element, itemCounter.element,
             instruments.bar, island.element,
             effects.element,
             containers.element, keystrokes.element,
@@ -501,6 +502,7 @@ public final class HudLayout {
         if (element == effects.element) return effects.options;
         if (element == keystrokes.element) return keystrokes.options;
         if (element == blockCounter.element) return blockCounter.options;
+        if (element == itemCounter.element) return itemCounter.options;
         if (element == coordinates) return List.of(coordinatesOutline);
         if (element == armor) return List.of(armorDisplay);
         if (element == tab) return customTab.options;
@@ -580,6 +582,7 @@ public final class HudLayout {
 
     void measureBasics(Minecraft client, int width, int height, boolean preview) {
         music.measure(width, height);
+        if (preview || itemCounter.element.enabled()) itemCounter.measure(client, preview);
         String location = coordinateText(client);
         coordinates.setSize((coordinates.xp() ? (int)Math.ceil(XpTheme.BOLD.width(location)) : client.font.width(location)) + 20, 24);
         // Make room for title bars in the stock top-left stack without moving saved positions.
@@ -615,6 +618,7 @@ public final class HudLayout {
 
     private boolean hasWindowContent(Element element, Minecraft client) {
         if (element == blockCounter.element) return blockCounter.hasContent();
+        if (element == itemCounter.element) return itemCounter.hasContent();
         if (element == music.element) return music.hasContent();
         if (element == dashboard.killFeed || element == dashboard.timeline) return element.baseHeight() > 8;
         if (element == instruments.bar || element == instruments.countdown) return instruments.hasContent(element);
@@ -832,6 +836,7 @@ public final class HudLayout {
                     case "Armor" -> armor(graphics, client, preview);
                     case "Inventory" -> inventory(graphics, client, preview);
                     case "Block Counter" -> VibeFabric.HUD.blockCounter.draw(graphics, client);
+                    case "Item Counter" -> VibeFabric.HUD.itemCounter.draw(graphics, client);
                     case "Motion Graph" -> speed(graphics, client, preview);
                     case "Dynamic Island" -> VibeFabric.HUD.island.draw(graphics, client, VibeFabric.HUD.customTab);
                     case "Music" -> VibeFabric.HUD.music.draw(graphics, client, preview);

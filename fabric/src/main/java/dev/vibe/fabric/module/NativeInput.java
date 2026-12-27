@@ -8,6 +8,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 
 /** Clicks for automatic modules that send the same packets and swings as the attack and use keys. */
 final class NativeInput {
@@ -26,6 +27,15 @@ final class NativeInput {
             player.swing(hand, animation, false);
             if (!stack.isEmpty() && (stack.getCount() != count || player.hasInfiniteMaterials())) player.itemUsed(hand);
         }
+        return result.consumesAction();
+    }
+
+    /** One use click on an entity. */
+    static boolean interact(Minecraft client, LocalPlayer player, InteractionHand hand, EntityHitResult hit) {
+        var animation = player.getItemInHand(hand).getInteractAnimation();
+        var result = client.gameMode.interact(player, hit.getEntity(), hit, hand);
+        if (result instanceof InteractionResult.Success success
+                && success.swingSource() == InteractionResult.SwingSource.PREDICTED) player.swing(hand, animation, false);
         return result.consumesAction();
     }
 
