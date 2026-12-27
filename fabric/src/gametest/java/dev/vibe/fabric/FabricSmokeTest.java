@@ -147,6 +147,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             dev.vibe.fabric.screen.AccountPackSmoke.verify(context);
             return;
         }
+        if (Boolean.getBoolean("vibe.battlefrontSmoke")) {
+            dev.vibe.fabric.screen.BattlefrontSmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.casinoSmoke")) {
             dev.vibe.fabric.screen.CasinoSmoke.verify(context);
             return;

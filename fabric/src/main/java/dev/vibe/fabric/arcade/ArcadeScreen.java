@@ -194,10 +194,11 @@ public final class ArcadeScreen extends Screen {
         game.drawScreen(x,y,0);
         if(game instanceof dev.vibe.ui.game.Gta8Gui city && city.rendererFailure()!=null)
             throw new IllegalStateException(city.rendererFailure());
+        // Text and icons write their own alpha. Make the frame opaque, or Minecraft shows through around them.
+        glDisable(GL_SCISSOR_TEST);glColorMask(false,false,false,true);
+        glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);glColorMask(true,true,true,true);
         // The GL back buffer starts at the lower left. Flip the blit below.
-        glPixelTransferf(GL_ALPHA_SCALE,0);glPixelTransferf(GL_ALPHA_BIAS,1);
         glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels.getPixelBytes());
-        glPixelTransferf(GL_ALPHA_BIAS,0);glPixelTransferf(GL_ALPHA_SCALE,1);
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g) {
         if(leaving){editing=next!=null;minecraft.gui.setScreen(next);return;}

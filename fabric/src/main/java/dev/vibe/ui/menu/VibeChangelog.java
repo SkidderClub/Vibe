@@ -9,6 +9,7 @@ public final class VibeChangelog {
                     "+ Font button with Roboto, Segoe UI, Inter and Nunito",
                     "+ Minigames group in the server list with GommeHD and BlocksMC",
                     "~ The Alt Manager opens inside the main menu panel",
+                    "~ Battlefront 3 text and icons no longer have boxes around them",
                     "~ Direct Connect remembers the last address",
                     "~ The ClickGUI key no longer acts in the chat",
                     "~ ESP names no longer shake while players move",

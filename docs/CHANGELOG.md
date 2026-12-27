@@ -34,6 +34,7 @@
 
 #### Fixed
 
+- Battlefront 3 text and icons no longer have dark or see-through boxes around them, and thin letters are complete again.
 - Direct Connect keeps the last address you typed, even when the game stops before the screen closes.
 - The ClickGUI key and other Vibe keys do nothing in the chat, also when you still hold them while it closes.
 - ESP names no longer shake while players move.
