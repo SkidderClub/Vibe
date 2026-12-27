@@ -3,6 +3,13 @@ package dev.vibe.ui.menu;
 /** Static release notes used by the expandable main-menu changelog. */
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
+            new Entry("27.12.2026", new String[] {
+                    "~ Configs save your Vibe username instead of your Minecraft name",
+                    "~ Speed keeps working in the GUIs selected in GUI Move",
+                    "~ Killaura attacks in GUIs when GUI Move allows it",
+                    "~ Rewound Fly stays on and waits until it can fly",
+                    "~ The Slots casino captures the mouse as soon as you enter"
+            }),
             new Entry("26.12.2026", new String[] {
                     "+ Added seven Counter-Strike style knives for swords in Animations, with a Knife Inspect key",
                     "+ Knife Case in the Slots casino with 18 knife skins to win and use",

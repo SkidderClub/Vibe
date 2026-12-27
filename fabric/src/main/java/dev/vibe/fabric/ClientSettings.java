@@ -330,21 +330,12 @@ public final class ClientSettings {
         JsonObject root = snapshot(modules, Files.isRegularFile(output) ? previous : previousSession);
         root.addProperty("profile", safe);
         String now = formatDate(System.currentTimeMillis());
-        String author = configAuthor();
-        root.addProperty("creator", getString(previous, "creator", author));
+        String account = accountName(), author = authorName(clientName(), account);
+        String creator = getString(previous, "creator", author);
+        root.addProperty("creator", creator.equalsIgnoreCase(account) ? author : creator);
         root.addProperty("createdAt", getString(previous, "createdAt", now));
         root.addProperty("savedAt", now);
-        JsonArray authors = previous.has("authors") && previous.get("authors").isJsonArray()
-                ? previous.getAsJsonArray("authors").deepCopy() : new JsonArray();
-        boolean alreadyAuthor = false;
-        for (JsonElement value : authors) {
-            if (value.isJsonPrimitive() && author.equalsIgnoreCase(value.getAsString())) {
-                alreadyAuthor = true;
-                break;
-            }
-        }
-        if (!alreadyAuthor) authors.add(new JsonPrimitive(author));
-        root.add("authors", authors);
+        root.add("authors", authors(previous.get("authors"), author, account));
         writeAtomic(output, PRETTY.toJson(root));
         activeName = safe;
         rememberActiveName();
@@ -1173,12 +1164,36 @@ public final class ClientSettings {
         }
     }
 
-    private static String configAuthor() {
-        try {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc != null && mc.getUser() != null && mc.getUser().getName() != null) return mc.getUser().getName();
-        } catch (RuntimeException ignored) { }
-        return "Unknown";
+    /** Adds the author once. Older versions saved the Minecraft name, so that entry becomes the Vibe name. */
+    static JsonArray authors(JsonElement previous, String author, String account) {
+        var result = new JsonArray();
+        boolean listed = false;
+        if (previous != null && previous.isJsonArray()) for (JsonElement value : previous.getAsJsonArray()) {
+            boolean own = value.isJsonPrimitive() && (value.getAsString().equalsIgnoreCase(author)
+                    || value.getAsString().equalsIgnoreCase(account));
+            if (!own) result.add(value.deepCopy());
+            else if (!listed) {
+                result.add(new JsonPrimitive(author));
+                listed = true;
+            }
+        }
+        if (!listed) result.add(new JsonPrimitive(author));
+        return result;
+    }
+
+    /** The Vibe username, or the Minecraft name until one has been chosen. */
+    static String authorName(String client, String account) {
+        if (!client.isEmpty()) return client;
+        return account.isEmpty() ? "Unknown" : account;
+    }
+
+    private static String clientName() {
+        return Minecraft.getInstance() == null || !VibeFabric.IDENTITY.isConfigured() ? "" : VibeFabric.IDENTITY.getGamertag();
+    }
+
+    private static String accountName() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc == null || mc.getUser() == null || mc.getUser().getName() == null ? "" : mc.getUser().getName();
     }
 
     private static String formatDate(long time) {

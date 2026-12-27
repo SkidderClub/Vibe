@@ -84,7 +84,7 @@ public final class TargetStrafeModule {
         if (selected == null) return;
         double activation = radius.decimal() + (selected == previous ? 0.35 : 0.0);
         double horizontal = Math.hypot(player.getX() - selected.getX(), player.getZ() - selected.getZ());
-        boolean flying = VibeFabric.MODULES.movement.fly.module.active();
+        boolean flying = VibeFabric.MODULES.movement.fly.flying();
         if (!aggressive.on() && (flying ? horizontal * horizontal : player.distanceToSqr(selected)) > activation * activation) {
             return;
         }
@@ -251,7 +251,7 @@ public final class TargetStrafeModule {
 
     private boolean dependenciesActive() {
         boolean speedActive = VibeFabric.MODULES.movement.speed.module.active();
-        boolean flyActive = VibeFabric.MODULES.movement.fly.module.active();
+        boolean flyActive = VibeFabric.MODULES.movement.fly.flying();
         boolean killauraActive = VibeFabric.MODULES.combat != null && VibeFabric.MODULES.combat.killauraActive();
         return (!onlyKillaura.on() || killauraActive)
                 && (!onlySpeed.on() && !onlyFly.on()

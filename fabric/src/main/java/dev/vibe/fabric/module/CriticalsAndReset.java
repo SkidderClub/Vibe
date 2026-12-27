@@ -216,7 +216,7 @@ public final class CriticalsAndReset {
     private boolean critAllowed(Minecraft client) {
         LocalPlayer p = client.player;
         return MovementSupport.controlling(client) && !p.getAbilities().flying
-                && !VibeFabric.MODULES.movement.fly.module.active()
+                && !VibeFabric.MODULES.movement.fly.flying()
                 && !MovementSupport.inLiquid(p) && !p.onClimbable() && !MovementSupport.inWeb(p)
                 && !p.hasEffect(MobEffects.BLINDNESS) && !p.isUsingItem()
                 && !VibeFabric.MODULES.world.scaffoldAndBlockIn.scaffoldActive();

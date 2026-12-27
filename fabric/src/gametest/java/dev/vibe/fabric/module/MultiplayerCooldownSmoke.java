@@ -14,7 +14,9 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.server.MinecraftServer.MultiplayerScope;
@@ -31,6 +33,61 @@ import net.minecraft.world.phys.HitResult;
 /** Exercises cooldown attacks against a server-side player in a LAN-published world. */
 public final class MultiplayerCooldownSmoke {
     private MultiplayerCooldownSmoke() { }
+
+    /** Killaura and Speed with the inventory open, only as far as GUI Move allows. */
+    private static void inventoryCombat(ClientGameTestContext context, TestServerContext server, ServerPlayer dummy) {
+        var aura = VibeFabric.MODULES.combat.killAura;
+        var gui = VibeFabric.MODULES.guiMove;
+        var speed = VibeFabric.MODULES.movement.speed;
+        float before = server.computeOnServer(s -> dummy.getHealth());
+        context.runOnClient(c -> {
+            gui.module.enabled().set("On");
+            gui.allowKillaura.set("Off");
+            aura.module.enabled().set("On");
+            c.gui.setScreen(new InventoryScreen(c.player));
+        });
+        context.waitTicks(30);
+        if (server.computeOnServer(s -> dummy.getHealth()) < before) throw new AssertionError("Killaura ignored GUI Move's setting");
+        for (String clicking : List.of("Normal", "Cooldown")) for (String lock : List.of("Off", "On")) {
+            server.runOnServer(s -> dummy.setHealth(1000));
+            float yaw = context.computeOnClient(c -> {
+                aura.clickingMode.set(clicking);
+                aura.lockView.set(lock);
+                gui.allowKillaura.set("On");
+                return c.player.getYRot();
+            });
+            server.waitFor(s -> dummy.getHealth() < 1000, 160);
+            context.runOnClient(c -> {
+                if (!(c.gui.screen() instanceof InventoryScreen)) throw new AssertionError("The inventory closed");
+                if (c.player.getYRot() != yaw) throw new AssertionError("Killaura turned the view in the inventory");
+            });
+            VibeFabric.LOGGER.info("Killaura {} hit from the inventory, Lock View {}", clicking, lock);
+        }
+        context.runOnClient(c -> {
+            aura.module.enabled().set("Off");
+            aura.lockView.set("Off");
+            speed.mode.set("Legit");
+            speed.module.enabled().set("On");
+        });
+        context.getInput().holdKey(o -> o.keyDown);
+        try {
+            context.waitFor(c -> c.gui.screen() instanceof InventoryScreen && !c.player.onGround()
+                    && c.player.getDeltaMovement().y > .1, 60);
+        } finally {
+            context.getInput().releaseKey(o -> o.keyDown);
+            context.runOnClient(c -> {
+                speed.module.enabled().set("Off");
+                gui.module.enabled().set("Off");
+                gui.allowKillaura.set("Off");
+                c.gui.setScreen(null);
+            });
+        }
+        VibeFabric.LOGGER.info("Speed hopped with the inventory open");
+        server.runCommand("tp @a 30.5 -60 30.5 0 8");
+        server.runOnServer(s -> dummy.setHealth(1000));
+        context.waitFor(c -> c.hitResult instanceof EntityHitResult && c.player.onGround(), 120);
+        context.waitTicks(12);
+    }
 
     public static void verify(ClientGameTestContext context) {
         int port;
@@ -71,6 +128,7 @@ public final class MultiplayerCooldownSmoke {
                 return player;
             });
             context.waitFor(c -> c.hitResult instanceof EntityHitResult hit && hit.getEntity().getUUID().equals(dummy.getUUID()), 120);
+            inventoryCombat(context, server, dummy);
             for (String mode : List.of("Basic", "Advanced")) {
                 float before = server.computeOnServer(s -> dummy.getHealth());
                 context.runOnClient(c -> {

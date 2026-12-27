@@ -113,7 +113,7 @@ public final class KillAuraModule {
             return;
         }
         boolean playing = client.gui.screen() == null;
-        if (playing && cooldownMode() && (!client.isWindowActive() || !client.mouseHandler.isMouseGrabbed()
+        if (cooldownMode() && (!client.isWindowActive() || playing && !client.mouseHandler.isMouseGrabbed()
                 || client.getCameraEntity() != p)) {
             clear();
             return;
@@ -140,7 +140,9 @@ public final class KillAuraModule {
         float speed = (float) (speedRange.lower() + random.nextDouble() * Math.max(0.0, speedRange.upper() - speedRange.lower()));
         float sensitivity = client.options.sensitivity().get().floatValue();
         rotation.advance(wanted[0], wanted[1], speed, accel, sensitivity);
-        if (playing && lockView.on()) {
+        // In a GUI the view stays still, so Lock View aims silently there.
+        boolean lockedView = playing && lockView.on();
+        if (lockedView) {
             MoveFix.discardOwnedState(OWNER);
             // Turn the actual camera before the native attack picks its target.
             p.setYRot(rotation.getYaw());
@@ -163,7 +165,8 @@ public final class KillAuraModule {
         InteractionHand guardHand = blockHand(p, legacy);
         // The user's held shield takes priority. Let ordinary item use handle its start and release.
         // In particular, never clear the physical right-click or issue an attack during a manual block.
-        boolean manualShield = !legacy && guardHand != null && (GuiMove.isPhysicallyDown(client.options.keyUse)
+        // In a GUI the right button moves items instead.
+        boolean manualShield = playing && !legacy && guardHand != null && (GuiMove.isPhysicallyDown(client.options.keyUse)
                 || !useInputOwned && client.options.keyUse.isDown());
         if (manualShield) {
             if (blockPlayer == p && !rewoundOwned) {
@@ -192,7 +195,7 @@ public final class KillAuraModule {
         }
 
         if (!cooldownMode()) resetCooldown();
-        if (playing && dist <= clickDist && (rewoundBlock || !p.isUsingItem())
+        if (dist <= clickDist && (rewoundBlock || !p.isUsingItem())
                 && !VibeFabric.MODULES.combat.shieldBreaker.busy()) {
             Option cpsRange = switch (clickingMode.value()) {
                 case "Drag Clicking" -> dragCps;
@@ -200,7 +203,7 @@ public final class KillAuraModule {
                 default -> normalCps;
             };
             if (cooldownMode() || client.hasSingleplayerServer()) {
-                clickNative(client, p, now, cpsRange, attackReach);
+                clickNative(client, p, now, cpsRange, attackReach, !lockedView);
             } else {
                 int clicks = scheduler.poll(now, clickingMode.value(), cpsRange.lower(), cpsRange.upper(),
                         dragDuration.lower(), dragDuration.upper(), dragPause.lower(), dragPause.upper());
@@ -329,12 +332,15 @@ public final class KillAuraModule {
         lastAttackTick = player.tickCount;
     }
 
-    private void clickNative(Minecraft client, LocalPlayer player, long now, Option cpsRange, double attackReach) {
-        boolean restoreView = !lockView.on();
+    private void clickNative(Minecraft client, LocalPlayer player, long now, Option cpsRange, double attackReach, boolean restoreView) {
         float yaw = player.getYRot(), pitch = player.getXRot();
         var previousHit = client.hitResult;
         var previousPick = client.crosshairPickEntity;
+        int missTime = client.missTime;
+        boolean inGui = client.gui.screen() != null;
         try {
+            // Minecraft blocks clicks for as long as a screen is open. GUI Move has already allowed this one.
+            if (inGui) client.missTime = 0;
             if (restoreView) {
                 player.setYRot(rotation.getYaw());
                 player.setXRot(rotation.getPitch());
@@ -369,6 +375,7 @@ public final class KillAuraModule {
             if (rewoundOwned) sendRewoundBlock(player);
             ClickStats.recordLeft();
         } finally {
+            if (inGui) client.missTime = missTime;
             if (restoreView) {
                 player.setYRot(yaw);
                 player.setXRot(pitch);

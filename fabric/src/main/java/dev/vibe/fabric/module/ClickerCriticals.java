@@ -16,7 +16,7 @@ final class ClickerCriticals {
         return !p.getAbilities().flying && !p.isFallFlying() && !p.isNoGravity() && !p.isPassenger()
                 && !p.isHandsBusy() && !MovementSupport.inLiquid(p) && !p.onClimbable() && !MovementSupport.inWeb(p)
                 && !p.hasEffect(MobEffects.BLINDNESS) && !p.hasEffect(MobEffects.LEVITATION)
-                && !p.hasEffect(MobEffects.SLOW_FALLING) && !VibeFabric.MODULES.movement.fly.module.active();
+                && !p.hasEffect(MobEffects.SLOW_FALLING) && !VibeFabric.MODULES.movement.fly.flying();
     }
 
     static boolean criticalNow(LocalPlayer p, double charge) {

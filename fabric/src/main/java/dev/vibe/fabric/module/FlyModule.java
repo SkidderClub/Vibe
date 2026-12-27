@@ -65,6 +65,9 @@ public final class FlyModule {
         module = Modules.toggle("Fly", "Movement", "Legacy flight modes and creative flight", false, options.toArray(Option[]::new));
     }
 
+    /** Rewound mode stays on while it waits for a chance to fly, and leaves movement alone until then. */
+    public boolean flying() { return module.active() && (!rewoundMode() || rewound.flying()); }
+
     private boolean rewoundMode() { return mode.value().equals("Rewound"); }
 
     public Vec3 move(LocalPlayer player, Vec3 movement) {
@@ -158,9 +161,10 @@ public final class FlyModule {
             if (wasEnabled) onDisable(p);
             return;
         }
+        boolean newPlayer = wasEnabled && owner != p;
         if (wasEnabled && (!previousMode.equals(mode.value()) || owner != p)) onDisable(owner);
         if (!wasEnabled || owner != p) {
-            onEnable(p);
+            onEnable(p, !newPlayer);
         }
         if (p == null || client.gui.screen() != null || !p.isAlive()) return;
         String m = mode.value();
@@ -271,7 +275,7 @@ public final class FlyModule {
                 vy, (Math.cos(yaw) * forward + Math.sin(yaw) * strafe) * speed);
     }
 
-    private void onEnable(LocalPlayer p) {
+    private void onEnable(LocalPlayer p, boolean switchedOn) {
         wasEnabled = true;
         owner = p;
         wasFlying = p != null && p.getAbilities().flying;
@@ -282,7 +286,7 @@ public final class FlyModule {
         aacNoFlag = false;
         aacWasDead = false;
         previousMode = mode.value();
-        if (rewoundMode()) rewound.enable(p);
+        if (rewoundMode()) rewound.enable(p, switchedOn);
     }
 
     public void onDisable(LocalPlayer p) {

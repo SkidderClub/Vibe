@@ -63,10 +63,28 @@ public final class RewoundFlight {
         return client().player != null && ViaFabricProtocols.isLegacyJavaConnection(client().player.connection.getConnection());
     }
 
-    void enable(LocalPlayer player) {
+    /** Fly is on, but nothing lets it fly yet. */
+    private boolean needsGround, retrying;
+    private long retryAt;
+
+    boolean flying() { return owner != null && state != null; }
+
+    void enable(LocalPlayer player, boolean switchedOn) {
         disable(false);
         owner = player;
-        if (player == null || !legacy()) return;
+        needsGround = retrying = false;
+        retryAt = 0;
+        if (player == null) return;
+        prepare(player, switchedOn);
+        if (state == null && switchedOn) FabricCommands.say("Fly: Waiting until you can fly.");
+    }
+
+    /** Starts whichever flight is possible now. Only switching Fly on may use up a pearl or fireball. */
+    private void prepare(LocalPlayer player, boolean useItems) {
+        if (!legacy() || !player.isAlive()) return;
+        if (player.onGround()) needsGround = false;
+        boolean unlocked = module.rewoundDisabler.on() && active();
+        if (!unlocked && (needsGround || System.currentTimeMillis() < retryAt)) return;
         lastX = player.getX();
         lastZ = player.getZ();
         observeGround();
@@ -75,7 +93,7 @@ public final class RewoundFlight {
             if (active()) { state = State.DISABLER; return; }
             if (!player.onGround() && module.rewoundPacket.on() && !MovementSupport.moving(player)
                     && (player.fallDistance < 4 || !module.rewoundDrop.on())) { state = State.HOVER; return; }
-            for (int i = 0; i < 9; i++) {
+            if (useItems) for (int i = 0; i < 9; i++) {
                 int slot = (player.getInventory().getSelectedSlot() + i) % 9;
                 if (module.rewoundPearl.on() && player.getInventory().getItem(slot).is(Items.ENDER_PEARL)) {
                     state = State.PEARL;
@@ -83,7 +101,7 @@ public final class RewoundFlight {
                     return;
                 }
             }
-            if (module.rewoundFireball.on() && game.equals("BEDWARS")) {
+            if (useItems && module.rewoundFireball.on() && game.equals("BEDWARS")) {
                 for (int i = 0; i < 9; i++) if (player.getInventory().getItem(i).is(Items.FIRE_CHARGE)) {
                     state = State.FIREBALL;
                     projectileSlot = i;
@@ -91,8 +109,22 @@ public final class RewoundFlight {
                 }
             }
         }
-        if (player.onGround()) state = State.DAMAGE;
-        else if (module.rewoundDrop.on() && player.fallDistance > 4) state = State.DROP;
+        if (player.onGround()) {
+            // Another round of fall damage must not finish off a weakened player.
+            if (withoutDamage() || canDamage() && (!retrying || player.getHealth() >= 6)) state = State.DAMAGE;
+        } else if (module.rewoundDrop.on() && player.fallDistance > 4 && player.getHealth() >= 6) state = State.DROP;
+    }
+
+    private boolean withoutDamage() { return module.rewoundDamage.value().equals("None"); }
+
+    /** Ends this attempt and keeps Fly on for the next chance, once the player has landed. */
+    private void waitAgain(String message) {
+        LocalPlayer player = owner;
+        disable(true);
+        owner = player;
+        needsGround = retrying = true;
+        retryAt = System.currentTimeMillis() + (message.isEmpty() ? 1000 : 5000);
+        if (!message.isEmpty()) FabricCommands.say(message);
     }
 
     private void observeGround() {
@@ -106,18 +138,27 @@ public final class RewoundFlight {
     void tick() {
         observeGround();
         if (observedPlayer == null || !legacy()) {
-            if (owner != null) stop("");
+            if (flying()) waitAgain("");
             resetTracker();
             return;
         }
         if (owner == null) return;
-        if (owner != client().player || !owner.isAlive()) { stop(""); return; }
+        // A new player object, after a respawn or world change, is picked up by FlyModule.
+        if (owner != client().player || !owner.isAlive()) {
+            if (flying()) waitAgain("");
+            return;
+        }
+        if (state == null) prepare(owner, false);
         if (state == State.DAMAGE && damageDeadline != 0 && owner.hurtTime > 0) {
             damageDeadline = 0;
             if (stage == 0) stage = 1;
         }
         if (damageDeadline != 0 && state == State.DAMAGE && System.nanoTime() >= damageDeadline)
-            stop("Fly stopped because the server did not confirm fall damage.");
+            waitAgain("Fly: The server did not confirm fall damage. Trying again soon.");
+        long now = System.currentTimeMillis();
+        if (state == State.HOVER && hoverStarted != 0 && now - hoverStarted > 8000)
+            waitAgain("Fly: Failed to disable movement checks.");
+        if ((state == State.PEARL || state == State.FIREBALL) && projectileStage == 2 && now - started > 5000) waitAgain("");
         if (state == State.PEARL || state == State.FIREBALL) {
             if (projectileStage < 2 && client().gui.screen() == null)
                 MoveFix.request(owner, OWNER, 60, owner.getYRot(), 90);
@@ -126,7 +167,7 @@ public final class RewoundFlight {
 
     Vec3 move(Vec3 original) {
         if (owner != client().player || !legacy()) return original;
-        if (state == null) { stop(""); return original; }
+        if (state == null) return original;
         if (active() && module.rewoundDisabler.on()) state = State.DISABLER;
         double base = .2873 * (1 + .2 * boost(false));
         if (state == State.DAMAGE) {
@@ -140,7 +181,7 @@ public final class RewoundFlight {
                 moveSpeed = Math.max(Math.max(lastDistance - lastDistance / 160,
                         lastDistance - (lastDistance - base) / 33.3), lastDistance - (lastDistance - base) * .02) - .00001;
                 y = 0;
-                if (owner.onGround() && moveSpeed > base) { stop(""); return original; }
+                if (owner.onGround() && (moveSpeed > base || !withoutDamage())) { waitAgain(""); return original; }
             }
             if (owner.tickCount < 10) moveSpeed = waiting ? 0 : base;
             else if (!waiting) moveSpeed = Math.max(moveSpeed, base);
@@ -151,13 +192,13 @@ public final class RewoundFlight {
                 stage++;
             }
         } else if (state == State.DISABLER) {
-            if (!active()) { stop(""); return original; }
+            if (!active()) { waitAgain(""); return original; }
             double y = (client().options.keyJump.isDown() ? module.rewoundVertical.decimal() : 0)
                     - (client().options.keyShift.isDown() ? module.rewoundVertical.decimal() : 0);
             module.setHorizontal(owner, module.rewoundHorizontal.decimal(), y);
         } else if (state == State.DROP) {
-            if (owner.onGround() || System.currentTimeMillis() - started >= 3000) { stop(""); return original; }
-            if (owner.getHealth() < 6) { stop("Fly: Automatically disabled due to low health."); return original; }
+            if (owner.onGround() || System.currentTimeMillis() - started >= 3000) { waitAgain(""); return original; }
+            if (owner.getHealth() < 6) { waitAgain("Fly: Stopped due to low health."); return original; }
             module.setHorizontal(owner, module.rewoundDropSpeed.decimal(), 0);
             blinking = owner.level().noBlockCollision(owner, owner.getBoundingBox().move(owner.getDeltaMovement()));
             if (!blinking) packets.release(client(), true);
@@ -174,10 +215,11 @@ public final class RewoundFlight {
         observeGround();
         if (state == State.DAMAGE) {
             if (stage == 0 && owner.onGround() && lastDistance > 0 && damageDeadline == 0) {
-                if (!module.rewoundDamage.value().equals("None") && canDamage() && damage()) {
+                if (withoutDamage()) { moveSpeed = 0; stage = 4; }
+                else if (canDamage() && damage()) {
                     damageDeadline = System.nanoTime() + 2_000_000_000L;
                     if (!module.rewoundDamage.value().equals("Wait")) stage = 1;
-                } else { moveSpeed = 0; stage = 4; }
+                } else { waitAgain(""); return; }
                 if (module.rewoundTimer.on()) boostUntil = System.currentTimeMillis() + module.rewoundTimerTime.number();
             } else if (stage != 0 && (groundTicks++ & 1) == 0)
                 owner.setPos(owner.getX(), owner.getY() + 1e-9 - Math.random() * 9.9999e-10, owner.getZ());
@@ -205,6 +247,7 @@ public final class RewoundFlight {
                 owner.setXRot(90);
                 lease.perform(() -> client().gameMode.useItem(owner, InteractionHand.MAIN_HAND));
                 projectileStage = 2;
+                started = System.currentTimeMillis();
             } finally { owner.setXRot(pitch); }
         } finally { MoveFix.discardOwnedState(OWNER); }
     }
@@ -236,9 +279,9 @@ public final class RewoundFlight {
             pearlSpawned = false;
             respawnUntil = 0;
             if (owner != null && state == State.HOVER && hoverStarted != 0) {
-                if (now - hoverStarted < 3920) stop("Fly: Failed to disable movement checks.");
+                if (now - hoverStarted < 3920) waitAgain("Fly: Failed to disable movement checks.");
                 else { activeUntil = now + 3000; state = State.DISABLER; FabricCommands.say("Fly: You can fly for 3 seconds."); }
-            } else if (owner != null && state == State.DAMAGE) stop("");
+            } else if (owner != null && state == State.DAMAGE) waitAgain("");
             blinking = false;
             packets.release(client(), false);
         } else if (packet instanceof ClientboundAddEntityPacket add && add.getType() == net.minecraft.world.entity.EntityTypes.ENDER_PEARL) {
@@ -309,11 +352,6 @@ public final class RewoundFlight {
     }
     private void sendPosition(double y, boolean ground) {
         client().player.connection.send(new ServerboundMovePlayerPacket.Pos(client().player.getX(), y, client().player.getZ(), ground, false));
-    }
-    private void stop(String message) {
-        module.module.enabled().set("Off");
-        disable(true);
-        if (!message.isEmpty()) FabricCommands.say(message);
     }
     void disable(boolean send) {
         if (owner != null && owner == client().player) {

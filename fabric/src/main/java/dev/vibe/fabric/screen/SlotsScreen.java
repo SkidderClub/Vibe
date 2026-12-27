@@ -12,6 +12,8 @@ import dev.vibe.fabric.screen.CasinoFloor.Game;
 import dev.vibe.fabric.screen.CasinoFloor.Station;
 import static com.mojang.blaze3d.platform.InputConstants.*;
 import java.util.List;
+import org.lwjgl.sdl.SDLMouse;
+import org.lwjgl.system.MemoryStack;
 import dev.vibe.game.slots.BookOfVibeSlots;
 import dev.vibe.game.slots.BookOfVibeSlots.Outcome;
 import dev.vibe.game.slots.BookOfVibeSlots.Symbol;
@@ -42,7 +44,7 @@ public final class SlotsScreen extends Screen {
     private static final Game[] GAMES = Game.values();
     private final CasinoFloor floor = new CasinoFloor();
     private final Path save;
-    private boolean atTable, dragging, confirmLeave, paytable;
+    private boolean atTable, captured, confirmLeave, paytable;
     private long sessionNet;
     private int sessionRounds;
     private Station dialogue;
@@ -224,6 +226,8 @@ public final class SlotsScreen extends Screen {
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
         layout();
         g = graphics;
+        capture(economy.isAdultVerified() && !atTable && dialogue == null && minecraft.gui.overlay() == null);
+        if (captured) look();
         pointerX = (int)(g.mouseX()/scale);
         pointerY = (int)(g.mouseY()/scale);
         long now = System.nanoTime();
@@ -257,30 +261,65 @@ public final class SlotsScreen extends Screen {
         g.fill(0,0,viewW+1,viewH+1,0x99100918);
     }
 
-    private CasinoFloor.Focus focus(int x,int y) { return floor.pick(x,y,viewW,viewH); }
+    /** Holds the mouse while walking, and frees it for the age check, dealers and tables. */
+    private void capture(boolean hold) {
+        if (captured == hold) return;
+        captured = hold;
+        var window = minecraft.getWindow();
+        SDLMouse.SDL_WarpMouseInWindow(window.handle(),window.getScreenWidth()/2f,window.getScreenHeight()/2f);
+        SDLMouse.SDL_SetWindowRelativeMouseMode(window.handle(),hold);
+        if (hold) SDLMouse.SDL_GetRelativeMouseState(null,null); // Drop movement from before the grab.
+        else minecraft.mouseHandler.resyncMousePosition();
+    }
+
+    private void look() {
+        try (var stack = MemoryStack.stackPush()) {
+            var dx = stack.mallocFloat(1);
+            var dy = stack.mallocFloat(1);
+            SDLMouse.SDL_GetRelativeMouseState(dx,dy);
+            if (minecraft.isWindowActive()) look(dx.get(0),dy.get(0));
+        }
+    }
+
+    /** Turns by a mouse movement in pixels, as fast as the player turns in a world. */
+    void look(double dx,double dy) {
+        var options = minecraft.options;
+        double sensitivity = options.sensitivity().get()*.6+.2;
+        double radians = Math.toRadians(sensitivity*sensitivity*sensitivity*8*.15);
+        floor.turn((float)((options.invertMouseX().get() ? -dx : dx)*radians),
+                (float)((options.invertMouseY().get() ? -dy : dy)*radians));
+    }
+
+    boolean holdsMouse() { return captured; }
+
+    @Override public void removed() {
+        capture(false);
+        super.removed();
+    }
+
+    /** The table or dealer under the crosshair. */
+    private CasinoFloor.Focus focus() { return floor.pick(viewW/2,viewH/2,viewW,viewH); }
 
     private void drawFloor() {
         g.fillGradient(0,0,viewW+1,72,0xcc090613,0x00090613);
         g.fillGradient(0,viewH-68,viewW+1,viewH+1,0x00090613,0xe6090613);
         TITLE.aligned(g,"Vibe Royal",18,22,GOLD);
         String wallet = economy.getBalance()+" Vibe Tokens";
-        UI.aligned(g,wallet,viewW-159-UI.width(wallet),22,GOLD);
-        button(viewW-144,10,viewW-53,34,"Games  [Tab]",true);
-        button(viewW-47,10,viewW-10,34,"Exit",false);
+        UI.aligned(g,wallet,viewW-195-UI.width(wallet),22,GOLD);
+        button(viewW-180,10,viewW-89,34,"Games  [Tab]",true);
+        button(viewW-83,10,viewW-10,34,"Exit  [Esc]",false);
         int cx=viewW/2, cy=viewH/2;
-        var target = focus(pointerX,pointerY);
-        boolean aimed = target == null || dragging;
-        if (aimed) target = focus(cx,cy);
+        var target = focus();
         Glass.round(g,cx-2,cy-2,4,4,2,0xaaffffff);
         if (target != null) {
             Station s = target.station();
-            String hint = (aimed ? "[E]  " : "Click  ") + (target.dealer() ? "Talk to "+s.name()+" about " : "") + s.game().title;
+            String hint = "[E]  " + (target.dealer() ? "Talk to "+s.name()+" about " : "") + s.game().title;
             int w = (int)UI.width(hint)+32;
             Glass.round(g,cx-w/2,viewH-72,w,26,6,0xef18111e);
             Glass.roundOutline(g,cx-w/2,viewH-72,w,26,6,1,GOLD);
             UI.centered(g,hint,cx-w/2,viewH-72,w,26,GOLD);
         }
-        UI.centered(g,"WASD   Walk          Drag or arrows   Look          E or click   Interact          Tab   All games",0,viewH-40,viewW,32,PAPER);
+        UI.centered(g,"WASD   Walk          Mouse or arrows   Look          E or click   Interact          Tab   All games",0,viewH-40,viewW,32,PAPER);
     }
 
     private void popup() {
@@ -314,7 +353,6 @@ public final class SlotsScreen extends Screen {
 
     private void visit(Game game) {
         floor.stop();
-        dragging = false;
         dialogue = null;
         selectedGame = game.ordinal();
         atTable = true;
@@ -866,36 +904,20 @@ public final class SlotsScreen extends Screen {
         layout();
         var local = new MouseButtonEvent(event.x() / scale, event.y() / scale, event.buttonInfo());
         if (!economy.isAdultVerified() && super.mouseClicked(local, twice)) return true;
-        if (economy.isAdultVerified() && !atTable && dialogue == null && local.y()>38) {
-            dragging = true;
-            downX = (int)local.x();
-            downY = (int)local.y();
-            moved = false;
+        if (economy.isAdultVerified() && !atTable && dialogue == null) {
+            interact(focus());
             return true;
         }
         click((int)local.x(), (int)local.y());
         return true;
     }
 
-    private int downX, downY;
-    private boolean moved;
-
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (dragging) {
-            moved |= Math.hypot(event.x()/scale-downX,event.y()/scale-downY)>3;
-            if (moved) floor.turn((float)dx/height*1.9f,(float)dy/height*1.9f);
-            return true;
-        }
         return super.mouseDragged(new MouseButtonEvent(event.x() / scale, event.y() / scale, event.buttonInfo()),
                 dx / scale, dy / scale);
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
-        if (dragging && event.buttonInfo().isLeftMouse()) {
-            dragging = false;
-            if (!moved) interact(focus(downX,downY));
-            return true;
-        }
         return super.mouseReleased(new MouseButtonEvent(event.x() / scale, event.y() / scale, event.buttonInfo()));
     }
     private void click(int mouseX, int mouseY) {
@@ -915,11 +937,6 @@ public final class SlotsScreen extends Screen {
                 if (confirmLeave) forfeit();
                 else dialogue=null;
             }
-            return;
-        }
-        if (!atTable) {
-            if (hit(viewW-144,10,viewW-53,34,mouseX,mouseY)) visit(GAMES[selectedGame]);
-            if (hit(viewW-47,10,viewW-10,34,mouseX,mouseY)) onClose();
             return;
         }
         if (hit(left+panelWidth-126,top+8,left+panelWidth-12,top+31,mouseX,mouseY)) { onClose(); return; }
@@ -1215,7 +1232,7 @@ public final class SlotsScreen extends Screen {
                 return true;
             }
             if (event.key()==KEY_TAB) { visit(GAMES[selectedGame]); return true; }
-            if (event.key()==KEY_E) { interact(focus(viewW/2,viewH/2)); return true; }
+            if (event.key()==KEY_E) { interact(focus()); return true; }
             if (floor.press(event.key())) return true;
         }
         return super.keyPressed(event);

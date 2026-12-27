@@ -62,8 +62,8 @@ public final class SpeedModule {
             previousMode = mode.value();
             resetRewound(client.player);
         }
-        if (waterPause(client) || VibeFabric.MODULES.movement.fly.module.active()
-                || client.player == null || client.gui.screen() != null || !client.player.isAlive()) {
+        if (waterPause(client) || VibeFabric.MODULES.movement.fly.flying()
+                || client.player == null || !VibeFabric.MODULES.guiMove.permitsMovement(client.gui.screen()) || !client.player.isAlive()) {
             releaseTimer();
             aacYSpoofStage = 0;
             aacYSpoofReset = false;
@@ -103,7 +103,7 @@ public final class SpeedModule {
         aacYSpoofReset = false;
         resetRewound(client.player);
         LocalPlayer p = client.player;
-        if (p == null || waterPause(client) || VibeFabric.MODULES.movement.fly.module.active()) return;
+        if (p == null || waterPause(client) || VibeFabric.MODULES.movement.fly.flying()) return;
         if (mode.value().equals("Custom")) {
             if (resetXZ.on()) MovementSupport.stopXZ(p);
             if (resetY.on()) MovementSupport.stopY(p);
@@ -115,7 +115,7 @@ public final class SpeedModule {
     public Vec3 move(LocalPlayer p, Vec3 original) {
         var client = Minecraft.getInstance();
         if (!module.active() || !mode.value().equals("Rewound") || !wasEnabled || p != client.player
-                || client.gui.screen() != null || VibeFabric.MODULES.movement.fly.module.active()
+                || !VibeFabric.MODULES.guiMove.permitsMovement(client.gui.screen()) || VibeFabric.MODULES.movement.fly.flying()
                 || waterPause(client) || p.onClimbable() || p.isPassenger()) return original;
         if (rewoundTimer.on()) VibeFabric.MODULES.world.setTimerOverride("speed", 1.2);
         else releaseTimer();

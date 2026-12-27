@@ -27,21 +27,28 @@ public final class CasinoSmoke {
         context.waitTicks(4);
         context.takeScreenshot("casino-entry");
         context.runOnClient(c -> {
+            if (screen.holdsMouse()) throw new AssertionError("The age check needs a free pointer");
             ((EditBox)screen.getFocused()).setValue("21");
             screen.keyPressed(new KeyEvent(KEY_RETURN,KEYCODE_RETURN,0,false));
             c.gui.toastManager().clear();
         });
         context.waitTicks(8);
         context.takeScreenshot("casino-small");
-        context.runOnClient(c -> screen.keyPressed(new KeyEvent(KEY_TAB,0,0,false)));
+        context.runOnClient(c -> {
+            if (!screen.holdsMouse() || !relative(c)) throw new AssertionError("The casino did not take the mouse on entry");
+            screen.keyPressed(new KeyEvent(KEY_TAB,0,0,false));
+        });
         context.waitTicks(4);
+        context.runOnClient(c -> {
+            if (screen.holdsMouse() || relative(c)) throw new AssertionError("A table did not free the mouse");
+        });
         context.takeScreenshot("casino-small-reels");
         context.runOnClient(c -> screen.onClose());
         context.runOnClient(c -> c.getWindow().setWindowed(1360,900));
         context.waitFor(c -> c.getWindow().getWidth() >= 1300,100);
         context.waitTicks(7);
         context.takeScreenshot("casino-floor");
-        context.runOnClient(c -> click(screen,.32,.49));
+        context.runOnClient(c -> visit(screen,.32,.49));
         context.waitTicks(4);
         context.takeScreenshot("casino-dealer");
         context.runOnClient(c -> screen.keyPressed(new KeyEvent(KEY_RETURN,KEYCODE_RETURN,0,false)));
@@ -68,7 +75,7 @@ public final class CasinoSmoke {
                     || wallet.getBalance()!=1000+wallet.getHistory().getFirst().getNet())
                 throw new AssertionError("Spin did not settle");
             screen.onClose();
-            click(screen,.14,.48);
+            visit(screen,.14,.48);
             click(screen,.84,.62);
             if (!"Book of Vibe".equals(SlotEconomy.load(save).getPendingRound().getGame()))
                 throw new AssertionError("Cabinet interaction failed");
@@ -209,6 +216,21 @@ public final class CasinoSmoke {
     private static void checkGame(Path save,String expected) {
         var round=SlotEconomy.load(save).getPendingRound();
         if (round==null || !round.getGame().equals(expected)) throw new AssertionError("Expected "+expected);
+    }
+
+    private static boolean relative(net.minecraft.client.Minecraft c) {
+        return org.lwjgl.sdl.SDLMouse.SDL_GetWindowRelativeMouseMode(c.getWindow().handle());
+    }
+
+    /** Turns until the given point is under the crosshair, clicks, and turns back. */
+    private static void visit(SlotsScreen screen, double x, double y) {
+        double aspect = (double)screen.width/screen.height, half = Math.max(.55,1.05/aspect);
+        double yaw = Math.atan((x-.5)*2*half*aspect), pitch = Math.atan((y-.5)*2*half);
+        double s = net.minecraft.client.Minecraft.getInstance().options.sensitivity().get()*.6+.2;
+        double pixel = Math.toRadians(s*s*s*8*.15);
+        screen.look(yaw/pixel,pitch/pixel);
+        click(screen,.5,.5);
+        screen.look(-yaw/pixel,-pitch/pixel);
     }
 
     private static void click(SlotsScreen screen, double x, double y) {

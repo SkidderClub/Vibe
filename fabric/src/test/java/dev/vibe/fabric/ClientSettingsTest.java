@@ -20,6 +20,15 @@ public class ClientSettingsTest {
         assertEquals(3.5, option.upper(), .0001);
     }
 
+    @Test public void configsCarryTheVibeUsername() {
+        assertEquals("VibeName", ClientSettings.authorName("VibeName", "MinecraftName"));
+        assertEquals("MinecraftName", ClientSettings.authorName("", "MinecraftName"));
+        assertEquals("Unknown", ClientSettings.authorName("", ""));
+        var old = com.google.gson.JsonParser.parseString("[\"Friend\",\"minecraftname\",\"VibeName\"]");
+        assertEquals("[\"Friend\",\"VibeName\"]", ClientSettings.authors(old, "VibeName", "MinecraftName").toString());
+        assertEquals("[\"VibeName\"]", ClientSettings.authors(null, "VibeName", "MinecraftName").toString());
+    }
+
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
     @Test public void oldScaffoldProfilesResolveRenamedRotationsAndRanges() throws Exception {

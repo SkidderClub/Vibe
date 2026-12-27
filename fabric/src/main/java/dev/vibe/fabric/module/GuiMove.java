@@ -40,6 +40,11 @@ public final class GuiMove {
         return isPhysicallyDown(key);
     }
 
+    /** Whether movement keys reach the player: no screen, or one this module moves in. */
+    public boolean permitsMovement(Screen screen) {
+        return screen == null || module.active() && allows(screen);
+    }
+
     public boolean permitsRotation(Screen screen) {
         return !(screen instanceof ChatScreen) || module.active() && allowCombatInChat.on();
     }

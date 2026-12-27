@@ -34,6 +34,24 @@ public final class LegacyMovementSmoke {
 
     public static void groundDamage(ClientGameTestContext context) {
         float health = context.computeOnClient(client -> client.player.getHealth());
+        // Outside a game it cannot fly yet, so it stays on and leaves walking alone.
+        Vec3 start = context.computeOnClient(client -> {
+            var fly = VibeFabric.MODULES.movement.fly;
+            fly.mode.set("Rewound");
+            fly.rewoundDisabler.set("Off");
+            fly.rewoundDamage.set("Normal");
+            fly.rewoundTimer.set("Off");
+            client.options.keyUp.setDown(true);
+            fly.module.enabled().set("On");
+            return client.player.position();
+        });
+        context.waitTicks(8);
+        context.runOnClient(client -> {
+            var fly = VibeFabric.MODULES.movement.fly;
+            client.options.keyUp.setDown(false);
+            if (!fly.module.active() || fly.flying()) throw new AssertionError("Rewound Fly did not wait for a chance to fly");
+            if (client.player.position().subtract(start).horizontalDistance() < .5) throw new AssertionError("Waiting Fly blocked walking");
+        });
         context.runOnClient(client -> {
             var fly = VibeFabric.MODULES.movement.fly;
             try {
@@ -48,17 +66,17 @@ public final class LegacyMovementSmoke {
                 started.setLong(flight, System.currentTimeMillis() - 10_000);
                 game.set(flight, "SKYWARS");
             } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
-            fly.mode.set("Rewound");
-            fly.rewoundDisabler.set("Off");
-            fly.rewoundDamage.set("Normal");
-            fly.rewoundTimer.set("Off");
             client.options.keyUp.setDown(true);
-            fly.module.enabled().set("On");
         });
         context.waitFor(client -> client.player.getHealth() < health, 120);
+        context.waitFor(client -> VibeFabric.MODULES.movement.fly.flying() && !client.player.onGround(), 40);
+        context.runOnClient(client -> client.options.keyUp.setDown(false));
+        context.waitFor(client -> !VibeFabric.MODULES.movement.fly.flying(), 400);
         context.runOnClient(client -> {
-            client.options.keyUp.setDown(false);
-            VibeFabric.MODULES.movement.fly.module.enabled().set("Off");
+            var fly = VibeFabric.MODULES.movement.fly;
+            boolean on = fly.module.active();
+            fly.module.enabled().set("Off");
+            if (!on) throw new AssertionError("Rewound Fly turned itself off after a flight");
         });
     }
 
@@ -177,8 +195,12 @@ public final class LegacyMovementSmoke {
                 throw new AssertionError("Rewound flight did not use the pearl");
         });
         context.takeScreenshot("legacy-rewound-pearl-flight");
-        context.waitFor(client -> !VibeFabric.MODULES.movement.fly.module.active(), 160);
+        context.waitFor(client -> VibeFabric.MODULES.movement.fly.rewoundTimerProgress(client.player) < 0, 160);
         context.runOnClient(client -> {
+            var fly = VibeFabric.MODULES.movement.fly;
+            boolean on = fly.module.active();
+            fly.module.enabled().set("Off");
+            if (!on) throw new AssertionError("Rewound Fly turned itself off after its three second window");
             if (VibeFabric.MODULES.world.effectiveTimerSpeed() != 1)
                 throw new AssertionError("Rewound flight retained a timer after its three second window");
         });
