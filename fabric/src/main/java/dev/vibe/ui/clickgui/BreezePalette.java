@@ -10,7 +10,7 @@ public enum BreezePalette {
     PINK("Pink",0xFF111014,0xFF19191C,0xFF222225,0xFF3B2840,0xFFCA61DF,0xFFFFC9F1,0xFFAA94A7),
     QUANTUM("Quantum",0xFF0C051F,0xFF150C31,0xFF20153F,0xFF00DFEA,0xFF00DFEA,0xFFCAC5FF,0xFF9C96C8),
     HELLO_KITTY("Hello Kitty",0xFF9A3974,0xD95B354C,0xCF4B3044,0xFFFF00E9,0xFFFF00E9,0xFFFFD7F4,0xFFE5BCCF);
-    final String label;
+    public final String label;
     public final int background,row,raised,border,accent,text,muted;
     BreezePalette(String label,int bg,int row,int raised,int border,int accent,int text,int muted){this.label=label;background=bg;this.row=row;this.raised=raised;this.border=border;this.accent=accent;this.text=text;this.muted=muted;}
     public static BreezePalette from(String label){for(BreezePalette p:values())if(p.label.equals(label))return p;return DEFAULT;}

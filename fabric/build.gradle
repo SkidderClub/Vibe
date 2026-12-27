@@ -293,6 +293,9 @@ tasks.named('processGametestResources') {
 if (project.hasProperty('clientBrandSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.clientBrandSmoke=true') }
 }
+if (project.hasProperty('clickThemesSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.clickThemesSmoke=true') }
+}
 if (project.hasProperty('foregroundEffectsSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.foregroundEffectsSmoke=true') }
 }

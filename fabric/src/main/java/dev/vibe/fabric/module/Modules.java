@@ -20,7 +20,7 @@ public final class Modules {
     public final Option menuColorMode = Option.choice("Color", "Solid", "Solid", "Fade", "Rainbow");
     public final List<Option> menu = List.of(menuBackground, menuStyle, menuColor, menuColorMode);
 
-    public final Option theme = Option.choice("Theme", "Skeet", "Skeet", "Futuristic", "NeverLose", "Augustus",
+    public final Option theme = Option.choice("Theme", "Skeet", "Skeet", "Futuristic", "NeverLose", "Augustus", "Augustus Latest",
             "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Lavalamp", "Wurst", "Diablo", "Adjust", "Fan", "Codex", "N an o", "Phantom", "Windows XP", "Windows 8", "Wii");
     public final Option phantomPanel = Option.color("Phantom Primary Color", "#020203").when(() -> theme.value().equals("Phantom"));
     public final Option phantomAccent = Option.color("Phantom Secondary Color", "#5522B7").when(phantomPanel::visible);
@@ -37,6 +37,7 @@ public final class Modules {
     public final Option moduleSorting = Option.choice("Module Sorting", "Normal", "Normal", "Alphabetic");
     public final Option breezePalette = Option.choice("Breeze Theme", "Default", "Default", "Fancy", "Silence",
             "Flarial", "Leaf", "Pink", "Quantum", "Hello Kitty").when(() -> theme.value().equals("Breeze"));
+    public final Option breezeBookmarks = Option.text("Breeze Bookmarks", "").when(() -> false);
     public final Option primaryColor = Option.color("Primary Color", "#2DE2C2").when(this::customClickGuiAccent);
     public final Option secondaryColor = Option.color("Secondary Color", "#A855F7").when(this::customClickGuiAccent);
     public final Option augustusRounded = Option.toggle("Rounded Corners", true).when(() -> theme.value().equals("Augustus"));
@@ -59,7 +60,7 @@ public final class Modules {
     public final Module clickGui = new Module("ClickGUI", "Client", "Open the Vibe module manager", null,
             List.of(theme, moduleSorting, breezePalette, nanoAccent, phantomPanel, phantomAccent, phantomText,
                     phantomSpeed, phantomGlow, phantomBend, phantomSearch, metroBackground, metroLive, primaryColor, secondaryColor, augustusRounded, augustusAlpha,
-                    packetMode, packetColor, packetFade, packetSpeed, novolineColor, novolineGlow, suizideDark, suizideColor, suizideFade, hiddenArray));
+                    packetMode, packetColor, packetFade, packetSpeed, novolineColor, novolineGlow, suizideDark, suizideColor, suizideFade, hiddenArray, breezeBookmarks));
 
     private boolean customClickGuiAccent() {
         return switch (theme.value()) {
@@ -307,7 +308,7 @@ public final class Modules {
     }
 
     public static final class Option {
-        private final String label;
+        private final String label, initial;
         private final UnaryOperator<String> normalize;
         private final List<String> choices;
         private final double step;
@@ -325,11 +326,14 @@ public final class Modules {
 
         private Option(String label, String value, UnaryOperator<String> normalize, List<String> choices, double step) {
             this.label = label;
-            this.value = value;
+            this.value = initial = value;
             this.normalize = normalize;
             this.choices = choices;
             this.step = step;
         }
+
+        /** Back to the value this option started with. */
+        public void reset() { set(initial); }
 
         public static Option choice(String label, String initial, String... values) {
             List<String> choices = List.of(values);

@@ -85,6 +85,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             dev.vibe.fabric.screen.PhantomSmoke.verify(context);
             return;
         }
+        if (Boolean.getBoolean("vibe.clickThemesSmoke")) {
+            dev.vibe.fabric.screen.ClickThemesSmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.nanoThemeSmoke")) {
             dev.vibe.fabric.screen.NanoThemeSmoke.verify(context);
             return;
@@ -456,7 +460,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             screen.setFocused(null);
             search.setValue("ChestESP");
             var row = screen.children().stream().filter(AbstractButton.class::isInstance)
-                    .map(AbstractButton.class::cast).filter(button -> button.getMessage().getString().equals("ChestESP")).findFirst().orElseThrow();
+                    .map(AbstractButton.class::cast).filter(button -> button.getMessage().getString().equals("Chest ESP")).findFirst().orElseThrow();
             if (!screen.mouseClicked(new MouseButtonEvent(row.getX() + 8, row.getY() + 5, new MouseButtonInfo(3, 0)), false))
                 throw new AssertionError("Lavalamp right-click did not select module settings");
             if (VibeFabric.MODULES.chests.module.active() || screen.children().stream().noneMatch(
@@ -467,7 +471,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         for (String choice : VibeFabric.MODULES.theme.choices()) {
             String current = VibeFabric.MODULES.theme.value();
             if (choice.equals(current)) continue;
-            click(context, "Codex".equals(current) || "Windows XP".equals(current) ? "Themes" : current);
+            click(context, java.util.List.of("Codex", "Windows XP", "Windows 8", "Wii").contains(current) ? "Themes" : current);
             click(context, choice);
             if (!choice.equals(VibeFabric.MODULES.theme.value())) throw new AssertionError("ClickGUI theme: " + choice);
             context.waitTicks(7);
@@ -491,6 +495,9 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             });
             context.takeScreenshot("vibe-clickgui-" + choice.toLowerCase(java.util.Locale.ROOT));
         }
+        // The tiles of the last theme take clicks through their own view, so the rest uses plain buttons.
+        click(context, "Themes");
+        click(context, "Skeet");
         context.takeScreenshot("vibe-clickgui");
         click(context, "Tools");
         click(context, "ESP Editor");

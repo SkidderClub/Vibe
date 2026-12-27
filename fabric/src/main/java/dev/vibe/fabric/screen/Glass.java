@@ -19,6 +19,7 @@ final class Glass {
         FUTURISTIC(0xf7161027, 0xf52c1d3e, 0xffae62ed, 5),
         NEVERLOSE(0xf609101c, 0xff15243b, 0xff50a7ff, 5),
         AUGUSTUS(0xf523222b, 0xff332d43, 0xffae93ff, 7),
+        LATEST(0xf2262626, 0xff2d2d2d, 0xff2f9ee6, 7),
         XANAX(0xf523151c, 0xff38222d, 0xffff73ad, 4),
         PACKETV3(0xef111725, 0xfa253047, 0xff44c7ec, 3),
         NOVOLINE(0xe81c1a21, 0xf728262d, 0xff8a76fa, 1),
@@ -51,6 +52,7 @@ final class Glass {
         static Theme from(String value) {
             if (Metro.NAME.equals(value)) return METRO;
             if (XpTheme.NAME.equals(value)) return XP;
+            if ("Augustus Latest".equals(value)) return LATEST;
             return "N an o".equals(value) ? NANO : valueOf(value.toUpperCase(java.util.Locale.ROOT));
         }
     }

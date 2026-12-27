@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <title>Vibe Adjust interface icons</title>
+  <defs>
+    <symbol id="eye"><path d="M 2 12 C 4.6 7.4 8 5.2 12 5.2 C 16 5.2 19.4 7.4 22 12 C 19.4 16.6 16 18.8 12 18.8 C 8 18.8 4.6 16.6 2 12 Z"/><circle cx="12" cy="12" r="3.2"/></symbol>
+    <symbol id="eye-off"><path d="M 9.6 5.5 C 15 4.3 19.2 7 22 12 C 21.3 13.3 20.5 14.4 19.6 15.3 M 6.4 7 C 4.6 8.2 3.2 9.9 2 12 C 4.6 16.6 8 18.8 12 18.8 C 14.1 18.8 16 18.2 17.7 17"/><path d="M 9.7 9.8 C 8.5 11.1 8.5 13 9.7 14.2 C 10.9 15.4 12.9 15.4 14.2 14.2"/><path d="M 3.5 3.5 L 20.5 20.5"/></symbol>
+  </defs>
+</svg>

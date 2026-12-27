@@ -15,9 +15,22 @@
 - Auto Animal Harvester in SMP shears sheep and takes honeycomb and honey from full hives. Milking cows is optional.
 - Item Counter in the HUD counts your End Crystals, Totems, Respawn Anchors and Glowstone. Pick the items in the HUD editor.
 - Changelog page in the launcher with every update and its date. Home shows the newest entries and links to it.
+- Augustus Latest theme for the ClickGUI, next to Augustus. It has categories along the top, a module list on the left, a search that also finds settings, and groups that fold open. Right click a module to switch it on or off.
+- The Breeze ClickGUI has its Themes page back, with previews, bookmarks and the pictures behind Fancy, Pink, Flarial, Leaf and Hello Kitty.
+
+#### Improved
+
+- The NeverLose ClickGUI is redrawn. Rows, switches, sliders and icons line up, and modes open as a list.
+- The Augustus ClickGUI looks like Augustus b4, with its written settings, a reset link and a switch for the Array List on every module.
+- The Wurst ClickGUI looks like Wurst. Settings open in their own window that you can move.
+- PacketV3 panels glow again.
+- The eye in the Adjust ClickGUI is sharp at every size and is crossed out for hidden modules.
+- SMP and Crystal PVP only have an icon in ClickGUI themes where other categories have one too.
 
 #### Fixed
 
+- Overlapping ClickGUI panels no longer mix. The panel you touched last is on top, and clicks stay on it.
+- The highlight in SuizideX, Fan and similar themes no longer breaks where its colour fades.
 - Speed keeps working in the GUIs selected in GUI Move.
 - Killaura attacks in GUIs when GUI Move allows it.
 - Rewound Fly stays on and waits until it can fly.
