@@ -44,6 +44,7 @@ public final class LegacyMenuPaint {
     private static final GuiPipeline GLASS_ROWS = ShaderManager.program("menu/hud_glass_rows", GLASS_SHADER, GLASS_SHADER, "HUD_GLASS", "SILHOUETTE");
     private static final GuiPipeline WAX_ROWS = ShaderManager.program("menu/hud_wax_rows", GLASS_SHADER, GLASS_SHADER, "HUD_WAX", "SILHOUETTE");
     private static final GuiPipeline REFRACTION_ROWS = ShaderManager.program("menu/hud_refraction_rows", GLASS_SHADER, "menu/hud_refraction", "SILHOUETTE");
+    private static final GuiPipeline DAY_NIGHT = ShaderManager.fragment("menu/day_night", "menu/day_night");
     private static final GuiPipeline ARC = ShaderManager.fragment("menu/progress_arc", ARC_SHADER);
     private static final GuiPipeline ARC_HALO = ShaderManager.fragment("menu/progress_arc_halo", ARC_SHADER, "SOFT_HALO");
     private static final GuiPipeline PHANTOM = ShaderManager.fragment("menu/phantom", PHANTOM_SHADER);
@@ -105,6 +106,14 @@ public final class LegacyMenuPaint {
             }
         }
         espBox(g, start, y, fill, width, width / 2, 0, 0, color);
+    }
+
+    /** The light mode icon. 0 is the moon, 1 the sun, and everything between is one moving shape. */
+    static void dayNight(GuiGraphicsExtractor g, float x, float y, float radius, float progress, int color) {
+        float u = Math.round(progress * 1024) + .25f, size = radius * 2.6f;
+        g.pose().pushMatrix().translate(x - size / 2, y - size / 2).scale(size);
+        g.blit(DAY_NIGHT, QUAD, 0, 0, 2 * u, .5f, 1, 1, 1, 1, 2, 2, color);
+        g.pose().popMatrix();
     }
 
     private static int glowLayer(int color, int layer) {
@@ -304,8 +313,10 @@ public final class LegacyMenuPaint {
         // in the middle half of a tile, and carry the wall clock in its tile indices.
         // Minecraft's GameTime uniform stops at the title screen and in paused worlds.
         int frame = clock(0);
-        float u = frame % CLOCK_SIDE + .25f;
-        float v = frame / CLOCK_SIDE + .25f;
+        // The bits above the clock carry the light mode, like the corner radius of the HUD variants.
+        int light = Math.round(MenuMode.amount() * 63);
+        float u = frame % CLOCK_SIDE + CLOCK_SIDE * (light & 7) + .25f;
+        float v = frame / CLOCK_SIDE + CLOCK_SIDE * (light >> 3) + .25f;
         if (MenuCompositor.inside()) MenuCompositor.placeGlass(graphics, FROSTED, x, y, w, h, u, v, color);
         else graphics.blit(GLASS, QUAD, x, y, u * (2 * w), v * (2 * h), w, h, w, h, 2 * w, 2 * h, color);
         if (rect != null) MenuCompositor.endWindow(graphics);

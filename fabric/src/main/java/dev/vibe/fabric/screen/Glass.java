@@ -138,7 +138,7 @@ final class Glass {
                 ClickThemeDesign.mix(theme.control, base, active ? Math.max(primary ? .3f : 0, hover * .24f) : 0), base, accent);
         else {
             round(graphics, x, y, width, height, theme.radius, alpha(base, accent));
-            round(graphics, x + 1, y + 1, width - 2, height - 2, theme.radius - 1, theme.control);
+            round(graphics, x + 1, y + 1, width - 2, height - 2, theme.radius - 1, MenuMode.surface(theme.control));
         }
         if (theme == Theme.LAVALAMP || theme == Theme.LIQUIDGLASS) {
             graphics.fillGradient(x + 4, y + height / 3, x + width - 4, y + height - 2,
@@ -196,7 +196,7 @@ final class Glass {
             return;
         }
         round(graphics, x, y, width, height, theme.radius, alpha(activeAccent(theme), focused ? 180 : 85));
-        round(graphics, x + 1, y + 1, width - 2, height - 2, theme.radius - 1, theme.control);
+        round(graphics, x + 1, y + 1, width - 2, height - 2, theme.radius - 1, MenuMode.surface(theme.control));
     }
 
     /** A row or button face in the menu theme; accent only tints the lava look's highlight. */
@@ -237,7 +237,7 @@ final class Glass {
             return;
         }
         round(graphics, x, y, width, height, theme.radius, alpha(activeAccent(theme), 92));
-        round(graphics, x + 1, y + 1, width - 2, height - 2, theme.radius - 1, theme.canvas);
+        round(graphics, x + 1, y + 1, width - 2, height - 2, theme.radius - 1, MenuMode.surface(theme.canvas));
         if (theme == Theme.SKEET) {
             graphics.fillGradient(x + 2, y + 2, x + width / 2, y + 3, 0xff64bcc8, 0xffab7db3);
             graphics.fillGradient(x + width / 2, y + 2, x + width - 2, y + 3, 0xffab7db3, 0xffb7ce72);

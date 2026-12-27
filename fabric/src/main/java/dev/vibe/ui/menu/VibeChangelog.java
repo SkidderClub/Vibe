@@ -4,6 +4,14 @@ package dev.vibe.ui.menu;
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
             new Entry("27.12.2026", new String[] {
+                    "+ Light mode for the main menu, with a moon that turns into a sun",
+                    "+ Gallery shows every menu background and keeps the one you leave on",
+                    "+ Font button with Roboto, Segoe UI, Inter and Nunito",
+                    "+ Minigames group in the server list with GommeHD and BlocksMC",
+                    "~ The Alt Manager opens inside the main menu panel",
+                    "~ Direct Connect remembers the last address",
+                    "~ The ClickGUI key no longer acts in the chat",
+                    "~ ESP names no longer shake while players move",
                     "+ Simple Voice Chat comes with Vibe; its menu opens with B",
                     "+ Voice Chat HUD element, and a speaker next to ESP names of players who talk",
                     "+ Voice chat menus use your Vibe menu theme",

@@ -164,6 +164,7 @@ public final class VibeFabric implements ClientModInitializer {
         });
         MODULES.visuals.animation.offerSkins(dev.vibe.fabric.screen.SlotsScreen.wonSkins());
         CONFIG.load(MODULES);
+        dev.vibe.fabric.screen.Typefaces.preload();
         MODULES.interfaceLanguage.set(IDENTITY.getLanguage());
         MODULES.interfaceLanguage.onChange(IDENTITY::setLanguage);
         dev.vibe.language.LanguageManager.bind(MODULES.interfaceLanguage::value);
@@ -268,6 +269,9 @@ public final class VibeFabric implements ClientModInitializer {
             MODULES.movement.elytraSwap.tick(client);
             EXTENSIONS.tickStart();
         });
+        var shortcutKeys = new java.util.ArrayList<>(java.util.List.of(clickGui, hudEditor, keybindEditor, bookmark));
+        shortcutKeys.addAll(moduleKeys.values());
+        var shortcuts = new ScreenKeys(shortcutKeys);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             dev.vibe.fabric.screen.PracticeServer.tick(client);
             dev.vibe.fabric.render.LavaOpacity.tick(client);
@@ -311,6 +315,7 @@ public final class VibeFabric implements ClientModInitializer {
             dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE.tick(client);
             CONFIG.tickSession(MODULES);
 
+            shortcuts.tick(client.gui.screen());
             HUD.tick(client);
             if (client.gui.screen() == null) {
                 boolean changed = false;

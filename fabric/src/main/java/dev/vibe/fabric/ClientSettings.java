@@ -104,12 +104,16 @@ public final class ClientSettings {
     /** Startup load: prefer session.json, else active JSON profile, else legacy client.properties. */
     public void load(Modules modules) {
         try {
-            if (restoreSession(modules)) return;
+            if (restoreSession(modules)) {
+                keepTypeface(modules, previousSession);
+                return;
+            }
             Path activeFile = jsonProfilePath(activeName);
             if (Files.isRegularFile(activeFile)) {
                 JsonObject root = readObject(activeFile);
                 if (applyJson(root, modules, true, true, true)) {
                     previousSession = root;
+                    keepTypeface(modules, root);
                     hud.profile(activeName);
                     saveSession(modules);
                     return;
@@ -117,6 +121,7 @@ public final class ClientSettings {
             }
             if (Files.isRegularFile(legacyPath)) {
                 readProperties(modules, legacyPath);
+                keepTypeface(modules, new JsonObject());
                 saveSession(modules);
             }
         } catch (IOException | RuntimeException error) {
@@ -124,6 +129,12 @@ public final class ClientSettings {
         } finally {
             sessionReady = true;
         }
+    }
+
+    /** Roboto is the default for new users. Settings saved before the choice existed stay on the former font. */
+    private static void keepTypeface(Modules modules, JsonObject saved) {
+        var menu = saved.has("menu") && saved.get("menu").isJsonObject() ? saved.getAsJsonObject("menu") : new JsonObject();
+        if (!menu.has(modules.menuTypeface.label())) modules.menuTypeface.set("Segoe UI");
     }
 
     public synchronized boolean restoreSession(Modules modules) {

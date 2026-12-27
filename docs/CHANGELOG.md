@@ -6,6 +6,10 @@
 
 #### New
 
+- Light mode for the main menu. The moon button turns smoothly into a sun, and every menu page fades with it, the Alt Manager included. It works with the shader backgrounds, Minimalistic and Skeet.
+- Gallery in the main menu shows every background at full size. Going back keeps the one you see, and backgrounds change with a shader transition.
+- Font in the main menu changes the typeface to Roboto, Segoe UI, Inter or Nunito. New users start with Roboto. Your font stays as it is.
+- Minigames button in the server list, with GommeHD and BlocksMC. BlocksMC uses blocksmc.com, and saved premium.blocksmc.com entries are changed.
 - Simple Voice Chat comes with Vibe, next to Sodium and Iris. Vibe Launcher 2.5.0 downloads it, and run.bat starts with it. You can talk on any server that has Simple Voice Chat installed. The voice chat menu opens with B, because V is Knife Inspect, and the key that hides its icons is unbound.
 - Voice Chat element in the HUD Editor. It shows your microphone, who is talking and who is in your group, in the look of your HUD. ESP names show a speaker next to players who talk.
 - The Simple Voice Chat menus use your Vibe menu theme. Themed Menus in the Voice Chat element turns this off.
@@ -20,6 +24,7 @@
 
 #### Improved
 
+- The Alt Manager opens inside the main menu panel, out of the account you click.
 - The NeverLose ClickGUI is redrawn. Rows, switches, sliders and icons line up, and modes open as a list.
 - The Augustus ClickGUI looks like Augustus b4, with its written settings, a reset link and a switch for the Array List on every module.
 - The Wurst ClickGUI looks like Wurst. Settings open in their own window that you can move.
@@ -29,6 +34,9 @@
 
 #### Fixed
 
+- Direct Connect keeps the last address you typed, even when the game stops before the screen closes.
+- The ClickGUI key and other Vibe keys do nothing in the chat, also when you still hold them while it closes.
+- ESP names no longer shake while players move.
 - Overlapping ClickGUI panels no longer mix. The panel you touched last is on top, and clicks stay on it.
 - The highlight in SuizideX, Fan and similar themes no longer breaks where its colour fades.
 - Speed keeps working in the GUIs selected in GUI Move.

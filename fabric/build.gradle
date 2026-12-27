@@ -271,7 +271,7 @@ processResources {
 
 jar {
     from('../LICENSE')
-    from('../LICENSES') { include 'OFL-1.1.txt', 'GOTHAJ-SCAFFOLD.md', 'SCHIZOID.md', 'webgl-noise-MIT.txt', 'LIQUIDBOUNCE-CUBECRAFT-FLY.md', 'GPL-3.0.txt'; into 'LICENSES' }
+    from('../LICENSES') { include 'OFL-1.1.txt', 'GOTHAJ-SCAFFOLD.md', 'SCHIZOID.md', 'webgl-noise-MIT.txt', 'LIQUIDBOUNCE-CUBECRAFT-FLY.md', 'GPL-3.0.txt', 'ROBOTO-APACHE-2.0.txt'; into 'LICENSES' }
 }
 
 fabricApi {
@@ -307,6 +307,9 @@ if (project.hasProperty('legacyVisualsSmoke')) {
 }
 if (project.hasProperty('mouseScrollSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.mouseScrollSmoke=true') }
+}
+if (project.hasProperty('menuFeaturesSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.menuFeaturesSmoke=true') }
 }
 if (project.hasProperty('metroSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.metroSmoke=true') }

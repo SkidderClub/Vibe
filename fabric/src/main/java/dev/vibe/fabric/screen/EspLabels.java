@@ -44,6 +44,10 @@ public final class EspLabels {
     private final List<ItemStack> equipment = new ArrayList<>(4);
     private final List<Label> effects = new ArrayList<>();
     private EspGradient gradient;
+    private static final Map<String, Size> SIZES = new java.util.LinkedHashMap<>(64, .75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Size> eldest) { return size() > 1024; }
+    };
+    private final String identity;
 
     public static void chest(GuiGraphicsExtractor g, ChestAppearance options, int type, float distance,
                              float x, float y, float w, float h, EspGradient gradient) {
@@ -73,6 +77,7 @@ public final class EspLabels {
     private EspLabels(GuiGraphicsExtractor g, EspProfile profile, Player player, Rect box, float blocks, boolean hurt) {
         this.g = g;
         boolean preview = player == null;
+        identity = preview ? null : player.getUUID().toString();
         visibility = dev.vibe.fabric.module.QualityOfLife.opacity(player);
         String group = preview ? profile.edit.value() : profile.kind(player);
         settings = profile.layout(group);
@@ -131,7 +136,7 @@ public final class EspLabels {
                 h = e.vertical() ? along : e.width.getFloat() * s;
                 if (e.vertical()) offset += margin;
             } else if (e.kind == Kind.TEXT) {
-                float zoom = e.resolvedText().size.getFloat() / 9 * s;
+                float zoom = steady(e, e.resolvedText().size.getFloat() / 9 * s);
                 if (e == settings.effects) {
                     w = 0;
                     for (Label effect : effects) w = Math.max(w, textWidth(e, effect.text) * zoom);
@@ -179,7 +184,7 @@ public final class EspLabels {
         float s = size(e);
         int outline = e.outlineColor.resolve(team, hurt);
         if (e.kind == Kind.TEXT) {
-            float zoom = s * e.resolvedText().size.getFloat() / 9;
+            float zoom = steady(e, e.resolvedText().size.getFloat() / 9 * s);
             if (e == settings.effects) {
                 for (int i = 0; i < effects.size(); i++) {
                     var effect = effects.get(i);
@@ -294,12 +299,49 @@ public final class EspLabels {
         return List.copyOf(runs);
     }
 
+    /**
+     * Minecraft's font has no smoothing. Drawn between pixels, or at a size that changes with every step, its columns keep
+     * switching between two widths and the tag shakes. A held size on whole pixels moves the finished letters as one piece.
+     */
+    private float steady(Element e, float zoom) {
+        if (font(e) != null || identity == null) return zoom;
+        float pixels = (float)Math.hypot(g.pose().m00(), g.pose().m01()) * (float)client.getWindow().getGuiScale();
+        String key = identity + e.title;
+        return SIZES.computeIfAbsent(key, name -> new Size()).pick(zoom * pixels, System.nanoTime()) / pixels;
+    }
+
+    /** Remembers the drawn size until the wanted one has clearly left it. */
+    static final class Size {
+        static final float STEP = .25f;
+        private float drawn;
+        private long used;
+
+        float pick(float wanted, long now) {
+            if (now - used > 1_000_000_000L || Math.abs(wanted - drawn) > STEP * .8f) drawn = Math.max(STEP, Math.round(wanted / STEP) * STEP);
+            used = now;
+            return drawn;
+        }
+    }
+
+    private void place(Element e, Rect r) {
+        float x = r.x, y = r.y;
+        if (font(e) == null) {
+            float pixels = (float)Math.hypot(g.pose().m00(), g.pose().m01()) * (float)client.getWindow().getGuiScale();
+            // The small offset keeps columns off the exact pixel centre, where rounding would decide them anew each frame.
+            x = (Math.round(x * pixels) + .06f) / pixels;
+            y = (Math.round(y * pixels) + .06f) / pixels;
+        }
+        g.pose().translate(x, y);
+    }
+
     private void drawName(Element e, Rect r, float zoom) {
         var style = e.resolvedText();
         int ink = color(style.color, r, 0);
         String plain = String.join("", name.stream().map(NameRun::text).toList());
         var font = font(e);
-        g.pose().pushMatrix().translate(r.x, r.y).scale(zoom);
+        g.pose().pushMatrix();
+        place(e, r);
+        g.pose().scale(zoom);
         try {
             outline(e, plain, font);
             float x = 0;
@@ -317,7 +359,9 @@ public final class EspLabels {
         var style = e.resolvedText();
         int ink = color(style.color, r, effect);
         var font = font(e);
-        g.pose().pushMatrix().translate(r.x, r.y).scale(zoom).translate(0, y);
+        g.pose().pushMatrix();
+        place(e, r);
+        g.pose().scale(zoom).translate(0, y);
         try {
             outline(e, text, font);
             paintText(font, text, ink, style.shadow.isEnabled());

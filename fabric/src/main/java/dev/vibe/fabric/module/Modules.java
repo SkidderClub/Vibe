@@ -18,7 +18,10 @@ public final class Modules {
     public final Option menuStyle = Option.choice("Style", "Lavalamp", "Lavalamp", "Minimalistic", "Skeet", "Windows XP", "Windows 8", "Wii");
     public final Option menuColor = Option.choice("Accent", "Automatic", "Automatic", "Ozean", "Lavender", "Mint", "Rose", "Amber", "Graphite");
     public final Option menuColorMode = Option.choice("Color", "Solid", "Solid", "Fade", "Rainbow");
-    public final List<Option> menu = List.of(menuBackground, menuStyle, menuColor, menuColorMode);
+    public final Option menuAppearance = Option.choice("Appearance", "Dark", "Dark", "Light");
+    /** Settings from before this option existed keep Segoe UI, see ClientSettings. */
+    public final Option menuTypeface = Option.choice("Typeface", "Roboto", "Roboto", "Segoe UI", "Inter", "Nunito");
+    public final List<Option> menu = List.of(menuBackground, menuStyle, menuColor, menuColorMode, menuAppearance, menuTypeface);
 
     public final Option theme = Option.choice("Theme", "Skeet", "Skeet", "Futuristic", "NeverLose", "Augustus", "Augustus Latest",
             "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Lavalamp", "Wurst", "Diablo", "Adjust", "Fan", "Codex", "N an o", "Phantom", "Windows XP", "Windows 8", "Wii");

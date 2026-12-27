@@ -29,6 +29,9 @@ import net.minecraft.world.item.component.ResolvableProfile;
 
 /** Legacy layout with 26.4 server storage, discovery, status and join actions. */
 public final class VibeMultiplayer extends JoinMultiplayerScreen {
+    private static final int GROUP_WIDTH = 84;
+    private boolean minigames;
+    private Glass.Control minigamesButton;
 
     private ServerBrowserLayout layout;
     private EditBox search;
@@ -82,8 +85,10 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         accountButton = addRenderableWidget(new Glass.Control(MenuBackdrops.screenTheme(), 0, 0, 200, 27,
                 "Alt Manager", false, () -> minecraft.gui.setScreen(new AccountsScreen(this)))
                 .title(minecraft.getUser().getName()).detail("", 26));
+        minigamesButton = addRenderableWidget(new GroupButton());
         applyLayout();
-        if (dev.vibe.fabric.miniblox.FabricMiniblox.ensureServer(getServers())) {
+        boolean added = dev.vibe.fabric.miniblox.FabricMiniblox.ensureServer(getServers());
+        if (MinigameServers.prepare(getServers()) | added) {
             serverSelectionList.updateOnlineServers(getServers());
         }
         allEntries = serverRows(serverSelectionList.children());
@@ -128,8 +133,30 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
             }
             viaButton.setRectangle(buttonWidth, 24, buttonX, buttonY);
         }
+        if (minigamesButton != null) {
+            searchWidth -= GROUP_WIDTH + 8;
+            minigamesButton.setRectangle(GROUP_WIDTH, 24, layout.listX + searchWidth + 8, layout.listY - 30);
+        }
         if (search != null) {
             search.setRectangle(Math.max(1, searchWidth - 44), 13, layout.listX + 27, layout.listY - 30 + Glass.capTop(24));
+        }
+    }
+
+    private boolean filtering() { return minigames || !query.isBlank(); }
+
+    private final class GroupButton extends Glass.Control {
+        GroupButton() {
+            super(MenuBackdrops.screenTheme(), 0, 0, GROUP_WIDTH, 24, "Minigames", false, () -> {
+                minigames = !minigames;
+                endDrag(false);
+                filter();
+                serverSelectionList.setScrollAmount(0);
+            });
+        }
+
+        @Override protected void extractContents(GuiGraphicsExtractor graphics) {
+            super.extractContents(graphics);
+            if (minigames) Glass.round(graphics, getX() + 10, getY() + height - 4, width - 20, 2, 1, MenuBackdrops.accent());
         }
     }
 
@@ -147,8 +174,9 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
     private void filter() {
         if (serverSelectionList == null) return;
         String term = query.strip().toLowerCase(Locale.ROOT);
-        if (term.isEmpty()) filteredEntries = allEntries;
+        if (!filtering()) filteredEntries = allEntries;
         else filteredEntries = allEntries.stream().filter(entry -> entry instanceof ServerSelectionList.OnlineServerEntry online
+                && (!minigames || MinigameServers.contains(online.getServerData()))
                 && (ServerAddressDisplay.mask(online.getServerData().name).toLowerCase(Locale.ROOT).contains(term)
                 || (!minecraft.options.hideServerAddress && ServerAddressDisplay.mask(online.getServerData().ip).toLowerCase(Locale.ROOT).contains(term))))
                 .toList();
@@ -171,7 +199,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
             if (!current.equals(preview)) {
                 var refreshed = serverRows(current);
                 if (refreshed.contains(dragged)) {
-                    if (query.isBlank()) allEntries = refreshed;
+                    if (!filtering()) allEntries = refreshed;
                     updateDrag();
                 } else {
                     endDrag(false);
@@ -198,7 +226,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
 
     @Override public void removed() {
         endDrag(false);
-        if (serverSelectionList != null && !query.isBlank()) serverSelectionList.replaceEntries(allEntries);
+        if (serverSelectionList != null && filtering()) serverSelectionList.replaceEntries(allEntries);
         super.removed();
     }
 
@@ -440,6 +468,11 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         int textBudget = Math.max(0, right - textX - (layout.listW >= 420 ? 154 : 86));
         LegacyMenuFont.BOLD.draw(graphics, LegacyMenuFont.BOLD.fit(ServerAddressDisplay.mask(server.name), textBudget),
                 textX, y + 4, Glass.TEXT);
+        if (!minigames && layout.listW >= 420 && MinigameServers.contains(server)) {
+            float tag = textX + LegacyMenuFont.BOLD.width(LegacyMenuFont.BOLD.fit(ServerAddressDisplay.mask(server.name), textBudget)) + 8;
+            if (tag + LegacyMenuFont.COMPACT.width("Minigames") < textX + textBudget)
+                LegacyMenuFont.COMPACT.draw(graphics, "Minigames", tag, y + 6, 0xff000000 | MenuBackdrops.accent());
+        }
         if (!miniblox && layout.listW >= 420 && server.players != null) {
             String population = server.players.online() + "/" + server.players.max();
             LegacyMenuFont.SERVER.draw(graphics, LegacyMenuFont.SERVER.fit(population, 70), right - 152, y + 6, Glass.TEXT);

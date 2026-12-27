@@ -121,6 +121,19 @@ void main() {
     float sheen = rim * (.16 + highlight * .37 + hover * .25) + inner * .055;
     color = mix(color, light, sheen);
     alpha = max(alpha, sheen);
+#ifndef HUD_LAVA
+    vec2 mode = floor(tile / CLOCK_SIDE);
+    float day = (mode.x + mode.y * 8.) / 63.;
+    if (day > 0.) {
+        // White glass keeps a hint of the accent, the moving wax and the scene behind it.
+        vec3 paper = mix(window ? vec3(.925, .945, .97) : vec3(.995), mix(accent, vec3(1.), .45), window ? .10 : .06 + hover * .55);
+        paper = mix(paper, mix(light, vec3(1.), .42), liquid * (window ? .75 : .5));
+        paper = mix(paper, mix(accent, vec3(.55, .62, .70), .5), rim * (.22 + hover * .3));
+        color = mix(color / max(alpha, .001), paper, day * (window ? .90 : .94));
+        alpha = mix(alpha, max(alpha, window ? .97 : .93), day);
+        color *= alpha;
+    }
+#endif
     fragColor = vec4(color / max(alpha, .001), alpha * pane);
 #ifdef HUD_LAVA
     fragColor.a *= float(state >> 4) / 15.;

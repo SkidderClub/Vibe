@@ -60,10 +60,13 @@ public final class Wii {
 
     /** Menus print light text everywhere. On the white panels of this look it has to be dark. */
     public static void lettering(Screen screen, Runnable draw) {
-        boolean before = ink;
+        boolean before = ink, lit = MenuMode.enter(screen);
         ink = MenuBackdrops.screenTheme() == Glass.Theme.WIIMENU && (screen.getClass().getName().startsWith("dev.vibe.") || VoiceMenus.active(screen))
                 && !(screen instanceof ClickGui || dark(screen));
-        try { draw.run(); } finally { ink = before; }
+        try { draw.run(); } finally {
+            ink = before;
+            MenuMode.set(lit);
+        }
     }
 
     /** Containers, the chat and the HUD editors keep light text, so controls on them stay dark. */
@@ -73,15 +76,18 @@ public final class Wii {
     }
 
     static void plain(Runnable draw) {
-        boolean before = ink;
+        boolean before = ink, lit = MenuMode.set(false);
         ink = false;
-        try { draw.run(); } finally { ink = before; }
+        try { draw.run(); } finally {
+            ink = before;
+            MenuMode.set(lit);
+        }
     }
 
-    public static boolean inked() { return ink; }
+    public static boolean inked() { return ink || MenuMode.amount() > .5f; }
 
     public static int ink(int color) {
-        if (!ink) return color;
+        if (!ink) return MenuMode.ink(color);
         int r = color >> 16 & 255, g = color >> 8 & 255, b = color & 255;
         int high = Math.max(r, Math.max(g, b)), low = Math.min(r, Math.min(g, b));
         float light = (.3f * r + .59f * g + .11f * b) / 255f;
