@@ -38,6 +38,7 @@ public final class MovementModules {
     public final TeleportModule teleport = new TeleportModule();
     public final AntiAFKModule antiAfk = new AntiAFKModule();
     public final AutoWalkModule autoWalk = new AutoWalkModule();
+    public final JumpLeagueModule jumpLeague = new JumpLeagueModule();
     public final TargetStrafeModule targetStrafe = new TargetStrafeModule();
     public final ElytraSwapModule elytraSwap = new ElytraSwapModule();
 
@@ -58,6 +59,7 @@ public final class MovementModules {
         teleport.tick(client);
         antiAfk.tick(client);
         autoWalk.tick(client);
+        jumpLeague.tick(client);
         targetStrafe.tick(client);
     }
 
@@ -65,6 +67,7 @@ public final class MovementModules {
         targetStrafe.render();
         teleport.render();
         autoWalk.render();
+        jumpLeague.render();
     }
 
     public void input(LocalPlayer player) {
@@ -86,6 +89,8 @@ public final class MovementModules {
         targetStrafe.input(player, controlling);
         VibeFabric.MODULES.autoFarm.moveInput(player);
         elytraSwap.input(player);
+        // Last, because the plan only works with exactly its own keys.
+        jumpLeague.input(player);
     }
 
     private void reverseStep(LocalPlayer player) {

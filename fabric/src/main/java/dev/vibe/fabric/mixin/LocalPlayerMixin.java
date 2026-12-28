@@ -162,6 +162,13 @@ abstract class LocalPlayerMixin {
         return MoveFix.forwardImpulse(player, forward) && MoveFix.permitsSprint(player);
     }
 
+    /** Sprinting along a wall depends on the direction the player really moves in. */
+    @ModifyExpressionValue(method = "isHorizontalCollisionMinor", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;getYRot()F"))
+    private float vibe$collisionYaw(float original) {
+        return MoveFix.movementYaw((LocalPlayer) (Object) this, original);
+    }
+
     @WrapOperation(method = "pick", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/Entity;pick(DFZ)Lnet/minecraft/world/phys/HitResult;"))
     private static HitResult vibe$blockRaycast(Entity view, double distance, float partial, boolean fluids, Operation<HitResult> vanilla) {
