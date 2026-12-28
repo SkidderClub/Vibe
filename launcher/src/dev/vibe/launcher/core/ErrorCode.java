@@ -41,7 +41,7 @@ public enum ErrorCode {
     // ---- 3xx: Java ----------------------------------------------------------
     JAVA_UNAVAILABLE(301, "No Java for this system", "Adoptium offers no Java for this system. Vibe needs 64-bit Windows, macOS or Linux."),
     JAVA_DAMAGED(302, "Java download damaged", "The Java download was damaged on the way. Try again; an antivirus or proxy may be altering downloads."),
-    JAVA_BROKEN(303, "Java installation unusable", "Settings → Java → Reinstall downloads Java 8 again."),
+    JAVA_BROKEN(303, "Java installation unusable", "Settings → Java → Reinstall downloads Java again."),
     JAVA_START(304, "Java could not be started", "An antivirus may have blocked Java. Allow the launcher's runtime folder, then use Settings → Java → Reinstall."),
     WRONG_JAVA(305, "Wrong Java version", "Minecraft 1.8.9 only runs on Java 8. Settings → Java → Reinstall sets Java 8 up again."),
 
@@ -63,7 +63,7 @@ public enum ErrorCode {
     GRADLE_MEMORY(505, "Not enough memory for the build", "Close other programs and try again. The build needs about 3 GB of free RAM."),
     GRADLE_CACHE(506, "Gradle cache damaged", "Clear the build cache. If that does not help, delete Gradle's cache folder (see help)."),
     GRADLE_LOCKED(507, "Build files are locked", "Another Gradle build is running, for example in an IDE. Close it or restart the PC, then try again."),
-    MINECRAFT_FILES(508, "Minecraft files are missing", "Settings → Troubleshooting → Repair game files downloads Minecraft 1.8.9 again; your profile is kept."),
+    MINECRAFT_FILES(508, "Minecraft files are missing", "Settings → Troubleshooting → Repair game files downloads Minecraft again; your profile is kept."),
 
     // ---- 6xx: Minecraft -----------------------------------------------------
     GAME_CRASHED(600, "Minecraft crashed", "The crash report or the console shows the cause. Disable your own mods to test whether one of them is responsible."),
@@ -77,6 +77,7 @@ public enum ErrorCode {
     MINECRAFT_DOWNLOAD(608, "Minecraft could not be downloaded", "Check your connection to Mojang and try again. Settings → Troubleshooting → Repair game files restarts the download."),
     ASSET_DOWNLOAD(609, "Minecraft assets could not be downloaded", "The game files download failed. Check your connection and use Settings → Troubleshooting → Repair game files."),
     FORGE_DOWNLOAD(610, "Forge could not be downloaded", "Forge's download server did not answer. Try again in a few minutes or use Settings → Troubleshooting → Repair game files."),
+    FABRIC_DOWNLOAD(612, "Fabric could not be downloaded", "Fabric's download server did not answer. Try again in a few minutes or use Settings → Troubleshooting → Repair game files."),
     RUNTIME_INCOMPLETE(611, "Minecraft runtime incomplete", "Some game files are missing or damaged. Use Settings → Troubleshooting → Repair game files."),
 
     // ---- 7xx: the launcher itself -------------------------------------------
@@ -91,8 +92,8 @@ public enum ErrorCode {
     STARTUP_FAILED(709, "Launcher could not start", "Start it again. If it keeps failing, report it with the launcher log."),
 
     // ---- 8xx: custom mods ---------------------------------------------------
-    MOD_NOT_JAR(801, "Not a mod file", "Only Forge mods as .jar or .zip files can be added."),
-    MOD_TOO_LARGE(802, "Mod file too large", "Files over 300 MB are refused. Check that it really is a mod."),
+    MOD_NOT_JAR(801, "Not a mod file", "Only mods as .jar or .zip files can be added."),
+    MOD_TOO_LARGE(802, "Mod file too large", "Files over 512 MB are refused. Check that it really is a mod."),
     MOD_INVALID(803, "Damaged mod file", "The file is not a valid archive. Download the mod again."),
     MOD_OPTIFINE(804, "OptiFine is already included", "Vibe always starts with OptiFine; no extra copy is needed."),
     MOD_VIBE(805, "Vibe is loaded automatically", "Vibe itself must not be added as a mod."),
@@ -101,6 +102,7 @@ public enum ErrorCode {
     MOD_DUPLICATE(808, "Mod already installed", "A file with this name is already in the mods folder."),
     MOD_NAME_TAKEN(809, "File name already taken", "Enabled and disabled copies of this mod exist. Remove one of them in the mods folder."),
     MOD_WRONG_VERSION(810, "Mod for another Minecraft version", "The mod says it was made for another Minecraft version and may not load."),
+    MOD_NOT_FABRIC(811, "Not a Fabric mod", "Vibe 26.4 loads Fabric mods for Minecraft 26.4. Look for that version."),
 
     // ---- 9xx -------------------------------------------------------------------
     UNEXPECTED(900, "Unexpected error", "Try again. If it repeats, report it on Discord with the launcher log.");

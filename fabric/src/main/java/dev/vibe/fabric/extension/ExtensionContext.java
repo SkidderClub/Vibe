@@ -1,16 +1,24 @@
 package dev.vibe.fabric.extension;
 
+import com.google.gson.JsonObject;
 import dev.vibe.fabric.module.Modules;
 import dev.vibe.fabric.module.Modules.Module;
+import dev.vibe.fabric.module.Modules.Option;
+import dev.vibe.fabric.screen.ClickThemeDesign;
+import dev.vibe.fabric.screen.Glass;
 import io.netty.channel.Channel;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.Connection;
 
 /** Startup registration API for Fabric 26.4 extensions. All registrations roll back on failure. */
@@ -45,7 +53,10 @@ public final class ExtensionContext {
         return service;
     }
 
-    public Module registerModule(Module module) {
+    public Module registerModule(Module module) { return registerModule(module, null); }
+
+    /** Lists the module right after the one with this key, or last when that one is missing. */
+    public Module registerModule(Module module, String afterKey) {
         checkOpen();
         if (module == null || module.name() == null || module.name().isBlank()) {
             throw new IllegalArgumentException("Invalid module");
@@ -56,9 +67,79 @@ public final class ExtensionContext {
                 throw new IllegalArgumentException("Module id already registered: " + module.name());
             }
         }
-        owner.modules.registerDynamic(module);
+        owner.modules.registerDynamic(module, afterKey);
         cleanup.add(() -> owner.modules.unregisterDynamic(module));
         return module;
+    }
+
+    /**
+     * Opens a screen from the module's row in the ClickGUI and from its key. The function receives the screen to return to, or null.
+     * The module itself has no enabled option.
+     */
+    public void registerScreen(Module module, Function<Screen, Screen> screen) {
+        checkOpen();
+        if (module == null || screen == null || owner.screens.containsKey(module)) throw new IllegalArgumentException("Invalid module screen");
+        owner.screens.put(module, screen);
+        cleanup.add(() -> owner.screens.remove(module));
+    }
+
+    /** Adds settings to one of Vibe's modules, behind one of its own. Works for Animations and ClickGUI. */
+    public void registerOptions(Module module, Option after, List<Option> options) {
+        checkOpen();
+        module.options().addAll(module.options().indexOf(after) + 1, options);
+        cleanup.add(() -> module.options().removeAll(options));
+    }
+
+    /** Offers another value in a list of Vibe. A saved value is kept while the extension that offers it is missing. */
+    public void registerChoice(Option option, String choice, String after) {
+        checkOpen();
+        option.addChoice(choice, after);
+        cleanup.add(() -> option.removeChoice(choice));
+    }
+
+    /** Draws the hand and its item for a new style of the Animations module. */
+    public void registerHeldStyle(HeldStyle style) {
+        checkOpen();
+        var animation = owner.modules.visuals.animation;
+        for (String item : style.items()) registerChoice(animation.styleOption(item), style.name(), "Vanilla");
+        animation.heldStyles.add(style);
+        cleanup.add(() -> animation.heldStyles.remove(style));
+    }
+
+    /** Shares the target of an aura with Vibe, and turns it off when KillAura starts. */
+    public void registerAura(AuraProvider aura) {
+        checkOpen();
+        owner.modules.combat.auras.add(aura);
+        cleanup.add(() -> owner.modules.combat.auras.remove(aura));
+    }
+
+    public void registerCommand(ChatCommand command) {
+        checkOpen();
+        if (owner.commands.stream().anyMatch(existing -> !java.util.Collections.disjoint(existing.target.names(), command.names())))
+            throw new IllegalArgumentException("Command already registered: " + command.names());
+        var entry = new ExtensionManager.Guarded<>(getId(), command);
+        owner.commands.add(entry);
+        cleanup.add(() -> owner.commands.remove(entry));
+    }
+
+    /**
+     * Converts saved settings of a module from an older layout. Return the given object when there is nothing to convert.
+     * @param oldLabels the old setting names, also looked up in .properties configs
+     */
+    public void registerMigration(Module module, UnaryOperator<JsonObject> migration, String... oldLabels) {
+        checkOpen();
+        var entry = new Modules.Migration(module, migration, List.of(oldLabels));
+        owner.modules.migrations.add(entry);
+        cleanup.add(() -> owner.modules.migrations.remove(entry));
+    }
+
+    /** Adds a ClickGUI theme. Its colors come from {@link dev.vibe.fabric.screen.Glass.Theme}. */
+    public void registerClickTheme(String name, String after, Supplier<? extends ClickThemeDesign> design) {
+        checkOpen();
+        var theme = Glass.Theme.from(name);
+        ClickThemeDesign.register(theme, design);
+        cleanup.add(() -> ClickThemeDesign.unregister(theme));
+        registerChoice(owner.modules.theme, name, after);
     }
 
     public void onTickStart(Runnable callback) {

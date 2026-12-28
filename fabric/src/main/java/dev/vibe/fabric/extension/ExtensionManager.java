@@ -1,6 +1,7 @@
 package dev.vibe.fabric.extension;
 
 import dev.vibe.fabric.module.Modules;
+import dev.vibe.fabric.module.Modules.Module;
 import io.netty.channel.Channel;
 import java.io.IOException;
 import java.net.URL;
@@ -20,10 +21,12 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.jar.JarFile;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.Connection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,12 +43,15 @@ public final class ExtensionManager implements AutoCloseable {
     final List<Guarded<Consumer<GuiGraphicsExtractor>>> hudCallbacks = new CopyOnWriteArrayList<>();
     final List<Guarded<Consumer<LevelSubmitContext>>> worldCallbacks = new CopyOnWriteArrayList<>();
     final List<Guarded<BiConsumer<Connection, Channel>>> connectionCallbacks = new CopyOnWriteArrayList<>();
+    final List<Guarded<ChatCommand>> commands = new CopyOnWriteArrayList<>();
+    final Map<Module, Function<Screen, Screen>> screens = new LinkedHashMap<>();
     final Map<Class<?>, Object> services = new HashMap<>();
 
     private final List<ExtensionContext> contexts = new ArrayList<>();
     private final List<String> status = new ArrayList<>();
     private final List<ExtensionDescriptor> loaded = new ArrayList<>();
     private final Set<String> reported = new HashSet<>();
+    private final List<Path> assetJars = new CopyOnWriteArrayList<>();
     private boolean discovered;
 
     public ExtensionManager(Path gameDirectory, Modules modules, String vibeVersion) {
@@ -56,23 +62,6 @@ public final class ExtensionManager implements AutoCloseable {
 
     public Path extensionsDirectory() {
         return gameDirectory.resolve("vibe").resolve("extensions-jar");
-    }
-
-    /** Registers an extension that ships as part of the client. */
-    public void loadBuiltin(String id, String name, VibeExtension extension) {
-        if (discovered || loaded.stream().anyMatch(descriptor -> descriptor.id.equals(id)))
-            throw new IllegalStateException("Built-in features must be registered before extension discovery");
-        var descriptor = ExtensionDescriptor.builtin(id, name, vibeVersion, extension);
-        var context = new ExtensionContext(this, descriptor, gameDirectory);
-        try {
-            extension.initialize(context);
-            contexts.add(context);
-            loaded.add(descriptor);
-            status.add(name + " built in");
-        } catch (Exception | LinkageError | AssertionError error) {
-            context.close();
-            report(id, "Initialization failed", error);
-        }
     }
 
     public void load() {
@@ -134,6 +123,7 @@ public final class ExtensionManager implements AutoCloseable {
                 extension.initialize(context);
                 contexts.add(context);
                 loaded.add(descriptor);
+                if (descriptor.assets) assetJars.add(jar);
                 String message = descriptor.name + " " + descriptor.version + " loaded";
                 status.add(message);
                 LOG.info(message);
@@ -149,9 +139,42 @@ public final class ExtensionManager implements AutoCloseable {
 
     public List<ExtensionDescriptor> getLoaded() { return Collections.unmodifiableList(loaded); }
     public List<String> getStatus() { return Collections.unmodifiableList(status); }
+    /** Files of running extensions whose assets belong to the game's resources. */
+    public List<Path> getAssetJars() { return Collections.unmodifiableList(assetJars); }
+
+    public boolean hasScreen(Module module) { return screens.containsKey(module); }
+    public Set<Module> screenModules() { return Collections.unmodifiableSet(screens.keySet()); }
+
+    /** The screen an extension opens for this module, or null. */
+    public Screen openScreen(Module module, Screen parent) {
+        var factory = screens.get(module);
+        if (factory == null) return null;
+        try { return factory.apply(parent); }
+        catch (RuntimeException | LinkageError | AssertionError error) {
+            report(module.legacyName(), "Screen could not open", error);
+            return null;
+        }
+    }
+
+    public List<ChatCommand> getCommands() { return commands.stream().filter(entry -> !entry.failed).map(entry -> entry.target).toList(); }
+
+    /** Runs a command of an extension. Returns false when none has this name. */
+    public boolean runCommand(String[] parts, String message) {
+        for (var entry : commands) {
+            if (entry.failed || !entry.target.names().contains(parts[0].toLowerCase(Locale.ROOT))) continue;
+            try { entry.target.run(parts, message); }
+            catch (RuntimeException | LinkageError | AssertionError error) {
+                entry.failed = true;
+                report(entry.id, "Command disabled after an error", error);
+            }
+            return true;
+        }
+        return false;
+    }
+
     public <T> T getService(Class<T> type) { return type.cast(services.get(type)); }
 
-    public <T, R> R queryService(Class<T> type, java.util.function.Function<T, R> action, R fallback) {
+    public <T, R> R queryService(Class<T> type, Function<T, R> action, R fallback) {
         T service = getService(type);
         if (service == null) return fallback;
         try {

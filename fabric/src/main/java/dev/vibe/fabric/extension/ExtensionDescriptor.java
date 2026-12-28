@@ -20,16 +20,15 @@ public final class ExtensionDescriptor {
     public final String name;
     public final String version;
     public final String entrypoint;
+    /** Whether the JAR brings textures, sounds or other resources. */
+    public final boolean assets;
 
-    private ExtensionDescriptor(String id, String name, String version, String entrypoint) {
+    private ExtensionDescriptor(String id, String name, String version, String entrypoint, boolean assets) {
         this.id = id;
         this.name = name;
         this.version = version;
         this.entrypoint = entrypoint;
-    }
-
-    static ExtensionDescriptor builtin(String id, String name, String version, VibeExtension extension) {
-        return new ExtensionDescriptor(id, name, version, extension.getClass().getName());
+        this.assets = assets;
     }
 
     public static ExtensionDescriptor read(JarFile jar, String runningVibeVersion) throws IOException {
@@ -72,7 +71,8 @@ public final class ExtensionDescriptor {
             if (jar.getJarEntry(main.replace('.', '/') + ".class") == null) {
                 throw new IOException("Entrypoint class is missing from this JAR: " + main);
             }
-            return new ExtensionDescriptor(id, name, version, main);
+            return new ExtensionDescriptor(id, name, version, main,
+                    jar.stream().anyMatch(file -> !file.isDirectory() && file.getName().startsWith("assets/")));
         } catch (RuntimeException error) {
             throw new IOException("Invalid extension descriptor: " + error.getMessage(), error);
         }

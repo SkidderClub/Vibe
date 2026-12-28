@@ -1,9 +1,8 @@
 {
-  "platform": "fabric-26.4",
   "apiVersion": 1,
   "id": "cosmetica",
-  "name": "Cosmetica cosmetics",
-  "version": "${version}",
-  "vibeVersion": "${vibeVersion}",
+  "name": "Cosmetic-Extension",
+  "version": "1.0.0",
+  "platform": "fabric-26.4",
   "entrypoint": "dev.vibe.extension.cosmetica.CosmeticaExtension"
 }

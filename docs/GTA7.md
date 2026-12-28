@@ -1,6 +1,6 @@
 # GTA 7
 
-Enable **GTA7** in the Meme category to enter the local, standalone game. Northside is now surrounded by eight districts; the world is 540 by 540 metres. The pause menu includes a compass-oriented district map.
+GTA7 is part of the **Gta-Extension**, which the launcher installs. Enable **GTA7** in the Meme category to enter the local, standalone game. Northside is now surrounded by eight districts; the world is 540 by 540 metres. The pause menu includes a compass-oriented district map.
 
 ## Controls
 

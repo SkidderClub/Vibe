@@ -8,7 +8,6 @@ import dev.vibe.fabric.render.VisualOverlay;
 import dev.vibe.fabric.render.VisualFeedback;
 import dev.vibe.fabric.render.CameraControls;
 import dev.vibe.fabric.render.WorldDecorations;
-import dev.vibe.fabric.render.FabricModels;
 import dev.vibe.fabric.rotation.MoveFix;
 import dev.vibe.fabric.screen.ClickGui;
 import dev.vibe.fabric.screen.BoardGameScreen;
@@ -67,7 +66,6 @@ public final class VibeFabric implements ClientModInitializer {
     public static final VisualFeedback VISUAL_FEEDBACK = new VisualFeedback();
     public static final CameraControls CAMERA = new CameraControls();
     public static final WorldDecorations DECORATIONS = new WorldDecorations();
-    public static final FabricModels MODELS = new FabricModels();
     private static java.util.List<KeyMapping> keys = java.util.List.of();
     private static final java.util.Map<Modules.Module, KeyMapping> moduleKeys = new java.util.LinkedHashMap<>();
     private static final java.util.Map<Modules.Module, InputConstants.Key> startupKeys = new java.util.LinkedHashMap<>();
@@ -114,11 +112,10 @@ public final class VibeFabric implements ClientModInitializer {
 
     @Override public void onInitializeClient() {
         dev.vibe.fabric.render.BuildPreview.register();
-        dev.vibe.fabric.screen.CasinoRenderer.register();
+        dev.vibe.fabric.screen.WorldDownload.register();
         MODULES.movement.fly.rewound.registerPayloads();
         dev.vibe.fabric.miniblox.FabricMiniblox.registerPayload();
         MODULES.waifu.load(FabricLoader.getInstance().getGameDir());
-        EXTENSIONS.loadBuiltin("cosmetica", "Cosmetica", new dev.vibe.extension.cosmetica.CosmeticaExtension());
         EXTENSIONS.load();
         FRIENDS.load();
         TARGETS.load();
@@ -149,21 +146,18 @@ public final class VibeFabric implements ClientModInitializer {
         actions.put(MODULES.client.statistics, () -> dev.vibe.fabric.screen.ToolScreen.statisticsScreen(null));
         actions.put(MODULES.client.configEditor, () -> dev.vibe.fabric.screen.ToolScreen.profilesScreen(null));
         actions.put(MODULES.nes.module, () -> new dev.vibe.fabric.screen.NesScreen(null, MODULES.nes));
-        for (var game : java.util.List.of(MODULES.gta7, MODULES.gta8.module, MODULES.battlefront))
-            actions.put(game, () -> new dev.vibe.fabric.arcade.ArcadeScreen(MODULES, game));
-        actions.put(MODULES.slots, () -> new dev.vibe.fabric.screen.SlotsScreen(null));
+        // A module that is switched on and off keeps its key for that.
+        for (var module : EXTENSIONS.screenModules()) if (module.enabled() == null) actions.put(module, () -> EXTENSIONS.openScreen(module, null));
         for (var module : MODULES.boardGames.launchers())
             actions.put(module, () -> new BoardGameScreen(null, MODULES.boardGames.forModule(module)));
         for (var module : actions.keySet()) {
             moduleKeys.put(module, KeyMappingHelper.registerKeyMapping(
                     new KeyMapping(module.name(), InputConstants.UNKNOWN.getValue(), moduleCategory)));
         }
-        MODELS.refresh();
         var pearlBind = MODULES.combat.pearlBind;
         pearlBind.module.enabled().onChange(value -> {
             if ("On".equals(value)) pearlBind.activate(Minecraft.getInstance(), !CONFIG.loading());
         });
-        MODULES.visuals.animation.offerSkins(dev.vibe.fabric.screen.SlotsScreen.wonSkins());
         CONFIG.load(MODULES);
         dev.vibe.fabric.screen.Typefaces.preload();
         MODULES.interfaceLanguage.set(IDENTITY.getLanguage());
@@ -218,7 +212,6 @@ public final class VibeFabric implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> ONLINE_CONFIGS.close());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> MINIBLOX.close());
         ClientLifecycleEvents.CLIENT_STOPPING.register(dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE::close);
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> MODELS.close());
         ClientLifecycleEvents.CLIENT_STOPPING.register(dev.vibe.fabric.screen.WaifuOverlay::release);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> dev.vibe.fabric.screen.PracticeServer.shutdown());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> dev.vibe.core.DiscordPresence.disable());
@@ -308,7 +301,6 @@ public final class VibeFabric implements ClientModInitializer {
             }
             CAMERA.tick(client);
             DECORATIONS.tick(client);
-            MODELS.tick(client);
             COMMANDS.tick(client);
             MINIBLOX.tick(client);
             EXTENSIONS.tickEnd(client);
@@ -337,8 +329,6 @@ public final class VibeFabric implements ClientModInitializer {
                         (list ? target.choice() : option.label()) + ": " + (list ? option.selected(target.choice()) ? "On" : "Off" : option.display()));
                 saveSettings();
             });
-            dev.vibe.fabric.render.KnifeView.tick(client);
-            dev.vibe.fabric.render.GunView.tick(client);
             while (bookmark.consumeClick()) HUD.bookmark();
             while (hudEditor.consumeClick()) {
                 if (client.gui.screen() instanceof HudEditor editor) editor.onClose();
@@ -353,7 +343,9 @@ public final class VibeFabric implements ClientModInitializer {
             }
             actions.forEach((module, screen) -> {
                 while (moduleKeys.get(module).consumeClick()) {
-                    if (client.gui.screen() == null) client.gui.setScreen(screen.get());
+                    if (client.gui.screen() != null) continue;
+                    var next = screen.get();
+                    if (next != null) client.gui.setScreen(next);
                 }
             });
         });
@@ -378,6 +370,12 @@ public final class VibeFabric implements ClientModInitializer {
             EXTENSIONS.renderWorld(context);
         });
         LOGGER.info("Vibe {} loaded", FabricLoader.getInstance().getModContainer("vibe").orElseThrow().getMetadata().getVersion().getFriendlyString());
+    }
+
+    /** Opens what an extension registered for this module. */
+    public static void openModuleScreen(Modules.Module module, net.minecraft.client.gui.screens.Screen parent) {
+        var screen = EXTENSIONS.openScreen(module, parent);
+        if (screen != null) Minecraft.getInstance().gui.setScreen(screen);
     }
 
     public static void saveSettings() { CONFIG.save(MODULES); }

@@ -1,5 +1,7 @@
 # CustomModelRenderer
 
+In Vibe 26.4 this module is the **Custommodelrender-Extension**. Its models are in `config/vibe/models/` in the game folder; models in the `vibe/models/` folder of Vibe Legacy are found too.
+
 **CustomModelRenderer** (Visual) replaces Minecraft models with your own 3D models. Its **Modes** setting selects one or both:
 
 | Mode | Replaces |

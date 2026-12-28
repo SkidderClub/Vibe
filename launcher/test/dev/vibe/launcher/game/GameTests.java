@@ -170,21 +170,59 @@ public final class GameTests {
             Check.isTrue(!new ExtensionLibrary(library, choices).list(library.list()).get(0).enabled, "deferred disable persists for the next launch");
         });
 
-        check.test("the Fabric profile offers LocalGrim, off until it is chosen", () -> {
+        check.test("the Fabric profile offers every published extension, LocalGrim off until it is chosen", () -> {
             ModLibrary library = new ModLibrary(temp.resolve("fabric-profile/vibe/extensions-jar"));
             Path choices = temp.resolve("fabric-profile/vibe/extensions.properties");
             ExtensionLibrary extensions = new ExtensionLibrary(library, choices, true);
-            Check.equal(1, extensions.list(library.list()).size());
-            ExtensionLibrary.Entry entry = extensions.find(ExtensionLibrary.LOCAL_GRIM);
+            Check.equal(PublishedExtension.values().length, extensions.list(library.list()).size());
+            Check.isTrue(extensions.find("gta").enabled && extensions.find("clickgui").enabled, "features moved out of Vibe stay switched on");
+            Check.isTrue(!extensions.find("legacyaiaura").enabled, "the AI aura test extension starts switched off");
+            ExtensionLibrary.Entry entry = extensions.find("localgrim");
             Check.isTrue(entry.bundled && !entry.enabled && entry.installed == null, "available but switched off");
             extensions.setEnabled(entry, true);
-            Check.isTrue(new ExtensionLibrary(library, choices, true).find(ExtensionLibrary.LOCAL_GRIM).enabled, "the choice waits for the next launch");
+            Check.isTrue(new ExtensionLibrary(library, choices, true).find("localgrim").enabled, "the choice waits for the next launch");
             library.importFiles(Collections.singletonList(extensionJar(temp.resolve("grim.jar"), "localgrim", "LocalGrim", 1, true)));
-            Check.equal(1, extensions.list(library.list()).size());
-            extensions.setEnabled(extensions.find(ExtensionLibrary.LOCAL_GRIM), false, false);
+            Check.equal(PublishedExtension.values().length, extensions.list(library.list()).size());
+            extensions.setEnabled(extensions.find("localgrim"), false, false);
             Check.isTrue(library.list().get(0).enabled, "an open JAR stays in place");
             extensions.applyChoices();
             Check.isTrue(!library.list().get(0).enabled, "the next launch applies the choice");
+        });
+
+        check.test("included mods are switched by renaming or skipping them", () -> {
+            Path mods = Files.createDirectories(temp.resolve("included/mods"));
+            BundledMods bundled = new BundledMods(mods, temp.resolve("included/vibe/mods.properties"));
+            ModLibrary library = new ModLibrary(mods, true);
+            for (BundledMods.Mod mod : bundled.list()) {
+                Check.isTrue(bundled.enabled(mod), mod.label + " starts switched on");
+                if (!mod.nested()) jar(mods.resolve(mod.fileName), "fabric.mod.json", "{\"id\":\"" + mod.id + "\"}");
+            }
+            Check.equal(0, library.list().size());
+            Check.isTrue(bundled.skippedIds(library.list()).isEmpty(), "nothing is skipped");
+
+            bundled.setEnabled(BundledMods.Mod.SODIUM, false);
+            Check.isTrue(!bundled.enabled(BundledMods.Mod.IRIS), "Iris cannot run without Sodium");
+            Check.isTrue(bundled.enabled(BundledMods.Mod.LITHIUM), "other mods stay on");
+            Path sodium = mods.resolve(BundledMods.Mod.SODIUM.fileName), off = mods.resolve(BundledMods.Mod.SODIUM.fileName + ".disabled");
+            Check.isTrue(Files.exists(sodium), "a running game keeps its files");
+            bundled.applyFiles();
+            Check.isTrue(!Files.exists(sodium) && Files.exists(off), "Fabric no longer sees Sodium");
+            Check.equal(0, library.list().size());
+            Check.equal(new java.util.LinkedHashSet<String>(Arrays.asList("sodium-extra", "reeses-sodium-options")), bundled.skippedIds(library.list()));
+
+            bundled.setEnabled(BundledMods.Mod.IRIS, true);
+            Check.isTrue(bundled.enabled(BundledMods.Mod.SODIUM), "Iris brings Sodium back");
+            bundled.applyFiles();
+            Check.isTrue(Files.exists(sodium) && !Files.exists(off), "the same file is used again");
+
+            bundled.setEnabled(BundledMods.Mod.LITHIUM, false);
+            Check.isTrue(bundled.skippedIds(library.list()).contains("lithium"), "packed into Vibe, so its ID is skipped");
+            jar(mods.resolve("own-lithium.jar"), "fabric.mod.json", "{\"id\":\"lithium\"}");
+            Check.isTrue(!bundled.skippedIds(library.list()).contains("lithium"), "the player's own copy keeps loading");
+            bundled.setAll(false);
+            for (BundledMods.Mod mod : bundled.list()) Check.isTrue(!bundled.enabled(mod), mod.label + " is switched off");
+            bundled.setAll(true);
+            for (BundledMods.Mod mod : bundled.list()) Check.isTrue(bundled.enabled(mod), mod.label + " is switched on");
         });
 
         check.test("extension validation rejects incompatible and incomplete archives", () -> {

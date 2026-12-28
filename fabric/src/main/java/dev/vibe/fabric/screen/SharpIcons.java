@@ -14,12 +14,12 @@ import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
 /** Sheet icons drawn once for every size on screen, so thin lines at small sizes stay whole. */
-final class SharpIcons {
+public final class SharpIcons {
     private static final Map<Identifier, Identifier> TEXTURES = new HashMap<>();
 
     private SharpIcons() { }
 
-    static void centered(GuiGraphicsExtractor g, String sheet, String name, float cx, float cy, int size, int tint) {
+    public static void centered(GuiGraphicsExtractor g, String sheet, String name, float cx, float cy, int size, int tint) {
         int scale = Math.max(1, (int)Minecraft.getInstance().getWindow().getGuiScale()), pixels = size * scale;
         if (pixels <= 0) return;
         var id = Identifier.fromNamespaceAndPath("vibe", sheet + "/sharp/" + name + "/" + pixels);
@@ -29,7 +29,7 @@ final class SharpIcons {
         g.pose().popMatrix();
     }
 
-    static Identifier upload(Identifier id, java.awt.image.BufferedImage image) {
+    public static Identifier upload(Identifier id, java.awt.image.BufferedImage image) {
         int w = image.getWidth(), h = image.getHeight();
         var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
         try (NativeImage pixels = new NativeImage(w, h, false)) {

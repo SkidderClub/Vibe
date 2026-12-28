@@ -80,7 +80,6 @@ public class PortedModulesTest {
         assertTrue(modules.hypixel.getModes().isSelected("Murder Mystery"));
         assertFalse(modules.hypixel.getModes().isSelected("PitBot"));
         assertTrue(modules.rewoundPit.onlyInPit.isEnabled());
-        assertEquals("High", modules.gta8.graphics.getValue());
         var stats = dev.vibe.fabric.pit.PitStatus.parse(java.util.List.of("Level: 115","Gold: 3,455","Prestige: IV"), true);
         assertTrue(stats.active);
         assertEquals(4,stats.prestige);
@@ -104,15 +103,15 @@ public class PortedModulesTest {
             assertTrue("Unknown category: " + module.category(), Modules.CATEGORIES.contains(module.category()));
             counts.merge(module.category(), 1, Integer::sum);
         }
-        assertEquals(Integer.valueOf(25), counts.get("Combat"));
-        assertEquals(Integer.valueOf(45), counts.get("Visual"));
+        assertEquals(Integer.valueOf(23), counts.get("Combat"));
+        assertEquals(Integer.valueOf(44), counts.get("Visual"));
         assertEquals(Integer.valueOf(24), counts.get("Movement"));
         assertEquals(Integer.valueOf(18), counts.get("World"));
-        assertEquals(Integer.valueOf(18), counts.get("Meme"));
+        assertEquals(Integer.valueOf(14), counts.get("Meme"));
         assertEquals(Integer.valueOf(28), counts.get("Client"));
         assertEquals(Integer.valueOf(9), counts.get("SMP"));
         assertEquals(Integer.valueOf(6), counts.get("Crystal PVP"));
-        assertEquals(173, modules.all.size());
+        assertEquals(166, modules.all.size());
         assertEquals("Crystal PVP", modules.combat.autoTotem.module.category());
         assertEquals("Crystal PVP", modules.combat.crystalAura.module.category());
         assertEquals("SMP", modules.visuals.blocks.category());
@@ -194,16 +193,26 @@ public class PortedModulesTest {
         assertEquals(modules.targets.antiBot.value(), restored.targets.antiBot.value());
     }
 
-    @Test public void killauraAndAiAuraEnforceMutualExclusion() {
+    @Test public void killAuraTurnsOffTheAuraOfAnExtension() {
         var modules = new Modules();
         modules.combat.killAura.module.enabled().set("On");
         assertTrue(modules.combat.killAura.module.active());
-        modules.combat.aiAura.aiAuraV2.enabled().set("On");
+        var other = new dev.vibe.fabric.extension.AuraProvider() {
+            boolean on;
+            @Override public boolean active() { return on; }
+            @Override public net.minecraft.world.entity.LivingEntity target() { return null; }
+            @Override public void disable() { on = false; }
+        };
+        modules.combat.auras.add(other);
+        modules.combat.oneAura();
+        other.on = true;
+        modules.combat.oneAura();
         assertFalse(modules.combat.killAura.module.active());
-        assertTrue(modules.combat.aiAura.aiAuraV2.active());
-        modules.combat.aiAura.aiAura.enabled().set("On");
-        assertFalse(modules.combat.aiAura.aiAuraV2.active());
-        assertTrue(modules.combat.aiAura.aiAura.active());
+        assertTrue(modules.combat.auraActive());
+        modules.combat.killAura.module.enabled().set("On");
+        modules.combat.oneAura();
+        assertFalse(other.on);
+        assertTrue(modules.combat.killAura.module.active());
     }
 
     @Test public void targetsAreaHandlesBoundsAndInversion() {

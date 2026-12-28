@@ -21,22 +21,24 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * Custom Forge mods in the profile's {@code mods} folder. Disabled mods keep
- * their file with a {@code .disabled} suffix, which Forge ignores.
+ * Custom mods in a profile's {@code mods} folder. Disabled mods keep their file
+ * with a {@code .disabled} suffix, which both Forge and Fabric ignore.
  */
 public final class ModLibrary {
     public static final class Mod {
         public final Path file;
         public final String fileName, name, version, minecraftVersion, authors, description;
-        public final String extensionId, requiredVibeVersion;
+        public final String id, extensionId, requiredVibeVersion;
         public final boolean extension;
         public final boolean enabled;
+        private final boolean fabric;
         public final long size;
 
         Mod(Path file, ModInfo info, boolean enabled, long size) {
             this.file = file;
             this.fileName = file.getFileName().toString();
             this.name = info.name.isEmpty() ? displayName(fileName) : info.name;
+            this.id = info.id;
             this.version = info.version;
             this.minecraftVersion = info.minecraftVersion;
             this.authors = info.authors;
@@ -46,10 +48,13 @@ public final class ModLibrary {
             this.requiredVibeVersion = info.requiredVibeVersion;
             this.enabled = enabled;
             this.size = size;
+            this.fabric = info.fabric;
         }
 
-        /** Whether mcmod.info declares a Minecraft version other than 1.8.9. */
+        /** Whether the mod names a Minecraft version other than the one it is installed for. */
         public boolean wrongVersion() {
+            // Fabric ranges such as ~26.4 or >=26.1 are checked by Fabric Loader itself.
+            if (fabric) return minecraftVersion.matches("[~=]?\\d+(\\.\\d+)*(\\.x)?") && !minecraftVersion.replaceFirst("^[~=]", "").startsWith("26.4");
             return !minecraftVersion.isEmpty() && !minecraftVersion.contains("1.8.9") && !minecraftVersion.matches("\\[?1\\.8(\\.x)?\\]?");
         }
     }
@@ -69,7 +74,7 @@ public final class ModLibrary {
         boolean optifine, fabric, modernForge, extension;
     }
 
-    private static final long MAX_SIZE = 300L * 1024L * 1024L;
+    private static final long MAX_SIZE = 512L * 1024L * 1024L;
     private static final String DISABLED = ".disabled";
 
     private final Path folder;
@@ -92,12 +97,13 @@ public final class ModLibrary {
     public List<Mod> list() {
         List<Mod> result = new ArrayList<Mod>();
         List<Path> files = new ArrayList<Path>(FileUtil.children(folder));
-        files.addAll(FileUtil.children(folder.resolve("1.8.9")));
+        if (!fabricMode) files.addAll(FileUtil.children(folder.resolve("1.8.9")));
         for (Path file : files) {
             String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
             boolean enabled = name.endsWith(".jar") || name.endsWith(".zip");
             boolean disabled = name.endsWith(".jar" + DISABLED) || name.endsWith(".zip" + DISABLED);
             if (!Files.isRegularFile(file) || (!enabled && !disabled)) continue;
+            if (fabricMode && BundledMods.manages(file.getFileName().toString())) continue;
             // The launcher manages Vibe itself; it must not appear as a user mod.
             ModInfo info = read(file);
             if (info.id.equalsIgnoreCase("vibe") || name.startsWith("vibe-1.8.9-") || name.startsWith("vibe-fabric-26.4-")) continue;
@@ -129,10 +135,10 @@ public final class ModLibrary {
                 reject(result, ErrorCode.MOD_INVALID, I18n.t("{0}: not a valid mod archive", name));
                 continue;
             }
-            if (info.optifine) { reject(result, ErrorCode.MOD_OPTIFINE, I18n.t("{0}: OptiFine is already included with Vibe", name)); continue; }
+            if (info.optifine && !fabricMode) { reject(result, ErrorCode.MOD_OPTIFINE, I18n.t("{0}: OptiFine is already included with Vibe", name)); continue; }
             if ("vibe".equalsIgnoreCase(info.id)) { reject(result, ErrorCode.MOD_VIBE, I18n.t("{0}: Vibe is loaded automatically", name)); continue; }
             if (!fabricMode && info.fabric) { reject(result, ErrorCode.MOD_FABRIC, I18n.t("{0}: Fabric mods do not work with Forge 1.8.9", name)); continue; }
-            if (fabricMode && !info.fabric && !info.extension) { reject(result, ErrorCode.MOD_NEWER_FORGE, I18n.t("{0}: not a Fabric mod for Minecraft 26.4", name)); continue; }
+            if (fabricMode && !info.fabric && !info.extension) { reject(result, ErrorCode.MOD_NOT_FABRIC, I18n.t("{0}: not a Fabric mod for Minecraft 26.4", name)); continue; }
             if (!fabricMode && info.modernForge) { reject(result, ErrorCode.MOD_NEWER_FORGE, I18n.t("{0}: made for a newer Minecraft version", name)); continue; }
             if (info.extension && !lower.endsWith(".jar")) {
                 reject(result, ErrorCode.MOD_NOT_JAR, I18n.t("{0}: Vibe extensions must be .jar files", name)); continue;

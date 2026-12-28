@@ -243,7 +243,7 @@ public final class ProjectileCombatModules {
         }
         String act = projActivation.value();
         if ("Only While Killaura".equals(act) && !VibeFabric.MODULES.combat.killAura.module.active()) return;
-        if ("Only While AIAura".equals(act) && !VibeFabric.MODULES.combat.aiAura.active()) return;
+        if ("Only While AIAura".equals(act) && !VibeFabric.MODULES.combat.auraActive()) return;
         long now = System.nanoTime() / 1_000_000L;
         if (now < nextProjectileMs) return;
 

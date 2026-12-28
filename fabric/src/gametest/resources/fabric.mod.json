@@ -4,8 +4,8 @@
   "version": "${version}",
   "environment": "client",
   "entrypoints": {
-    "client": ["dev.vibe.fabric.FabricSmokeTest::disableDiscord"],
-    "fabric-client-gametest": ["dev.vibe.fabric.FabricSmokeTest"]
+    "client": ["dev.vibe.fabric.SmokeStart::disableDiscord"],
+    "fabric-client-gametest": ["dev.vibe.fabric.SmokeStart"]
   },
   "mixins": ["vibe-test.mixins.json"],
   "depends": {

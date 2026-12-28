@@ -105,8 +105,15 @@ public final class SettingKeys {
         }
     }
 
-    public static JsonArray save(Module module) {
+    /** @param previous the last saved keys, whose entries stay while the extension with their setting is missing */
+    public static JsonArray save(Module module, JsonElement previous) {
         var result = new JsonArray();
+        if (previous instanceof JsonArray entries) for (var element : entries) {
+            if (!(element instanceof JsonObject data) || !data.has("setting")) continue;
+            String setting = data.get("setting").getAsString();
+            String choice = data.has("choice") ? data.get("choice").getAsString() : null;
+            if (module.options().stream().noneMatch(option -> option.label().equals(setting) && bindable(option, choice))) result.add(data.deepCopy());
+        }
         for (Option option : module.options()) {
             if (option.action()) result.add(entry(option, null, key(option, null)));
             else KEYS.forEach((target, key) -> { if (target.option == option) result.add(entry(option, target.choice, key)); });

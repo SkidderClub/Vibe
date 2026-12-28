@@ -492,7 +492,7 @@ public final class ClientSettings {
             }
             JsonObject settings = data.has("settings") && data.get("settings").isJsonObject()
                     ? data.getAsJsonObject("settings") : new JsonObject();
-            data.add("settingKeys", SettingKeys.save(module));
+            data.add("settingKeys", SettingKeys.save(module, data.get("settingKeys")));
             for (Option option : module.options()) {
                 if (option.action()) continue;
                 JsonElement value = writeOption(option);
@@ -558,7 +558,7 @@ public final class ClientSettings {
                         if (module == modules.visuals.ambience && !settings.has("Effects") && settings.has("Time ticks")) {
                             settings = adaptOldAmbience(settings);
                         }
-                        settings = adaptVisuals(modules.visuals, module, settings);
+                        settings = adapt(modules, module, settings);
                         var esp = espModule(modules, module);
                         if (esp != null && !settings.has(esp.modes.label()))
                             settings = adaptEsp(settings, esp);
@@ -681,6 +681,12 @@ public final class ClientSettings {
         return adapted;
     }
 
+    private static JsonObject adapt(Modules modules, Module module, JsonObject settings) {
+        settings = adaptVisuals(modules.visuals, module, settings);
+        for (var migration : modules.migrations) if (migration.module() == module) settings = migration.change().apply(settings);
+        return settings;
+    }
+
     // Session saves retain unknown keys. Check for the new fields first so old values
     // left in a profile cannot overwrite later edits to the Legacy controls.
     private static JsonObject adaptVisuals(VisualModules visuals, Module module, JsonObject old) {
@@ -691,11 +697,6 @@ public final class ClientSettings {
         }
         if (module == visuals.animations) {
             var settings = old.deepCopy();
-            // One skin used to count for all knives.
-            if (old.has("Knife Skin")) for (var knife : dev.vibe.fabric.render.KnifeType.values()) {
-                String own = visuals.animation.skinSetting(knife).getRawName();
-                if (!settings.has(own)) settings.add(own, old.get("Knife Skin"));
-            }
             if (old.has("Blocking style") && !old.has("Blocking Style")) {
                 settings.add("Blocking Style", old.get("Blocking style"));
                 if (!old.has("Items")) {
@@ -742,21 +743,6 @@ public final class ClientSettings {
                 settings.addProperty("Camera Rig", true);
                 settings.addProperty("Rig Poses", dev.vibe.fabric.render.CameraRoute.convert(path, getInt(old, "Seconds per pose", 3)));
             }
-            return settings;
-        }
-        if (module == visuals.customModels && !old.has("Modes") && (old.has("Swords") || old.has("Sword file"))) {
-            var settings = old.deepCopy();
-            var modes = new JsonArray();
-            String sword = getString(old, "Sword file", "");
-            String avatar = getString(old, "Player file", "");
-            if (enabled(old, "Swords", true) && !sword.isBlank()) modes.add("Swords");
-            if (enabled(old, "Player model", true) && !avatar.isBlank()) modes.add("Player Model");
-            settings.add("Modes", modes);
-            if (!sword.isBlank()) settings.addProperty("Sword Model", sword);
-            if (!avatar.isBlank()) settings.addProperty("Character Model", avatar);
-            settings.addProperty("Sword Scale", getInt(old, "Sword scale", 100) / 100.0);
-            settings.addProperty("Inventory and Hotbar", enabled(old, "Inventory and dropped items", false));
-            settings.addProperty("Player Targets", enabled(old, "Other players", false) ? "Self,Friends,Others" : "Self");
             return settings;
         }
         if (module == visuals.targetEsp && old.has("Marker") && !old.has("Modes")) {
@@ -851,19 +837,19 @@ public final class ClientSettings {
         return "On".equalsIgnoreCase(value) || Boolean.parseBoolean(value);
     }
 
-    private static void migrateVisualProperties(VisualModules visuals, Module module, Properties data, String... names) {
+    private static void migrateVisualProperties(Modules modules, Module module, Properties data, String... names) {
         String prefix = module.key() + ".";
         var old = new JsonObject();
         for (String name : names) {
             String value = data.getProperty(prefix + Modules.key(name));
             if (value != null) old.addProperty(name, value);
         }
-        var migrated = adaptVisuals(visuals, module, old);
+        var migrated = adapt(modules, module, old);
         if (migrated == old) return;
         for (Option option : module.options()) {
             if (!migrated.has(option.label())) continue;
             readOption(option, migrated.get(option.label()));
-            data.setProperty(prefix + Modules.key(option.label()), option.value());
+            data.setProperty(prefix + Modules.key(option.label()), option.stored());
         }
     }
 
@@ -936,7 +922,7 @@ public final class ClientSettings {
             }
             return new JsonPrimitive(val);
         }
-        return new JsonPrimitive(option.value());
+        return new JsonPrimitive(option.stored());
     }
 
     static void migrateAuraReach(Option option, JsonElement old) {
@@ -1079,22 +1065,22 @@ public final class ClientSettings {
         var visuals = modules.visuals;
         var animationProperties = new java.util.ArrayList<>(List.of("Blocking style", "Items", "X offset", "Y offset", "Z offset"));
         visuals.animation.itemStyles.values().forEach(style -> animationProperties.add(style.getRawName()));
-        migrateVisualProperties(visuals, visuals.animations, data, animationProperties.toArray(String[]::new));
-        migrateVisualProperties(visuals, visuals.blockDebris, data, "Count", "Particle Count");
-        migrateVisualProperties(visuals, visuals.path, data, "Range", "Max Range", "Through walls", "Show partial path", "Color mode", "Color", "Line width");
-        migrateVisualProperties(visuals, visuals.freecam, data, "Flight Mode", "Camera path", "Speed", "Camera collision",
+        migrateVisualProperties(modules, visuals.animations, data, animationProperties.toArray(String[]::new));
+        migrateVisualProperties(modules, visuals.blockDebris, data, "Count", "Particle Count");
+        migrateVisualProperties(modules, visuals.path, data, "Range", "Max Range", "Through walls", "Show partial path", "Color mode", "Color", "Line width");
+        migrateVisualProperties(modules, visuals.freecam, data, "Flight Mode", "Camera path", "Speed", "Camera collision",
                 "Drone trail", "Color", "Seconds per pose");
-        migrateVisualProperties(visuals, visuals.customModels, data, "Modes", "Swords", "Sword file", "Player file",
-                "Player model", "Sword scale", "Inventory and dropped items", "Other players");
-        migrateVisualProperties(visuals, visuals.targetEsp, data, "Marker", "Modes", "Color", "Line width");
-        migrateVisualProperties(visuals, visuals.hitmarker, data, "Modes", "2D crosshair", "3D world", "Torus", "Hologram",
+        for (var migration : modules.migrations)
+            migrateVisualProperties(modules, migration.module(), data, migration.oldLabels().toArray(String[]::new));
+        migrateVisualProperties(modules, visuals.targetEsp, data, "Marker", "Modes", "Color", "Line width");
+        migrateVisualProperties(modules, visuals.hitmarker, data, "Modes", "2D crosshair", "3D world", "Torus", "Hologram",
                 "Comic", "Particles", "Sounds", "Sound", "Color", "Duration ms", "Size", "Volume");
-        migrateVisualProperties(visuals, visuals.crosshair, data, "Shape", "Style", "Color", "Length", "Movement gap", "Break circle");
-        migrateVisualProperties(visuals, visuals.blockOverlay.module, data, "Style", "Outline Mode", "Color",
+        migrateVisualProperties(modules, visuals.crosshair, data, "Shape", "Style", "Color", "Length", "Movement gap", "Break circle");
+        migrateVisualProperties(modules, visuals.blockOverlay.module, data, "Style", "Outline Mode", "Color",
                 "Color mode", "Line width", "Fill opacity", "Through walls");
-        migrateVisualProperties(visuals, visuals.cosmetics, data, "Cosmetics", "China Hat", "Trail", "Jump circle",
+        migrateVisualProperties(modules, visuals.cosmetics, data, "Cosmetics", "China Hat", "Trail", "Jump circle",
                 "Landing dust", "Footprints", "Target circle", "Follow head pitch", "Color");
-        migrateVisualProperties(visuals, visuals.cute, data, "Color Preset", "Heart trail", "Bed burst", "Color");
+        migrateVisualProperties(modules, visuals.cute, data, "Color Preset", "Heart trail", "Bed burst", "Color");
         if (!data.containsKey("ambience.effects") && data.containsKey("ambience.time_ticks")) {
             JsonObject old = new JsonObject();
             for (String label : List.of("Time", "Time ticks", "Weather", "Weather mode", "Fog", "Fog color mode", "Fog color", "Fog fade color",

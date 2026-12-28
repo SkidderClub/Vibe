@@ -1,5 +1,31 @@
 # Vibe extensions
 
+## Extensions for Fabric 26.4
+
+Every Vibe build is published with its extensions as separate JARs. The launcher downloads the switched-on ones that belong to the selected version.
+
+| Extension | JAR | Contents | At first |
+| --- | --- | --- | --- |
+| Gambling-Extension | `Vibe-Gambling-Fabric-26.4-<version>.jar` | Slots casino, and the CounterStrike hand animations with knives, guns and skins | on |
+| Gta-Extension | `Vibe-Gta-Fabric-26.4-<version>.jar` | GTA7 and GTA8: Los Vibes | on |
+| Battlefront 3-Extension | `Vibe-Battlefront3-Fabric-26.4-<version>.jar` | Battlefront 3 | on |
+| Cosmetic-Extension | `Vibe-Cosmetic-Fabric-26.4-<version>.jar` | Cosmetics and Cosmetics Editor with all accessories. CustomCosmetics stays in Vibe | on |
+| ClickGUI-Extension | `Vibe-ClickGUI-Fabric-26.4-<version>.jar` | The ClickGUI themes Futuristic, NeverLose, Xanax, PacketV3, SuizideX, Wurst, Diablo, Fan and Codex | on |
+| Custommodelrender-Extension | `Vibe-Custommodelrender-Fabric-26.4-<version>.jar` | [Custom Model Renderer](CUSTOM_MODELS.md) and the `.models` command | on |
+| LegacyAIAuraTesting-Extension | `Vibe-LegacyAIAuraTesting-Fabric-26.4-<version>.jar` | AIAura and AIAura V2 | off |
+| LocalGrim | `Vibe-LocalGrim-Fabric-26.4-<version>.jar` | [Flags of the Grim anticheat](#localgrim-fabric-264) | off |
+| Example extension | `Vibe-Example-Fabric-26.4-<version>.jar` | The Test module for extension developers | off |
+
+Switch them on the launcher's **Extensions** page. Without the launcher, put the JARs from the same release as your Vibe JAR in `vibe/extensions-jar/`. `run.bat` loads all of them.
+
+Settings, keys, saves and won skins stay in place while an extension is missing and are back once it is installed again.
+
+### Write a Fabric extension
+
+`extensions/example` is the smallest one. The entry class implements `dev.vibe.fabric.extension.VibeExtension`, and `META-INF/vibe-extension.json` names it. Every extension has its own class loader. It can use the public classes of Vibe and Minecraft, but it cannot contain mixins or classes in a package that Vibe already has.
+
+`ExtensionContext` offers modules (`registerModule`), screens behind a module (`registerScreen`), extra settings and choices for existing modules (`registerOptions`, `registerChoice`), hand animations (`registerHeldStyle`), auras (`registerAura`), chat commands (`registerCommand`), ClickGUI themes (`registerClickTheme`), changes to old configs (`registerMigration`) and connections (`onConnection`). Files under `assets/` are loaded as a resource pack.
+
 ## LocalGrim (Fabric 26.4)
 
 LocalGrim runs the core of the [Grim anticheat](https://github.com/GrimAnticheat/Grim) inside the client, as if it were installed on the server you play on. It reads the packets you send and receive, and the **LocalGrim** module in **Client** prints Grim's flags in chat. The server does not need Grim.

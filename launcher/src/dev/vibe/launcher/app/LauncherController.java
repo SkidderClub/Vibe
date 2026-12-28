@@ -13,12 +13,14 @@ import dev.vibe.launcher.core.Settings;
 import dev.vibe.launcher.core.Text;
 import dev.vibe.launcher.core.Version;
 import dev.vibe.launcher.game.AccountVault;
+import dev.vibe.launcher.game.BundledMods;
 import dev.vibe.launcher.game.ExtensionLibrary;
 import dev.vibe.launcher.game.FailureAnalyzer;
 import dev.vibe.launcher.game.GameProfile;
 import dev.vibe.launcher.game.GameSession;
 import dev.vibe.launcher.game.LaunchMode;
 import dev.vibe.launcher.game.ModLibrary;
+import dev.vibe.launcher.game.PublishedExtension;
 import dev.vibe.launcher.game.Theme;
 import dev.vibe.launcher.install.ChangelogSection;
 import dev.vibe.launcher.install.LauncherUpdater;
@@ -115,8 +117,10 @@ public final class LauncherController {
     private final LauncherUpdater updater;
     private final SkinService skins;
     private final GameProfile profile;
+    private final GameProfile fabricProfile;
     private final ModLibrary mods;
     private final ModLibrary fabricMods;
+    private final BundledMods bundledMods;
     private final ModLibrary extensionMods;
     private final ExtensionLibrary extensions;
     private final ModLibrary fabricExtensionMods;
@@ -171,11 +175,13 @@ public final class LauncherController {
         this.history = changelogSource.local();
         this.versions = new VersionStore(paths, settings, log);
         this.runtime = new GameRuntime(paths, log);
-        this.fabricRuntime = new FabricRuntime(paths, log);
+        this.bundledMods = new BundledMods(paths.profile264().resolve("mods"), paths.profile264().resolve("vibe").resolve("mods.properties"));
+        this.fabricRuntime = new FabricRuntime(paths, log, bundledMods);
         this.runtimes = new RuntimeManager(paths, settings, log);
         this.updater = new LauncherUpdater(paths, log);
         this.skins = new SkinService(paths.skinCache(), log);
         this.profile = new GameProfile(paths.profile());
+        this.fabricProfile = new GameProfile(paths.profile264());
         this.mods = new ModLibrary(profile.mods());
         this.fabricMods = new ModLibrary(paths.profile264().resolve("mods"), true);
         this.extensionMods = new ModLibrary(profile.vibe().resolve("extensions-jar"));
@@ -206,7 +212,7 @@ public final class LauncherController {
         if (attached != null) {
             session = attached;
             if (attached.reachedGame()) setState(State.RUNNING, I18n.t("Vibe is running"), "", 1);
-            else setState(State.STARTING, I18n.t("Starting Minecraft"), I18n.t("Forge is loading mods"), 0.05);
+            else setState(State.STARTING, I18n.t("Starting Minecraft"), loadingMods(), 0.05);
             console.append("[Launcher] Reconnected to the running game.");
         }
         worker.execute(() -> {
@@ -285,7 +291,8 @@ public final class LauncherController {
 
     public Settings settings() { return settings; }
     public AppPaths paths() { return paths; }
-    public GameProfile profile() { return profile; }
+    /** The game folder of the selected edition. */
+    public GameProfile profile() { return mode.isFabric264() ? fabricProfile : profile; }
     public AppLog log() { return log; }
     public State state() { return state; }
     public boolean busy() { return state != State.IDLE; }
@@ -578,7 +585,7 @@ public final class LauncherController {
         });
     }
 
-    /** Deletes Minecraft/Forge/OptiFine and prepares them again; versions and saves stay. */
+    /** Deletes the game files of the selected edition and prepares them again; versions and saves stay. */
     public void repairRuntime() {
         if (refuseWhileRunning()) return;
         if (state != State.IDLE) return;
@@ -727,6 +734,24 @@ public final class LauncherController {
     public void reloadMods() {
         modList = activeMods().list();
         extensionList = activeExtensions().list(activeExtensionMods().list());
+        fire(Event.MODS);
+    }
+
+    /** The mods Vibe 26.4 starts with; empty for Vibe Legacy. */
+    public List<BundledMods.Mod> bundledMods() { return mode.isFabric264() ? bundledMods.list() : Collections.<BundledMods.Mod>emptyList(); }
+
+    public boolean bundledModEnabled(BundledMods.Mod mod) { return bundledMods.enabled(mod); }
+
+    public void setBundledModEnabled(BundledMods.Mod mod, boolean enabled) {
+        try { bundledMods.setEnabled(mod, enabled); }
+        catch (IOException error) { fail(I18n.t("Could not change the mod"), error, ErrorCode.FILE_ERROR, false, null, null); }
+        fire(Event.MODS);
+    }
+
+    /** Switches every included mod on or off. */
+    public void setBundledModsEnabled(boolean enabled) {
+        try { bundledMods.setAll(enabled); }
+        catch (IOException error) { fail(I18n.t("Could not change the mod"), error, ErrorCode.FILE_ERROR, false, null, null); }
         fire(Event.MODS);
     }
 
@@ -935,7 +960,7 @@ public final class LauncherController {
                         I18n.t("No Vibe Fabric 26.4 release JAR is available yet."));
             }
         }
-        prepareLocalGrim();
+        prepareExtensions();
         if (!fabricRuntime.isReady()) {
             requireSpace(Collections.singletonMap(paths.minecraft264(), MINECRAFT_SPACE));
         }
@@ -948,24 +973,33 @@ public final class LauncherController {
         if (!forLaunch) console.append("[Launcher] Vibe 26.4 (Fabric) is ready.");
     }
 
-    /** Vibe starts without LocalGrim when it cannot be provided. */
-    private void prepareLocalGrim() throws IOException {
+    /** Downloads the switched-on extensions of the selected version. Vibe starts without one that cannot be provided. */
+    private void prepareExtensions() throws IOException {
         try {
             fabricExtensions.applyChoices();
-            ExtensionLibrary.Entry entry = fabricExtensions.find(ExtensionLibrary.LOCAL_GRIM);
-            boolean managed = entry.installed == null || entry.installed.fileName.equals(VersionStore.MANAGED_LOCAL_GRIM_JAR);
             VersionStore.Installed vibe = versions.installed(settings.selectedVibeVersion(true), true);
-            if (!entry.enabled || !managed || vibe == null) return;
-            if (!versions.installLocalGrim(vibe, release(vibe.tag), fabricExtensionMods.folder(), progressRange(0.1, 0.15))) {
-                Files.deleteIfExists(fabricExtensionMods.folder().resolve(VersionStore.MANAGED_LOCAL_GRIM_JAR));
-                notice(Notice.Level.WARNING, I18n.t("LocalGrim is not available"),
-                        I18n.t("Vibe {0} was published without LocalGrim. Pick a newer version on the Versions page.", vibe.displayVersion()), null, null);
-            }
-        } catch (IOException error) {
-            if (LauncherException.cancelled(error) || Thread.currentThread().isInterrupted()) throw error;
-            fail(I18n.t("LocalGrim could not be prepared"), error, ErrorCode.VIBE_DOWNLOAD, false, null, null);
+            if (vibe == null) return;
+            PublishedExtension[] published = PublishedExtension.values();
+            for (int i = 0; i < published.length; i++)
+                prepareExtension(published[i], vibe, progressRange(0.1 + 0.05 * i / published.length, 0.1 + 0.05 * (i + 1) / published.length));
         } finally {
             reloadMods();
+        }
+    }
+
+    private void prepareExtension(PublishedExtension extension, VersionStore.Installed vibe, Progress progress) throws IOException {
+        ExtensionLibrary.Entry entry = fabricExtensions.find(extension.id);
+        if (!entry.enabled || entry.installed != null && !entry.installed.fileName.equals(extension.managedJar())) return;
+        try {
+            if (versions.installExtension(extension, vibe, release(vibe.tag), fabricExtensionMods.folder(), progress)) return;
+            Files.deleteIfExists(fabricExtensionMods.folder().resolve(extension.managedJar()));
+            // Older versions contain the features that are extensions today.
+            if (extension.standard) log.info(vibe.tag + " was published without " + extension.label + ".");
+            else notice(Notice.Level.WARNING, I18n.t("{0} is not available", extension.label),
+                    I18n.t("Vibe {0} was published without {1}. Pick a newer version on the Versions page.", vibe.displayVersion(), extension.label), null, null);
+        } catch (IOException error) {
+            if (LauncherException.cancelled(error) || Thread.currentThread().isInterrupted()) throw error;
+            fail(I18n.t("{0} could not be prepared", extension.label), error, ErrorCode.VIBE_DOWNLOAD, false, null, null);
         }
     }
 
@@ -1079,13 +1113,14 @@ public final class LauncherController {
         final LaunchMode launchMode = runningMode == null ? LaunchMode.VIBE : runningMode;
         if (launchMode.isFabric264()) {
             Path java25 = Paths.get(settings.java25Home());
-            new GameProfile(paths.profile264()).writeBridge(launchMode, accountUuid(), settings.selectedName());
+            fabricProfile.writeBridge(launchMode, accountUuid(), settings.selectedName());
             GameSession.Request request = new GameSession.Request();
             String stamp = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss").format(new Date());
             request.logFile = paths.gameLogs().resolve(stamp + "-26.4.log");
             request.readyFile = paths.root().resolve("session.ready");
             request.sessionFile = paths.sessionFile();
-            request.launch = fabricRuntime.launch(java25, settings.memoryMb(), displayName(), accountUuid(), request.readyFile);
+            request.launch = fabricRuntime.launch(java25, settings.memoryMb(), displayName(), accountUuid(), request.readyFile,
+                    bundledMods.skippedIds(fabricMods.list()));
             pruneGameLogs();
 
             console.append("");
@@ -1126,6 +1161,8 @@ public final class LauncherController {
         return account == null ? "" : account.uuid;
     }
 
+    private String loadingMods() { return I18n.t(mode.isFabric264() ? "Fabric is loading mods" : "Forge is loading mods"); }
+
     private GameSession.Listener sessionListener() {
         return new GameSession.Listener() {
             @Override public void output(List<String> lines) {
@@ -1149,8 +1186,7 @@ public final class LauncherController {
                     setState(State.RUNNING, I18n.t("Vibe is running"), "", 1);
                     console.append("[Launcher] Minecraft is ready.");
                 } else {
-                    setState(State.STARTING, I18n.t("Starting Minecraft"),
-                            I18n.t(mode.isFabric264() ? "Fabric is loading mods" : "Forge is loading mods"), 0.05);
+                    setState(State.STARTING, I18n.t("Starting Minecraft"), loadingMods(), 0.05);
                 }
             }
 
@@ -1181,7 +1217,7 @@ public final class LauncherController {
 
     /** Reports a Minecraft that ended with an error, using its crash report when there is a fresh one. */
     private void gameCrashed(GameSession ended, Integer exitCode, boolean windowShown) {
-        final Path crashReport = profile.latestCrashReport();
+        final Path crashReport = profile().latestCrashReport();
         boolean fresh = crashReport != null && System.currentTimeMillis() - crashReport.toFile().lastModified() < 5 * 60 * 1000L;
         String text = fresh ? GameProfile.readCrashReport(crashReport, 256 * 1024) : "";
         FailureAnalyzer.Result result = ended == null ? null : ended.analyzer().gameFailure(text);
@@ -1269,7 +1305,7 @@ public final class LauncherController {
     public void importMinecraftSettings() {
         worker.execute(() -> {
             try {
-                int copied = profile.importFromMinecraft();
+                int copied = profile().importFromMinecraft();
                 notice(Notice.Level.SUCCESS, I18n.t("Import finished"), copied == 0 ? I18n.t("Everything was already there.") : I18n.t("{0} items copied from .minecraft.", copied), null, null);
             } catch (IOException error) {
                 final ErrorCode code = ErrorCode.of(error, ErrorCode.FILE_ERROR);

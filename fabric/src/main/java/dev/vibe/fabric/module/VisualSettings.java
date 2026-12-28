@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Keep the Legacy settings, including their ranges and visibility rules, live in Fabric. */
-abstract class VisualSettings {
+public abstract class VisualSettings {
     private final List<Option> options = new ArrayList<>();
 
     protected final <T extends Setting<?>> T addSetting(T setting) {
@@ -15,10 +15,13 @@ abstract class VisualSettings {
         return setting;
     }
 
-    protected final void addOption(Option option) { options.add(option); }
+    protected final Option addOption(Option option) {
+        options.add(option);
+        return option;
+    }
 
-    final Module module(String name, String description, Option... extra) {
+    protected final Module module(String name, String description, Option... extra) {
         options.addAll(List.of(extra));
-        return VisualModules.visual(name, description, options.toArray(Option[]::new));
+        return new Module(name, "Visual", description, Option.toggle("Enabled", false), new java.util.concurrent.CopyOnWriteArrayList<>(options));
     }
 }

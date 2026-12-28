@@ -3,6 +3,8 @@ package dev.vibe.fabric.screen;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.arcade.ArcadeScreen;
+import dev.vibe.fabric.module.Modules.Module;
+import dev.vibe.game.battlefront.Battlefront3Gui;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -38,7 +40,7 @@ public final class BattlefrontSmoke {
         click(context, 90, 138);
         click(context, 800, 466);
         context.runOnClient(c -> {
-            if (!((ArcadeScreen) c.gui.screen()).deployed()) throw new AssertionError("Battlefront did not deploy");
+            if (!((Battlefront3Gui) ((ArcadeScreen) c.gui.screen()).game()).deployed()) throw new AssertionError("Battlefront did not deploy");
         });
         context.waitTicks(30);
         context.takeScreenshot("battlefront-battle");
@@ -50,10 +52,10 @@ public final class BattlefrontSmoke {
         key(context, InputConstants.KEY_M);
         context.takeScreenshot("battlefront-atlas");
         context.runOnClient(c -> c.gui.setScreen(null));
-        for (var game : java.util.List.of(VibeFabric.MODULES.gta7, VibeFabric.MODULES.gta8.module)) {
-            context.runOnClient(c -> c.gui.setScreen(new ArcadeScreen(VibeFabric.MODULES, game)));
+        for (var game : java.util.List.of("gta7", "gta8")) {
+            context.runOnClient(c -> VibeFabric.openModuleScreen(module(game), null));
             context.waitTicks(55);
-            context.takeScreenshot("battlefront-shared-" + game.key());
+            context.takeScreenshot("battlefront-shared-" + game);
             context.runOnClient(c -> c.gui.setScreen(null));
         }
     }
@@ -71,12 +73,16 @@ public final class BattlefrontSmoke {
     }
 
     private static void open(ClientGameTestContext context) {
-        context.runOnClient(c -> c.gui.setScreen(new ArcadeScreen(VibeFabric.MODULES, VibeFabric.MODULES.battlefront)));
+        context.runOnClient(c -> VibeFabric.openModuleScreen(module("battlefront_3"), null));
         context.waitTicks(6);
         context.runOnClient(c -> {
             if (!(c.gui.screen() instanceof ArcadeScreen s) || !s.ready()) throw new AssertionError("Battlefront 3 failed to render");
             c.gui.toastManager().clear();
         });
+    }
+
+    public static Module module(String key) {
+        return VibeFabric.MODULES.all.stream().filter(module -> module.key().equals(key)).findFirst().orElseThrow(() -> new AssertionError("Missing " + key));
     }
 
     private static void key(ClientGameTestContext context, int key) {

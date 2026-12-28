@@ -21,24 +21,24 @@ import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
 /** Legacy MenuFont's shaped Segoe UI lines and ink bounds, uploaded through RenderPearl. */
-final class LegacyMenuFont {
-    static final LegacyMenuFont BODY = new LegacyMenuFont(Font.PLAIN, 12);
-    static final LegacyMenuFont SMALL = new LegacyMenuFont(Font.PLAIN, 10);
-    static final LegacyMenuFont SMALL_BOLD = new LegacyMenuFont(Font.BOLD, 10);
-    static final LegacyMenuFont TINY = new LegacyMenuFont(Font.PLAIN, 8);
-    static final LegacyMenuFont TINY_BOLD = new LegacyMenuFont(Font.BOLD, 8);
-    static final LegacyMenuFont COMPACT = new LegacyMenuFont(Font.PLAIN, 9);
-    static final LegacyMenuFont COMPACT_BOLD = new LegacyMenuFont(Font.BOLD, 9);
-    static final LegacyMenuFont BOLD = new LegacyMenuFont(Font.BOLD, 12);
-    static final LegacyMenuFont LARGE_BOLD = new LegacyMenuFont(Font.BOLD, 16);
-    static final LegacyMenuFont TITLE = new LegacyMenuFont(Font.BOLD, 18);
+public final class LegacyMenuFont {
+    public static final LegacyMenuFont BODY = new LegacyMenuFont(Font.PLAIN, 12);
+    public static final LegacyMenuFont SMALL = new LegacyMenuFont(Font.PLAIN, 10);
+    public static final LegacyMenuFont SMALL_BOLD = new LegacyMenuFont(Font.BOLD, 10);
+    public static final LegacyMenuFont TINY = new LegacyMenuFont(Font.PLAIN, 8);
+    public static final LegacyMenuFont TINY_BOLD = new LegacyMenuFont(Font.BOLD, 8);
+    public static final LegacyMenuFont COMPACT = new LegacyMenuFont(Font.PLAIN, 9);
+    public static final LegacyMenuFont COMPACT_BOLD = new LegacyMenuFont(Font.BOLD, 9);
+    public static final LegacyMenuFont BOLD = new LegacyMenuFont(Font.BOLD, 12);
+    public static final LegacyMenuFont LARGE_BOLD = new LegacyMenuFont(Font.BOLD, 16);
+    public static final LegacyMenuFont TITLE = new LegacyMenuFont(Font.BOLD, 18);
     /** The face of {@link Glass#label}, for text that has to sit exactly in the middle. */
-    static final LegacyMenuFont MENU = asset("font/nunito-semibold.ttf", 10).adaptive(Font.PLAIN);
+    public static final LegacyMenuFont MENU = asset("font/nunito-semibold.ttf", 10).adaptive(Font.PLAIN);
     // A readable medium-weight face for compact server information at every GUI scale.
-    static final LegacyMenuFont SERVER = asset("codex/Inter-SemiBold.ttf", 10);
-    static final LegacyMenuFont SERVER_BOLD = new LegacyMenuFont(SERVER.font.deriveFont(Font.BOLD), 10);
-    static final LegacyMenuFont SERVER_ITALIC = new LegacyMenuFont(SERVER.font.deriveFont(Font.ITALIC), 10);
-    static final LegacyMenuFont SERVER_BOLD_ITALIC = new LegacyMenuFont(SERVER.font.deriveFont(Font.BOLD | Font.ITALIC), 10);
+    public static final LegacyMenuFont SERVER = asset("codex/Inter-SemiBold.ttf", 10);
+    public static final LegacyMenuFont SERVER_BOLD = new LegacyMenuFont(SERVER.font.deriveFont(Font.BOLD), 10);
+    public static final LegacyMenuFont SERVER_ITALIC = new LegacyMenuFont(SERVER.font.deriveFont(Font.ITALIC), 10);
+    public static final LegacyMenuFont SERVER_BOLD_ITALIC = new LegacyMenuFont(SERVER.font.deriveFont(Font.BOLD | Font.ITALIC), 10);
     private static final FontRenderContext CONTEXT = new FontRenderContext(null, true, true);
     private final Font font;
     private final float size;
@@ -65,31 +65,34 @@ final class LegacyMenuFont {
         this.pixelAligned = pixelAligned;
     }
 
-    LegacyMenuFont pixelAligned(float size) {
+    public LegacyMenuFont pixelAligned(float size) {
         return new LegacyMenuFont(font, size, true, adaptive);
     }
 
     private LegacyMenuFont adaptive(int style) { return new LegacyMenuFont(font, size, pixelAligned, style); }
 
     /** A face for the typeface list that ignores the current choice. */
-    static LegacyMenuFont sample(String typeface) { return new LegacyMenuFont(Typefaces.face(typeface).plain(), 12); }
+    public static LegacyMenuFont sample(String typeface) { return new LegacyMenuFont(Typefaces.face(typeface).plain(), 12); }
 
     /** Segoe UI Light, or the plain bundled face on systems without it. */
-    static LegacyMenuFont light(int size) {
+    public static LegacyMenuFont light(int size) {
         var font = new Font("Segoe UI Light", Font.PLAIN, size);
         return font.getFamily(java.util.Locale.ROOT).startsWith("Segoe UI") ? new LegacyMenuFont(font, size) : asset("codex/Inter-Regular.ttf", size);
     }
 
-    static LegacyMenuFont arrayFace(int style) {
+    public static LegacyMenuFont arrayFace(int style) {
         return new LegacyMenuFont(new Font(Font.SANS_SERIF, style, 18), 9);
     }
 
-    static LegacyMenuFont desktop(String family, int style, int size) {
+    public static LegacyMenuFont desktop(String family, int style, int size) {
         return new LegacyMenuFont(new Font(family, style, size), size, true);
     }
 
-    static LegacyMenuFont asset(String path, int size) {
-        try (var stream = LegacyMenuFont.class.getResourceAsStream("/assets/vibe/" + path)) {
+    public static LegacyMenuFont asset(String path, int size) { return asset(LegacyMenuFont.class, path, size); }
+
+    /** A font from assets/vibe in the JAR of the owner. */
+    public static LegacyMenuFont asset(Class<?> owner, String path, int size) {
+        try (var stream = owner.getResourceAsStream("/assets/vibe/" + path)) {
             if (stream != null) return new LegacyMenuFont(Font.createFont(Font.TRUETYPE_FONT, stream), size);
         } catch (java.io.IOException | java.awt.FontFormatException error) {
             dev.vibe.fabric.VibeFabric.LOGGER.warn("Could not load GUI font {}", path, error);
@@ -100,11 +103,11 @@ final class LegacyMenuFont {
     private static int scale() { return Math.max(1, (int)Minecraft.getInstance().getWindow().getGuiScale()); }
     private static String clean(String value) { return value.indexOf('§') < 0 ? value : value.replaceAll("§.", ""); }
 
-    float width(String value) {
+    public float width(String value) {
         return value.isEmpty() ? 0 : label(value, scale()).advance;
     }
 
-    String fit(String value, int width) {
+    public String fit(String value, int width) {
         if (width <= 0) return "";
         if (width(value) <= width) return value;
         if (width("…") > width) return "";
@@ -118,9 +121,9 @@ final class LegacyMenuFont {
         return new String(points, 0, low) + "…";
     }
 
-    float height(String value) { return label(value, scale()).height; }
+    public float height(String value) { return label(value, scale()).height; }
 
-    List<String> wrap(String value, int width) {
+    public List<String> wrap(String value, int width) {
         List<String> lines = new ArrayList<>();
         if (value.isBlank()) return List.of("");
         BreakIterator breaks = BreakIterator.getLineInstance();
@@ -137,13 +140,13 @@ final class LegacyMenuFont {
         return lines;
     }
 
-    void centered(GuiGraphicsExtractor graphics, String value, float x, float y, int width, float height, int color) {
+    public void centered(GuiGraphicsExtractor graphics, String value, float x, float y, int width, float height, int color) {
         Label label = label(value, scale());
         draw(graphics, value, x + (width - label.inkWidth) / 2 - label.bearing,
                 top(label, y + height / 2, scale()), color, null, false);
     }
 
-    void aligned(GuiGraphicsExtractor graphics, String value, float x, float centerY, int color) {
+    public void aligned(GuiGraphicsExtractor graphics, String value, float x, float centerY, int color) {
         if (!value.isBlank()) draw(graphics, value, x, top(label(value, scale()), centerY, scale()), color, null, false);
     }
 
@@ -155,15 +158,15 @@ final class LegacyMenuFont {
     }
 
     /** The top of the capitals sits at y, so lines keep their baseline whatever letters they contain. */
-    void draw(GuiGraphicsExtractor graphics, String value, float x, float y, int color) {
+    public void draw(GuiGraphicsExtractor graphics, String value, float x, float y, int color) {
         draw(graphics, value, x, y, color, value.codePoints().anyMatch(Character::isLetterOrDigit) ? "A" : null);
     }
 
-    void draw(GuiGraphicsExtractor graphics, String value, float x, float y, int color, String baselineSample) {
+    public void draw(GuiGraphicsExtractor graphics, String value, float x, float y, int color, String baselineSample) {
         draw(graphics, value, x, y, color, baselineSample, false);
     }
 
-    void outlined(GuiGraphicsExtractor graphics, String value, float x, float centerY, int color) {
+    public void outlined(GuiGraphicsExtractor graphics, String value, float x, float centerY, int color) {
         if (value.isBlank()) return;
         draw(graphics, value, x, top(label(value, scale()), centerY, scale()), color, null, true);
     }
@@ -197,7 +200,7 @@ final class LegacyMenuFont {
         pose.popMatrix();
     }
 
-    void scroll(GuiGraphicsExtractor graphics, String value, int x, int y, int w, int h, int color, boolean center) {
+    public void scroll(GuiGraphicsExtractor graphics, String value, int x, int y, int w, int h, int color, boolean center) {
         if (w < 1 || value.isBlank()) return;
         float overflow = width(value) - w;
         if (overflow <= 0) {

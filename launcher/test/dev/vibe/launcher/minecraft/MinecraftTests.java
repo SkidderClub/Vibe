@@ -181,11 +181,12 @@ public final class MinecraftTests {
                     mc.resolve("assets"), mc.resolve("assets/indexes/26.4.json"), "26.4",
                     "fabric-loader-0.20.1-26.4", "net.fabricmc.loader.impl.launch.knot.KnotClient", cp);
             LaunchCommand.Launch launch = FabricRuntime.buildLaunchCommand(temp.resolve("java25/bin/java.exe"),
-                    prepared, 4096, "Tester", "", temp.resolve("ready"));
+                    prepared, 4096, "Tester", "", temp.resolve("ready"), new java.util.LinkedHashSet<String>(Arrays.asList("lithium", "krypton")));
             String cmd = String.join(" ", launch.command);
             Check.isTrue(cmd.contains("-Xmx4096m"), cmd);
             Check.isTrue(cmd.contains("net.fabricmc.loader.impl.launch.knot.KnotClient"), cmd);
             Check.isTrue(cmd.contains("--assetIndex 26.4"), cmd);
+            Check.isTrue(cmd.contains("-Dfabric.debug.disableModIds=lithium,krypton"), cmd);
             Check.equal(game, launch.workDir);
         });
     }

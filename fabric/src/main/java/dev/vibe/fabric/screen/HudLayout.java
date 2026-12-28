@@ -651,7 +651,7 @@ public final class HudLayout {
 
     public static final class Element {
         final String name;
-        final Option shown, style, scale;
+        public final Option shown, style, scale;
         final Option generalSize = Option.toggle("General Size", true), generalStyle = Option.toggle("General Style", true);
         private java.util.function.BooleanSupplier visibility;
         Option frameTheme;

@@ -1,5 +1,8 @@
 package dev.vibe.fabric.module;
 
+import dev.vibe.fabric.extension.AuraProvider;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
@@ -20,54 +23,57 @@ public final class CombatModules {
     public final SurroundModule surround = new SurroundModule();
     public final SurroundBreakerModule surroundBreaker = new SurroundBreakerModule();
     public final HoleEspModule holeEsp = new HoleEspModule();
-    public final AIAuraModules aiAura = new AIAuraModules();
     public final ProjectileCombatModules projectiles = new ProjectileCombatModules();
     public final AutoBuffAndPicken buffAndPicken = new AutoBuffAndPicken();
     public final CombatNetworkModules network = new CombatNetworkModules();
 
-    public CombatModules() {
-        killAura.module.enabled().onChange(v -> {
-            if ("On".equals(v)) {
-                aiAura.aiAura.enabled().set("Off");
-                aiAura.aiAuraV2.enabled().set("Off");
-            }
-        });
-        aiAura.aiAura.enabled().onChange(v -> {
-            if ("On".equals(v)) {
-                killAura.module.enabled().set("Off");
-                aiAura.aiAuraV2.enabled().set("Off");
-            }
-        });
-        aiAura.aiAuraV2.enabled().onChange(v -> {
-            if ("On".equals(v)) {
-                killAura.module.enabled().set("Off");
-                aiAura.aiAura.enabled().set("Off");
-            }
-        });
+    /** Auras of extensions. They run instead of KillAura. */
+    public final List<AuraProvider> auras = new CopyOnWriteArrayList<>();
+
+    /** Keep only one aura running. The one that was switched on last wins. */
+    private boolean auraActive;
+    public void oneAura() {
+        boolean other = auraActive();
+        if (killAura.module.active() && other) {
+            if (auraActive) auras.forEach(AuraProvider::disable);
+            else killAura.module.enabled().set("Off");
+        }
+        auraActive = auraActive();
+    }
+
+    public boolean auraActive() {
+        for (var aura : auras) if (aura.active()) return true;
+        return false;
+    }
+
+    private LivingEntity auraTarget() {
+        for (var aura : auras) if (aura.active() && aura.target() != null) return aura.target();
+        return null;
     }
 
     public boolean killauraActive() {
-        return killAura.module.active() || aiAura.active();
+        return killAura.module.active() || auraActive();
     }
 
     boolean auraHasTarget() {
         return killAura.module.active() && killAura.target() != null
-                || aiAura.active() && aiAura.target() != null;
+                || auraTarget() != null;
     }
 
     public LivingEntity currentTarget() {
         if (killAura.module.active() && killAura.target() != null) return killAura.target();
-        if (aiAura.active() && aiAura.target() != null) return aiAura.target();
+        var target = auraTarget();
+        if (target != null) return target;
         if (aimAssist.module.active() && aimAssist.target() != null) return aimAssist.target();
         return null;
     }
 
     public void tick(Minecraft client) {
+        oneAura();
         reachAndVelocity.tick(client);
         critAndReset.tick(client);
         projectiles.tick(client);
         buffAndPicken.tick(client);
-        aiAura.tick(client);
         aimAssist.tick(client);
         network.tick(client);
         holeEsp.tick(client);

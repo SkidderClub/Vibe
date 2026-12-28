@@ -75,15 +75,18 @@ jobs:
         working-directory: fabric
         run: sh ./gradlew build --no-daemon
 
-      - name: Package the Fabric JAR
+      - name: Package Vibe and its extensions
         if: steps.existing.outputs.exists != 'true'
         run: |
+          base=${{ steps.version.outputs.base }}
+          version=${{ steps.version.outputs.version }}
           mkdir -p dist
-          fjar="Vibe-Fabric-26.4-${{ steps.version.outputs.version }}.jar"
-          cp "fabric/build/libs/Vibe-Fabric-26.4-${{ steps.version.outputs.base }}.jar" "dist/$fjar"
-          gjar="Vibe-LocalGrim-Fabric-26.4-${{ steps.version.outputs.version }}.jar"
-          cp "fabric/build/libs/Vibe-LocalGrim-Fabric-26.4-${{ steps.version.outputs.base }}.jar" "dist/$gjar"
-          (cd dist && for jar in "$fjar" "$gjar"; do sha256sum "$jar" | tee "$jar.sha256"; done)
+          # Vibe itself and one JAR for every extension in this repository.
+          for name in Vibe-Fabric Vibe-Gambling-Fabric Vibe-Gta-Fabric Vibe-Battlefront3-Fabric Vibe-Cosmetic-Fabric Vibe-ClickGUI-Fabric \
+              Vibe-Custommodelrender-Fabric Vibe-LegacyAIAuraTesting-Fabric Vibe-LocalGrim-Fabric Vibe-Example-Fabric; do
+            cp "fabric/build/libs/$name-26.4-$base.jar" "dist/$name-26.4-$version.jar"
+          done
+          (cd dist && for jar in *.jar; do sha256sum "$jar" | tee "$jar.sha256"; done)
 
       - name: Write the release notes
         if: steps.existing.outputs.exists != 'true'
@@ -137,8 +140,7 @@ jobs:
             title="Vibe $version"
           fi
           gh release create "$tag" --verify-tag \
-            "dist/Vibe-Fabric-26.4-$version.jar" "dist/Vibe-Fabric-26.4-$version.jar.sha256" \
-            "dist/Vibe-LocalGrim-Fabric-26.4-$version.jar" "dist/Vibe-LocalGrim-Fabric-26.4-$version.jar.sha256" \
+            dist/*.jar dist/*.jar.sha256 \
             --title "$title" --notes-file notes.md $flags
 
       - name: Remove old commit pre-releases

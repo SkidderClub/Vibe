@@ -87,7 +87,7 @@ public class ClientSettingsTest {
         modules.toggleArrayVisibility(modules.sprint);
         modules.sprint.enabled().set("On");
         modules.client.glassOpacity.set("0.4");
-        modules.theme.set("PacketV3");
+        modules.theme.set("Phantom");
         store.loadHudProfile(modules, "mining");
 
         assertTrue(hud.chat.enabled());
@@ -95,7 +95,7 @@ public class ClientSettingsTest {
         assertEquals(1.15, hud.chat.scale(), .001);
         assertFalse(modules.arrayVisible(modules.sprint));
         assertEquals(.8, modules.client.glassOpacity.decimal(), .001);
-        assertEquals("PacketV3", modules.theme.value());
+        assertEquals("Phantom", modules.theme.value());
         assertTrue(modules.sprint.active());
         assertEquals("Survival", store.activeName());
         assertEquals(java.util.List.of("Survival"), store.profiles());
@@ -126,7 +126,6 @@ public class ClientSettingsTest {
         modules.players.effects.chams("Players",true).getArmor().setEnabled(false);
         modules.hypixel.getPitTarget().setValue("TestPlayer");
         modules.rewoundPit.perk2.setValue("Vampire");
-        modules.gta8.graphics.setValue("Low");
         store.save(modules);
         Files.writeString(directory.resolve("client.properties"), "\nchestesp.2d_box_style=unknown\n", java.nio.file.StandardOpenOption.APPEND);
 
@@ -140,15 +139,13 @@ public class ClientSettingsTest {
         org.junit.Assert.assertFalse(restored.players.effects.chams("Players",true).getArmor().isEnabled());
         assertEquals("TestPlayer",restored.hypixel.getPitTarget().getValue());
         assertEquals("Vampire",restored.rewoundPit.perk2.getValue());
-        assertEquals("Low",restored.gta8.graphics.getValue());
         assertEquals("Corners", restored.chests.chest.boxStyle.value());
     }
 
-    @Test public void migratesFlightAndModelSettingsOnlyOnce() throws Exception {
+    @Test public void migratesFlightSettingsOnlyOnce() throws Exception {
         var directory = temporary.getRoot().toPath();
         Files.writeString(directory.resolve("session.json"), """
                 {"sessionVersion":1,"modules":[
-                  {"id":"CustomModelRenderer","settings":{"Swords":true,"Sword file":"knife.obj","Sword scale":125}},
                   {"id":"Freecam","settings":{"Camera collision":true,"Camera path":"minecraft:overworld,1,2,3,4,5","Seconds per pose":4}},
                   {"id":"Path","settings":{"Range":40,"Line width":3}},
                   {"id":"Animations","settings":{"Blocking style":"Orbit","X offset":30}},
@@ -158,10 +155,7 @@ public class ClientSettingsTest {
         var store = new ClientSettings(directory, new dev.vibe.fabric.screen.HudLayout());
         var modules = new Modules();
         var visual = modules.visuals;
-        visual.models.refresh(true, java.util.List.of("knife.obj"));
         store.load(modules);
-        assertEquals(1.25, visual.models.swordScale.getDouble(), .0001);
-        assertTrue(visual.models.swordModel.is("knife.obj"));
         assertTrue(visual.flight.collisions.isEnabled());
         assertTrue(visual.flight.rigData.getValue().contains("\"seconds\":4"));
         assertEquals(40, visual.navigation.range.getInt());
@@ -173,7 +167,6 @@ public class ClientSettingsTest {
         visual.animation.itemTypes.toggle("Food");
         visual.animation.itemStyles.get("Swords").setValue("Swing");
         visual.animation.itemStyles.get("Food").setValue("Reverse");
-        visual.models.swordScale.setValue(2d);
         store.save(modules);
         var restored = new Modules();
         store.load(restored);
@@ -181,7 +174,6 @@ public class ClientSettingsTest {
         assertTrue(restored.visuals.animation.itemTypes.isSelected("Food"));
         assertTrue(restored.visuals.animation.itemStyles.get("Swords").is("Swing"));
         assertTrue(restored.visuals.animation.itemStyles.get("Food").is("Reverse"));
-        assertEquals(2, restored.visuals.models.swordScale.getDouble(), .0001);
         Files.delete(directory.resolve("session.json"));
         var properties = new Modules();
         store.load(properties);

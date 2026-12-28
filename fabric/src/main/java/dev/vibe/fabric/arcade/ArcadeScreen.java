@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import dev.vibe.fabric.arcade.Arcade.*;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.extension.ParticleTarget;
 import dev.vibe.fabric.module.Modules;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
@@ -23,24 +24,38 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Map;
 import java.util.Properties;
+import java.util.function.Supplier;
 import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.sdl.SDLVideo.*;
 
 /** These games use matrix stacks, display lists and immediate mode. Give them
  * their own GL context and transfer the final frame through a Minecraft texture. */
-public final class ArcadeScreen extends Screen {
+public final class ArcadeScreen extends Screen implements ParticleTarget {
     private static final Identifier FRAME=Identifier.fromNamespaceAndPath("vibe","arcade_frame");
     private static ArcadeScreen active;
     private static final ArcadeStats stats = new ArcadeStats();
     public static ArcadeStats statistics(){return stats;}
 
     public static final class ArcadeStats {
-        private final Path file = VibeFabric.DIRECTORY.resolve("arcade-statistics.properties");
         private final Properties totals = new Properties();
-        private boolean dirty;
+        private boolean dirty, read;
 
-        private ArcadeStats() {
+        private ArcadeStats() { }
+
+        private static Path file() { return VibeFabric.DIRECTORY.resolve("arcade-statistics.properties"); }
+
+        /** The saved totals, read when a game or the Statistics screen first asks for them. */
+        private Properties totals() {
+            if (!read) {
+                read = true;
+                load(file());
+            }
+            return totals;
+        }
+
+        private void load(Path file) {
             if (!Files.isRegularFile(file)) return;
             try (var input = Files.newInputStream(file)) {
                 totals.load(input);
@@ -50,24 +65,30 @@ public final class ArcadeScreen extends Screen {
         }
 
         private long total(String key) {
-            try { return Math.max(0, Long.parseLong(totals.getProperty(key, "0"))); }
+            try { return Math.max(0, Long.parseLong(totals().getProperty(key, "0"))); }
             catch (NumberFormatException ignored) { return 0; }
         }
 
         private void add(String key, long count) {
             if (count <= 0) return;
-            totals.setProperty(key, Long.toString(total(key) + count));
+            totals().setProperty(key, Long.toString(total(key) + count));
             dirty = true;
         }
 
-        public long gtaKills() { return total("gtaKills"); }
-        public long battlefrontKills() { return total("battlefrontKills"); }
-        public void recordGtaKill() { add("gtaKills", 1); }
-        public void recordBattlefrontKill() { add("battlefrontKills", 1); }
+        private final Map<String, String> labels = new java.util.LinkedHashMap<>();
+        /** Lists a counter in the Statistics screen. */
+        public void show(String key, String label) { labels.put(key, label); }
+        public Map<String, Long> shown() {
+            var result = new java.util.LinkedHashMap<String, Long>();
+            labels.forEach((key, label) -> result.put(label, total(key)));
+            return result;
+        }
+        public void record(String key) { add(key, 1); }
 
         private void save() {
             if (!dirty) return;
             try {
+                Path file = file();
                 Files.createDirectories(file.getParent());
                 Path temp = Files.createTempFile(file.getParent(), "vibe-arcade", ".tmp");
                 try {
@@ -89,7 +110,7 @@ public final class ArcadeScreen extends Screen {
         }
     }
     private final Modules.Module module;
-    private final Modules registry;
+    private final Supplier<GuiScreen> factory;
     private GuiScreen game;
     private long window,context;
     private GLCapabilities capabilities;
@@ -98,18 +119,15 @@ public final class ArcadeScreen extends Screen {
     private boolean leaving, editing;
     private String error;
     private Screen next;
-    public ArcadeScreen(Modules registry, Modules.Module module) {
+    /** @param factory makes the game once its GL context is current */
+    public ArcadeScreen(Modules.Module module, Supplier<GuiScreen> factory) {
         super(Component.literal(module.name()));
-        this.registry=registry;this.module=module;
+        this.module=module;this.factory=factory;
     }
-    public boolean gta7(){return module==registry.gta7;}
-    public boolean deployed(){
-        return game instanceof dev.vibe.ui.game.Battlefront3Gui battle && battle.deployed();
-    }
-
-    public boolean ready(){
-        return game!=null&&error==null&&(!(game instanceof dev.vibe.ui.game.Gta8Gui city)||city.rendererReady());
-    }
+    /** The running game, or null before it started. */
+    public GuiScreen game(){return game;}
+    @Override public String particleTarget(){return game==null?null:game.particleTarget();}
+    public boolean ready(){return game!=null&&error==null&&game.ready();}
     public static Screen current(){return active;}
     public static void exit(Screen next){active.next=next;active.leaving=true;}
 
@@ -162,8 +180,7 @@ public final class ArcadeScreen extends Screen {
         }
         try {
             runGame(()->{
-                if(game==null) game=module==registry.gta7?new dev.vibe.ui.game.Gta7Gui():
-                    module==registry.gta8.module?new dev.vibe.ui.game.Gta8Gui(registry.gta8):new dev.vibe.ui.game.Battlefront3Gui();
+                if(game==null) game=factory.get();
                 game.width=width;game.height=height;
                 game.mc.displayWidth=w;game.mc.displayHeight=h;
                 game.initGui();
@@ -192,8 +209,7 @@ public final class ArcadeScreen extends Screen {
         glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
         glColor4f(1,1,1,1);
         game.drawScreen(x,y,0);
-        if(game instanceof dev.vibe.ui.game.Gta8Gui city && city.rendererFailure()!=null)
-            throw new IllegalStateException(city.rendererFailure());
+        if(game.failure()!=null) throw new IllegalStateException(game.failure());
         // Text and icons write their own alpha. Make the frame opaque, or Minecraft shows through around them.
         glDisable(GL_SCISSOR_TEST);glColorMask(false,false,false,true);
         glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);glColorMask(true,true,true,true);

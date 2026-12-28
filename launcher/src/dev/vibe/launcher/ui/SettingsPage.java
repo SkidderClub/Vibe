@@ -5,6 +5,7 @@ import dev.vibe.launcher.app.LauncherController;
 import dev.vibe.launcher.core.I18n;
 import dev.vibe.launcher.core.Settings;
 import dev.vibe.launcher.core.Text;
+import dev.vibe.launcher.game.LaunchMode;
 import dev.vibe.launcher.install.LauncherUpdater;
 import java.awt.BorderLayout;
 import java.awt.GridLayout;
@@ -18,8 +19,11 @@ final class SettingsPage extends JPanel {
     private final Label memoryValue = new Label("", Style.bodyBold(), Label.Tone.ACCENT);
     private final Label sourceStatus = new Label("", Style.small(), Label.Tone.MUTED, 3);
     private final Label launcherStatus = new Label("", Style.small(), Label.Tone.MUTED, 2);
-    private final Label java8 = new Label("", Style.small(), Label.Tone.MUTED);
+    private final Label javaHome = new Label("", Style.small(), Label.Tone.MUTED);
     private final FlatButton updateVibe, updateLauncher, downloadLauncher;
+    private final Label javaHint = Label.small("");
+    private final Label repairHint = Label.small("").preferredWidth(520);
+    private LaunchMode shownMode;
     private final JPanel folders = new JPanel(new GridLayout(0, 3, 10, 10));
 
     SettingsPage(LauncherController controller) {
@@ -89,13 +93,13 @@ final class SettingsPage extends JPanel {
 
         // Java
         Card java = Pages.section(I18n.t("Java"), Icons.JAVA);
-        java.add(Label.small(I18n.t("The launcher keeps its own Eclipse Temurin runtime, verified by checksum. Minecraft 1.8.9 runs on Java 8.")));
+        java.add(javaHint);
         Stack.Panel javaRow = Stack.row(18);
         Stack.Panel javaText = Stack.column(4);
-        javaText.add(java8);
+        javaText.add(javaHome);
         javaRow.add(javaText, Stack.FILL);
         javaRow.add(new FlatButton(I18n.t("Reinstall"), Icons.REFRESH, FlatButton.Kind.SECONDARY, () -> {
-            if (Dialogs.confirm(this, I18n.t("Reinstall Java?"), I18n.t("Java 8 is deleted and downloaded again (about 200 MB)."), I18n.t("Reinstall"), false)) controller.repairRuntimes();
+            if (Dialogs.confirm(this, I18n.t("Reinstall Java?"), I18n.t("Java is deleted and downloaded again (about 200 MB)."), I18n.t("Reinstall"), false)) controller.repairRuntimes();
         }));
         java.add(javaRow);
         body.add(java);
@@ -103,13 +107,6 @@ final class SettingsPage extends JPanel {
         // Folders
         Card files = Pages.section(I18n.t("Folders"), Icons.FOLDER);
         folders.setOpaque(false);
-        addFolder(I18n.t("Game folder"), controller.profile().directory());
-        addFolder(I18n.t("Mods"), controller.profile().mods());
-        addFolder(I18n.t("Resource packs"), controller.profile().resourcePacks());
-        addFolder(I18n.t("Screenshots"), controller.profile().screenshots());
-        addFolder(I18n.t("Crash reports"), controller.profile().crashReports());
-        addFolder(I18n.t("Launcher data"), controller.paths().root());
-        addFolder(I18n.t("Vibe versions"), controller.versionsFolder());
         files.add(folders);
         files.add(Pages.divider());
         files.add(Pages.setting(I18n.t("Import from Minecraft"), I18n.t("Copy options.txt and resource packs from your normal .minecraft folder. Nothing in Vibe's profile is overwritten."),
@@ -118,7 +115,7 @@ final class SettingsPage extends JPanel {
 
         // Troubleshooting
         Card repair = Pages.section(I18n.t("Troubleshooting"), Icons.WARNING);
-        repair.add(Pages.setting(I18n.t("Repair game files"), I18n.t("Minecraft, Forge and OptiFine are downloaded and unpacked again. Versions, worlds, settings and mods are kept."),
+        repair.add(Pages.setting(I18n.t("Repair game files"), repairHint,
                 new FlatButton(I18n.t("Repair"), Icons.REFRESH, FlatButton.Kind.SECONDARY, () -> {
                     if (Dialogs.confirm(this, I18n.t("Repair game files?"), I18n.t("Minecraft's files are downloaded again (about 500 MB). Your game profile stays untouched."), I18n.t("Repair"), false)) controller.repairRuntime();
                 })));
@@ -156,11 +153,34 @@ final class SettingsPage extends JPanel {
         folders.add(button);
     }
 
+    /** Folders and texts that differ between Vibe 26.4 and Vibe Legacy. */
+    private void showEdition() {
+        if (shownMode == controller.mode()) return;
+        shownMode = controller.mode();
+        boolean fabric = shownMode.isFabric264();
+        javaHint.setText(I18n.t(fabric
+                ? "The launcher keeps its own Eclipse Temurin runtime, verified by checksum. Minecraft 26.4 runs on Java 25."
+                : "The launcher keeps its own Eclipse Temurin runtime, verified by checksum. Minecraft 1.8.9 runs on Java 8."));
+        repairHint.setText(I18n.t(fabric
+                ? "Minecraft, Fabric and its libraries are downloaded again. Versions, worlds, settings and mods are kept."
+                : "Minecraft, Forge and OptiFine are downloaded and unpacked again. Versions, worlds, settings and mods are kept."));
+        folders.removeAll();
+        addFolder(I18n.t("Game folder"), controller.profile().directory());
+        addFolder(I18n.t("Mods"), controller.profile().mods());
+        addFolder(I18n.t("Resource packs"), controller.profile().resourcePacks());
+        addFolder(I18n.t("Screenshots"), controller.profile().screenshots());
+        addFolder(I18n.t("Crash reports"), controller.profile().crashReports());
+        addFolder(I18n.t("Launcher data"), controller.paths().root());
+        addFolder(I18n.t("Vibe versions"), controller.versionsFolder());
+        folders.revalidate();
+    }
+
     private static String memoryLabel(int megabytes) {
         return megabytes % 1024 == 0 ? megabytes / 1024 + " GB" : String.format(java.util.Locale.ROOT, "%.2f GB", megabytes / 1024.0).replace(".00", "");
     }
 
     private void refresh() {
+        showEdition();
         boolean idle = controller.state() == LauncherController.State.IDLE;
         String version = controller.vibeVersion();
         StringBuilder source = new StringBuilder();
@@ -185,8 +205,9 @@ final class SettingsPage extends JPanel {
         downloadLauncher.setVisible(release != null);
         downloadLauncher.setToolTipText(release == null ? null : release.jarUrl);
 
-        String java8Home = controller.settings().java8Home();
-        java8.setText("Java 8:  " + (java8Home.isEmpty() ? I18n.t("installed on first launch") : java8Home));
+        boolean fabric = controller.mode().isFabric264();
+        String home = fabric ? controller.settings().java25Home() : controller.settings().java8Home();
+        javaHome.setText((fabric ? "Java 25:  " : "Java 8:  ") + (home.isEmpty() ? I18n.t("installed on first launch") : home));
         revalidate();
         repaint();
     }

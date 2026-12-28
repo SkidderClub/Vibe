@@ -78,13 +78,6 @@ public final class I18n {
         de("Vibe extensions (*.jar)", "Vibe-Erweiterungen (*.jar)");
         de("Cosmetica accessories and editor. CustomCosmetics is included in Vibe.", "Cosmetica-Accessoires und Editor. CustomCosmetics ist in Vibe enthalten.");
         de("Runs the Grim anticheat on your own packets and shows its flags in chat.", "Lässt das Anticheat Grim deine eigenen Pakete prüfen und zeigt seine Meldungen im Chat.");
-        de("Downloading LocalGrim", "LocalGrim wird heruntergeladen");
-        de("LocalGrim could not be downloaded.", "LocalGrim konnte nicht heruntergeladen werden.");
-        de("LocalGrim was damaged during the download and was discarded.", "LocalGrim wurde beim Download beschädigt und verworfen.");
-        de("LocalGrim has no checksum and was not installed.", "LocalGrim hat keine Prüfsumme und wurde nicht installiert.");
-        de("LocalGrim could not be prepared", "LocalGrim konnte nicht vorbereitet werden");
-        de("LocalGrim is not available", "LocalGrim ist nicht verfügbar");
-        de("Vibe {0} was published without LocalGrim. Pick a newer version on the Versions page.", "Vibe {0} wurde ohne LocalGrim veröffentlicht. Wähle auf der Versionen-Seite eine neuere Version.");
         de("The Test module for extension developers.", "Das Test-Modul für Erweiterungsentwickler.");
         de("Ready on next launch", "Bereit ab dem nächsten Start");
         de("Available with Vibe", "Mit Vibe verfügbar");
@@ -97,6 +90,46 @@ public final class I18n {
         de("Drop to add mods or extensions", "Loslassen, um Mods oder Erweiterungen hinzuzufügen");
         de("JAR files are copied into Vibe's mods or extensions folder", "JAR-Dateien werden in Vibes Mods- oder Erweiterungsordner kopiert");
         de("{0}: Vibe extensions must be .jar files", "{0}: Vibe-Erweiterungen müssen JAR-Dateien sein");
+        de("{0} could not be downloaded.", "{0} konnte nicht heruntergeladen werden.");
+        de("{0} was damaged during the download and was discarded.", "{0} wurde beim Download beschädigt und verworfen.");
+        de("{0} has no checksum and was not installed.", "{0} hat keine Prüfsumme und wurde nicht installiert.");
+        de("{0} could not be prepared", "{0} konnte nicht vorbereitet werden");
+        de("{0} is not available", "{0} ist nicht verfügbar");
+        de("Vibe {0} was published without {1}. Pick a newer version on the Versions page.", "Vibe {0} wurde ohne {1} veröffentlicht. Wähle auf der Versionen-Seite eine neuere Version.");
+        de("The casino with its slots, and the CounterStrike hand animations with knives, guns and skins.", "Das Casino mit seinen Slots und die CounterStrike-Handanimationen mit Messern, Waffen und Skins.");
+        de("GTA7 and GTA8: Los Vibes.", "GTA7 und GTA8: Los Vibes.");
+        de("Battlefront 3 with its heroes, vehicles and maps.", "Battlefront 3 mit Helden, Fahrzeugen und Karten.");
+        de("Cosmetica accessories and the Cosmetic Editor. CustomCosmetics is included in Vibe.", "Cosmetica-Accessoires und der Cosmetic Editor. CustomCosmetics ist in Vibe enthalten.");
+        de("Your own player and item models. Put them into config/vibe/models.", "Eigene Spieler- und Gegenstandsmodelle. Lege sie in config/vibe/models.");
+        de("The ClickGUI themes Futuristic, NeverLose, Xanax, PacketV3, SuizideX, Wurst, Diablo, Fan and Codex.", "Die ClickGUI-Themes Futuristic, NeverLose, Xanax, PacketV3, SuizideX, Wurst, Diablo, Fan und Codex.");
+        de("The older AIAura and AIAuraV2 modules for testing.", "Die älteren Module AIAura und AIAuraV2 zum Testen.");
+        de("Included mods", "Enthaltene Mods");
+        de("Select all", "Alle auswählen");
+        de("Unselect all", "Alle abwählen");
+        de("Your mods", "Deine Mods");
+        de("Choose which mods Vibe starts with and add your own Fabric 26.4 mods. Changes take effect on the next launch.", "Wähle, mit welchen Mods Vibe startet, und füge eigene Fabric-26.4-Mods hinzu. Änderungen gelten ab dem nächsten Start.");
+        de("Fabric mods (*.jar)", "Fabric-Mods (*.jar)");
+        de("Drop .jar files onto the launcher or use Add mods.", "Zieh .jar-Dateien auf den Launcher oder nutze „Mods hinzufügen“.");
+        de("Fabric mods for Minecraft 26.4 as .jar files", "Fabric-Mods für Minecraft 26.4 als .jar-Dateien");
+        de("Faster rendering and more video settings.", "Schnellere Darstellung und mehr Grafikeinstellungen.");
+        de("Shader packs.", "Shaderpacks.");
+        de("More switches for particles, fog and animations.", "Mehr Schalter für Partikel, Nebel und Animationen.");
+        de("A clearer video settings screen for Sodium.", "Eine übersichtlichere Grafikseite für Sodium.");
+        de("Faster game logic.", "Schnellere Spiellogik.");
+        de("Lower memory use.", "Weniger Speicherverbrauch.");
+        de("Faster text, menus and entities.", "Schnellere Texte, Menüs und Objekte.");
+        de("Lighter network handling.", "Sparsamere Netzwerkverarbeitung.");
+        de("Joins servers of other Minecraft versions.", "Verbindet mit Servern anderer Minecraft-Versionen.");
+        de("Voice chat on servers that support it.", "Sprachchat auf Servern, die ihn unterstützen.");
+        de("Saves the world of a server as a single-player world. Start it from the Esc menu.", "Speichert die Welt eines Servers als Einzelspielerwelt. Start im Esc-Menü.");
+        de("Downloading World Downloader", "World Downloader wird heruntergeladen");
+        de("Minecraft 26.4 + Fabric", "Minecraft 26.4 + Fabric");
+        de("The launcher keeps its own Eclipse Temurin runtime, verified by checksum. Minecraft 26.4 runs on Java 25.", "Der Launcher nutzt eine eigene, per Prüfsumme verifizierte Eclipse-Temurin-Runtime. Minecraft 26.4 läuft mit Java 25.");
+        de("Minecraft, Fabric and its libraries are downloaded again. Versions, worlds, settings and mods are kept.", "Minecraft, Fabric und die Bibliotheken werden erneut heruntergeladen. Versionen, Welten, Einstellungen und Mods bleiben erhalten.");
+        de("Fabric could not be downloaded", "Fabric konnte nicht heruntergeladen werden");
+        de("Fabric's download server did not answer. Try again in a few minutes or use Settings → Troubleshooting → Repair game files.", "Der Downloadserver von Fabric hat nicht geantwortet. Versuche es in ein paar Minuten erneut oder nutze Einstellungen → Fehlerbehebung → Spieldateien reparieren.");
+        de("Not a Fabric mod", "Kein Fabric-Mod");
+        de("Vibe 26.4 loads Fabric mods for Minecraft 26.4. Look for that version.", "Vibe 26.4 lädt Fabric-Mods für Minecraft 26.4. Suche nach dieser Version.");
         // Time
         de("just now", "gerade eben");
         de("1 minute ago", "vor 1 Minute");
@@ -268,14 +301,11 @@ public final class I18n {
         de("Vibe is still being downloaded or updated. The download stops and continues next time.",
                 "Vibe wird noch heruntergeladen oder aktualisiert. Der Download stoppt und geht beim nächsten Mal weiter.");
         de("Close", "Schließen");
-        de("Drop to add mods", "Loslassen, um Mods hinzuzufügen");
-        de("Forge 1.8.9 .jar files are copied into Vibe's mods folder", "Forge-1.8.9-.jar-Dateien werden in den Mods-Ordner von Vibe kopiert");
         de("Add mods", "Mods hinzufügen");
         de("Open folder", "Ordner öffnen");
         de("Mods", "Mods");
         de("Add your own Forge 1.8.9 mods. They are loaded together with Vibe; OptiFine is already included.",
                 "Füge eigene Forge-1.8.9-Mods hinzu. Sie werden zusammen mit Vibe geladen; OptiFine ist schon dabei.");
-        de("Installed mods", "Installierte Mods");
         de("Forge mods (*.jar, *.zip)", "Forge-Mods (*.jar, *.zip)");
         de("{0} of {1} enabled", "{0} von {1} aktiv");
         de("No custom mods yet", "Noch keine eigenen Mods");
@@ -460,7 +490,7 @@ public final class I18n {
                 "Lädt vor jedem Start das neueste Vibe-Release von GitHub und wechselt darauf.");
         de("The launcher keeps its own Eclipse Temurin runtime, verified by checksum. Minecraft 1.8.9 runs on Java 8.",
                 "Der Launcher nutzt eine eigene, per Prüfsumme verifizierte Eclipse-Temurin-Runtime. Minecraft 1.8.9 läuft mit Java 8.");
-        de("Java 8 is deleted and downloaded again (about 200 MB).", "Java 8 wird gelöscht und neu heruntergeladen (etwa 200 MB).");
+        de("Java is deleted and downloaded again (about 200 MB).", "Java wird gelöscht und neu heruntergeladen (etwa 200 MB).");
         de("Vibe versions", "Vibe-Versionen");
         de("Repair game files", "Spieldateien reparieren");
         de("Minecraft, Forge and OptiFine are downloaded and unpacked again. Versions, worlds, settings and mods are kept.",
@@ -527,7 +557,7 @@ public final class I18n {
         de("The Java download was damaged on the way. Try again; an antivirus or proxy may be altering downloads.",
                 "Der Java-Download wurde unterwegs beschädigt. Versuche es erneut; eventuell verändert ein Virenscanner oder Proxy Downloads.");
         de("Java installation unusable", "Java-Installation unbrauchbar");
-        de("Settings → Java → Reinstall downloads Java 8 again.", "Einstellungen → Java → Neu installieren lädt Java 8 neu herunter.");
+        de("Settings → Java → Reinstall downloads Java again.", "Einstellungen → Java → Neu installieren lädt Java neu herunter.");
         de("Java could not be started", "Java konnte nicht gestartet werden");
         de("An antivirus may have blocked Java. Allow the launcher's runtime folder, then use Settings → Java → Reinstall.",
                 "Vermutlich hat ein Virenscanner Java blockiert. Gib den Runtime-Ordner des Launchers frei und nutze dann Einstellungen → Java → Neu installieren.");
@@ -581,8 +611,8 @@ public final class I18n {
         de("Minecraft files are missing", "Minecraft-Dateien fehlen");
         de("Minecraft 1.8.9 was not prepared. Delete the Unimined cache (see help) and start again with internet.",
                 "Minecraft 1.8.9 wurde nicht vorbereitet. Lösche den Unimined-Cache (siehe Hilfe) und starte erneut mit Internet.");
-        de("Settings → Troubleshooting → Repair game files downloads Minecraft 1.8.9 again; your profile is kept.",
-                "Einstellungen → Fehlerbehebung → Spieldateien reparieren lädt Minecraft 1.8.9 neu herunter; dein Profil bleibt erhalten.");
+        de("Settings → Troubleshooting → Repair game files downloads Minecraft again; your profile is kept.",
+                "Einstellungen → Fehlerbehebung → Spieldateien reparieren lädt Minecraft neu herunter; dein Profil bleibt erhalten.");
         de("The crash report or the console shows the cause. Disable your own mods to test whether one of them is responsible.",
                 "Der Absturzbericht oder die Konsole zeigt die Ursache. Deaktiviere deine eigenen Mods, um zu testen, ob einer davon schuld ist.");
         de("Minecraft could not reserve its memory", "Minecraft konnte seinen Arbeitsspeicher nicht reservieren");
@@ -645,9 +675,9 @@ public final class I18n {
         de("Launcher could not start", "Launcher konnte nicht starten");
         de("Start it again. If it keeps failing, report it with the launcher log.", "Starte ihn erneut. Schlägt es weiter fehl, melde es mit dem Launcher-Log.");
         de("Not a mod file", "Keine Mod-Datei");
-        de("Only Forge mods as .jar or .zip files can be added.", "Nur Forge-Mods als .jar- oder .zip-Datei können hinzugefügt werden.");
+        de("Only mods as .jar or .zip files can be added.", "Nur Mods als .jar- oder .zip-Datei können hinzugefügt werden.");
         de("Mod file too large", "Mod-Datei zu groß");
-        de("Files over 300 MB are refused. Check that it really is a mod.", "Dateien über 300 MB werden abgelehnt. Prüfe, ob es wirklich ein Mod ist.");
+        de("Files over 512 MB are refused. Check that it really is a mod.", "Dateien über 512 MB werden abgelehnt. Prüfe, ob es wirklich ein Mod ist.");
         de("Damaged mod file", "Beschädigte Mod-Datei");
         de("The file is not a valid archive. Download the mod again.", "Die Datei ist kein gültiges Archiv. Lade den Mod erneut herunter.");
         de("OptiFine is already included", "OptiFine ist bereits enthalten");

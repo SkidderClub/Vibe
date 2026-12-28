@@ -32,8 +32,8 @@ public final class LegacyMenuPaint {
     private static final Identifier QUAD = Identifier.fromNamespaceAndPath("vibe", "branding/ghost-static.png");
     private static final String GLASS_SHADER = "menu/glass", GLYPH_SHADER = "menu/glyph", ARC_SHADER = "menu/progress_arc",
             PHANTOM_SHADER = "menu/phantom", ROUNDED_SHADER = "menu/rounded";
-    static final GuiPipeline GLYPH = ShaderManager.fragment("menu/glyph", GLYPH_SHADER);
-    static final GuiPipeline OUTLINED_GLYPH = ShaderManager.fragment("menu/outlined_glyph", GLYPH_SHADER, "OUTLINE");
+    public static final GuiPipeline GLYPH = ShaderManager.fragment("menu/glyph", GLYPH_SHADER);
+    public static final GuiPipeline OUTLINED_GLYPH = ShaderManager.fragment("menu/outlined_glyph", GLYPH_SHADER, "OUTLINE");
     private static final GuiPipeline GLASS = ShaderManager.program("menu/glass", GLASS_SHADER, GLASS_SHADER);
     private static final GuiPipeline FROSTED = ShaderManager.program("menu/glass_frosted", GLASS_SHADER, GLASS_SHADER, "FROSTED");
     private static final GuiPipeline HUD_LAVA = ShaderManager.program("menu/hud_lava", GLASS_SHADER, GLASS_SHADER, "HUD_LAVA");
@@ -62,7 +62,7 @@ public final class LegacyMenuPaint {
         drawArc(g, ARC, x, y, radius, width, fraction, reverse, 0, color);
     }
 
-    static void softArcGlow(GuiGraphicsExtractor g, float x, float y, float radius, float width,
+    public static void softArcGlow(GuiGraphicsExtractor g, float x, float y, float radius, float width,
                             float fraction, float spread, int color) {
         drawArc(g, ARC_HALO, x, y, radius, width, fraction, false, Math.clamp(Math.round(spread * 4), 1, 24), color);
     }
@@ -109,7 +109,7 @@ public final class LegacyMenuPaint {
     }
 
     /** The light mode icon. 0 is the moon, 1 the sun, and everything between is one moving shape. */
-    static void dayNight(GuiGraphicsExtractor g, float x, float y, float radius, float progress, int color) {
+    public static void dayNight(GuiGraphicsExtractor g, float x, float y, float radius, float progress, int color) {
         float u = Math.round(progress * 1024) + .25f, size = radius * 2.6f;
         g.pose().pushMatrix().translate(x - size / 2, y - size / 2).scale(size);
         g.blit(DAY_NIGHT, QUAD, 0, 0, 2 * u, .5f, 1, 1, 1, 1, 2, 2, color);
@@ -121,7 +121,7 @@ public final class LegacyMenuPaint {
         return color & 0x00ffffff | Math.round((color >>> 24) * opacity) << 24;
     }
 
-    static void phantom(GuiGraphicsExtractor g, float x, float y, float w, float h, int color, double speed, boolean wheel) {
+    public static void phantom(GuiGraphicsExtractor g, float x, float y, float w, float h, int color, double speed, boolean wheel) {
         float phase = (float)(((System.nanoTime() - START) * 1e-9 * speed) % (2 * Math.PI));
         float u = Math.round(phase * 256) + .25f, v = Math.floorMod(Math.round(y * 4), 1024) + .25f;
         g.pose().pushMatrix().translate(x, y).scale(w, h);
@@ -132,7 +132,7 @@ public final class LegacyMenuPaint {
     private static final java.util.List<String> PARTICLES = java.util.List.of("Stars", "Balls", "Hearts", "Cross", "Snowflake");
 
     /** One ambient particle with its glow. The integer UV tiles carry the shape, rotation and age. */
-    static void particle(GuiGraphicsExtractor g, String shape, float x, float y, float radius, float turn, float age, int color) {
+    public static void particle(GuiGraphicsExtractor g, String shape, float x, float y, float radius, float turn, float age, int color) {
         float reach = radius * 2;
         float u = Math.floorMod(Math.round(turn * 512), 512) + 512 * Math.max(0, PARTICLES.indexOf(shape)) + .25f;
         float v = Math.floorMod(Math.round(age * 32), 2048) + .25f;
@@ -143,12 +143,12 @@ public final class LegacyMenuPaint {
 
     private LegacyMenuPaint() { }
 
-    static void espBox(GuiGraphicsExtractor g, float x, float y, float w, float h,
+    public static void espBox(GuiGraphicsExtractor g, float x, float y, float w, float h,
                        float radius, float thickness, float cornerFraction, int tint) {
         espBox(g, x, y, w, h, radius, thickness, cornerFraction, tint, null, false);
     }
 
-    static void espBox(GuiGraphicsExtractor g, float x, float y, float w, float h,
+    public static void espBox(GuiGraphicsExtractor g, float x, float y, float w, float h,
                        float radius, float thickness, float cornerFraction, int tint,
                        dev.vibe.ui.render.esp.EspGradient gradient, boolean global) {
         rounded(g, x, y, w, h, radius, thickness, cornerFraction, tint, tint, gradient, global);
@@ -159,16 +159,16 @@ public final class LegacyMenuPaint {
     }
 
     /** Blend two colours from left to right. */
-    static void roundedGradient(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, int left, int right) {
+    public static void roundedGradient(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, int left, int right) {
         rounded(g, x, y, w, h, radius, 0, 0, left, right, null, false);
     }
 
-    static void outlineGradient(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, float thickness, int left, int right) {
+    public static void outlineGradient(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, float thickness, int left, int right) {
         rounded(g, x, y, w, h, radius, thickness, 0, left, right, null, false);
     }
 
     /** One stepped panel for HudArrayList. Colours fade between the quad's four corners. */
-    static void rows(GuiGraphicsExtractor g, int w, int h, float radius, TextureHandle rows,
+    public static void rows(GuiGraphicsExtractor g, int w, int h, float radius, TextureHandle rows,
                      int topLeft, int bottomLeft, int bottomRight, int topRight) {
         if (w <= 0 || h <= 0) return;
         float zoom = (float)Math.hypot(g.pose().m00(), g.pose().m01()) * (float)Minecraft.getInstance().getWindow().getGuiScale();
@@ -180,7 +180,7 @@ public final class LegacyMenuPaint {
     }
 
     /** Antialiased line around the panel of {@link #rows}. The row colours blend into each other. */
-    static void rowsOutline(GuiGraphicsExtractor g, int w, int h, float radius, TextureHandle rows, boolean rectangle,
+    public static void rowsOutline(GuiGraphicsExtractor g, int w, int h, float radius, TextureHandle rows, boolean rectangle,
                             float stroke, float glow, float glowStrength, int[] colors) {
         if (w <= 0 || h <= 0) return;
         float zoom = (float)Math.hypot(g.pose().m00(), g.pose().m01()) * (float)Minecraft.getInstance().getWindow().getGuiScale();
@@ -253,13 +253,13 @@ public final class LegacyMenuPaint {
         }
     }
 
-    static void hudGlass(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int radius,
+    public static void hudGlass(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int radius,
                          int accent, float opacity, boolean lava, int seed) {
         hudGlass(graphics, x, y, w, h, radius, accent, opacity, lava, seed, null);
     }
 
     /** With row shapes, the pane follows their stepped silhouette. */
-    static void hudGlass(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int radius,
+    public static void hudGlass(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int radius,
                          int accent, float opacity, boolean lava, int seed, TextureHandle rows) {
         if (w <= 1 || h <= 1 || opacity <= 0) return;
         float zoom = (float)Math.hypot(graphics.pose().m00(), graphics.pose().m01());
@@ -296,7 +296,7 @@ public final class LegacyMenuPaint {
         MenuCompositor.glassQuad(graphics, pipeline, quad.textureView(), quad.sampler(), rows, x, y, w, h, u, v, color);
     }
 
-    static void glass(GuiGraphicsExtractor graphics, int x, int y, int w, int h,
+    public static void glass(GuiGraphicsExtractor graphics, int x, int y, int w, int h,
                       int accent, boolean window, float emphasis) {
         if (w <= 1 || h <= 1) return;
         var rect = window ? MenuCompositor.beginWindow(graphics, x, y, w, h) : null;

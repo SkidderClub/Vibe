@@ -1,6 +1,6 @@
 # GTA 8: Los Vibes
 
-Enable **GTA8** in the Meme category to enter Los Vibes, a standalone open city with its own
+GTA8 is part of the **Gta-Extension**, which the launcher installs. Enable **GTA8** in the Meme category to enter Los Vibes, a standalone open city with its own
 shader renderer. It is separate from GTA7 and uses none of Minecraft's world rendering.
 
 The city covers 1.6 by 1.6 kilometres: an 11 by 11 street grid through Downtown, Midtown,

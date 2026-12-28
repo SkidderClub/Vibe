@@ -9,9 +9,6 @@ import java.util.Properties;
 
 /** Public extension choices and imported JARs of one game profile. */
 public final class ExtensionLibrary {
-    /** Published with every Vibe build for Fabric 26.4 and downloaded once it is switched on. */
-    public static final String LOCAL_GRIM = "localgrim";
-
     public static final class Entry {
         public final String id, name, description;
         public final ModLibrary.Mod installed;
@@ -39,10 +36,11 @@ public final class ExtensionLibrary {
         Properties preferences = FileUtil.readProperties(choices);
         List<Entry> result = new ArrayList<Entry>();
         if (fabric) {
-            add(result, installed, preferences, LOCAL_GRIM, "LocalGrim", "Runs the Grim anticheat on your own packets and shows its flags in chat.", true);
+            for (PublishedExtension extension : PublishedExtension.values())
+                add(result, installed, preferences, extension.id, extension.label, extension.description, extension.standard);
         } else {
             add(result, installed, preferences, "cosmetica", "Cosmetica", "Cosmetica accessories and editor. CustomCosmetics is included in Vibe.", true);
-            add(result, installed, preferences, "example", "Example extension", "The Test module for extension developers.", true);
+            add(result, installed, preferences, "example", "Example extension", "The Test module for extension developers.", false);
         }
         for (ModLibrary.Mod mod : installed) {
             if (!mod.extension || isKnown(mod.extensionId)) continue;
@@ -53,17 +51,16 @@ public final class ExtensionLibrary {
     }
 
     private static void add(List<Entry> result, List<ModLibrary.Mod> installed, Properties preferences,
-                            String id, String name, String description, boolean bundled) {
+                            String id, String name, String description, boolean standard) {
         ModLibrary.Mod found = null;
         for (ModLibrary.Mod mod : installed) if (mod.extension && id.equals(mod.extensionId)) { found = mod; break; }
         boolean enabled = Boolean.parseBoolean(preferences.getProperty(id,
-                Boolean.toString(found != null ? found.enabled : "cosmetica".equals(id))));
-        if (!bundled && found == null) enabled = false;
-        result.add(new Entry(id, found == null ? name : found.name, description, found, bundled, enabled));
+                Boolean.toString(found != null ? found.enabled : standard)));
+        result.add(new Entry(id, found == null ? name : found.name, description, found, true, enabled));
     }
 
     private boolean isKnown(String id) {
-        return fabric ? LOCAL_GRIM.equals(id) : "cosmetica".equals(id) || "example".equals(id);
+        return fabric ? PublishedExtension.byId(id) != null : "cosmetica".equals(id) || "example".equals(id);
     }
 
     public Entry find(String id) {

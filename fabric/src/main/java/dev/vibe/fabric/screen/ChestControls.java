@@ -36,8 +36,10 @@ public final class ChestControls {
         this.screen = screen;
         boolean chest = !(screen instanceof InventoryScreen);
         var modules = VibeFabric.MODULES;
-        var aura = entry("Disable Killaura", modules.combat::killauraActive, () -> disable(modules.combat.killAura.module,
-                modules.combat.aiAura.aiAura, modules.combat.aiAura.aiAuraV2));
+        var aura = entry("Disable Killaura", modules.combat::killauraActive, () -> {
+            modules.combat.auras.forEach(dev.vibe.fabric.extension.AuraProvider::disable);
+            disable(modules.combat.killAura.module);
+        });
         var copy = entry(chest ? "Copy Chest NBT" : "Copy Inventory NBT", () -> true, () -> copy(chest));
         entries = chest ? List.of(aura, entry("Disable Cheststealer", modules.world.inventory.chestStealer::active,
                 () -> disable(modules.world.inventory.chestStealer)), copy) : List.of(aura, copy);

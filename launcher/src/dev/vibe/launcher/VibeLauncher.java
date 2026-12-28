@@ -23,17 +23,17 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
 /**
- * Vibe Launcher: installs, updates and starts the Vibe Forge 1.8.9 client.
+ * Vibe Launcher: installs, updates and starts Vibe 26.4 (Fabric) and Vibe Legacy (Forge 1.8.9).
  *
  * <p>The launcher downloads published Vibe JARs from the GitHub releases of {@code SkidderClub/Vibe},
- * prepares Minecraft 1.8.9, Forge and OptiFine once, and then starts the game
- * directly with its private Java 8 runtime. Vibe versions are managed locally
+ * prepares Minecraft with Fabric, or Forge and OptiFine, once, and then starts the game
+ * directly with its private Java runtime. Vibe versions are managed locally
  * and can be switched from the Versions page. It never handles account
  * credentials: it reads names from Vibe's encrypted vault and tells Vibe which
  * account to use through a small bridge file.</p>
  */
 public final class VibeLauncher {
-    public static final String VERSION = "2.5.0";
+    public static final String VERSION = "2.6.0";
     public static final String PRODUCT = "Vibe Launcher";
     public static final String OWNER = "SkidderClub";
     public static final String REPOSITORY = "Vibe";

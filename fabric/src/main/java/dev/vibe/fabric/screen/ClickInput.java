@@ -8,12 +8,12 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /** Native text editing with caret placement measured in the workspace font. */
-class ClickInput extends EditBox {
+public class ClickInput extends EditBox {
     private final String hint;
     private final LegacyMenuFont face;
     private final int ink, quiet, accent;
 
-    ClickInput(Minecraft client, String label, String hint, LegacyMenuFont face, int ink, int quiet, int accent) {
+    public ClickInput(Minecraft client, String label, String hint, LegacyMenuFont face, int ink, int quiet, int accent) {
         super(client.font, Component.literal(label));
         this.hint = hint;
         this.face = face;

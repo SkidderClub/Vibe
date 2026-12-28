@@ -24,7 +24,7 @@ The startup console exits once a menu is visible. Logs continue in the repositor
 
 - **Visual → Transparent Lava** controls the opacity of still and flowing lava. Alpha runs from 0 (invisible) to 255 (opaque).
 - **Block ESP Editor** lets you search by block ID or name. Track a block, then switch Outline, Fill and Tracer independently. Click Color to edit hue, saturation, brightness and opacity. Click outside the picker or press Escape to apply. Reset restores the block defaults.
-- **Client → Cosmetics Editor** manages local outfits. Use **Visual → Cosmetics** to show them. The Friend Editor assigns outfits to friends. Both extensions load on startup, with their modules disabled until enabled.
+- **Client → Cosmetics Editor** manages local outfits. Use **Visual → Cosmetics** to show them. The Friend Editor assigns outfits to friends. Both come from the Cosmetic-Extension.
 
 ## Build and verification
 

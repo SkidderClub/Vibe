@@ -51,6 +51,10 @@ dependencies {
     def simpleVoiceChat = 'maven.modrinth:9eGKb6K1:jIagR3Ed'
     compileOnly simpleVoiceChat
     runtimeOnly simpleVoiceChat
+    // Simple World Downloader 1.6.2 for 26.4 (GPL-3.0), started from Vibe's Esc menu. The launcher downloads the same file.
+    def worldDownloader = 'maven.modrinth:6laLsdw3:RwvJ8Qy4'
+    compileOnly worldDownloader
+    if (!project.hasProperty('withoutWorldDownloader')) runtimeOnly worldDownloader
 
     // ViaFabricPlus 5.2.0 for 26.4, including its protocol libraries.
     // Native-only launches use Minecraft's own protocol without loading the translator.
@@ -145,6 +149,30 @@ def localGrimExtensionJar = tasks.register('localGrimExtensionJar', Jar) {
     }
 }
 
+// Features of Vibe that ship as extensions of their own, by folder and JAR name.
+def featureExtensions = [
+    gambling: 'Gambling', gta: 'Gta', battlefront3: 'Battlefront3', cosmetica: 'Cosmetic',
+    clickgui: 'ClickGUI', custommodels: 'Custommodelrender', legacyaiaura: 'LegacyAIAuraTesting',
+]
+def featureSets = [:], featureJars = [:]
+featureExtensions.each { folder, asset ->
+    def set = sourceSets.create("${folder}Extension") {
+        java.srcDir "../extensions/${folder}/src/main/java"
+        resources.srcDir "../extensions/${folder}/src/main/resources"
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    }
+    featureSets[folder] = set
+    featureJars[folder] = tasks.register("${folder}ExtensionJar", Jar) {
+        group = 'build'
+        description = "Builds the ${asset} extension."
+        archiveBaseName = "Vibe-${asset}-Fabric-26.4"
+        from set.output
+        from '../LICENSE'
+        from("../extensions/${folder}/LICENSES") { into 'LICENSES' }
+    }
+}
+def featureOutput = files(featureSets.values()*.output)
+
 def practiceWorldPack = tasks.register('practiceWorldPack', Zip) {
     from('src/practiceWorld')
     archiveFileName = 'vibe-practice-world.zip'
@@ -155,11 +183,9 @@ def practiceWorldPack = tasks.register('practiceWorldPack', Zip) {
 
 processResources {
     from(practiceWorldPack)
-    from('../extensions/cosmetica/src/main/resources') { include 'assets/**' }
-    from('../extensions/cosmetica/LICENSES') { into 'LICENSES/cosmetica' }
 }
 
-def bundled = files(exampleExtensionJar, localGrimExtensionJar)
+def bundled = files(exampleExtensionJar, localGrimExtensionJar, featureJars.values())
 tasks.named('assemble') { dependsOn bundled }
 
 // Loom normally runs from the compiler output directories. A rebuild can remove
@@ -187,28 +213,33 @@ if (project.hasProperty('vibeFreshRun')) {
 }
 tasks.named('runClient') {
     dependsOn stageDevClient
-    systemProperty 'vibe.bundledExtensions', [exampleExtensionJar, localGrimExtensionJar].collect {
+    systemProperty 'vibe.bundledExtensions', ([exampleExtensionJar, localGrimExtensionJar] + featureJars.values()).collect {
         devClientSnapshot.dir('extensions').file(it.get().archiveFileName.get()).asFile.absolutePath
     }.join(File.pathSeparator)
     if (project.hasProperty('vibeLocalHitDebug')) systemProperty 'vibe.localHitDebug', 'true'
 }
 
-sourceSets.create('cosmeticaTest') {
-    java.srcDir '../extensions/cosmetica/src/test/java'
-    compileClasspath += sourceSets.main.output + sourceSets.test.compileClasspath
-    runtimeClasspath += sourceSets.main.output + sourceSets.test.runtimeClasspath
+// The tests of each extension run against its classes.
+featureSets.each { folder, set ->
+    if (!file("../extensions/${folder}/src/test/java").directory) return
+    def tests = sourceSets.create("${folder}Test") {
+        java.srcDir "../extensions/${folder}/src/test/java"
+        compileClasspath += set.output + sourceSets.main.output + sourceSets.test.compileClasspath
+        runtimeClasspath += set.output + sourceSets.main.output + sourceSets.test.runtimeClasspath
+    }
+    def run = tasks.register("test${folder.capitalize()}", Test) {
+        testClassesDirs = tests.output.classesDirs
+        classpath = tests.runtimeClasspath
+        maxHeapSize = '1g'
+    }
+    tasks.named('check') { dependsOn run }
 }
-def testCosmetica = tasks.register('testCosmetica', Test) {
-    testClassesDirs = sourceSets.cosmeticaTest.output.classesDirs
-    classpath = sourceSets.cosmeticaTest.runtimeClasspath
-    maxHeapSize = '1g'
-}
-tasks.named('check') { dependsOn testCosmetica }
 
 tasks.named('test') {
     systemProperty 'vibe.testVersion', project.version
-    dependsOn exampleExtensionJar
-    inputs.file exampleExtensionJar.flatMap { it.archiveFile }
+    dependsOn bundled
+    inputs.files bundled
+    systemProperty 'vibe.extensionJars', featureJars.values().collect { it.get().archiveFile.get().asFile }.join(File.pathSeparator)
     systemProperty 'vibe.exampleExtensionJar', exampleExtensionJar.flatMap { it.archiveFile }.get().asFile
 }
 
@@ -219,10 +250,9 @@ processResources {
         eachFile { it.name = it.name.toLowerCase(java.util.Locale.ROOT) }
     }
     from('../src/main/resources') { include 'assets/vibe/shader/*.frag' }
-    from('../src/main/resources') { include 'assets/vibe/waifu/**', 'assets/vibe/models/*.json' }
+    from('../src/main/resources') { include 'assets/vibe/waifu/**' }
     from('../src/main/resources') {
-        include 'assets/vibe/textures/gta7/**', 'assets/vibe/shaders/gta8/**', 'assets/vibe/sounds/battlefront/**', 'assets/vibe/battlefront/**',
-                'assets/vibe/fonts/NotoSansCJKsc-Regular.otf', 'assets/vibe/fonts/StandardGalactic-Regular.ttf', 'assets/vibe/fonts/Aurebesh-Rodian.otf'
+        include 'assets/vibe/fonts/NotoSansCJKsc-Regular.otf', 'assets/vibe/fonts/StandardGalactic-Regular.ttf', 'assets/vibe/fonts/Aurebesh-Rodian.otf'
     }
     from('../src/main/resources') { include 'assets/vibe/nes/emu/*.js' }
     from('../src/main/resources') { include 'assets/vibe/phone/**', 'assets/vibe/textures/phone/**' }
@@ -282,7 +312,19 @@ fabricApi {
         enableClientGameTests = true
     }
 }
-dependencies { gametestCompileOnly 'maven.modrinth:9eGKb6K1:jIagR3Ed' }
+dependencies {
+    gametestCompileOnly 'maven.modrinth:9eGKb6K1:jIagR3Ed'
+    gametestCompileOnly 'maven.modrinth:6laLsdw3:RwvJ8Qy4'
+    gametestCompileOnly featureOutput
+    // Lets the tests look into the extensions. -PisolatedExtensions loads them the way players do, from their JARs alone.
+    if (!project.hasProperty('isolatedExtensions')) gametestRuntimeOnly featureOutput
+    testCompileOnly featureOutput
+    testRuntimeOnly featureOutput
+}
+tasks.matching { it.name == 'runClientGameTest' }.configureEach {
+    dependsOn bundled
+    if (!project.hasProperty('withoutExtensions')) systemProperty 'vibe.bundledExtensions', bundled.asPath
+}
 
 tasks.named('processGametestResources') {
     inputs.property 'version', project.version
@@ -331,6 +373,16 @@ if (project.hasProperty('nanoEspSmoke')) {
 }
 if (project.hasProperty('serverUiSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.serverUiSmoke=true') }
+}
+if (project.hasProperty('extensionsSmoke')) {
+    // -PwithoutMods=iris,voicechat starts without those mods, as the launcher's Mods page does.
+    tasks.named('runClientGameTest') {
+        jvmArgs('-Dvibe.extensionsSmoke=true')
+        if (project.hasProperty('withoutMods')) jvmArgs("-Dfabric.debug.disableModIds=${project.property('withoutMods')}")
+    }
+}
+if (project.hasProperty('worldDownloadSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.worldDownloadSmoke=true') }
 }
 if (project.hasProperty('practiceWorldSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.practiceWorldSmoke=true') }
@@ -451,7 +503,6 @@ if (project.hasProperty('movefixSmoke')) {
     tasks.named('runClientGameTest') {
         dependsOn bundled
         systemProperty 'vibe.movefixSmoke', 'true'
-        systemProperty 'vibe.bundledExtensions', bundled.asPath
     }
 }
 if (project.hasProperty('localGrimSmoke')) {
@@ -460,7 +511,6 @@ if (project.hasProperty('localGrimSmoke')) {
         systemProperty 'vibe.localGrimSmoke', 'true'
         systemProperty 'vibe.localGrimLegacy', project.hasProperty('localGrimLegacy').toString()
         systemProperty 'vibe.localGrimServer', project.findProperty('localGrimServer') ?: ''
-        systemProperty 'vibe.bundledExtensions', bundled.asPath
     }
 }
 if (project.hasProperty('grimServerDirectory')) {
@@ -469,7 +519,6 @@ if (project.hasProperty('grimServerDirectory')) {
         systemProperty 'vibe.grimServerDirectory', project.property('grimServerDirectory')
         systemProperty 'vibe.grimModuleSmoke', project.hasProperty('grimModuleSmoke').toString()
         if (project.hasProperty('grimModules')) systemProperty 'vibe.grimModules', project.property('grimModules')
-        systemProperty 'vibe.bundledExtensions', bundled.asPath
     }
 }
 if (project.hasProperty('petsAndSkySmoke')) {

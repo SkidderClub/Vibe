@@ -41,7 +41,7 @@ public final class ControlsSmoke {
             if (!elementNames(c).isEmpty()) throw new AssertionError("HUD search left unrelated rows visible");
             search(c).setValue("");
             if (elementNames(c).size() < 2) throw new AssertionError("Clearing HUD search did not restore the list");
-            c.gui.setScreen(new SlotsScreen(c.gui.screen()));
+            c.gui.setScreen(new dev.vibe.gambling.SlotsScreen(c.gui.screen()));
             type(c, "17");
             var field = (EditBox)c.gui.screen().getFocused();
             if (!field.getValue().equals("17")) throw new AssertionError("Slots did not accept text input");

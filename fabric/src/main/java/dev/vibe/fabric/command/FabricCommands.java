@@ -10,7 +10,6 @@ import dev.vibe.fabric.module.SettingKeys;
 import dev.vibe.fabric.module.AreaMinerModule;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
-import dev.vibe.fabric.render.FabricModels;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
@@ -37,7 +36,7 @@ public final class FabricCommands {
             ".toggle", ".t", ".bind", ".b", ".binds", ".config", ".c", ".onlineconfig",
             ".ign", ".waifu", ".friend", ".f", ".target", ".pos", ".pos1", ".pos2",
             ".vomit", ".clear", ".clearinv", ".clearinventory", ".notebot",
-            ".models", ".model", ".build", ".area", ".extensions", ".source", ".help");
+            ".build", ".area", ".extensions", ".source", ".help");
     private static final List<String> NOTEBOT_ACTIONS = List.of("play", "preview", "stop", "list", "openFolder");
     private static final Map<String, String> KEY_ALIASES = buildKeyAliases();
 
@@ -97,8 +96,6 @@ public final class FabricCommands {
             target(parts);
         } else if (".notebot".equals(command)) {
             noteBot(trimmed.split("\\s+", 3), parts);
-        } else if (".models".equals(command) || ".model".equals(command)) {
-            models(parts);
         } else if (".build".equals(command)) {
             builder(client, parts, trimmed);
         } else if (".area".equals(command)) {
@@ -116,7 +113,7 @@ public final class FabricCommands {
                                     .withClickEvent(new ClickEvent.OpenUrl(URI.create(REPOSITORY))))));
         } else if (".help".equals(command)) {
             help();
-        } else {
+        } else if (!VibeFabric.EXTENSIONS.runCommand(parts, trimmed)) {
             Module module = findModule(command.substring(1));
             if (module == null) say("Unknown command or module. Use §b.help§7 for available commands.");
             else moduleSetting(module, parts, 1);
@@ -133,6 +130,8 @@ public final class FabricCommands {
             for (String root : ROOTS) {
                 if (root.startsWith(needle)) results.add(root);
             }
+            for (var command : VibeFabric.EXTENSIONS.getCommands())
+                for (String name : command.names()) if (name.startsWith(needle)) results.add(name);
             for (Module module : VibeFabric.MODULES.all) {
                 String suggestion = "." + compact(module.name());
                 if (suggestion.startsWith(needle) && !results.contains(suggestion)) results.add(suggestion);
@@ -144,6 +143,7 @@ public final class FabricCommands {
             return results;
         }
         String root = parts[0].toLowerCase(Locale.ROOT);
+        for (var command : VibeFabric.EXTENSIONS.getCommands()) if (command.names().contains(root)) return command.suggestions(parts, input);
         String needle = parts[parts.length - 1].toLowerCase(Locale.ROOT);
         if (".build".equals(root)) {
             if (parts.length == 2) addTokens(results, input, List.of("manager", "pos", "rotate", "start", "stop", "load", "save", "status"), needle);
@@ -251,24 +251,6 @@ public final class FabricCommands {
                 }
             } else {
                 results.addAll(FabricSettingCommands.suggestions(noteBot.module, input, input.substring(root.length() + 1)));
-            }
-        } else if (".models".equals(root) || ".model".equals(root)) {
-            if (parts.length == 2) {
-                addTokens(results, input, List.of("info", "list", "select", "openFolder"), needle);
-            } else if (parts.length == 3 && List.of("list", "openfolder", "select").contains(parts[1].toLowerCase(Locale.ROOT))) {
-                addTokens(results, input, List.of("swords", "players"), needle);
-            } else if (parts.length >= 4 && "select".equalsIgnoreCase(parts[1])) {
-                Boolean swords = parseModelKind(parts[2]);
-                if (swords != null) {
-                    String typed = joinParts(parts, 3, parts.length).toLowerCase(Locale.ROOT);
-                    String prefix = input.substring(0, input.length() - joinParts(parts, 3, parts.length).length());
-                    try {
-                        if ("vanilla".startsWith(typed)) results.add(prefix + "vanilla");
-                        for (String name : FabricModels.files(swords)) {
-                            if (name.toLowerCase(Locale.ROOT).startsWith(typed)) results.add(prefix + name);
-                        }
-                    } catch (IOException ignored) { }
-                }
             }
         } else {
             Module module = findModule(root.substring(1));
@@ -620,59 +602,6 @@ public final class FabricCommands {
         }
     }
 
-    private void models(String[] parts) {
-        var visual = VibeFabric.MODULES.visuals;
-        String action = parts.length < 2 ? "info" : parts[1].toLowerCase(Locale.ROOT);
-        Boolean kind = parts.length >= 3 ? parseModelKind(parts[2]) : null;
-        if ("info".equals(action)) {
-            say("CustomModels is " + (visual.customModels.active() ? "§aenabled" : "§cdisabled"));
-            say("§fswords§7: §b" + displayModel(visual.models.swordModel.getValue()) + " §7" + VibeFabric.MODELS.status(true));
-            say("§fplayers§7: §b" + displayModel(visual.models.playerModel.getValue()) + " §7" + VibeFabric.MODELS.status(false));
-            say("§b.models <info|list|select|openFolder>");
-        } else if ("list".equals(action)) {
-            for (boolean swords : new boolean[] { true, false }) {
-                if (kind != null && kind != swords) continue;
-                try {
-                    List<String> files = FabricModels.files(swords);
-                    say("§f" + (swords ? "swords" : "players") + "§7: "
-                            + (files.isEmpty() ? "no local models" : "§b" + joinStyled(files)));
-                } catch (IOException error) {
-                    say("§cCould not read models folder.");
-                }
-            }
-        } else if ("select".equals(action)) {
-            if (kind == null || parts.length < 4) {
-                say("Usage: §b.models select <swords|players> <name|vanilla>");
-                return;
-            }
-            String wanted = joinParts(parts, 3, parts.length);
-            Option targetOption = kind ? Option.legacy(visual.models.swordModel) : Option.legacy(visual.models.playerModel);
-            if ("vanilla".equalsIgnoreCase(wanted) || "none".equalsIgnoreCase(wanted)) {
-                visual.models.enable(kind, false);
-                VibeFabric.saveSettings();
-                say("Reset §b" + (kind ? "swords" : "players") + " §7to vanilla.");
-                return;
-            }
-            try {
-                String match = FabricModels.files(kind).stream().filter(f -> f.equalsIgnoreCase(wanted)).findFirst().orElse(null);
-                if (match == null) { say("§cUnknown model §f" + wanted); return; }
-                visual.models.refresh(kind, FabricModels.files(kind));
-                targetOption.set(match);
-                visual.models.enable(kind, true);
-                VibeFabric.saveSettings();
-                say("Selected §b" + match + (visual.customModels.active() ? "" : " §7(enable Custom Models to see it)"));
-            } catch (IOException error) {
-                say("§cCould not read models folder.");
-            }
-        } else if ("openfolder".equals(action)) {
-            Path folder = FabricModels.folder(kind == null || kind);
-            try { Files.createDirectories(folder); } catch (IOException ignored) { }
-            say(VibeFabric.openFolder(folder) ? "Opened the model folder." : "Model folder: " + folder.toAbsolutePath());
-        } else {
-            say("Usage: §b.models <info|list|select|openFolder>");
-        }
-    }
-
     private void copyIgn(Minecraft client) {
         String name = client.getUser() == null ? null : client.getUser().getName();
         if (name == null || name.isBlank()) {
@@ -707,7 +636,7 @@ public final class FabricCommands {
         say("§b.f <add|remove|rename|list>§7 — manage friends and aliases");
         say("§b.target <add|remove|list>§7 — manage priority targets");
         say("§b.notebot <play|preview|stop|list|openFolder>§7 — play and preview local .nbs songs");
-        say("§b.models <info|list|select|openFolder>§7 — Custom Models management");
+        for (var command : VibeFabric.EXTENSIONS.getCommands()) say("§b" + command.names().getFirst() + " " + command.help());
         say("§b.<module> <setting> [value]§7 — change a setting. Omit the value to toggle a boolean.");
         say("§b.<module> <min|max> <value>§7 — set the only range, or name the range first");
         say("§b.<module> <multi-select option>§7 — toggle an option; name its setting if ambiguous");
@@ -781,16 +710,6 @@ public final class FabricCommands {
         if (client != null && client.gui != null && client.gui.hud != null) {
             client.gui.hud.getChat().addClientSystemMessage(component);
         }
-    }
-
-    private static Boolean parseModelKind(String text) {
-        if ("swords".equalsIgnoreCase(text) || "sword".equalsIgnoreCase(text)) return true;
-        if ("players".equalsIgnoreCase(text) || "player".equalsIgnoreCase(text)) return false;
-        return null;
-    }
-
-    private static String displayModel(String value) {
-        return value == null || value.isBlank() ? "vanilla" : value;
     }
 
     private static void addTokens(List<String> output, String input, List<String> options, String needle) {

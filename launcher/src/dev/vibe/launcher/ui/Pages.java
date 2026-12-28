@@ -12,10 +12,14 @@ final class Pages {
 
     /** Page title and description on the left, actions on the right. */
     static Stack.Panel header(String title, String description, JComponent... actions) {
+        return header(title, new Label(description, Style.body(), Label.Tone.MUTED, 3), actions);
+    }
+
+    static Stack.Panel header(String title, Label description, JComponent... actions) {
         Stack.Panel row = Stack.row(10);
         Stack.Panel text = Stack.column(6);
         text.add(Label.title(title));
-        text.add(new Label(description, Style.body(), Label.Tone.MUTED, 3).preferredWidth(560));
+        text.add(description.preferredWidth(560));
         row.add(text, Stack.FILL);
         for (JComponent action : actions) row.add(action);
         return row;
@@ -30,10 +34,15 @@ final class Pages {
 
     /** Title and description on the left, a control on the right. */
     static Stack.Panel setting(String title, String description, Component control) {
+        return setting(title, description == null || description.isEmpty() ? null
+                : new Label(description, Style.small(), Label.Tone.MUTED, 4).preferredWidth(520), control);
+    }
+
+    static Stack.Panel setting(String title, Label description, Component control) {
         Stack.Panel row = Stack.row(18);
         Stack.Panel text = Stack.column(3);
         text.add(new Label(title, Style.bodyBold(), Label.Tone.TEXT));
-        if (description != null && !description.isEmpty()) text.add(new Label(description, Style.small(), Label.Tone.MUTED, 4).preferredWidth(520));
+        if (description != null) text.add(description);
         row.add(text, Stack.FILL);
         if (control != null) row.add(control);
         return row;

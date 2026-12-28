@@ -138,6 +138,7 @@ A separate Gradle folder is no longer used by current launchers.
 | [VL-609](#vl-609) | Minecraft assets could not be downloaded | Check the connection |
 | [VL-610](#vl-610) | Forge could not be downloaded | Check the connection |
 | [VL-611](#vl-611) | Minecraft runtime incomplete | Repair game files |
+| [VL-612](#vl-612) | Fabric could not be downloaded | Try again in a few minutes |
 | [VL-701](#vl-701) | Launcher is already open | Find the window or end the process |
 | [VL-702](#vl-702) | No desktop available | Start in a desktop session |
 | [VL-703](#vl-703) | Launcher update failed | Update later or by hand |
@@ -156,7 +157,8 @@ A separate Gradle folder is no longer used by current launchers.
 | [VL-807](#vl-807) | Mod for a newer Minecraft | Look for a 1.8.9 version |
 | [VL-808](#vl-808) | Mod already installed | Nothing to do |
 | [VL-809](#vl-809) | File name already taken | Remove the duplicate copy |
-| [VL-810](#vl-810) | Mod for another Minecraft version | Look for a 1.8.9 version |
+| [VL-810](#vl-810) | Mod for another Minecraft version | Look for a version for your edition |
+| [VL-811](#vl-811) | Not a Fabric mod | Look for a Fabric 26.4 version |
 | [VL-900](#vl-900) | Unexpected error | Try again, report |
 
 ## 1xx: Internet and servers
@@ -820,6 +822,16 @@ This happens after a manual delete or an interrupted download.
 
 **Fix:** Settings → Troubleshooting → **Repair game files**. Versions, worlds, settings and mods stay.
 
+### VL-612
+**Fabric could not be downloaded**
+
+Vibe 26.4 needs Fabric Loader. Its download server (meta.fabricmc.net) did not answer.
+
+**Fix:**
+1. Try again in a few minutes.
+2. Allow `meta.fabricmc.net` and `maven.fabricmc.net` in your firewall or DNS filter.
+3. Use Settings → Troubleshooting → **Repair game files**.
+
 ## 7xx: The launcher itself
 
 ### VL-701
@@ -921,8 +933,8 @@ An unexpected error occurred while building the window.
 ## 8xx: Custom mods
 
 These codes are shown next to rejected files when you drag mods onto the launcher or select them with
-**Add mods**, e.g. `Sodium.jar: Fabric mods do not work with Forge 1.8.9 (VL-806)`. Vibe loads mods for
-**Forge 1.8.9**.
+**Add mods**, e.g. `OldMod.jar: not a Fabric mod for Minecraft 26.4 (VL-811)`. Vibe 26.4 loads mods for
+**Fabric 26.4**, Vibe Legacy loads mods for **Forge 1.8.9**.
 
 ### VL-801
 **Not a mod file**
@@ -933,7 +945,7 @@ inside.
 ### VL-802
 **Mod file too large**
 
-Files over 300 MB are refused. Check that it really is a mod (and not a modpack or a game).
+Files over 512 MB are refused. Check that it really is a mod (and not a modpack or a game).
 
 ### VL-803
 **Damaged mod file**
@@ -944,18 +956,18 @@ Download the mod again from its official page.
 ### VL-804
 **OptiFine is already included**
 
-Vibe always starts with OptiFine 1.8.9 HD U M6 pre2. A second OptiFine version would prevent the start;
+Vibe Legacy always starts with OptiFine 1.8.9 HD U M6 pre2. A second OptiFine version would prevent the start;
 you do not need to do anything.
 
 ### VL-805
 **Vibe is loaded automatically**
 
-You added a Vibe JAR. The launcher installs and loads Vibe itself; a second copy would make Forge abort.
+You added a Vibe JAR. The launcher installs and loads Vibe itself; a second copy would keep the game from starting.
 
 ### VL-806
 **Fabric mod**
 
-Fabric mods do not work with Forge. Look on the mod's page for a version for **Forge 1.8.9**.
+You added a Fabric mod to Vibe Legacy, which runs on Forge. Look on the mod's page for a version for **Forge 1.8.9**.
 
 ### VL-807
 **Mod for a newer Minecraft**
@@ -978,8 +990,14 @@ of the two files.
 ### VL-810
 **Mod for another Minecraft version**
 
-Not an error but a warning on the Mods page: according to `mcmod.info`, the mod was made for another
-Minecraft version. It may not load ([VL-604](#vl-604)). Look for a 1.8.9 version.
+Not an error but a warning on the Mods page: the mod says it was made for another
+Minecraft version. It may not load ([VL-604](#vl-604)). Look for a 26.4 version, or a 1.8.9 version for Vibe Legacy.
+
+### VL-811
+**Not a Fabric mod**
+
+Vibe 26.4 loads Fabric mods for Minecraft 26.4. This file is for Forge, NeoForge or another loader. Look on
+the mod's page for a **Fabric 26.4** version, or add it to Vibe Legacy if it is made for Forge 1.8.9.
 
 ## 900: Unexpected errors
 

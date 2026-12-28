@@ -6,6 +6,9 @@ import dev.vibe.launcher.core.AppLog;
 import dev.vibe.launcher.core.AppPaths;
 import dev.vibe.launcher.core.I18n;
 import dev.vibe.launcher.core.Settings;
+import dev.vibe.launcher.game.BundledMods;
+import dev.vibe.launcher.game.LaunchMode;
+import dev.vibe.launcher.game.PublishedExtension;
 import dev.vibe.launcher.game.Theme;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -49,12 +52,13 @@ public final class ExtensionUiTests {
                     page[0] = new ExtensionsPage(controller);
                     List<Toggle> switches = new ArrayList<Toggle>();
                     collect(page[0], Toggle.class, switches);
-                    Check.equal(1, switches.size());
-                    Check.isTrue(!switches.get(0).isOn(), "LocalGrim is off until it is chosen");
+                    Check.equal(PublishedExtension.values().length, switches.size());
+                    for (PublishedExtension extension : PublishedExtension.values())
+                        Check.equal(extension.standard, switches.get(extension.ordinal()).isOn());
                     List<FlatButton> buttons = new ArrayList<FlatButton>();
                     collect(page[0], FlatButton.class, buttons);
                     Check.isTrue(buttons.stream().anyMatch(button -> "Add JAR".equals(button.getText())), "generic Add JAR button is present");
-                    Check.equal("localgrim", controller.extensions().get(0).id);
+                    Check.equal("gambling", controller.extensions().get(0).id);
                     render(controller, page[0], 1240, 780, output.resolve("extensions-wide.png"));
                     render(controller, page[0], 940, 600, output.resolve("extensions-compact.png"));
                 });
@@ -62,17 +66,18 @@ public final class ExtensionUiTests {
                 controller.addListener(event -> { if (event == LauncherController.Event.MODS) changed.countDown(); });
                 SwingUtilities.invokeAndWait(() -> {
                     List<Toggle> switches = new ArrayList<Toggle>(); collect(page[0], Toggle.class, switches);
-                    switches.get(0).dispatchEvent(new MouseEvent(switches.get(0), MouseEvent.MOUSE_CLICKED,
+                    Toggle grim = switches.get(PublishedExtension.LOCAL_GRIM.ordinal());
+                    grim.dispatchEvent(new MouseEvent(grim, MouseEvent.MOUSE_CLICKED,
                             System.currentTimeMillis(), 0, 10, 10, 1, false));
                 });
                 Check.isTrue(changed.await(5, TimeUnit.SECONDS), "controller applied the switch");
-                Check.isTrue(controller.extensions().get(0).enabled, "LocalGrim starts with the next launch");
+                Check.isTrue(controller.extensions().get(PublishedExtension.LOCAL_GRIM.ordinal()).enabled, "LocalGrim starts with the next launch");
                 SwingUtilities.invokeAndWait(() -> {
                     render(controller, page[0], 1240, 780, output.resolve("extensions-enabled.png"));
                     I18n.init("de", "");
                     render(controller, new ExtensionsPage(controller), 940, 600, output.resolve("extensions-german.png"));
                     I18n.init("en", "");
-                    controller.setMode(dev.vibe.launcher.game.LaunchMode.VIBE);
+                    controller.setMode(LaunchMode.VIBE);
                     List<Toggle> switches = new ArrayList<Toggle>(); collect(new ExtensionsPage(controller), Toggle.class, switches);
                     Check.equal(2, switches.size());
                     Check.isTrue(switches.get(0).isOn() && !switches.get(1).isOn(), "Legacy keeps its own choices, Cosmetica on and example off");
@@ -122,8 +127,20 @@ public final class ExtensionUiTests {
                     I18n.init("de", "");
                     home = new HomePage(controller, () -> { });
                     home.setCompact(true);
+                    Check.equal(LaunchMode.VIBE_26_4, controller.mode());
                     render(controller, home, Page.HOME, 940, 600, output.resolve("home-german.png"));
+                    render(controller, new ModsPage(controller), Page.MODS, 940, 600, output.resolve("mods-german.png"));
                     I18n.init("en", "");
+                    ModsPage mods = new ModsPage(controller);
+                    List<Toggle> switches = new ArrayList<Toggle>();
+                    collect(mods, Toggle.class, switches);
+                    Check.equal(BundledMods.Mod.values().length, switches.size());
+                    for (Toggle mod : switches) Check.isTrue(mod.isOn(), "every included mod starts switched on");
+                    render(controller, mods, Page.MODS, 1240, 780, output.resolve("mods-wide.png"));
+                    render(controller, new SettingsPage(controller), Page.SETTINGS, 1240, 780, output.resolve("settings-wide.png"));
+                    controller.setMode(LaunchMode.VIBE);
+                    render(controller, new HomePage(controller, () -> { }), Page.HOME, 1240, 780, output.resolve("home-legacy.png"));
+                    render(controller, new ModsPage(controller), Page.MODS, 1240, 780, output.resolve("mods-legacy.png"));
                 });
             } finally { controller.shutdown(); }
         });

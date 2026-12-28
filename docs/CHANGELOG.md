@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### 28 December 2026
+
+#### New
+
+- Extensions in the launcher for what used to be part of Vibe: Gambling-Extension (Slots and the CounterStrike animations), Gta-Extension (GTA7 and GTA8), Battlefront 3-Extension, Cosmetic-Extension (Cosmetics and Cosmetics Editor), ClickGUI-Extension (Futuristic, NeverLose, Xanax, PacketV3, SuizideX, Wurst, Diablo, Fan and Codex) and Custommodelrender-Extension. They are switched on, and your settings and saves are kept.
+- LegacyAIAuraTesting-Extension with AIAura and AIAura V2. It is switched off.
+- Every extension is published with each Vibe build, and the launcher downloads the ones you use.
+- The Mods page in the launcher has a switch for every mod Vibe starts with, such as Sodium, Iris or Simple Voice Chat, and buttons to select or unselect all.
+- World Downloader comes with Vibe. Download world in the Esc menu saves the world of a server as a single-player world, and Download settings is below it.
+
+#### Fixed
+
+- Custom Model Renderer loads your own models like Vibe Legacy, also from the vibe/models folder.
+- The launcher shows Minecraft 26.4 and Fabric for Vibe 26.4 instead of 1.8.9, Forge and OptiFine.
+- Import from .minecraft, crash reports and the game folder button in the launcher use the selected edition.
+
 ### 27 December 2026
 
 #### New

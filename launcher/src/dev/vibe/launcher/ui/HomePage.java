@@ -119,8 +119,9 @@ final class HomePage extends JPanel {
 
     private void refreshChips() {
         chips.removeAll();
-        chips.add(new Chip("Minecraft 1.8.9", Icons.CUBE));
-        chips.add(new Chip("Forge + OptiFine", Icons.MODS));
+        boolean fabric = controller.mode().isFabric264();
+        chips.add(new Chip(fabric ? "Minecraft 26.4" : "Minecraft 1.8.9", Icons.CUBE));
+        chips.add(new Chip(fabric ? "Fabric" : "Forge + OptiFine", Icons.MODS));
         String version = controller.vibeVersion();
         if (!version.isEmpty()) chips.add(new Chip("Vibe " + version, Icons.SHIELD));
         chips.revalidate();

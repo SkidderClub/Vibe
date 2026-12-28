@@ -13,20 +13,20 @@ import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
-final class SvgIconTextures {
+public final class SvgIconTextures {
     private static final int RASTER_SIZE = 96;
     private static final Map<Identifier, Identifier> TEXTURES = new HashMap<>();
 
     private SvgIconTextures() { }
 
-    static void draw(GuiGraphicsExtractor graphics, String sheet, String name, int x, int y, int size, int tint) {
+    public static void draw(GuiGraphicsExtractor graphics, String sheet, String name, int x, int y, int size, int tint) {
         Identifier id = Identifier.fromNamespaceAndPath("vibe", sheet + "/symbol/" + name);
         Identifier texture = TEXTURES.computeIfAbsent(id, key -> register(key, sheet, name));
         graphics.blit(GuiPipeline.TEXTURED, texture, x, y, 0, 0, size, size,
                 RASTER_SIZE, RASTER_SIZE, RASTER_SIZE, RASTER_SIZE, tint);
     }
 
-    static void centered(GuiGraphicsExtractor graphics, String sheet, String name, float centerX, float centerY, int size, int tint) {
+    public static void centered(GuiGraphicsExtractor graphics, String sheet, String name, float centerX, float centerY, int size, int tint) {
         graphics.pose().pushMatrix().translate(centerX - size / 2f, centerY - size / 2f);
         draw(graphics, sheet, name, 0, 0, size, tint);
         graphics.pose().popMatrix();

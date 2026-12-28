@@ -1,6 +1,7 @@
 package dev.vibe.fabric.screen;
 
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.extension.ParticleTarget;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.ui.render.GuiParticleField;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -25,7 +26,7 @@ public final class GuiParticleOverlay {
     public static boolean behindControls(Screen screen) {
         return screen instanceof ClickGui || screen instanceof InventoryEditorScreen || screen instanceof FriendScreen
                 || screen instanceof NesScreen || screen instanceof KeybindScreen || screen instanceof BoardGameScreen || screen instanceof EspEditorScreen
-                || screen instanceof ToolScreen.Profiles || screen instanceof CosmeticScreen;
+                || screen instanceof ToolScreen.Profiles || screen instanceof ParticleTarget && !(screen instanceof dev.vibe.fabric.arcade.ArcadeScreen);
     }
 
     public static void extract(Screen screen, GuiGraphicsExtractor graphics, boolean behindControls) {
@@ -55,9 +56,8 @@ public final class GuiParticleOverlay {
             case FriendScreen ignored -> targets.selected("Friend Editor");
             case KeybindScreen ignored -> targets.selected("Keybind Editor");
             case NesScreen ignored -> targets.selected("NES Emulator");
-            case dev.vibe.fabric.arcade.ArcadeScreen arcade -> arcade.gta7() && targets.selected("GTA7");
             case BoardGameScreen ignored -> targets.selected("Meme Games");
-            case CosmeticScreen ignored -> targets.selected("Cosmetics Editor");
+            case ParticleTarget target -> target.particleTarget() != null && targets.selected(target.particleTarget());
             case ToolScreen.Profiles ignored -> targets.selected("Config Editor");
             case EspEditorScreen ignored -> targets.selected("ESP Editor");
             case InventoryScreen ignored -> targets.selected("Inventory");

@@ -7,11 +7,11 @@ import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** The card beside a hovered module: its name, key and what it does, in the colours of the open ClickGUI. */
-final class ModuleHint {
+public final class ModuleHint {
     private static final long DELAY = 350_000_000L, FADE = 120_000_000L, WARM = 250_000_000L;
 
     /** Sizes are pixels of the 216 px reference panel, multiplied by the scale. */
-    record Look(LegacyMenuFont title, LegacyMenuFont body, LegacyMenuFont key, float scale, float radius,
+    public record Look(LegacyMenuFont title, LegacyMenuFont body, LegacyMenuFont key, float scale, float radius,
                 int surface, int accent, int accentEnd, int text, int muted) { }
 
     private Module hovered, shown;
@@ -20,7 +20,7 @@ final class ModuleHint {
     private long since, visibleAt;
 
     /** Called by the hovered row every frame. A card beside its row leaves the rest of the list readable. */
-    void over(Module module, int x, int y, int w, int h, boolean beside) {
+    public void over(Module module, int x, int y, int w, int h, boolean beside) {
         hovered = module;
         left = x;
         top = y;
@@ -29,7 +29,7 @@ final class ModuleHint {
         this.beside = beside;
     }
 
-    void draw(GuiGraphicsExtractor g, Look look, boolean quiet) {
+    public void draw(GuiGraphicsExtractor g, Look look, boolean quiet) {
         Module module = quiet ? null : hovered;
         hovered = null;
         long now = System.nanoTime();

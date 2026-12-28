@@ -1,5 +1,7 @@
 # ClickGUI themes
 
+In Vibe 26.4, Futuristic, NeverLose, Xanax, PacketV3, SuizideX, Wurst, Diablo, Fan and Codex come from the **ClickGUI-Extension**. Without it, Vibe opens another theme and keeps your choice for later.
+
 Choose **PacketV3**, **Novoline**, or **SuizideX** in ClickGUI → Theme. Existing themes and module settings are retained.
 
 - **PacketV3:** rounded charcoal category panels, centered labels, and continuous cyan-to-blue enabled rows. Packet Color Mode offers Fade, Static and Rainbow. Packet Color, Packet Fade Color and Packet Fade Speed customize the highlights; color pickers include opacity and hexadecimal input.

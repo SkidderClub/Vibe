@@ -5,13 +5,13 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** The flat surfaces and accent line from Legacy's SkeetEditorStyle. */
-final class SkeetToolPaint {
-    static final int TEXT = 0xffe8e8eb, MUTED = 0xff9a9ba1;
+public final class SkeetToolPaint {
+    public static final int TEXT = 0xffe8e8eb, MUTED = 0xff9a9ba1;
     private static final int BORDER = 0xff292a31;
 
     private SkeetToolPaint() { }
 
-    static void window(GuiGraphicsExtractor graphics, Font font, int x, int y, int w, int h, String title, String detail) {
+    public static void window(GuiGraphicsExtractor graphics, Font font, int x, int y, int w, int h, String title, String detail) {
         graphics.fill(x - 1, y - 6, x + w + 1, y + h + 1, 0xff090909);
         graphics.fill(x, y - 5, x + w, y + h, 0xff161616);
         border(graphics, x, y - 5, w, h + 5, BORDER);
@@ -24,7 +24,7 @@ final class SkeetToolPaint {
         graphics.text(font, note, x + w - 9 - font.width(note), y + 4, MUTED, true);
     }
 
-    static void panel(GuiGraphicsExtractor graphics, Font font, int x, int y, int w, int h, String caption) {
+    public static void panel(GuiGraphicsExtractor graphics, Font font, int x, int y, int w, int h, String caption) {
         graphics.fill(x, y, x + w, y + h, 0xff101011);
         border(graphics, x, y, w, h, BORDER);
         if (caption == null) return;
@@ -33,19 +33,19 @@ final class SkeetToolPaint {
         graphics.text(font, LanguageManager.translate(caption), x + 7, y + 5, MUTED, true);
     }
 
-    static void row(GuiGraphicsExtractor graphics, int x, int y, int w, int h, boolean active, boolean hovered) {
+    public static void row(GuiGraphicsExtractor graphics, int x, int y, int w, int h, boolean active, boolean hovered) {
         graphics.fill(x, y, x + w, y + h, active ? 0xff252329 : hovered ? 0xff1a1a1d : 0xff0c0c0d);
         border(graphics, x, y, w, h, active ? accent(.18F) : 0xff1d1e22);
     }
 
-    static void border(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int color) {
+    public static void border(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int color) {
         graphics.fill(x, y, x + w, y + 1, color);
         graphics.fill(x, y + h - 1, x + w, y + h, color);
         graphics.fill(x, y + 1, x + 1, y + h - 1, color);
         graphics.fill(x + w - 1, y + 1, x + w, y + h - 1, color);
     }
 
-    static int accent(float phase) {
+    public static int accent(float phase) {
         return ClickThemeDesign.mix(0xffb14dff, 0xff48d6c5,
                 (float)((Math.sin(System.currentTimeMillis() / 950.0 + phase) + 1) * .5));
     }

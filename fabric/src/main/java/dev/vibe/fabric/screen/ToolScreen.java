@@ -63,7 +63,7 @@ public abstract class ToolScreen extends Screen {
         return addRenderableWidget(box);
     }
 
-    void wheel(int size, int room, double delta) {
+    protected void wheel(int size, int room, double delta) {
         int next = Math.clamp(scroll - (int)Math.signum(delta) * 2, 0, Math.max(0, size - room));
         if (scroll != next) {
             scroll = next;
@@ -88,8 +88,8 @@ public abstract class ToolScreen extends Screen {
     @Override public void onClose() { minecraft.gui.setScreen(parent); }
     @Override public boolean isPauseScreen() { return false; }
 
-    static final class Index extends ToolScreen {
-        Index(Screen parent) { super(parent, "Vibe tools"); }
+    public static final class Index extends ToolScreen {
+        public Index(Screen parent) { super(parent, "Vibe tools"); }
         @Override protected void build() {
             int col = (w - 30) / 2;
             button(x + 12, y + 41, col, "ESP Editor", false, () -> minecraft.gui.setScreen(new EspEditorScreen(this)));
@@ -98,14 +98,16 @@ public abstract class ToolScreen extends Screen {
             button(x + col + 18, y + 65, col, "Keybind Editor", false, () -> minecraft.gui.setScreen(new KeybindScreen(this)));
             button(x + 12, y + 89, col, "Statistics", false, () -> minecraft.gui.setScreen(new Activity(this, false)));
             button(x + col + 18, y + 89, col, "Session Timeline", false, () -> minecraft.gui.setScreen(new Activity(this, true)));
-            button(x + 12, y + 113, col, "Custom Models", false, () -> minecraft.gui.setScreen(new Models(this)));
+            var models = VibeFabric.EXTENSIONS.screenModules().stream().filter(module -> module.legacyName().equals("CustomModelRenderer")).findFirst();
+            models.ifPresent(module -> button(x + 12, y + 113, col, "Custom Models", false,
+                    () -> VibeFabric.openModuleScreen(module, this)));
             button(x + col + 18, y + 113, col, "Camera Rig", false, () -> minecraft.gui.setScreen(new Rig(this)));
             button(x + 12, y + 137, col, "Friend Editor", false, () -> minecraft.gui.setScreen(new FriendScreen(this)));
             button(x + col + 18, y + 137, col, "Inventory Editor", false, () -> minecraft.gui.setScreen(new InventoryEditorScreen(this)));
         }
     }
 
-    static final class Blocks extends ToolScreen {
+    public static final class Blocks extends ToolScreen {
         private EditBox search;
         private String query = "";
         private List<Identifier> matching = List.of();
@@ -345,7 +347,7 @@ public abstract class ToolScreen extends Screen {
         }
     }
 
-    static final class Profiles extends ToolScreen {
+    public static final class Profiles extends ToolScreen {
         private EditBox nameBox;
         private String name = "", selected, status = "";
         private boolean onlineTab;
@@ -355,7 +357,7 @@ public abstract class ToolScreen extends Screen {
         private List<String> onlineEntries = List.of();
         private boolean fetchingOnline;
 
-        Profiles(Screen parent) { super(parent, "Config Profiles"); }
+        public Profiles(Screen parent) { super(parent, "Config Profiles"); }
 
         @Override protected void build() {
             int tabWidth = Math.min(92, (w - 32) / 3);
@@ -597,69 +599,6 @@ public abstract class ToolScreen extends Screen {
         }
     }
 
-    static final class Models extends ToolScreen {
-        private boolean swords = true;
-        private List<String> files = List.of();
-        private String fileStatus = "";
-        Models(Screen parent) { super(parent, "Custom Models"); }
-
-        @Override protected void build() {
-            var settings = VibeFabric.MODULES.visuals;
-            int tab = (w - 93) / 2;
-            button(x + 12, y + 34, tab, "Swords", swords, () -> category(true));
-            button(x + 17 + tab, y + 34, tab, "Players", !swords, () -> category(false));
-            button(x + w - 65, y + 34, 53, "Refresh", false, this::rebuildWidgets);
-            try {
-                files = dev.vibe.fabric.render.FabricModels.files(swords);
-                fileStatus = "";
-            } catch (IOException error) { fileStatus = "Cannot read the models folder"; }
-            scroll = Math.clamp(scroll, 0, Math.max(0, files.size() - capacity()));
-            Option chosen = swords ? Option.legacy(settings.models.swordModel) : Option.legacy(settings.models.playerModel);
-            int row = y + 60;
-            for (String file : files.stream().skip(scroll).limit(capacity()).toList()) {
-                button(x + 12, row, w - 24, file, file.equals(chosen.value()), () -> {
-                    settings.models.refresh(swords, files);
-                    chosen.set(file);
-                    settings.customModels.enabled().set("On");
-                    settings.models.enable(swords, true);
-                    VibeFabric.saveSettings();
-                    rebuildWidgets();
-                });
-                row += 20;
-            }
-            button(x + 12, y + h - 46, 80, "Use vanilla", false, () -> {
-                settings.models.enable(swords, false);
-                VibeFabric.saveSettings();
-                rebuildWidgets();
-            });
-            button(x + 99, y + h - 46, 80, "Open folder", false, () -> {
-                try {
-                    var path = dev.vibe.fabric.render.FabricModels.folder(swords);
-                    java.nio.file.Files.createDirectories(path);
-                    java.awt.Desktop.getDesktop().open(path.toFile());
-                } catch (IOException | UnsupportedOperationException error) { fileStatus = "Could not open the models folder"; }
-            });
-        }
-
-        private void category(boolean next) {
-            swords = next;
-            scroll = 0;
-            rebuildWidgets();
-        }
-
-        @Override protected void decorate(GuiGraphicsExtractor graphics) {
-            String status = fileStatus.isEmpty() ? VibeFabric.MODELS.status(swords) : fileStatus;
-            if (status.isEmpty() && files.isEmpty()) status = "Add an OBJ, glTF or GLB file to this folder.";
-            graphics.text(font, Glass.fit(font, status, w - 24), x + 12, y + h - 18, Glass.MUTED, false);
-        }
-
-        private int capacity() { return Math.max(1, (h - 110) / 20); }
-        @Override public boolean mouseScrolled(double mx, double my, double dx, double dy) {
-            wheel(files.size(), capacity(), dy);
-            return true;
-        }
-    }
-
     static final class Activity extends ToolScreen {
         private final boolean journal;
         Activity(Screen parent, boolean journal) { super(parent, journal ? "Session Timeline" : "Statistics"); this.journal = journal; }
@@ -677,8 +616,11 @@ public abstract class ToolScreen extends Screen {
                 stats(graphics, "Confirmed kills", Integer.toString(state.kills()), 88);
                 stats(graphics, "Deaths", Integer.toString(state.deaths()), 114);
                 var arcade = dev.vibe.fabric.arcade.ArcadeScreen.statistics();
-                stats(graphics, "GTA7 kills", Long.toString(arcade.gtaKills()), 140);
-                stats(graphics, "Battlefront 3 kills", Long.toString(arcade.battlefrontKills()), 166);
+                int row = 140;
+                for (var entry : arcade.shown().entrySet()) {
+                    stats(graphics, entry.getKey(), Long.toString(entry.getValue()), row);
+                    row += 26;
+                }
                 return;
             }
             var entries = VibeFabric.HUD.dashboard.entries();

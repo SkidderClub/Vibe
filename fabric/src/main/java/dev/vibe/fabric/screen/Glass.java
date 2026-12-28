@@ -10,8 +10,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.resources.Identifier;
 
-final class Glass {
-    enum Theme {
+public final class Glass {
+    public enum Theme {
         LAVALAMP(0xa2172e3e, 0xa9182e40, 0xff62e3ee, 7),
         VIBE(0xf210121f, 0xff1c1f32, 0xff9d86ff, 7),
         SKEET(0xff141414, 0xff222222, 0xffa3cc63, 1),
@@ -41,7 +41,7 @@ final class Glass {
         LIQUIDGLASS(0xb11e3747, 0xb4223e50, 0xff8ad9f8, 8),
         MINIMALISTIC(0xde171d26, 0xea27313c, 0xffc7d7e4, 4);
 
-        final int canvas, control, accent, radius;
+        public final int canvas, control, accent, radius;
         Theme(int canvas, int control, int accent, int radius) {
             this.canvas = canvas;
             this.control = control;
@@ -49,7 +49,7 @@ final class Glass {
             this.radius = radius;
         }
 
-        static Theme from(String value) {
+        public static Theme from(String value) {
             if (Metro.NAME.equals(value)) return METRO;
             if (XpTheme.NAME.equals(value)) return XP;
             if ("Augustus Latest".equals(value)) return LATEST;
@@ -57,8 +57,8 @@ final class Glass {
         }
     }
 
-    static final int TEXT = 0xffedf6fa;
-    static final int MUTED = 0xffa7bdc8;
+    public static final int TEXT = 0xffedf6fa;
+    public static final int MUTED = 0xffa7bdc8;
 
     /** One face per GUI scale, each rasterized at that scale so its pixels are not resampled. */
     private static final FontDescription[] MENU_FONTS = java.util.stream.IntStream.rangeClosed(1, 6)
@@ -68,22 +68,22 @@ final class Glass {
     private Glass() { }
 
     /** Offset that puts the seven pixel capitals of Minecraft's own font in the middle of a row. */
-    static int capTop(int height) { return Math.max(0, (height - 7) / 2); }
+    public static int capTop(int height) { return Math.max(0, (height - 7) / 2); }
 
     /** Vibe surface: dark ink with a fine rim that runs from violet to cyan. A custom accent keeps a plain rim. */
-    static void vibe(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int radius, int fill, int accent, int rim) {
+    public static void vibe(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int radius, int fill, int accent, int rim) {
         round(graphics, x, y, w, h, radius, fill);
         if (rim > 0) LegacyMenuPaint.outlineGradient(graphics, x + .5f, y + .5f, w - 1, h - 1, Math.max(0, radius - .5f), 1,
                 alpha(accent, rim), alpha(accent == Theme.VIBE.accent ? 0xff4fd6e6 : accent, rim));
     }
 
-    static int activeAccent(Theme theme) {
+    public static int activeAccent(Theme theme) {
         if (theme == Theme.LAVALAMP) return MenuBackdrops.lavaAccent();
         if (theme != Theme.BREEZE) return theme.accent;
         return dev.vibe.ui.clickgui.BreezePalette.from(dev.vibe.fabric.VibeFabric.MODULES.breezePalette.value()).accent;
     }
 
-    static void buttonFace(GuiGraphicsExtractor graphics, Font font, Theme theme, int x, int y, int width, int height,
+    public static void buttonFace(GuiGraphicsExtractor graphics, Font font, Theme theme, int x, int y, int width, int height,
                            String label, String detail, int inset, float hover, boolean primary, boolean active) {
         int base = activeAccent(theme);
         if (theme == Theme.LAVALAMP) {
@@ -157,22 +157,22 @@ final class Glass {
         }
     }
 
-    static Component label(String value) {
+    public static Component label(String value) {
         int scale = Math.clamp((int)Minecraft.getInstance().getWindow().getGuiScale(), 1, MENU_FONTS.length);
         return Component.literal(value).withStyle(style -> style.withFont(MENU_FONTS[scale - 1]));
     }
 
-    static Component fit(Font font, String value, int width) {
+    public static Component fit(Font font, String value, int width) {
         Component text = label(value);
         if (font.width(text) <= width) return text;
         return label(font.substrByWidth(text, Math.max(0, width - font.width(label("…")))).getString(value.length()) + "…");
     }
 
-    static void text(GuiGraphicsExtractor graphics, String value, int x, int y, int color) {
+    public static void text(GuiGraphicsExtractor graphics, String value, int x, int y, int color) {
         LegacyMenuFont.SMALL.draw(graphics, value, x, y, color);
     }
 
-    static void field(GuiGraphicsExtractor graphics, Theme theme, int x, int y, int width, int height, boolean focused) {
+    public static void field(GuiGraphicsExtractor graphics, Theme theme, int x, int y, int width, int height, boolean focused) {
         if (theme == Theme.LAVALAMP) {
             LegacyMenuPaint.glass(graphics, x, y, width, height, activeAccent(theme), false, focused ? .65f : 0f);
             return;
@@ -200,20 +200,20 @@ final class Glass {
     }
 
     /** A row or button face in the menu theme; accent only tints the lava look's highlight. */
-    static void surface(GuiGraphicsExtractor graphics, int x, int y, int width, int height, int accent, boolean primary, float hover) {
+    public static void surface(GuiGraphicsExtractor graphics, int x, int y, int width, int height, int accent, boolean primary, float hover) {
         Theme theme = MenuBackdrops.screenTheme();
         if (theme == Theme.LAVALAMP) LegacyMenuPaint.glass(graphics, x, y, width, height, accent, primary, hover);
         else field(graphics, theme, x, y, width, height, primary || hover > .5f);
     }
 
     /** Floating window in the current look. Lava keeps its live glass. */
-    static void window(GuiGraphicsExtractor graphics, int x, int y, int width, int height, int radius, float opacity, int seed) {
+    public static void window(GuiGraphicsExtractor graphics, int x, int y, int width, int height, int radius, float opacity, int seed) {
         Theme theme = MenuBackdrops.screenTheme();
         if (theme == Theme.LAVALAMP) LegacyMenuPaint.hudGlass(graphics, x, y, width, height, radius, MenuBackdrops.lavaAccent(), opacity, true, seed);
         else panel(graphics, theme, x, y, width, height);
     }
 
-    static void panel(GuiGraphicsExtractor graphics, Theme theme, int x, int y, int width, int height) {
+    public static void panel(GuiGraphicsExtractor graphics, Theme theme, int x, int y, int width, int height) {
         if (theme == Theme.LAVALAMP) {
             LegacyMenuPaint.glass(graphics, x, y, width, height, activeAccent(theme), true, 0);
             return;
@@ -244,13 +244,13 @@ final class Glass {
         }
     }
 
-    static void round(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int r, int color) {
+    public static void round(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int r, int color) {
         // Themes with a radius of one use square corners.
         if (r <= 1 && !(w == h && r * 2 >= w && w > 1)) graphics.fill(x, y, x + w, y + h, color);
         else LegacyMenuPaint.espBox(graphics, x, y, w, h, Math.min(r, Math.min(w, h) * .5f), 0, 0, color);
     }
 
-    static void roundOutline(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int radius, float thickness, int color) {
+    public static void roundOutline(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int radius, float thickness, int color) {
         if (w <= 0 || h <= 0) return;
         // The shader centres its stroke on the edge. Move it inside the bounds.
         float stroke = Math.clamp(Math.round(thickness * 4) / 4f, .25f, Math.min(w, h) * .5f);
@@ -258,9 +258,9 @@ final class Glass {
                 Math.max(0, Math.min(radius, Math.min(w, h) * .5f) - stroke / 2), stroke, 0, color);
     }
 
-    static int alpha(int color, int alpha) { return (color & 0x00ffffff) | (alpha << 24); }
+    public static int alpha(int color, int alpha) { return (color & 0x00ffffff) | (alpha << 24); }
 
-    static class Control extends AbstractButton {
+    public static class Control extends AbstractButton {
         private final Runnable action;
         private final Theme theme;
         private final boolean emphasis;

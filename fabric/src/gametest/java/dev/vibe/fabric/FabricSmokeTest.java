@@ -15,7 +15,6 @@ import dev.vibe.fabric.screen.AccountsScreen;
 import dev.vibe.fabric.screen.ClickGui;
 import dev.vibe.fabric.screen.VibeHome;
 import java.util.UUID;
-import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.InputType;
@@ -26,13 +25,8 @@ import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 
-public final class FabricSmokeTest implements FabricClientGameTest {
-    public static void disableDiscord() {
-        VibeFabric.MODULES.all.stream().filter(module -> module.name().equals("Discord Rich Presence"))
-                .findFirst().orElseThrow().enabled().set("Off");
-    }
-
-    @Override public void runTest(ClientGameTestContext context) {
+final class FabricSmokeTest {
+    void runTest(ClientGameTestContext context) {
         var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
         if (!loader.isModLoaded("sodium") || !loader.isModLoaded("iris") || !loader.isModLoaded("voicechat"))
             throw new AssertionError("The Fabric runtime must load Sodium, Iris and Simple Voice Chat");
@@ -121,6 +115,11 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             dev.vibe.fabric.screen.ServerUiSmoke.verify(context);
             return;
         }
+        if (Boolean.getBoolean("vibe.worldDownloadSmoke")) {
+            try { dev.vibe.fabric.screen.WorldDownloadSmoke.verify(context); }
+            catch (java.io.IOException error) { throw new java.io.UncheckedIOException(error); }
+            return;
+        }
         if (Boolean.getBoolean("vibe.practiceWorldSmoke")) {
             dev.vibe.fabric.screen.PracticeWorldSmoke.verify(context);
             return;
@@ -152,11 +151,11 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             return;
         }
         if (Boolean.getBoolean("vibe.casinoSmoke")) {
-            dev.vibe.fabric.screen.CasinoSmoke.verify(context);
+            dev.vibe.gambling.CasinoSmoke.verify(context);
             return;
         }
         if (Boolean.getBoolean("vibe.knifeSmoke")) {
-            dev.vibe.fabric.screen.KnifeSmoke.verify(context);
+            dev.vibe.gambling.KnifeSmoke.verify(context);
             return;
         }
         if (Boolean.getBoolean("vibe.settingKeySmoke")) {
@@ -936,28 +935,28 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             context.runOnClient(client -> client.gui.setScreen(new dev.vibe.fabric.screen.NesScreen(null,VibeFabric.MODULES.nes)));
             context.waitTicks(3);
             context.takeScreenshot("vibe-nes");
-            context.runOnClient(client -> client.gui.setScreen(new dev.vibe.fabric.screen.SlotsScreen(null)));
+            context.runOnClient(client -> client.gui.setScreen(new dev.vibe.gambling.SlotsScreen(null)));
             context.waitTicks(3);
             context.takeScreenshot("vibe-slots");
             context.runOnClient(client -> client.gui.setScreen(new dev.vibe.fabric.screen.HypixelWeaponsScreen(VibeFabric.MODULES.hypixel,null)));
             context.waitTicks(4);
             context.takeScreenshot("vibe-murder-weapons");
-            for (var game : java.util.List.of(VibeFabric.MODULES.gta7,VibeFabric.MODULES.gta8.module,VibeFabric.MODULES.battlefront)) {
-                context.runOnClient(client -> client.gui.setScreen(new dev.vibe.fabric.arcade.ArcadeScreen(VibeFabric.MODULES,game)));
-                context.waitTicks(game == VibeFabric.MODULES.gta8.module ? 55 : 5);
-                context.takeScreenshot("vibe-" + game.key());
+            for (var game : java.util.List.of("gta7", "gta8", "battlefront_3")) {
+                context.runOnClient(client -> VibeFabric.openModuleScreen(dev.vibe.fabric.screen.BattlefrontSmoke.module(game), null));
+                context.waitTicks(game.equals("gta8") ? 55 : 5);
+                context.takeScreenshot("vibe-" + game);
                 context.runOnClient(client -> {
                     if (!(client.gui.screen() instanceof dev.vibe.fabric.arcade.ArcadeScreen screen) || !screen.ready())
-                        throw new AssertionError(game.name()+" failed to render");
+                        throw new AssertionError(game + " failed to render");
                 });
-                if (game == VibeFabric.MODULES.battlefront) {
+                if (game.equals("battlefront_3")) {
                     context.runOnClient(client -> {
                         var screen = (dev.vibe.fabric.arcade.ArcadeScreen)client.gui.screen();
                         float scale = Math.min(screen.width / 960f, screen.height / 540f);
                         float x = screen.width * .5f + 322 * scale;
                         float y = screen.height * .5f + 196 * scale;
                         screen.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(1, 0)), false);
-                        if (!screen.deployed()) throw new AssertionError("Battlefront did not deploy");
+                        if (!((dev.vibe.game.battlefront.Battlefront3Gui)screen.game()).deployed()) throw new AssertionError("Battlefront did not deploy");
                     });
                     context.waitTicks(4);
                     context.takeScreenshot("vibe-battlefront-battle");
@@ -970,8 +969,8 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 VibeFabric.MODULES.meme.wheel.enabled().set("Off");
                 VibeFabric.MODULES.players.modes.set("3D,ShaderGlow,ShaderFire");
             });
-            var modelFolder = dev.vibe.fabric.render.FabricModels.folder(true);
-            var avatarFolder = dev.vibe.fabric.render.FabricModels.folder(false);
+            var modelFolder = models().manager.folder(dev.vibe.model.ModelKind.SWORDS).toPath();
+            var avatarFolder = models().manager.folder(dev.vibe.model.ModelKind.PLAYERS).toPath();
             try {
                 java.nio.file.Files.createDirectories(modelFolder);
                 java.nio.file.Files.createDirectories(avatarFolder);
@@ -989,11 +988,12 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             } catch (java.io.IOException error) { throw new AssertionError(error); }
             context.runOnClient(client -> {
                 var visual = VibeFabric.MODULES.visuals;
-                visual.customModels.enabled().set("On");
-                VibeFabric.MODELS.refresh();
-                visual.models.swordModel.setValue("Preview.obj");
-                visual.models.playerModel.setValue("Preview.obj");
-                if (!visual.models.playerTargets.isSelected("Others")) visual.models.playerTargets.toggle("Others");
+                var custom = models().settings;
+                custom.module.enabled().set("On");
+                custom.refresh();
+                custom.swordModel.setValue("Preview");
+                custom.playerModel.setValue("Preview");
+                if (!custom.playerTargets.isSelected("Others")) custom.playerTargets.toggle("Others");
                 VibeFabric.MODULES.players.module.enabled().set("Off");
                 visual.itemGlow.enabled().set("On");
                 visual.cosmetics.enabled().set("On");
@@ -1020,8 +1020,8 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             });
             session.getServer().runCommand("execute at @p run summon minecraft:tnt ~ ~ ~5 {fuse:140}");
             context.waitTicks(25);
-            context.waitFor(client -> VibeFabric.MODELS.status(true).contains("triangles")
-                    && VibeFabric.MODELS.status(false).contains("triangles"), 100);
+            context.waitFor(client -> models().manager.status(dev.vibe.model.ModelKind.SWORDS, "Preview").equals("loaded")
+                    && models().manager.status(dev.vibe.model.ModelKind.PLAYERS, "Preview").equals("loaded"), 100);
             context.takeScreenshot("vibe-world-visuals");
             context.runOnClient(client -> {
                 var sky = VibeFabric.MODULES.visuals.atmosphere;
@@ -1397,8 +1397,6 @@ public final class FabricSmokeTest implements FabricClientGameTest {
                 VibeFabric.MODULES.combat.critAndReset.wtap,
                 VibeFabric.MODULES.combat.critAndReset.sprintReset,
                 VibeFabric.MODULES.combat.leftClicker.module,
-                VibeFabric.MODULES.combat.aiAura.aiAura,
-                VibeFabric.MODULES.combat.aiAura.aiAuraV2,
                 VibeFabric.MODULES.combat.projectiles.antiFireball,
                 VibeFabric.MODULES.combat.projectiles.bowAimbot,
                 VibeFabric.MODULES.combat.projectiles.projectileAura,
@@ -2346,12 +2344,16 @@ public final class FabricSmokeTest implements FabricClientGameTest {
         }
     }
 
+    private static dev.vibe.extension.custommodels.FabricModels models() {
+        return (dev.vibe.extension.custommodels.FabricModels)VibeFabric.EXTENSIONS.getService(dev.vibe.fabric.extension.CustomModelRenderer.class);
+    }
+
     private static void cosmeticsEditor(ClientGameTestContext context) {
         var presets = VibeFabric.EXTENSIONS.getService(dev.vibe.cosmetic.CosmeticPresetManager.class);
-        if (presets == null) throw new AssertionError("Built-in cosmetics did not load");
+        if (presets == null) throw new AssertionError("The cosmetics did not load");
         context.runOnClient(c -> VibeFabric.MODULES.all.stream().filter(m -> m.name().equals("Cosmetics Editor"))
                 .findFirst().orElseThrow().enabled().set("On"));
-        context.waitForScreen(dev.vibe.fabric.screen.CosmeticsEditorScreen.class);
+        context.waitForScreen(dev.vibe.extension.cosmetica.CosmeticsEditorScreen.class);
         context.waitTicks(4);
         context.takeScreenshot("vibe-legacy-cosmetics-browser");
         cosmeticClick(context, 900, 490, 250, 150);
@@ -2370,7 +2372,7 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             throw new AssertionError("Accessory settings did not save Enabled");
         cosmeticClick(context, 680, 430, 410, 395);
         cosmeticClick(context, 1010, 575, 150, 540);
-        context.waitForScreen(dev.vibe.fabric.screen.CosmeticsEditorScreen.class);
+        context.waitForScreen(dev.vibe.extension.cosmetica.CosmeticsEditorScreen.class);
         context.runOnClient(c -> c.gui.screen().onClose());
     }
 

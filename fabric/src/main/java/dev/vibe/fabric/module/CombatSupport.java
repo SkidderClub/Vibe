@@ -23,12 +23,12 @@ import net.minecraft.world.phys.Vec3;
 public final class CombatSupport {
     private CombatSupport() { }
 
-    static boolean attackChargeReady(LocalPlayer player, double threshold) {
+    public static boolean attackChargeReady(LocalPlayer player, double threshold) {
         int ticks = ((AttackStrengthAccess)player).vibe$attackTicks();
         return ticks >= threshold * player.getCurrentItemAttackStrengthDelay();
     }
 
-    static boolean hasCurrentAttackTarget(Minecraft client, Entity target) {
+    public static boolean hasCurrentAttackTarget(Minecraft client, Entity target) {
         LocalPlayer player = client.player;
         if (player == null || client.getCameraEntity() != player || !target.isAlive() || !target.isPickable()) return false;
         HitResult current = player.raycastHitResult(1, player);

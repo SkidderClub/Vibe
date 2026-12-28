@@ -101,6 +101,20 @@ public final class WorldTools {
         });
     }
 
+    /** Start or stop saving the server's world, and the settings of the download. */
+    public static java.util.List<AbstractWidget> download(Screen screen, int width, int height) {
+        if (!WorldDownload.available()) return java.util.List.of();
+        boolean narrow = width < 480;
+        var client = Minecraft.getInstance();
+        return java.util.List.of(
+                widget(narrow ? 5 : width - 122, narrow ? height - 23 : 76, 114, WorldDownload.running() ? "Stop download" : "Download world", () -> {
+                    WorldDownload.toggle();
+                    client.gui.setScreen(new net.minecraft.client.gui.screens.PauseScreen(true));
+                }),
+                widget(narrow ? 124 : width - 122, narrow ? height - 23 : 99, 114, "Download settings",
+                        () -> client.gui.setScreen(WorldDownload.settings(screen))));
+    }
+
     public static AbstractWidget explore(Screen parent, int width) {
         var client = Minecraft.getInstance();
         return widget(width - 72, 8, 64, "Explore", () -> {

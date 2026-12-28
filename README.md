@@ -16,9 +16,9 @@ Vibe 1.0.0 targets Fabric. See the [Fabric guide](fabric/README.md) for controls
 
 1. Open [Releases](https://github.com/SkidderClub/Vibe/releases) and download **`VibeLauncher.jar`** from the launcher release's **Assets**.
 2. Open it with **Java 8 or newer**. You can double-click the JAR or run `java -jar VibeLauncher.jar` from its download folder.
-3. Select **Vibe 26.4** and press **Play**. The launcher installs the selected Vibe build, Minecraft 26.4, Java 25, Fabric Loader, Fabric API, Sodium, Iris and Simple Voice Chat. Use **Vibe Legacy** for Forge 1.8.9.
+3. Select **Vibe 26.4** and press **Play**. The launcher installs the selected Vibe build, Minecraft 26.4, Java 25, Fabric Loader, Fabric API, Sodium, Iris, Simple Voice Chat, World Downloader and the extensions. The **Mods** and **Extensions** pages switch each of them on or off. Use **Vibe Legacy** for Forge 1.8.9.
 
-Use the launcher's **Versions** page to switch builds for the selected game mode and read their release notes. The [extensions guide](docs/EXTENSIONS.md) covers LocalGrim, Cosmetica and the example extension.
+Use the launcher's **Versions** page to switch builds for the selected game mode and read their release notes. The [extensions guide](docs/EXTENSIONS.md) lists all of them.
 
 ### Manual Forge installation
 
@@ -84,9 +84,9 @@ For Forge development, use the [Legacy branch and its build guide](https://githu
 ## Checks
 
 Run `build.bat` on Windows or `./gradlew build` on Linux and macOS with Java 25.
-The build runs the core and Cosmetica tests and writes the client, LocalGrim and Example JARs to `fabric/build/libs`.
+The build runs the tests of the client and its extensions and writes one JAR for each to `fabric/build/libs`.
 The development client loads the extensions from those files. In an installed client,
-put the core JAR in `mods` and the optional LocalGrim or Example JAR in `vibe/extensions-jar`. The client JAR includes Cosmetica.
+put the core JAR in `mods` and the extension JARs you want in `vibe/extensions-jar`.
 
 ## Project layout
 
@@ -95,7 +95,7 @@ put the core JAR in `mods` and the optional LocalGrim or Example JAR in `vibe/ex
 | `fabric/src/main/java/dev/vibe/` | Fabric entry point, modules, screens, renderers and shared libraries |
 | `fabric/src/main/resources/` | Fabric metadata, mixins, shaders and textures |
 | `src/main/resources/` | Media, game assets, translations and other resources used by Fabric |
-| `extensions/` | Cosmetica, LocalGrim and Example sources and assets |
+| `extensions/` | Sources and assets of the [extensions](docs/EXTENSIONS.md) |
 | `fabric/src/test/` | Core tests and extension loading checks |
 | `launcher/` | Standalone launcher |
 | `tools/` | Launch workers and asset generators |

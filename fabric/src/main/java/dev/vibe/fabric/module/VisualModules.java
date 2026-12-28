@@ -127,9 +127,6 @@ public final class VisualModules {
     public final CuteSettings particles = new CuteSettings();
     public final Module cute = particles.module("Cute Visuals", "Bed-break bursts and heart or dot trails");
 
-    public final ModelSettings models = new ModelSettings();
-    public final Module customModels = models.module("CustomModelRenderer", "Replace swords and player models");
-
     public static final class Paint {
         public final Option color, style, throughWalls, width, opacity, colorMode;
         public final Module module;

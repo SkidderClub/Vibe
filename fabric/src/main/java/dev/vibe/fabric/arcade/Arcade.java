@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules;
 import dev.vibe.fabric.module.EspEffects;
-import dev.vibe.setting.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.io.IOException;
@@ -18,34 +17,10 @@ import org.lwjgl.sdl.SDLMouse;
 import org.lwjgl.opengl.GL11;
 import static org.lwjgl.opengl.GL11.*;
 
-/** Host API for Vibe's three independent fixed-step games. GL calls here are
+/** Host API for fixed-step games from extensions. GL calls here are
  * only made while ArcadeScreen owns the compatibility context. */
 public final class Arcade {
     private static net.minecraft.client.Minecraft client() { return net.minecraft.client.Minecraft.getInstance(); }
-
-    public static final class Gta8Module {
-        private final List<Modules.Option> options = new ArrayList<>();
-        private <T extends Setting<?>> T addSetting(T setting) {
-            options.add(Modules.Option.legacy(setting));
-            return setting;
-        }
-
-        public final ModeSetting graphics = addSetting(new ModeSetting("Graphics", "High", "Low", "Medium", "High", "Ultra"));
-        public final NumberSetting renderScale = addSetting(new NumberSetting("Render Scale", 100, 50, 200, 5));
-        public final ModeSetting density = addSetting(new ModeSetting("Traffic Density", "Medium", "Low", "Medium", "High", "Very High"));
-        public final BooleanSetting bloom = addSetting(new BooleanSetting("Bloom", true));
-        public final BooleanSetting antialiasing = addSetting(new BooleanSetting("FXAA", true));
-        public final BooleanSetting sound = addSetting(new BooleanSetting("Game Audio", true));
-        public final Modules.Module module = new Modules.Module("GTA8","Meme","Los Vibes: a realistic open city with driving physics, traffic, police, weather and a shader renderer",null,List.copyOf(options));
-        public int qualityLevel() {
-            String g = graphics.getValue();
-            return "Low".equals(g) ? 0 : "Medium".equals(g) ? 1 : "Ultra".equals(g) ? 3 : 2;
-        }
-        public int densityLevel() {
-            String d = density.getValue();
-            return "Low".equals(d) ? 0 : "High".equals(d) ? 2 : "Very High".equals(d) ? 3 : 1;
-        }
-    }
 
     public static class GuiScreen extends Gui {
         public final Minecraft mc = new Minecraft();
@@ -56,6 +31,12 @@ public final class Arcade {
         public void onGuiClosed() {fontRendererObj.textures.values().forEach(DynamicTexture::deleteGlTexture);fontRendererObj.textures.clear();}
         public void drawScreen(int x,int y,float partial) {}
         public boolean doesGuiPauseGame() { return true; }
+        /** False while a renderer still loads. */
+        public boolean ready() { return true; }
+        /** Why the renderer gave up, or null. The host closes the game then. */
+        public String failure() { return null; }
+        /** The entry of the Particles module that draws over this game, or null. */
+        public String particleTarget() { return null; }
         protected void keyTyped(char c,int code) throws IOException {}
         protected void mouseClicked(int x,int y,int button) throws IOException {}
         protected void mouseClickMove(int x,int y,int button,long time) {}
@@ -184,14 +165,14 @@ public final class Arcade {
         public static void color(int c){glColor4ub((byte)(c>>16),(byte)(c>>8),(byte)c,(byte)(c>>>24));}
     }
     public static class RenderUtils {
-        private static dev.vibe.game.gta8.Gta8Shader rounded;
+        private static RoundedShader rounded;
         private static org.lwjgl.opengl.GLCapabilities owner;
 
         // Compile once for each arcade context.
         private static void bindRounded() {
             var context=org.lwjgl.opengl.GL.getCapabilities();
             if(owner!=context) try {
-                rounded=new dev.vibe.game.gta8.Gta8Shader("rounded.vsh","rounded.fsh",null);
+                rounded=new RoundedShader();
                 owner=context;
             } catch(IOException failure) {throw new java.io.UncheckedIOException(failure);}
             rounded.bind();
@@ -203,7 +184,7 @@ public final class Arcade {
             WorldRenderUtils.color(color);
             double w=(right-x)/2,h=(bottom-y)/2;
             bindRounded();
-            rounded.set("box",(float)w,(float)h,(float)radius);
+            rounded.box((float)w,(float)h,(float)radius);
             glBegin(GL_QUADS);
             glTexCoord2d(-w,-h);glVertex2d(x,y);glTexCoord2d(w,-h);glVertex2d(right,y);
             glTexCoord2d(w,h);glVertex2d(right,bottom);glTexCoord2d(-w,h);glVertex2d(x,bottom);

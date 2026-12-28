@@ -23,8 +23,10 @@ public final class Modules {
     public final Option menuTypeface = Option.choice("Typeface", "Roboto", "Roboto", "Segoe UI", "Inter", "Nunito");
     public final List<Option> menu = List.of(menuBackground, menuStyle, menuColor, menuColorMode, menuAppearance, menuTypeface);
 
-    public final Option theme = Option.choice("Theme", "Skeet", "Skeet", "Futuristic", "NeverLose", "Augustus", "Augustus Latest",
-            "Xanax", "PacketV3", "Novoline", "SuizideX", "Breeze", "Lavalamp", "Wurst", "Diablo", "Adjust", "Fan", "Codex", "N an o", "Phantom", "Windows XP", "Windows 8", "Wii");
+    /** More themes come from the ClickGUI extension. */
+    public final Option theme = Option.choice("Theme", "Skeet", "Skeet", "Augustus", "Augustus Latest",
+            "Novoline", "Breeze", "Lavalamp", "Adjust", "N an o", "Phantom", "Windows XP", "Windows 8", "Wii")
+            .keep("Futuristic", "NeverLose", "Xanax", "PacketV3", "SuizideX", "Wurst", "Diablo", "Fan", "Codex");
     public final Option phantomPanel = Option.color("Phantom Primary Color", "#020203").when(() -> theme.value().equals("Phantom"));
     public final Option phantomAccent = Option.color("Phantom Secondary Color", "#5522B7").when(phantomPanel::visible);
     public final Option phantomText = Option.color("Phantom Font Color", "#FFFFFF").when(phantomPanel::visible);
@@ -47,23 +49,15 @@ public final class Modules {
     public final Option augustusAlpha = Option.number("Background Alpha", 200, 0, 255, 1).when(augustusRounded::visible);
     public final Option novolineColor = Option.color("Novoline Color", "#8A76FA").when(() -> theme.value().equals("Novoline"));
     public final Option novolineGlow = Option.toggle("Novoline Glow", false).when(novolineColor::visible);
-    public final Option suizideDark = Option.toggle("SuizideX Dark Mode", false).when(() -> theme.value().equals("SuizideX"));
-    public final Option suizideColor = Option.color("SuizideX Color", "#FF5038").when(() -> theme.value().equals("SuizideX"));
-    public final Option suizideFade = Option.color("SuizideX Fade Color", "#E91476").when(() -> theme.value().equals("SuizideX"));
-    public final Option packetMode = Option.choice("Packet Color Mode", "Fade", "Fade", "Static", "Rainbow").when(() -> theme.value().equals("PacketV3"));
-    public final Option packetColor = Option.color("Packet Color", "#00B9DF").when(() -> packetMode.visible() && !packetMode.value().equals("Rainbow"));
-    public final Option packetFade = Option.color("Packet Fade Color", "#4149CE").when(() -> packetMode.visible() && packetMode.value().equals("Fade"));
-    public final Option packetSpeed = Option.decimal("Packet Fade Speed", .6, .1, 3, .1)
-            .when(() -> packetMode.visible() && !packetMode.value().equals("Static"));
     public final Option hiddenArray = Option.text("Hidden Array List Modules", "").when(() -> false);
     public final Option interfaceLanguage = Option.choice("Language", "English",
             dev.vibe.language.LanguageManager.languages().toArray(String[]::new));
     public final Module language = new Module("Language", "Client", "Choose Vibe's interface language", null,
             List.of(interfaceLanguage));
     public final Module clickGui = new Module("ClickGUI", "Client", "Open the Vibe module manager", null,
-            List.of(theme, moduleSorting, breezePalette, nanoAccent, phantomPanel, phantomAccent, phantomText,
+            new java.util.concurrent.CopyOnWriteArrayList<>(List.of(theme, moduleSorting, breezePalette, nanoAccent, phantomPanel, phantomAccent, phantomText,
                     phantomSpeed, phantomGlow, phantomBend, phantomSearch, metroBackground, metroLive, primaryColor, secondaryColor, augustusRounded, augustusAlpha,
-                    packetMode, packetColor, packetFade, packetSpeed, novolineColor, novolineGlow, suizideDark, suizideColor, suizideFade, hiddenArray, breezeBookmarks));
+                    novolineColor, novolineGlow, hiddenArray, breezeBookmarks)));
 
     private boolean customClickGuiAccent() {
         return switch (theme.value()) {
@@ -151,11 +145,6 @@ public final class Modules {
     public final NesEmulatorModule nes = new NesEmulatorModule();
     public final HypixelModule hypixel = new HypixelModule();
     public final RewoundPitModule rewoundPit = new RewoundPitModule();
-    public final Module gta7 = new Module("GTA7", "Meme", "A 3D first-person city with police, traffic and permanent upgrades", null, List.of());
-    public final dev.vibe.fabric.arcade.Arcade.Gta8Module gta8 = new dev.vibe.fabric.arcade.Arcade.Gta8Module();
-    public final Module battlefront = new Module("Battlefront 3", "Meme", "Command a Star Wars army across Geonosis and Endor; earn credits and upgrade your forces", null, List.of());
-    public boolean isArcade(Module m) { return m == gta7 || m == gta8.module || m == battlefront; }
-    public final Module slots = new Module("Slots", "Meme", "Adult-only virtual arcade with local encrypted Vibe Tokens", null, List.of());
     public final GuiParticles guiParticles = new GuiParticles();
     public final DiscordModule discord = new DiscordModule();
     public final Killsay killsay = new Killsay();
@@ -179,14 +168,14 @@ public final class Modules {
             visuals.aspectRatio, combat.projectiles.pearlCatcher, visuals.beverage, visuals.movementPredictor, visuals.collisions, visuals.glint,
             visuals.blockDebris, movement.step.module, world.noEscMenu, world.timer, movement.antiVoid.module,
             movement.reverseStep, movement.parkour, fastLadder, autoFish.module, world.interactAura.module,
-            meme.bobblehead, bigbrain, iqZellen.module, pets.module, hypixel.module, rewoundPit.module, gta7, gta8.module, battlefront, slots, phone.module, girlfriend.module,
+            meme.bobblehead, bigbrain, iqZellen.module, pets.module, hypixel.module, rewoundPit.module, phone.module, girlfriend.module,
             players.module, espEditor, visuals.targetEsp, visuals.arrows,
             visuals.path, items.module, visuals.tntEsp, visuals.hitmarker, visuals.killEffects, visuals.motionBlur,
             chests.module, visuals.bedEsp.module, visuals.blockChange, visuals.blocks, visuals.transparentLava, visuals.blockOverlay.module,
             visuals.cute, visuals.trajectories, fullbright, visuals.saturation, visuals.breakProgress,
             visuals.fovChanger, noHurtCam, noBob, visuals.fakePlayer, visuals.smoothF5, visuals.fastSneak, visuals.freeLook,
             visuals.itemGlow, visuals.itemPhysics, visuals.totems.module, visuals.damageEsp, visuals.crosshair, visuals.shulkerPreview, visuals.cosmetics,
-            visuals.customModels, visuals.chunkAnimation, client.music, visuals.animations, visuals.ambience,
+            visuals.chunkAnimation, client.music, visuals.animations, visuals.ambience,
             targets.module, keepSprint, client.disabler,
             movement.jesus.module, movement.phase.module, combat.aimAssist.module, combat.projectiles.antiFireball,
             combat.projectiles.bowAimbot, combat.projectiles.projectileAura, combat.network.backtrack, combat.network.lagRange,
@@ -194,7 +183,7 @@ public final class Modules {
             combat.reachAndVelocity.reach, combat.reachAndVelocity.velocity, combat.leftClicker.module, combat.shieldBreaker.module,
             sprint, movement.autoWalk.module, movement.elytraSwap.module, movement.teleport.module,
             guiMove.module, movement.antiAfk.module, noSlow.module, moveFix,
-            combat.killAura.module, combat.aiAura.aiAura, combat.aiAura.aiAuraV2, combat.autoTotem.module, combat.pearlBind.module,
+            combat.killAura.module, combat.autoTotem.module, combat.pearlBind.module,
             combat.crystalAura.module, combat.anchorAura.module, combat.surround.module, combat.surroundBreaker.module, combat.holeEsp.module,
             baseFinder.module, builder.module, bambooPlanter.module, autoFarm.module, autoBreeder.module, animalHarvester.module, areaMiner.module, autoSeller.module,
             movement.speed.module, movement.fly.module, visuals.freecam, movement.longJump.module, movement.noFall.module,
@@ -210,8 +199,18 @@ public final class Modules {
             hudEditor, nameProtect.module, inventoryEditor.module, friendEditor, client.configEditor, client.chatter,
             killsay.module, keybindEditor, clickGui));
 
-    public void registerDynamic(Module module) {
-        if (module != null && !all.contains(module)) all.add(module);
+    /** Settings of older versions, converted by the extensions that own them now. */
+    public final List<Migration> migrations = new java.util.concurrent.CopyOnWriteArrayList<>();
+    public record Migration(Module module, UnaryOperator<com.google.gson.JsonObject> change, List<String> oldLabels) { }
+
+    public void registerDynamic(Module module) { registerDynamic(module, null); }
+
+    /** Lists the module right after the one with this key, or last when that one is missing. */
+    public void registerDynamic(Module module, String afterKey) {
+        if (module == null || all.contains(module)) return;
+        int at = all.size();
+        for (int i = 0; i < all.size(); i++) if (all.get(i).key().equals(afterKey)) at = i + 1;
+        all.add(at, module);
     }
 
     public void unregisterDynamic(Module module) {
@@ -237,7 +236,7 @@ public final class Modules {
         }
     }
 
-    static Module toggle(String name, String category, String description, boolean enabled, Option... options) {
+    public static Module toggle(String name, String category, String description, boolean enabled, Option... options) {
         return new Module(name, category, description, Option.toggle("Enabled", enabled), List.of(options));
     }
 
@@ -247,7 +246,7 @@ public final class Modules {
 
     public record SettingRef(String key, Option option) {
         public void read(Properties data) { option.set(data.getProperty(key, option.value())); }
-        public void write(Properties data) { data.setProperty(key, option.value()); }
+        public void write(Properties data) { data.setProperty(key, option.stored()); }
     }
 
     public record Module(String name, String category, String description, Option enabled, List<Option> options,
@@ -314,7 +313,9 @@ public final class Modules {
     public static final class Option {
         private final String label, initial;
         private final UnaryOperator<String> normalize;
-        private final List<String> choices;
+        private volatile List<String> choices;
+        private java.util.Set<String> kept = java.util.Set.of();
+        private String missing;
         private final double step;
         private double minimum, maximum;
         private boolean color;
@@ -338,12 +339,43 @@ public final class Modules {
             this.step = step;
         }
 
+        /** Values of extensions. A saved one stays in the config while its extension is missing. */
+        public Option keep(String... values) {
+            kept = java.util.Set.of(values);
+            return this;
+        }
+
+        public void addChoice(String choice, String after) {
+            if (choices().contains(choice)) throw new IllegalArgumentException("Choice already registered: " + choice);
+            var changed = new java.util.ArrayList<>(choices());
+            changed.add(changed.indexOf(after) + 1, choice);
+            choices(changed);
+        }
+
+        public void removeChoice(String choice) {
+            var changed = new java.util.ArrayList<>(choices());
+            if (!changed.remove(choice)) return;
+            boolean used = value().equals(choice);
+            choices(changed);
+            if (!used) return;
+            set(initial);
+            if (kept.contains(choice)) missing = choice;
+        }
+
+        private void choices(List<String> changed) {
+            if (legacyMode != null) legacyMode.replaceModes(changed);
+            else choices = List.copyOf(changed);
+        }
+
+        /** What belongs into a config: the chosen value, also when its extension is missing. */
+        public String stored() { return missing == null || !value().equals(initial) ? value() : missing; }
+
         /** Back to the value this option started with. */
         public void reset() { set(initial); }
 
         public static Option choice(String label, String initial, String... values) {
-            List<String> choices = List.of(values);
-            return new Option(label, initial, value -> choices.contains(value) ? value : initial, choices, 0);
+            var option = new Option[1];
+            return option[0] = new Option(label, initial, value -> option[0].choices.contains(value) ? value : initial, List.of(values), 0);
         }
 
         public static Option text(String label, String initial) {
@@ -575,8 +607,9 @@ public final class Modules {
         public void onChange(java.util.function.Consumer<String> listener) { afterChange = listener; }
 
         public void set(String value) {
+            missing = kept.contains(value) && !choices().contains(value) ? value : null;
             String previous = legacySetting == null || multiple != null ? this.value : value();
-            String next = normalize.apply(value);
+            String next = normalize.apply(missing == null ? value : initial);
             if (next.equals(previous)) return;
             this.value = next;
             if (afterChange != null) afterChange.accept(next);

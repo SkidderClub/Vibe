@@ -24,6 +24,8 @@ The Fabric client bundles [ViaFabricPlus 5.2.0](https://github.com/ViaVersion/Vi
 
 ## LocalGrim
 
+The launcher downloads [Simple World Downloader](https://modrinth.com/mod/6laLsdw3) 1.6.2 (GPL-3.0) from Modrinth. It is not part of a Vibe JAR.
+
 The optional LocalGrim extension JAR bundles the core of [Grim 2.3.75](https://github.com/GrimAnticheat/Grim/tree/9372374) and [PacketEvents](https://github.com/retrooper/packetevents/tree/15c3cc2) under GPLv3, with their MIT and Apache-2.0 libraries. Its `LICENSES` folder lists them. The client JAR does not contain them.
 
 ## License scope

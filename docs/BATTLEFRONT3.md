@@ -1,6 +1,6 @@
 # Battlefront 3
 
-Enable **Battlefront 3** in **Meme** while in a Minecraft world. It opens an independent,
+Battlefront 3 is the **Battlefront 3-Extension**, which the launcher installs. Enable **Battlefront 3** in **Meme** while in a Minecraft world. It opens an independent,
 offline third-person Star Wars game, using the same standalone GUI approach as GTA7.
 Minecraft entities and terrain are not modified. Single-player Minecraft pauses behind
 the game; multiplayer servers continue running.
@@ -9,7 +9,7 @@ the game; multiplayer servers continue running.
 
 The command deck uses dark, rounded cards, rose accents, distinct navigation icons and
 a prominent deployment button. Labels remain beside the icons. The 24 original SVG
-symbols live in `src/main/resources/assets/vibe/battlefront/command-icons.svg`; the native
+symbols live in `extensions/battlefront3/src/main/resources/assets/vibe/battlefront/command-icons.svg`; the native
 client rasterizes and caches those vector assets for crisp icons without a network dependency.
 Troop models retain faction colors. HUD and map markers consistently use mint for your
 army, rose for hostiles and gold for neutral objectives and your waypoint on either side.

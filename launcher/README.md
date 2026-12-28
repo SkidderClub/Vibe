@@ -1,7 +1,7 @@
 # Vibe Launcher
 
 `VibeLauncher.jar` runs on Java 8 or newer. For **Vibe 26.4**, it installs Minecraft,
-Fabric Loader, Fabric API, Sodium, Iris, Simple Voice Chat and a private Java 25 runtime. **Vibe Legacy**
+Fabric Loader, Fabric API, Sodium, Iris, Simple Voice Chat, World Downloader and a private Java 25 runtime. **Vibe Legacy**
 uses Forge 1.8.9, OptiFine and a private Java 8 runtime. The launcher downloads
 both editions as ready-made JARs from GitHub Releases.
 
@@ -21,13 +21,15 @@ both editions as ready-made JARs from GitHub Releases.
   Vibe's Auto Login.
 - **Home** with the account's real skin and cape as a rotating 3D model, framed
   by Vibe's default 2D ESP, plus the newest changelog entries.
-- **Mods** accepts JARs for the selected edition. Mods can be switched off
-  or removed. The launcher manages core Vibe and its bundled dependencies.
+- **Mods** has a switch for every mod Vibe 26.4 starts with, such as Sodium, Iris or
+  World Downloader, and buttons to select or unselect all of them. Your own JARs for the
+  selected edition can be added, switched off or removed.
 - **Appearance**: the six menu themes are shared with Vibe in both directions.
 - **Changelog** with every update by date, read from `docs/CHANGELOG.md` on GitHub. The
   launcher JAR contains a copy for use without a connection.
-- **Extensions** for the selected edition. Vibe 26.4 offers LocalGrim, which is downloaded
-  with the matching Vibe version once it is switched on. In Vibe Legacy, Cosmetica is
+- **Extensions** for the selected edition. Vibe 26.4 offers every
+  [extension of its release](../docs/EXTENSIONS.md) and downloads the switched-on ones
+  with the matching Vibe version. In Vibe Legacy, Cosmetica is
   enabled by default and the example Test module is optional.
   Use **Add JAR** or drag a custom extension JAR onto the window to install it.
   Installed extensions have enable/disable switches and can be removed. Their

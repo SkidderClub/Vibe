@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "ExtensionConnectionMixin",
+    "ExtensionAssetsMixin",
     "FluidRendererMixin",
     "SodiumLavaMixin",
     "ShulkerTooltipMixin",

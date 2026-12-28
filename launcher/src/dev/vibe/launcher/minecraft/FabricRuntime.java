@@ -12,6 +12,7 @@ import dev.vibe.launcher.core.LauncherException;
 import dev.vibe.launcher.core.Platform;
 import dev.vibe.launcher.core.Progress;
 import dev.vibe.launcher.core.Text;
+import dev.vibe.launcher.game.BundledMods;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -22,6 +23,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -29,7 +31,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Minecraft 26.4 + Fabric Loader + Fabric API + Sodium + Iris + Simple Voice Chat runtime managed by the launcher.
+ * Minecraft 26.4 + Fabric Loader + Fabric API and the switched-on mods of {@link BundledMods}, managed by the launcher.
  * Mirrors {@link GameRuntime} while isolating libraries, assets, and mods from 1.8.9 Forge.
  */
 public final class FabricRuntime {
@@ -39,6 +41,7 @@ public final class FabricRuntime {
     public static final String SODIUM_MODRINTH = "https://api.modrinth.com/maven/maven/modrinth/AANobbMI/Q5eO2uNw/AANobbMI-Q5eO2uNw.jar";
     public static final String IRIS_MODRINTH = "https://api.modrinth.com/maven/maven/modrinth/YL57xq9U/ZPKMScvh/YL57xq9U-ZPKMScvh.jar";
     public static final String VOICE_CHAT_MODRINTH = "https://api.modrinth.com/maven/maven/modrinth/9eGKb6K1/jIagR3Ed/9eGKb6K1-jIagR3Ed.jar";
+    public static final String WORLD_DOWNLOADER_MODRINTH = "https://cdn.modrinth.com/data/6laLsdw3/versions/RwvJ8Qy4/simple-world-downloader-fabric-1.6.2%2B26.4.1.jar";
     private static final String FABRIC_LOADER_SHA256 = "d0c5a082e07410aaff9de7ab196aa6b4236002870f9ba3ad5c1260fcce5110ad";
     private static final String FABRIC_API_MAVEN = "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/"
             + FABRIC_API_VERSION + "/fabric-api-" + FABRIC_API_VERSION + ".jar";
@@ -53,20 +56,25 @@ public final class FabricRuntime {
 
     // Fabric Maven publishes the API checksum. The Modrinth JAR hashes were
     // pinned after verifying each file against the release's published SHA-512.
-    private enum BundledMod {
-        FABRIC_API("fabric-api-" + FABRIC_API_VERSION + ".jar", FABRIC_API_MAVEN,
+    private enum Download {
+        FABRIC_API(null, "fabric-api-" + FABRIC_API_VERSION + ".jar", FABRIC_API_MAVEN,
                 "53b9c4db99453483854381d6147f1ae4865aed50c348a38c3108765e04cdf926", "Downloading Fabric API"),
-        SODIUM("sodium-0.9.4+mc26.4.jar", SODIUM_MODRINTH,
+        SODIUM(BundledMods.Mod.SODIUM, BundledMods.Mod.SODIUM.fileName, SODIUM_MODRINTH,
                 "bc0ba7ee823b83b141064d7cc6a6c4ad1c364675ca9004d0bfa39dcb3e1004ce", "Downloading Sodium"),
-        IRIS("iris-1.12.4+mc26.4.jar", IRIS_MODRINTH,
+        IRIS(BundledMods.Mod.IRIS, BundledMods.Mod.IRIS.fileName, IRIS_MODRINTH,
                 "e9110a5cff5a9529d022bf94e36a9fdcb531fea31d7c647147a480ed40eebc45", "Downloading Iris"),
         // The Vibe build runs against the same file, see fabric/build.gradle.
-        VOICE_CHAT("voicechat-fabric-2.6.28+26.4.jar", VOICE_CHAT_MODRINTH,
-                "544df9062b39cb77524712b53a39a6bf7e17f30991c8fd090c1e0758b52abda7", "Downloading Simple Voice Chat");
+        VOICE_CHAT(BundledMods.Mod.VOICE_CHAT, BundledMods.Mod.VOICE_CHAT.fileName, VOICE_CHAT_MODRINTH,
+                "544df9062b39cb77524712b53a39a6bf7e17f30991c8fd090c1e0758b52abda7", "Downloading Simple Voice Chat"),
+        WORLD_DOWNLOADER(BundledMods.Mod.WORLD_DOWNLOADER, BundledMods.Mod.WORLD_DOWNLOADER.fileName, WORLD_DOWNLOADER_MODRINTH,
+                "a34860e160b7f6d939a8839c9d313cac4079f62af2abe4a59d4fcfe51db1494d", "Downloading World Downloader");
 
+        /** The switch on the Mods page, or {@code null} for what Vibe cannot start without. */
+        final BundledMods.Mod mod;
         final String filename, url, sha256, message;
 
-        BundledMod(String filename, String url, String sha256, String message) {
+        Download(BundledMods.Mod mod, String filename, String url, String sha256, String message) {
+            this.mod = mod;
             this.filename = filename;
             this.url = url;
             this.sha256 = sha256;
@@ -95,10 +103,12 @@ public final class FabricRuntime {
 
     private final AppPaths paths;
     private final AppLog log;
+    private final BundledMods bundled;
 
-    public FabricRuntime(AppPaths paths, AppLog log) {
+    public FabricRuntime(AppPaths paths, AppLog log, BundledMods bundled) {
         this.paths = paths;
         this.log = log;
+        this.bundled = bundled;
     }
 
     private Path root() { return paths.minecraft264(); }
@@ -119,8 +129,8 @@ public final class FabricRuntime {
             String assetIndex = Json.string(stamp, "assetIndex");
             if (assetIndex.isEmpty() || !Files.isRegularFile(root().resolve("assets").resolve("indexes").resolve(assetIndex + ".json"))) return false;
             Path mods = paths.profile264().resolve("mods");
-            for (BundledMod mod : BundledMod.values()) {
-                if (!isChecked(mods.resolve(mod.filename), 0, "", mod.sha256)) return false;
+            for (Download mod : Download.values()) {
+                if (wanted(mod) && !isChecked(mods.resolve(mod.filename), 0, "", mod.sha256)) return false;
             }
             verifiedClasspath(readJson(versionJson(), ErrorCode.RUNTIME_INCOMPLETE),
                     readJson(fabricProfileJson(), ErrorCode.RUNTIME_INCOMPLETE));
@@ -130,7 +140,10 @@ public final class FabricRuntime {
         }
     }
 
+    private boolean wanted(Download download) { return download.mod == null || bundled.enabled(download.mod); }
+
     public void ensure(Progress progress, boolean force) throws IOException {
+        bundled.applyFiles();
         if (!force && isReady()) {
             progress.update(I18n.t("Minecraft 26.4 is ready"), null, 1);
             return;
@@ -149,7 +162,7 @@ public final class FabricRuntime {
                 I18n.t("Downloading Minecraft {0}", MC_VERSION), progress.range(0.02, 0.14));
 
         Map<String, Object> fabricProfile = fetchJson(FABRIC_PROFILE_URL, fabricProfileJson(),
-                ErrorCode.FORGE_DOWNLOAD, 4 * 1024 * 1024);
+                ErrorCode.FABRIC_DOWNLOAD, 4 * 1024 * 1024);
 
         List<Path> libraries = downloadLibraries(version, fabricProfile, progress.range(0.14, 0.42));
 
@@ -234,9 +247,10 @@ public final class FabricRuntime {
     private void downloadBundledMods(Progress progress) throws IOException {
         Path mods = paths.profile264().resolve("mods");
         Files.createDirectories(mods);
-        BundledMod[] entries = BundledMod.values();
+        Download[] entries = Download.values();
         for (int i = 0; i < entries.length; i++) {
-            BundledMod mod = entries[i];
+            Download mod = entries[i];
+            if (!wanted(mod)) continue;
             downloadChecked(mods.resolve(mod.filename), mod.url, 0, "", mod.sha256, ErrorCode.MINECRAFT_DOWNLOAD,
                     I18n.t(mod.message), progress.range((double)i / entries.length, (double)(i + 1) / entries.length));
         }
@@ -318,18 +332,18 @@ public final class FabricRuntime {
         return classpath;
     }
 
-    public LaunchCommand.Launch launch(Path javaHome, int memoryMb, String name, String uuid, Path readyFile) throws IOException {
+    public LaunchCommand.Launch launch(Path javaHome, int memoryMb, String name, String uuid, Path readyFile, Set<String> skippedMods) throws IOException {
         Prepared prepared = prepared();
         Path java = Platform.javaExecutable(javaHome, false);
         if (!Files.isRegularFile(java)) {
             throw new LauncherException(ErrorCode.JAVA_BROKEN, I18n.t("Java 25 is missing at {0}.", java));
         }
-        return buildLaunchCommand(java, prepared, memoryMb, name, uuid, readyFile);
+        return buildLaunchCommand(java, prepared, memoryMb, name, uuid, readyFile, skippedMods);
     }
 
     /** Pure command builder for Fabric 26.4 (unit-tested without touching the network). */
     public static LaunchCommand.Launch buildLaunchCommand(Path java, Prepared prepared, int memoryMb,
-            String name, String uuid, Path readyFile) {
+            String name, String uuid, Path readyFile, Set<String> skippedMods) {
         String player = Text.blank(name) ? "Player" : name.trim();
         String playerUuid = Text.blank(uuid) ? GameRuntime.offlineUuid(player) : uuid.trim();
         List<String> command = new ArrayList<String>();
@@ -338,6 +352,7 @@ public final class FabricRuntime {
         command.add("-DFabricMcEmu=net.minecraft.client.main.Main");
         command.add("-Dminecraft.launcher.brand=" + VibeLauncher.PRODUCT.replace(' ', '_'));
         command.add("-Dminecraft.launcher.version=" + VibeLauncher.VERSION);
+        if (!skippedMods.isEmpty()) command.add("-Dfabric.debug.disableModIds=" + String.join(",", skippedMods));
         if (Platform.os() == Platform.Os.MAC) command.add("-XstartOnFirstThread");
         command.add("-cp");
         StringBuilder cp = new StringBuilder();

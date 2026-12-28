@@ -2,16 +2,16 @@ package dev.vibe.fabric.screen;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-final class HudPrimitives {
+public final class HudPrimitives {
     private HudPrimitives() { }
 
-    static void roundedGradient(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color, int end) {
+    public static void roundedGradient(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color, int end) {
         if (w <= 0 || h <= 0) return;
         float radius = Math.min(r + (h % 2) * .5f, Math.min(w, h) * .5f);
         LegacyMenuPaint.roundedGradient(g, x, y, w, h, radius, color, end);
     }
 
-    static void line(GuiGraphicsExtractor graphics, float x, float y, float toX, float toY, int thickness, int color) {
+    public static void line(GuiGraphicsExtractor graphics, float x, float y, float toX, float toY, int thickness, int color) {
         float dx = toX - x, dy = toY - y;
         int length = (int)Math.ceil(Math.hypot(dx, dy));
         if (length <= 0) return;
@@ -20,7 +20,7 @@ final class HudPrimitives {
         graphics.pose().popMatrix();
     }
 
-    static void line(GuiGraphicsExtractor graphics, float x, float y, float toX, float toY, float thickness, int color) {
+    public static void line(GuiGraphicsExtractor graphics, float x, float y, float toX, float toY, float thickness, int color) {
         float dx = toX - x, dy = toY - y;
         float length = (float)Math.hypot(dx, dy);
         if (length <= 0) return;
@@ -30,11 +30,11 @@ final class HudPrimitives {
         graphics.pose().popMatrix();
     }
 
-    static void ring(GuiGraphicsExtractor graphics, int x, int y, int radius, int color) {
+    public static void ring(GuiGraphicsExtractor graphics, int x, int y, int radius, int color) {
         LegacyMenuPaint.espBox(graphics, x - radius, y - radius, 2 * radius, 2 * radius, radius, 1, 0, color);
     }
 
-    static void arrow(GuiGraphicsExtractor graphics, int x, int y, float angle, int color) {
+    public static void arrow(GuiGraphicsExtractor graphics, int x, int y, float angle, int color) {
         graphics.pose().pushMatrix().translate(x, y).rotate(angle);
         line(graphics, -3, 3, 0, -4, 1, color);
         line(graphics, 0, -4, 3, 3, 1, color);
@@ -43,9 +43,9 @@ final class HudPrimitives {
         graphics.pose().popMatrix();
     }
 
-    static int alpha(int color, float a) { return Math.round((color >>> 24) * Math.clamp(a, 0f, 1f)) << 24 | color & 0x00ffffff; }
+    public static int alpha(int color, float a) { return Math.round((color >>> 24) * Math.clamp(a, 0f, 1f)) << 24 | color & 0x00ffffff; }
 
-    static void surface(GuiGraphicsExtractor graphics, HudLayout.Element element, int x, int y, int w, int h) {
+    public static void surface(GuiGraphicsExtractor graphics, HudLayout.Element element, int x, int y, int w, int h) {
         if (element.xp() || element.theme().equals("None")) return;
         if (Metro.on(element)) {
             Metro.hud(graphics, element, dev.vibe.fabric.VibeFabric.HUD.general.accent(element, Metro.DEFAULT_ACCENT), x, y, w, h, 1);
@@ -72,7 +72,7 @@ final class HudPrimitives {
      * Centres the visible letters of Minecraft's own font on a point. Its width ends with an empty column,
      * and its seven pixel capitals need half a unit in an even row, so the result lands on whole screen pixels.
      */
-    static void centered(GuiGraphicsExtractor g, net.minecraft.client.gui.Font font, String text, float x, float y, int color, boolean shadow) {
+    public static void centered(GuiGraphicsExtractor g, net.minecraft.client.gui.Font font, String text, float x, float y, int color, boolean shadow) {
         var pose = g.pose().pushMatrix();
         shift(g, x - (font.width(text) - 1) / 2f, y - 3.5f);
         g.text(font, text, 0, 0, color, shadow);
@@ -80,7 +80,7 @@ final class HudPrimitives {
     }
 
     /** Moves the pose, ending on a whole screen pixel. */
-    static void shift(GuiGraphicsExtractor g, float x, float y) {
+    public static void shift(GuiGraphicsExtractor g, float x, float y) {
         var pose = g.pose().translate(x, y);
         float pixels = net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale();
         pose.m20 = Math.round(pose.m20() * pixels) / pixels;

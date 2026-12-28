@@ -23,6 +23,7 @@ abstract class PauseToolsMixin extends Screen {
             addRenderableWidget(reconnect);
             addRenderableWidget(WorldTools.randomAccount(width));
         }
+        WorldTools.download(this, width, height).forEach(this::addRenderableWidget);
     }
 
     @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)

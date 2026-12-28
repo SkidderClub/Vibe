@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-root = Path(__file__).resolve().parents[1] / "src/main/resources/assets/vibe/sounds/battlefront"
+root = Path(__file__).resolve().parents[1] / "extensions/battlefront3/src/main/resources/assets/vibe/sounds/battlefront"
 root.mkdir(parents=True, exist_ok=True)
 rate = 22050
 rng = np.random.default_rng(3077)
