@@ -17,10 +17,12 @@ public class ParkourSolverTest {
     }
 
     /** The keys alone must lead to the goal, not only the states the search remembered. */
-    private static void reaches(ParkourWorld world, int x, int y, int z) {
-        var result = solve(world, x, y, z);
+    private static void reaches(ParkourWorld world, int x, int y, int z) { reaches(world, new ParkourState(.5, 11, .5), x, y, z); }
+
+    private static void reaches(ParkourWorld world, ParkourState state, int x, int y, int z) {
+        long end = System.nanoTime() + 30_000_000_000L;
+        var result = ParkourSolver.solve(new ParkourPhysics(world), state, x, y, z, () -> System.nanoTime() > end);
         assertTrue(result.reason(), result.found());
-        ParkourState state = new ParkourState(.5, 11, .5);
         ParkourPhysics physics = new ParkourPhysics(world);
         physics.settle(state);
         for (var step : result.steps()) {
@@ -116,5 +118,23 @@ public class ParkourSolverTest {
         assertTrue(stop.ground && stop.vx == 0 && stop.vz == 0);
         assertTrue(stop.distance(4.5, 11.5, 5.5) < 5);
         assertEquals(result.steps().size(), result.ends()[2]);
+    }
+
+    @Test public void survivesALongFallOntoTheCourse() {
+        reaches(world(0, 33, 0, 0, 33, 1, 0, 10, 4, 0, 10, 8), new ParkourState(.5, 34, .5), 0, 10, 8);
+        // Every speed a falling player can have.
+        ParkourWorld world = world(0, 10, 0, 0, 10, 3, 0, 28, 0);
+        for (double speed = -.1; speed > -3.9; speed -= .01) {
+            ParkourState start = new ParkourState(.5, 30, .5);
+            start.vy = speed;
+            assertTrue(ParkourSolver.solve(new ParkourPhysics(world), start, 0, 10, 3, () -> false).reason().length() < 40);
+        }
+    }
+
+    @Test public void standsBesideAFencePostAndJumpsFarSideways() {
+        ParkourWorld world = world(0, 10, 0, 0, 10, 4, 0, 11, 4, 0, 10, 8);
+        world.set(0, 11, 4, new ParkourCell(new double[]{.375, 0, .375, .625, 1.5, .625}, .6f, 1, 1, 0, false, true, false, false, false));
+        reaches(world, 0, 10, 8);
+        reaches(world(0, 10, 0, 0, 10, -1, -1, 10, -1, -1, 10, 0, 3, 10, 3), 3, 10, 3);
     }
 }

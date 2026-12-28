@@ -14,10 +14,16 @@ final class ParkourCourse {
     record Area(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) { }
 
     private static final int DROP = 24;
-    /** The square of how far one jump gets, by the blocks it goes down. */
+    /** The square of how wide a gap one jump crosses, by the blocks it goes down. */
     private static final double[] REACH = reach();
 
     private ParkourCourse() { }
+
+    /** The square of the gap between two blocks for a player who stands as far over both edges as possible. */
+    private static double gap(int dx, int dz) {
+        double x = Math.max(0, Math.abs(dx) - 1.6), z = Math.max(0, Math.abs(dz) - 1.6);
+        return x * x + z * z;
+    }
 
     private static double[] reach() {
         double[] squares = new double[DROP + 1];
@@ -25,7 +31,7 @@ final class ParkourCourse {
         int ticks = 0;
         for (int drop = 0; drop <= DROP; drop++) {
             while (v > 0 || y > -drop) { y += v; v = (v - .08) * .98; ticks++; }
-            double far = Math.min(9, 5.2 + (ticks - 12) * .3);
+            double far = Math.min(9, 5.2 + (ticks - 12) * .3) - 1.6;
             squares[drop] = far * far;
         }
         return squares;
@@ -71,9 +77,10 @@ final class ParkourCourse {
             if (jumps > end) break;
             boolean spring = world.bounce(b.x, b.y, b.z) > 0;
             for (int dy = -DROP; dy <= (reverse || spring ? 14 : 2); dy++) for (int dx = -9; dx <= 9; dx++) for (int dz = -9; dz <= 9; dz++) {
-                if (dx * dx + dz * dz > (spring || reverse ? 81 : REACH[Math.max(0, -dy)])) continue;
+                double gap = gap(dx, dz);
+                if (gap > (spring || reverse ? REACH[DROP] : REACH[Math.max(0, -dy)])) continue;
                 Block to = reverse ? new Block(b.x - dx, b.y - dy, b.z - dz) : new Block(b.x + dx, b.y + dy, b.z + dz);
-                if (reverse && (dy > 2 || dx * dx + dz * dz > REACH[Math.max(0, -dy)]) && world.bounce(to.x, to.y, to.z) == 0) continue;
+                if (reverse && (dy > 2 || gap > REACH[Math.max(0, -dy)]) && world.bounce(to.x, to.y, to.z) == 0) continue;
                 if (seen.containsKey(to) || !usable(world, to.x, to.y, to.z)) continue;
                 seen.put(to, jumps);
                 open.add(to);
@@ -88,6 +95,14 @@ final class ParkourCourse {
         if (cell.climbable()) return true;
         if (cell.empty() || cell.deadly()) return false;
         ParkourCell above = world.get(x, y + 1, z);
-        return above.empty() || above.top() < .9 || cell.top() < .6;
+        return above.top() < .9 || cell.top() < .6 || !covers(above);
+    }
+
+    /** Whether a block leaves no room to stand beside it, as a fence post would. */
+    private static boolean covers(ParkourCell cell) {
+        double[] b = cell.boxes();
+        for (int i = 0; i < b.length; i += 6)
+            if (b[i + 4] >= .9 && b[i] < .1 && b[i + 2] < .1 && b[i + 3] > .9 && b[i + 5] > .9) return true;
+        return false;
     }
 }

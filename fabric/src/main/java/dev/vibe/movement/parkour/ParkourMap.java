@@ -301,8 +301,8 @@ final class ParkourMap {
             while (v > 0) { y += v; v = (v - .08) * .98; up++; }
             return Math.min(best, up + look(2, s.x + s.vx * up * .8, y, s.z + s.vz * up * .8));
         }
-        int phase = tick / BUNDLE, rest = (BUNDLE - tick % BUNDLE) % BUNDLE;
-        if (rest > 0) phase = Math.min(phases - 1, phase + 1);
+        // A long fall goes on in the last phase.
+        int rest = (BUNDLE - tick % BUNDLE) % BUNDLE, phase = Math.min(phases - 1, (tick + rest) / BUNDLE);
         double y = s.y + RISE[tick + rest] - RISE[tick];
         double ahead = look(phase, s.x + s.vx * rest, y, s.z + s.vz * rest) + rest;
         // It can land before the next step of the map.

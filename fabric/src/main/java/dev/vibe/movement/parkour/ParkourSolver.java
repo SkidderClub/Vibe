@@ -2,6 +2,7 @@ package dev.vibe.movement.parkour;
 
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -29,16 +30,21 @@ public final class ParkourSolver {
         @Override public int compareTo(Node other) { return Double.compare(score, other.score); }
     }
     private record Leg(List<Step> steps, String reason, int searched) { }
-    /** How greedy a search is, and how fast it leaves a spot where it doesn't get on. */
-    private record Style(double weight, double crowd) { }
+    /**
+     * How greedy a search is, how fast it leaves a spot where it doesn't get on, and after how many ticks of progress it settles
+     * on what it has. Settling keeps a long course as easy as its parts.
+     */
+    private record Style(double weight, double crowd, int settle) { }
 
     private static final int TURNS = 16, LIMIT = 4_000_000;
-    /** Run side by side. The greedy ones find hard routes, the careful ones find fast routes. */
-    private static final Style[] STYLES = {new Style(2, .2), new Style(3, 3), new Style(5, 30), new Style(1.5, .1)};
+    /** Run side by side: the first is best on long courses, the greedy one on short ones with dead ends. */
+    private static final Style[] STYLES = {new Style(1.5, .1, 40), new Style(3, 3, 0), new Style(2, 1, 30), new Style(2, .2, 50)};
     /** Every state tries the eight straight headings and takes turns with the ones in between. */
     private static final float[] BETWEEN = {22.5f, 11.25f, 33.75f};
     private static final double FINENESS = .16, PLATE = .7;
     private static final long MAP_LIMIT = 80_000_000, POLISH = 700_000_000, VISIT = 5_000_000_000L;
+    /** States without progress before a search takes back the last part it settled on. */
+    private static final int PATIENCE = 40_000;
 
     private ParkourSolver() { }
 
@@ -99,7 +105,7 @@ public final class ParkourSolver {
         if (map.remaining(start) == Double.POSITIVE_INFINITY) return new Leg(null, "No way to the emerald block", 0);
 
         Race race = new Race(cancelled);
-        int count = Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, STYLES.length);
+        int count = Math.clamp(Runtime.getRuntime().availableProcessors() - 1, 1, STYLES.length);
         Search[] searches = new Search[count];
         Thread[] helpers = new Thread[count];
         for (int i = 0; i < count; i++) {
@@ -182,7 +188,11 @@ public final class ParkourSolver {
         private final Set<ParkourCourse.Block> spots;
         private final Style style;
         private final Race race;
-        private final PriorityQueue<Node> open = new PriorityQueue<>();
+        private PriorityQueue<Node> open = new PriorityQueue<>();
+        /** What was left to try before each part that the search settled on. */
+        private final ArrayDeque<PriorityQueue<Node>> parked = new ArrayDeque<>();
+        private double settled;
+        private int since;
         private final LongOpenHashSet seen = new LongOpenHashSet();
         /** How many states each spot already has, so that one hard jump cannot eat the whole search. */
         private final Long2IntOpenHashMap crowd = new Long2IntOpenHashMap();
@@ -194,10 +204,26 @@ public final class ParkourSolver {
 
         void run(ParkourState start) {
             open.add(new Node(start.copy(), null, null, 0, 0, 0));
-            while (!open.isEmpty() && count < LIMIT) {
-                if ((count & 63) == 0 && race.over()) return;
-                expand(open.poll());
+            settled = map.remaining(start);
+            while (count < LIMIT) {
+                if (!parked.isEmpty() && (open.isEmpty() || count - since > PATIENCE)) {
+                    open.addAll(parked.pop());
+                    since = count;
+                }
+                if (open.isEmpty() || (count & 63) == 0 && race.over()) return;
+                Node node = open.poll();
+                if (style.settle > 0 && node.state.ground) settle(node);
+                expand(node);
             }
+        }
+
+        private void settle(Node node) {
+            double rest = map.remaining(node.state);
+            if (rest > settled - style.settle) return;
+            settled = rest;
+            since = count;
+            parked.push(open);
+            open = new PriorityQueue<>();
         }
 
         private void expand(Node node) {
