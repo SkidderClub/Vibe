@@ -17,6 +17,8 @@
 #### Improved
 
 - Your hand is hidden while Freecam is on, in both modes.
+- The Codex ClickGUI theme has new switches, sliders and menus right in the settings card, new icons, and a sidebar you can hide.
+- Vibe remembers for each account whether you accepted or declined a server's resource pack, so a new account is asked again. You can change it for the current account when you edit the server.
 
 #### Fixed
 

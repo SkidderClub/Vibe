@@ -12,9 +12,12 @@ public final class VibeChangelog {
                     "~ Custom models load like in Vibe Legacy",
                     "~ The launcher shows Minecraft 26.4 and Fabric instead of 1.8.9 and Forge",
                     "+ Freecam has two modes: Drone, and Basic for moving the third person camera freely",
-                    "~ Your hand is hidden while Freecam is on"
+                    "~ Your hand is hidden while Freecam is on",
+                    "~ New setting controls, icons and a sidebar you can hide in the Codex ClickGUI",
+                    "~ Server resource pack choices are saved for each account"
             }),
             new Entry("27.12.2026", new String[] {
+                    "+ Slots opens the Lotus Hotel with a park, a sky suite, Baccarat, Lucky Seven and Koi Derby",
                     "+ Light mode for the main menu, with a moon that turns into a sun",
                     "+ Selecting a menu theme changes the background with a transition",
                     "~ Battlefront 3 text and icons no longer have boxes around them",
