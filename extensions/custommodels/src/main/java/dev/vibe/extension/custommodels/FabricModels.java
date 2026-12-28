@@ -155,7 +155,6 @@ public final class FabricModels implements CustomModelRenderer, AutoCloseable {
         pose.pushPose();
         try {
             float[] grip = sword.prepared.anchors;
-            pose.translate(-.5f, -.5f, -.5f);
             pose.translate(grip[0] + S.swordOffsetX.getFloat(), grip[1] + S.swordOffsetY.getFloat(), grip[2] + S.swordOffsetZ.getFloat());
             pose.rotateDegrees(Axis.ZP, S.swordRotateZ.getFloat());
             pose.rotateDegrees(Axis.YP, S.swordRotateY.getFloat());

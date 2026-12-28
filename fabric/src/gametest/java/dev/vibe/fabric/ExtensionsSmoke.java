@@ -53,8 +53,13 @@ final class ExtensionsSmoke {
                 });
             }
             if (!present) return;
+            models(context);
             for (String name : SCREENS) {
-                context.runOnClient(client -> VibeFabric.openModuleScreen(module(name), null));
+                context.runOnClient(client -> {
+                    // The Cosmetics Editor opens when its module is switched on.
+                    if (name.equals("Cosmetics Editor")) module(name).enabled().set("On");
+                    else VibeFabric.openModuleScreen(module(name), null);
+                });
                 context.waitTicks(name.equals("GTA8") ? 55 : 12);
                 context.takeScreenshot("extensions-" + name.toLowerCase(java.util.Locale.ROOT).replace(' ', '-'));
                 context.runOnClient(client -> {
@@ -62,7 +67,6 @@ final class ExtensionsSmoke {
                     client.gui.setScreen(null);
                 });
             }
-            models(context);
         }
     }
 
@@ -70,18 +74,12 @@ final class ExtensionsSmoke {
     private static void models(ClientGameTestContext context) {
         // The folder of Vibe Legacy, which players already have.
         var folder = FabricLoader.getInstance().getGameDir().resolve("vibe/models/swords");
+        var players = FabricLoader.getInstance().getGameDir().resolve("vibe/models/players");
         try {
             Files.createDirectories(folder);
-            Files.writeString(folder.resolve("Preview.obj"), """
-                    v 0 0 0
-                    v .3 0 0
-                    v 0 2 0
-                    v 0 .4 .1
-                    f 1 2 4
-                    f 1 4 3
-                    f 4 2 3
-                    f 1 3 2
-                    """);
+            Files.writeString(folder.resolve("Preview.obj"), box(.3, 2, .12));
+            Files.createDirectories(players);
+            Files.writeString(players.resolve("Preview.obj"), box(1, 2, .5));
         } catch (IOException error) { throw new UncheckedIOException(error); }
         context.runOnClient(client -> client.getSingleplayerServer().getPlayerList().getPlayers().getFirst()
                 .getInventory().setItem(client.player.getInventory().getSelectedSlot(), new ItemStack(Items.DIAMOND_SWORD)));
@@ -89,9 +87,23 @@ final class ExtensionsSmoke {
         context.takeScreenshot("extensions-model-off");
         context.runOnClient(client -> module("Custom Model Renderer").enabled().set("On"));
         context.waitFor(client -> option("Sword Model").choices().contains("Preview"), 200);
-        context.runOnClient(client -> option("Sword Model").set("Preview"));
+        context.runOnClient(client -> {
+            option("Sword Model").set("Preview");
+            option("Character Model").set("Preview");
+        });
         context.waitTicks(40);
         context.takeScreenshot("extensions-model-on");
+        context.runOnClient(client -> client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT));
+        context.waitTicks(20);
+        context.takeScreenshot("extensions-model-third-person");
+        context.runOnClient(client -> client.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+    }
+
+    private static String box(double width, double height, double depth) {
+        var text = new StringBuilder();
+        for (int i = 0; i < 8; i++)
+            text.append("v ").append((i & 1) * width).append(' ').append((i >> 1 & 1) * height).append(' ').append((i >> 2) * depth).append('\n');
+        return text + "f 1 3 4 2\nf 5 6 8 7\nf 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n";
     }
 
     private static Modules.Option option(String label) {

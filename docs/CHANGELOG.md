@@ -19,7 +19,7 @@
 
 #### Fixed
 
-- Custom Model Renderer loads your own models like Vibe Legacy, also from the vibe/models folder.
+- Custom Model Renderer loads your own models like Vibe Legacy, also from the vibe/models folder, and custom swords are in your hand instead of outside the view.
 - The launcher shows Minecraft 26.4 and Fabric for Vibe 26.4 instead of 1.8.9, Forge and OptiFine.
 - Import from .minecraft, crash reports and the game folder button in the launcher use the selected edition.
 
