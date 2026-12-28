@@ -138,4 +138,11 @@ abstract class GameRendererMixin {
     private void vibe$noHurt(CameraRenderState camera, PoseStack pose, CallbackInfo callback) {
         if (VibeFabric.MODULES.noHurtCam.active()) callback.cancel();
     }
+
+    /** The camera left the player's head, so the hand doesn't belong in the view. */
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "renderItemInHand",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/CameraType;isFirstPerson()Z"))
+    private boolean vibe$hideFreecamHand(boolean firstPerson) {
+        return firstPerson && !VibeFabric.CAMERA.flying();
+    }
 }

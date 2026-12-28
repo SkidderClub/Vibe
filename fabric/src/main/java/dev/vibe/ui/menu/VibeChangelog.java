@@ -9,7 +9,9 @@ public final class VibeChangelog {
                     "+ World Downloader with a Download world button in the Esc menu",
                     "+ The launcher has a switch for every mod Vibe starts with",
                     "~ Custom models load like in Vibe Legacy",
-                    "~ The launcher shows Minecraft 26.4 and Fabric instead of 1.8.9 and Forge"
+                    "~ The launcher shows Minecraft 26.4 and Fabric instead of 1.8.9 and Forge",
+                    "+ Freecam has two modes: Drone, and Basic for moving the third person camera freely",
+                    "~ Your hand is hidden while Freecam is on"
             }),
             new Entry("27.12.2026", new String[] {
                     "+ Light mode for the main menu, with a moon that turns into a sun",

@@ -11,6 +11,11 @@
 - Every extension is published with each Vibe build, and the launcher downloads the ones you use.
 - The Mods page in the launcher has a switch for every mod Vibe starts with, such as Sodium, Iris or Simple Voice Chat, and buttons to select or unselect all.
 - World Downloader comes with Vibe. Download world in the Esc menu saves the world of a server as a single-player world, and Download settings is below it.
+- Freecam has two modes. Drone is the FPV drone from before. Basic starts at your third person view and moves only the camera, with the movement keys, Space, Shift and the mouse. Camera Speed sets how fast it goes.
+
+#### Improved
+
+- Your hand is hidden while Freecam is on, in both modes.
 
 #### Fixed
 

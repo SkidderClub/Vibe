@@ -24,7 +24,8 @@ public final class CameraControls {
     private ClientLevel world;
     private Vec3 position = Vec3.ZERO;
     private float yaw, pitch;
-    private boolean flying, looking, reviewing;
+    private boolean flying, looking, reviewing, basic;
+    private Vec3 drift = Vec3.ZERO;
     private Entity lookPlayer;
     private Entity perspectivePlayer;
     private final PerspectiveTransition perspective = new PerspectiveTransition();
@@ -100,6 +101,9 @@ public final class CameraControls {
             if (position.distanceToSqr(player.getEyePosition()) > 60) position = player.getEyePosition();
             yaw = player.getYRot();
             pitch = player.getXRot();
+            basic = S.camera.is("Basic");
+            if (wantFly && basic) startBehind(client);
+            drift = Vec3.ZERO;
             flight.reset(position.x, position.y, position.z, yaw);
             lastFrame = System.nanoTime();
             trail.clear();
@@ -119,6 +123,31 @@ public final class CameraControls {
         }
     }
 
+    /** Basic starts at the third person view, also when the game is in first person. */
+    private void startBehind(Minecraft client) {
+        var camera = client.gameRenderer.mainCamera();
+        if (position == camera.position()) {
+            yaw = camera.yRot();
+            pitch = camera.xRot();
+        }
+        if (client.options.getCameraType().isFirstPerson())
+            position = limit(client, position, position.subtract(Vec3.directionFromRotation(pitch, yaw).scale(4)));
+        if (S.collisions.isEnabled()) {
+            // A view right against a wall overlaps it, and a camera that starts inside a block is never stopped by it.
+            Vec3 eyes = client.player.getEyePosition();
+            position = eyes.add(collide(eyes, position.subtract(eyes)));
+        }
+    }
+
+    private void moveBasic(double dt, float forward, float left, float lift) {
+        double angle = Math.toRadians(yaw), sin = Math.sin(angle), cos = Math.cos(angle);
+        Vec3 wanted = new Vec3(left * cos - forward * sin, lift, forward * cos + left * sin);
+        if (wanted.lengthSqr() > 1) wanted = wanted.normalize();
+        drift = drift.lerp(wanted.scale(S.cameraSpeed.getDouble()), 1 - Math.exp(-12 * dt));
+        Vec3 step = drift.scale(dt);
+        position = position.add(S.collisions.isEnabled() ? collide(position, step) : step);
+    }
+
     private void frame(Minecraft client) {
         long now = System.nanoTime();
         double dt = Math.clamp((now - lastFrame) * 1e-9, 0, .05);
@@ -126,6 +155,12 @@ public final class CameraControls {
         var review = client.gui.screen() instanceof dev.vibe.fabric.screen.WorldTools.DeathReview view ? view : null;
         if (client.isPaused() || client.gui.screen() != null && review == null) return;
         if (!S.cameraRig.isEnabled()) stopPath();
+        if (basic != S.camera.is("Basic")) {
+            basic = !basic;
+            drift = Vec3.ZERO;
+            trail.clear();
+            flight.reset(position.x, position.y, position.z, yaw);
+        }
         if (!route.isEmpty()) {
             playTick(dt);
         } else {
@@ -138,6 +173,10 @@ public final class CameraControls {
                 strafe = (float)keys.x;
                 lift = (float)keys.y;
             }
+            if (basic) {
+                moveBasic(dt, forward, strafe, lift);
+                return;
+            }
             flight.step(dt, forward, -strafe, lift, S.flightMode.is("Angle"), S.rates.getDouble(), S.maxTilt.getDouble(),
                     S.thrust.getDouble(), S.drag.getDouble(), S.collisions.isEnabled() ? collisions : null);
         }
@@ -145,7 +184,7 @@ public final class CameraControls {
         double tilt = route.isEmpty() ? S.cameraTilt.getDouble() : 0;
         yaw = (float)flight.cameraYaw(tilt);
         pitch = (float)flight.cameraPitch(tilt);
-        if (!S.droneTrail.isEnabled()) trail.clear();
+        if (basic || !S.droneTrail.isEnabled()) trail.clear();
         else {
             if (trail.isEmpty() || trail.getLast().point.distanceToSqr(position) > .0025) trail.addLast(new Trail(position, now));
             while (!trail.isEmpty() && (trail.size() > 256 || now - trail.getFirst().born > S.trailLifetime.getDouble() * 1e9))
@@ -163,6 +202,8 @@ public final class CameraControls {
         yaw = first.yaw();
         pitch = first.pitch();
         S.cameraRig.setEnabled(true);
+        basic = S.camera.is("Basic");
+        drift = Vec3.ZERO;
         flight.reset(position.x, position.y, position.z, yaw);
         flight.pose(position.x, position.y, position.z, yaw, pitch, first.roll());
         route = points.size() > 1 ? CameraRoute.frames(points) : java.util.List.of();
@@ -200,19 +241,21 @@ public final class CameraControls {
         if (segment + 2 == route.size() && t == 1) stopPath();
     }
 
-    public float roll() { return flying ? (float)flight.roll() : 0; }
+    public float roll() { return drone() || flying && !route.isEmpty() ? (float)flight.roll() : 0; }
 
     public void droneHud(net.minecraft.client.gui.GuiGraphicsExtractor graphics) {
-        if (!flying || !S.droneHud.isEnabled()) return;
+        if (!drone() || !S.droneHud.isEnabled()) return;
         new FreecamHud(graphics).draw(flight, S.flightMode.getValue(), S.cameraTilt.getDouble(),
                 S.fov.getDouble(), S.collisions.isEnabled(), graphics.guiWidth(), graphics.guiHeight());
     }
 
     public boolean flying() { return flying; }
+    /** Flying in Drone mode, with its own lens, HUD and model. */
+    public boolean drone() { return flying && !basic; }
 
     public boolean turn(double x, double y) {
         if (!flying && !looking) return false;
-        if (flying) {
+        if (flying && !(basic && route.isEmpty())) {
             if (route.isEmpty()) flight.look(x * .15, y * .15, S.flightMode.is("Angle"));
             return true;
         }
@@ -233,7 +276,7 @@ public final class CameraControls {
             frame(client);
             Vec3 from = position;
             float a = yaw, b = pitch;
-            if (!reviewing && !type.isFirstPerson()) {
+            if (!reviewing && !basic && !type.isFirstPerson()) {
                 Vec3 look = Vec3.directionFromRotation(pitch, yaw);
                 from = limit(client, from, type.isMirrored() ? from.add(look.scale(2.4)) : from.subtract(look.scale(2.4)));
                 if (type.isMirrored()) { a += 180; b = -b; }
@@ -293,7 +336,7 @@ public final class CameraControls {
             for (int i = 1; i < preview.size(); i++) {
                 Gizmos.line(preview.get(i - 1).point(), preview.get(i).point(), color, 1.5f);
             }
-            if (client.options.getCameraType().isFirstPerson()) return;
+            if (basic || client.options.getCameraType().isFirstPerson()) return;
             Vec3 before = null;
             int index = 0;
             for (Trail sample : trail) {
