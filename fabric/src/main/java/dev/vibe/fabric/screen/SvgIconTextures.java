@@ -14,7 +14,7 @@ import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
 public final class SvgIconTextures {
-    private static final int RASTER_SIZE = 96;
+    static final int RASTER_SIZE = 96;
     private static final Map<Identifier, Identifier> TEXTURES = new HashMap<>();
 
     private SvgIconTextures() { }
@@ -33,7 +33,10 @@ public final class SvgIconTextures {
     }
 
     private static Identifier register(Identifier texture, String sheet, String name) {
-        var image = SvgIconArt.rasterize(sheet, name, RASTER_SIZE);
+        return upload(texture, SvgIconArt.rasterize(sheet, name, RASTER_SIZE));
+    }
+
+    static Identifier upload(Identifier texture, java.awt.image.BufferedImage image) {
         var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
         try (NativeImage pixels = new NativeImage(RASTER_SIZE, RASTER_SIZE, false)) {
             for (int y = 0; y < RASTER_SIZE; y++)

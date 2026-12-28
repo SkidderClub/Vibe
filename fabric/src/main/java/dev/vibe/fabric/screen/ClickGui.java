@@ -1451,6 +1451,11 @@ public final class ClickGui extends Screen {
         if (viewActive()) {
             view.draw(g);
             super.extractRenderState(g);
+            view.drawMenu(g);
+            if (picker != null) {
+                g.nextStratum();
+                picker.draw(g, design);
+            }
             return;
         }
         long now = System.nanoTime();
@@ -1752,7 +1757,7 @@ public final class ClickGui extends Screen {
     @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
         if (metroActive()) return picker != null || metro.scroll(x, y, vertical != 0 ? vertical : -horizontal);
         if (panelsActive()) return picker != null || panelView.scroll(x, y, vertical != 0 ? vertical : -horizontal);
-        if (viewActive()) return view.scroll(x, y, vertical) || super.mouseScrolled(x, y, horizontal, vertical);
+        if (viewActive()) return picker != null || view.scroll(x, y, vertical) || super.mouseScrolled(x, y, horizontal, vertical);
         if (choosingTheme) return super.mouseScrolled(x, y, horizontal, vertical);
         if (modePopup != null && modePopup.area.contains(x, y)) {
             modePopup.scroll(vertical);
@@ -1800,7 +1805,8 @@ public final class ClickGui extends Screen {
             finishCapture(InputConstants.Type.MOUSE.getOrCreate(event.button()));
             return true;
         }
-        if (viewActive()) return super.mouseClicked(event, doubleClick) || view.press(event, doubleClick);
+        if (viewActive() && picker == null)
+            return !view.menuOpen() && super.mouseClicked(event, doubleClick) || view.press(event, doubleClick);
         double mx = event.x(), my = event.y();
         if (modePopup != null) {
             ModePopup popup = modePopup;
@@ -1902,7 +1908,7 @@ public final class ClickGui extends Screen {
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (viewActive()) return view.drag(event) || super.mouseDragged(event, dx, dy);
+        if (viewActive() && picker == null) return view.drag(event) || super.mouseDragged(event, dx, dy);
         if (metroActive() && picker == null) return metro.drag(event) || super.mouseDragged(event, dx, dy);
         if (panelsActive() && picker == null) return panelView.drag(event) || super.mouseDragged(event, dx, dy);
         if (draggingScrollbar != null) {
@@ -1949,7 +1955,7 @@ public final class ClickGui extends Screen {
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
-        if (viewActive()) return view.release(event) || super.mouseReleased(event);
+        if (viewActive() && picker == null) return view.release(event) || super.mouseReleased(event);
         if (metroActive() && picker == null) return metro.release(event) || super.mouseReleased(event);
         if (panelsActive() && picker == null) return panelView.release(event) || super.mouseReleased(event);
         if (draggingScrollbar != null || resizeFrame) {
@@ -2000,7 +2006,7 @@ public final class ClickGui extends Screen {
             return true;
         }
         if (design.layout == Layout.EXPLORER && !choosingTheme && picker == null && bindCapture == null && browser.keyPressed(event)) return true;
-        if (viewActive() && view.keyPressed(event)) return true;
+        if (viewActive() && picker == null && view.keyPressed(event)) return true;
         if (metroActive() && bindCapture == null && picker == null && metro.keyPressed(event)) return true;
         if (panelsActive() && bindCapture == null && picker == null && panelView.keyPressed(event)) return true;
         boolean escape = event.key() == InputConstants.KEY_ESCAPE;

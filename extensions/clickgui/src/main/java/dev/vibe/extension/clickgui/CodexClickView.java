@@ -1,5 +1,6 @@
 package dev.vibe.extension.clickgui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.command.FabricSettingCommands;
 import dev.vibe.fabric.module.ModuleNames;
@@ -7,6 +8,9 @@ import dev.vibe.fabric.module.Modules;
 import dev.vibe.fabric.module.SettingKeys;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
+import dev.vibe.extension.clickgui.CodexControls.ChoiceMenu;
+import dev.vibe.extension.clickgui.CodexControls.Row;
+import dev.vibe.extension.clickgui.CodexControls.Slider;
 import dev.vibe.fabric.screen.ClickGui;
 import dev.vibe.fabric.screen.ClickInput;
 import dev.vibe.fabric.screen.ClickThemeDesign;
@@ -37,28 +41,32 @@ import net.minecraft.network.chat.Component;
 
 /** Chat-style workspace for the Codex ClickGUI theme. */
 final class CodexClickView implements ClickView {
-    private static final int SIDE = 0xff1b1c28, MAIN = 0xff20212f, BAR = 0xff191a25;
-    private static final int EDGE = 0xff414357, DIVIDER = 0xff303244;
-    private static final int TEXT = 0xffe1e4f1, MUTED = 0xffb0b6cd, QUIET = 0xff8e96b4, ACCENT = 0xffbfcbfa;
-    private static final int INPUT = 0xff272938, HOVER = 0xff2c3043, SELECTED = 0xff343b54, USER_BUBBLE = 0xff2d2e40;
-    private static final int ROW = 14, LINE = 11, HISTORY_LIMIT = 40;
-    private static final int MARGIN = 4, BAR_HEIGHT = 18, MIN_WIDTH = 296, MIN_HEIGHT = 164;
-    private static final LegacyMenuFont COPY = LegacyMenuFont.asset("codex/Inter-Regular.ttf", 8);
-    private static final LegacyMenuFont LABEL = LegacyMenuFont.asset("codex/Inter-Regular.ttf", 7);
-    private static final LegacyMenuFont EMPHASIS = LegacyMenuFont.asset("codex/Inter-SemiBold.ttf", 8);
+    static final int SIDE = 0xff1d1e2d, MAIN = 0xff1e1e2e, CARD = 0xff222232;
+    static final int EDGE = 0xff404152, DIVIDER = 0xff303141;
+    static final int TEXT = 0xffced6f2, MUTED = 0xffabb3cf, QUIET = 0xff848ba6, ACCENT = 0xffcbd6fb;
+    static final int INPUT = 0xff343545, HOVER = 0xff2a2b3c, SELECTED = 0xff37394d, USER_BUBBLE = 0xff272838;
+    private static final int ROW = 15, LINE = 12, HISTORY_LIMIT = 40;
+    private static final int MARGIN = 4, BAR_HEIGHT = 17, MIN_WIDTH = 296, MIN_HEIGHT = 164;
+    static final LegacyMenuFont COPY = LegacyMenuFont.asset("codex/Inter-Regular.ttf", 7);
+    static final LegacyMenuFont EMPHASIS = LegacyMenuFont.asset("codex/Inter-SemiBold.ttf", 7);
     private static final LegacyMenuFont BRAND = LegacyMenuFont.asset("codex/Inter-SemiBold.ttf", 10);
     private static final Placement PLACEMENT = new Placement();
-    private static final String HELP = "Click a setting to start editing it. Try “set <setting> to <value>”, “toggle <setting>”, or “enable”. For a range, use “<setting> min <value>” or “<setting> max <value>”.";
+    private static final String HELP = "Click a switch, pick a mode or drag a slider. Right-click a setting to edit it here. Try “set <setting> to <value>”, “toggle <setting>” or “enable”. For a range, use “<setting> min <value>” or “<setting> max <value>”.";
 
     private final ClickGui host;
     private final Modules modules = VibeFabric.MODULES;
     private final Set<String> expanded = new HashSet<>();
     private final Map<Module, Conversation> conversations = new HashMap<>();
     private final List<Block> blocks = new ArrayList<>();
+    private final List<Module> history = new ArrayList<>(List.of(modules.clickGui));
+    private int historyIndex;
     private Minecraft client;
     private Module selected = modules.clickGui, composerModule;
-    private Input search, composer;
-    private Box frame, sidebar, feed, searchBox, inputBox, splitter, titleBar, grip;
+    private Input search, composer, filter;
+    private Box frame, sidebar, feed, searchBox, inputBox, splitter, titleBar, grip, moduleSwitch, find;
+    private boolean sidebarHidden, noMatches;
+    private ChoiceMenu menu;
+    private Slider slider;
     private Drag drag;
     private int navScroll, navLimit, feedLimit;
 
@@ -66,19 +74,22 @@ final class CodexClickView implements ClickView {
 
     @Override public void init(Minecraft client) {
         this.client = client;
+        menu = null;
         frame = window();
         int w = frame.w, h = frame.h;
-        int sideWidth = Math.clamp(PLACEMENT.sidebar > 0 ? PLACEMENT.sidebar : w / 4, 86, Math.max(86, Math.min(210, w - 160)));
+        int sideWidth = sidebarHidden ? 0 : Math.clamp(PLACEMENT.sidebar > 0 ? PLACEMENT.sidebar : w / 4, 86, Math.max(86, Math.min(210, w - 160)));
         int mainX = frame.x + sideWidth;
-        int chatWidth = Math.min(514, Math.max(1, w - sideWidth - 30));
+        int mainWidth = w - sideWidth;
+        int chatWidth = Math.min(444, mainWidth - 20 - Math.max(0, mainWidth - 306) / 2);
         int chatX = mainX + (w - sideWidth - chatWidth) / 2;
         titleBar = new Box(frame.x + 1, frame.y + 1, w - 2, BAR_HEIGHT);
         splitter = new Box(mainX - 2, titleBar.bottom(), 5, Math.max(0, h - BAR_HEIGHT - 2));
         grip = new Box(frame.right() - 10, frame.bottom() - 10, 10, 10);
-        sidebar = new Box(frame.x + 5, frame.y + 78, sideWidth - 10, Math.max(0, h - 100));
-        inputBox = new Box(chatX, frame.bottom() - 43, chatWidth, 34);
-        feed = new Box(chatX, frame.y + 42, chatWidth, Math.max(0, inputBox.y - frame.y - 47));
-        searchBox = new Box(frame.x + 8, frame.y + 24, sideWidth - 16, 14);
+        sidebar = new Box(frame.x + 4, frame.y + 73, Math.max(0, sideWidth - 8), Math.max(0, h - 96));
+        int inputHeight = Math.clamp(h / 8, 35, 49);
+        inputBox = new Box(chatX, frame.bottom() - inputHeight - 8, chatWidth, inputHeight);
+        feed = new Box(chatX, frame.y + 42, chatWidth, Math.max(0, inputBox.y - frame.y - 48));
+        searchBox = new Box(frame.x + 6, frame.y + 41, sideWidth - 12, 16);
 
         if (search == null) {
             search = new Input(client, "Find a module", "Find a module");
@@ -89,39 +100,69 @@ final class CodexClickView implements ClickView {
                 host.setFocused(search);
             });
         }
-        addInput(search, searchBox, 16, 4);
-        addButton("HUD Editor", "hud", new Box(sidebar.x, frame.y + 41, sidebar.w, 13), ButtonStyle.LINK,
-                () -> client.gui.setScreen(HudEditor.create(host)));
-        addButton("Tools", "tools", new Box(sidebar.x, frame.y + 54, sidebar.w, 13), ButtonStyle.LINK,
-                () -> client.gui.setScreen(new ToolScreen.Index(host)));
+        if (!sidebarHidden) {
+            addInput(search, searchBox, 15, search.getValue().isEmpty() ? 4 : 14);
+            if (!search.getValue().isEmpty()) addButton("Clear search", "close",
+                    new Box(searchBox.right() - 14, searchBox.y + 1, 13, 14), ButtonStyle.ICON, () -> search.setValue(""));
+            buildSidebar();
+        }
+        int tx = frame.x + 3, ty = frame.y + 2;
+        addButton(sidebarHidden ? "Show sidebar" : "Hide sidebar", "sidebar", new Box(tx, ty, 15, 15), ButtonStyle.ICON,
+                () -> { sidebarHidden = !sidebarHidden; relayout(); });
+        addButton("Back", "back", new Box(tx + 17, ty, 15, 15), ButtonStyle.ICON, () -> navigate(-1)).active = historyIndex > 0;
+        addButton("Forward", "expand", new Box(tx + 33, ty, 15, 15), ButtonStyle.ICON, () -> navigate(1)).active = historyIndex + 1 < history.size();
+        addButton("Themes", "", new Box(tx + 53, ty, 36, 15), ButtonStyle.MENU, host::showThemes);
+        addButton("HUD Editor", "", new Box(tx + 90, ty, 48, 15), ButtonStyle.MENU, () -> client.gui.setScreen(HudEditor.create(host)));
+        addButton("Tools", "", new Box(tx + 139, ty, 29, 15), ButtonStyle.MENU, () -> client.gui.setScreen(new ToolScreen.Index(host)));
+        addButton("Help", "", new Box(tx + 169, ty, 26, 15), ButtonStyle.MENU, () -> reply("help"));
         int actionX = frame.right() - 57;
-        addButton("Themes", "themes", new Box(actionX, frame.y + 2, 17, 15), ButtonStyle.ICON, host::showThemes);
         addButton(PLACEMENT.maximized ? "Restore" : "Maximize", PLACEMENT.maximized ? "restore" : "maximize",
                 new Box(actionX + 18, frame.y + 2, 17, 15), ButtonStyle.ICON, this::toggleMaximize);
         addButton("×", "close", new Box(actionX + 36, frame.y + 2, 17, 15), ButtonStyle.ICON, host::onClose);
-        buildSidebar();
-
-        if (selected == null) {
-            blocks.clear();
-            return;
-        }
         Conversation chat = conversation();
         if (composerModule != selected) {
-            composer = new Input(client, "Message Vibex", "Message Vibex…");
+            composer = new Input(client, "Message Vibex", "Change a setting or ask for help…");
             composer.setMaxLength(1024);
             composer.setValue(chat.draft);
             composer.setResponder(value -> chat.draft = value);
             composerModule = selected;
         }
-        addInput(composer, new Box(inputBox.x, inputBox.y + 2, inputBox.w, 16), 8, 8);
-        addButton("Help", "help", new Box(inputBox.x + 5, inputBox.bottom() - 15, 13, 12), ButtonStyle.ICON,
-                () -> reply("help"));
-        addButton("Send", "send", new Box(inputBox.right() - 20, inputBox.bottom() - 16, 15, 13), ButtonStyle.SEND, this::send);
+        addInput(composer, new Box(inputBox.x, inputBox.y + 2, inputBox.w, inputHeight - 20), 8, 8);
+        addButton("Settings", "settings", new Box(inputBox.x + 4, inputBox.bottom() - 18, 54, 15), ButtonStyle.LINK,
+                () -> { filter = null; showSettings(); host.refreshWorkspace(); });
+        addButton("Send", "send", new Box(inputBox.right() - 19, inputBox.bottom() - 18, 14, 14), ButtonStyle.SEND, this::send);
+        int right = frame.right() - 9;
+        moduleSwitch = null;
+        if (selected.enabled() != null || selected.alwaysEnabled()) {
+            moduleSwitch = new Box(right - 58, frame.y + 21, 58, 16);
+            right -= 62;
+        }
         if (host.hasEditor(selected)) {
             Module module = selected;
-            addButton("Open", "open", new Box(frame.right() - 24, frame.y + 22, 16, 14), ButtonStyle.ICON, () -> host.openModule(module));
+            addButton("Open", "open", new Box(right - 16, frame.y + 21, 16, 16), ButtonStyle.ICON, () -> host.openModule(module));
+            right -= 18;
         }
+        find = new Box(right - 16, frame.y + 21, 16, 16);
+        if (filter != null) addInput(filter, new Box(mainX + 6, find.y, find.x - mainX - 6, 16), 14, 2);
         buildFeed();
+    }
+
+    private void showSettings() {
+        Conversation chat = conversation();
+        chat.scroll = 0;
+        chat.followReply = false;
+        chat.collapsed = false;
+    }
+
+    private void findSetting(boolean open) {
+        if (open && filter == null) {
+            filter = new Input(client, "Find setting", "Find setting");
+            filter.setMaxLength(64);
+            filter.setResponder(value -> { showSettings(); buildFeed(); });
+            showSettings();
+        } else if (!open) filter = null;
+        host.refreshWorkspace();
+        host.setFocused(filter);
     }
 
     private Box window() {
@@ -143,7 +184,7 @@ final class CodexClickView implements ClickView {
         boolean atEnd = !conversation().messages.isEmpty() && conversation().scroll == feedLimit;
         var focused = host.getFocused();
         host.refreshWorkspace();
-        if (focused == search || focused == composer) host.setFocused(focused);
+        if (focused == search && !sidebarHidden || focused == composer || focused == filter) host.setFocused(focused);
         if (atEnd && !conversation().followReply) conversation().scroll = feedLimit;
     }
 
@@ -152,14 +193,29 @@ final class CodexClickView implements ClickView {
     }
 
     @Override public boolean press(MouseButtonEvent event, boolean twice) {
-        if (event.buttonInfo().isMiddleMouse()) return bindSetting(event.x(), event.y());
-        return event.isLeftMouse() && (grab(event, twice) || clickSetting(event.x(), event.y()));
-    }
-
-    private boolean grab(MouseButtonEvent event, boolean twice) {
         double x = event.x(), y = event.y();
+        if (menu != null) {
+            String choice = menu.choiceAt(x, y);
+            if (choice != null && event.isLeftMouse()) choose(choice);
+            else if (choice != null && event.buttonInfo().isMiddleMouse()) host.captureKey(menu.option, choice);
+            else menu = null;
+            return true;
+        }
+        if (event.buttonInfo().isMiddleMouse()) return bindSetting(x, y);
+        if (!event.isLeftMouse()) return event.buttonInfo().isRightMouse() && clickSetting(x, y, true);
+        if (find.has(x, y)) {
+            findSetting(filter == null);
+            return true;
+        }
+        if (moduleSwitch != null && moduleSwitch.has(x, y)) {
+            if (!selected.alwaysEnabled()) {
+                selected.enabled().adjust(1);
+                changed();
+            }
+            return true;
+        }
         DragMode mode;
-        if (splitter.has(x, y)) mode = DragMode.SIDEBAR;
+        if (!sidebarHidden && splitter.has(x, y)) mode = DragMode.SIDEBAR;
         else if (!PLACEMENT.maximized && grip.has(x, y)) mode = DragMode.RESIZE;
         else if (titleBar.has(x, y)) {
             if (twice) {
@@ -168,12 +224,16 @@ final class CodexClickView implements ClickView {
             }
             if (PLACEMENT.maximized) return false;
             mode = DragMode.MOVE;
-        } else return false;
+        } else return clickSetting(x, y, false);
         drag = new Drag(mode, frame, splitter.x + 2 - frame.x, x, y);
         return true;
     }
 
     @Override public boolean drag(MouseButtonEvent event) {
+        if (slider != null) {
+            slider.move(event.x());
+            return true;
+        }
         if (drag == null) return false;
         Box origin = drag.bounds;
         int dx = (int)Math.round(event.x() - drag.x), dy = (int)Math.round(event.y() - drag.y);
@@ -196,6 +256,11 @@ final class CodexClickView implements ClickView {
     }
 
     @Override public boolean release(MouseButtonEvent event) {
+        if (slider != null && event.isLeftMouse()) {
+            slider = null;
+            changed();
+            return true;
+        }
         if (drag == null || !event.isLeftMouse()) return false;
         drag = null;
         return true;
@@ -233,22 +298,35 @@ final class CodexClickView implements ClickView {
             if (open) for (Module module : entries)
                 rows.add(new NavRow(module.name(), "conversation", "", true, module == selected, () -> select(module)));
         }
+        noMatches = rows.isEmpty();
         navLimit = Math.max(0, rows.size() * ROW - sidebar.h);
         navScroll = Math.clamp(navScroll, 0, navLimit);
         for (int i = 0; i < rows.size(); i++) {
             int y = sidebar.y + i * ROW - navScroll;
             if (y + ROW <= sidebar.y || y >= sidebar.bottom()) continue;
             NavRow row = rows.get(i);
-            int inset = row.indent ? 9 : 0;
-            int x = sidebar.x + inset;
-            host.addWorkspaceWidget(new Button(row.label, row.icon, new Box(x, y, sidebar.w - inset - 4, ROW - 1),
-                    row.selected, row.action, sidebar, row.disclosure, ButtonStyle.LINK));
+            host.addWorkspaceWidget(new Button(row.label, row.icon, new Box(sidebar.x, y, sidebar.w - 4, ROW - 1),
+                    row.selected, row.action, sidebar, row.disclosure, row.indent ? ButtonStyle.MODULE : ButtonStyle.LINK));
         }
     }
 
     private void select(Module module) {
+        if (module == selected) return;
+        filter = null;
+        history.subList(historyIndex + 1, history.size()).clear();
+        history.add(module);
+        if (history.size() > HISTORY_LIMIT) history.removeFirst();
+        historyIndex = history.size() - 1;
         selected = module;
         host.refreshWorkspace();
+    }
+
+    private void navigate(int direction) {
+        filter = null;
+        historyIndex = Math.clamp(historyIndex + direction, 0, history.size() - 1);
+        selected = history.get(historyIndex);
+        if (search.getValue().isEmpty()) host.refreshWorkspace();
+        else search.setValue("");
     }
 
     private Conversation conversation() { return conversations.computeIfAbsent(selected, ignored -> new Conversation()); }
@@ -257,57 +335,46 @@ final class CodexClickView implements ClickView {
 
     private void buildFeed() {
         blocks.clear();
-        int y = 0;
-        y = addBlock(y, "Vibex", Kind.AUTHOR, 0, null);
-        if (!selected.description().isBlank()) y = addBlock(y, selected.description(), Kind.REPLY, 0, null);
-        if (selected.enabled() != null || selected.alwaysEnabled()) {
-            String state = selected.alwaysEnabled() ? "Always enabled" : selected.active() ? "Enabled" : "Disabled";
-            y = addBlock(y, state, Kind.STATUS, 0, selected.enabled());
-        }
+        int y = 3;
+        if (!selected.description().isBlank()) y = addBlock(y, selected.description(), Kind.REPLY, 0);
         List<Option> options = visibleOptions();
-        if (options.isEmpty()) y = addBlock(y, "No configurable settings.", Kind.REPLY, 0, null);
+        String query = filter == null ? "" : ModuleNames.compact(filter.getValue());
+        if (!query.isEmpty()) options = options.stream()
+                .filter(o -> ModuleNames.compact(o.label()).contains(query)
+                        || o.choices().stream().anyMatch(c -> ModuleNames.compact(c).contains(query))).toList();
+        if (options.isEmpty()) y = addBlock(y, query.isEmpty() ? "No configurable settings." : "No matching settings.", Kind.REPLY, 0);
         else {
-            y = addBlock(y, "Current settings", Kind.HEADING, 0, null);
-            for (Option option : options) {
-                String value = option.multi() ? option.value().replace(",", ", ") : option.display();
-                if (value.isBlank()) value = option.multi() ? "None selected" : "Empty";
-                y = addSetting(y, option, preview(value));
+            y += 3;
+            blocks.add(new Block(new Box(feed.x, y, feed.w, 21), List.of(options.size() + (options.size() == 1 ? " setting" : " settings")),
+                    Kind.HEADING, 0, 0, null));
+            y += 21;
+            if (!conversation().collapsed) for (Option option : options) {
+                Row row = new Row(option, feed.w);
+                List<String> lines = wrap((dev.vibe.language.LanguageManager.translate(option.label()) + " " + SettingKeys.tag(option, null)).strip(), row.labelWidth());
+                int height = Math.max(20, lines.size() * LINE + 6);
+                blocks.add(new Block(new Box(feed.x, y, feed.w, height), lines, Kind.SETTING, 8, 0, row));
+                y += height;
             }
             y += 6;
         }
         for (Exchange exchange : conversation().messages) {
-            y = addBlock(y + 9, exchange.prompt, Kind.USER, 0, null);
-            y = addBlock(y + 4, "Vibex", Kind.AUTHOR, 0, null);
-            y = addBlock(y, exchange.reply, Kind.REPLY, exchange.started, null);
+            y = addBlock(y + 9, exchange.prompt, Kind.USER, 0);
+            y = addBlock(y + 4, "Vibex", Kind.AUTHOR, 0);
+            y = addBlock(y, exchange.reply, Kind.REPLY, exchange.started);
         }
         feedLimit = Math.max(0, y - feed.h);
         conversation().scroll = Math.clamp(conversation().scroll, 0, feedLimit);
     }
 
-    private int addBlock(int y, String text, Kind kind, long started, Option option) {
-        int max = kind == Kind.USER ? feed.w * 4 / 5 : feed.w - 5;
-        int pad = kind == Kind.USER ? 8 : kind == Kind.AUTHOR ? 14 : 2;
-        int action = kind == Kind.STATUS ? 12 : 0;
-        List<String> lines = wrap(text, Math.max(1, max - 2 * pad - action));
+    private int addBlock(int y, String text, Kind kind, long started) {
+        int max = kind == Kind.USER ? feed.w * 4 / 5 : feed.w;
+        int pad = kind == Kind.USER ? 8 : kind == Kind.AUTHOR ? 14 : 1;
+        List<String> lines = wrap(text, Math.max(1, max - 2 * pad));
         int w = kind == Kind.USER ? Math.min(max, 2 * pad + (int)Math.ceil(lines.stream().mapToDouble(COPY::width).max().orElse(0))) : max;
         int h = lines.size() * LINE + (kind == Kind.USER ? 8 : 2);
-        int x = kind == Kind.USER ? feed.right() - w - 5 : feed.x;
-        blocks.add(new Block(new Box(x, y, Math.max(1, w), h), lines, List.of(), kind, pad, started, option));
+        int x = kind == Kind.USER ? feed.right() - w : feed.x;
+        blocks.add(new Block(new Box(x, y, Math.max(1, w), h), lines, kind, pad, started, null));
         return y + h + 4;
-    }
-
-    private int addSetting(int y, Option option, String value) {
-        int width = feed.w - 5;
-        int split = settingDivider(width);
-        List<String> label = wrap((dev.vibe.language.LanguageManager.translate(option.label()) + " " + SettingKeys.tag(option, null)).strip(), Math.max(1, split - 16));
-        List<String> values = wrap(value, Math.max(1, width - split - 16));
-        int height = Math.max(label.size(), values.size()) * LINE + 4;
-        blocks.add(new Block(new Box(feed.x, y, width, height), label, values, Kind.SETTING, 8, 0, option));
-        return y + height;
-    }
-
-    private static int settingDivider(int width) {
-        return width * 52 / 100;
     }
 
     private static List<String> wrap(String text, int width) {
@@ -332,13 +399,26 @@ final class CodexClickView implements ClickView {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
-        if (selected == null || host.getFocused() != composer || !event.isConfirmation()) return false;
+        if (menu != null) {
+            if (event.isConfirmation()) choose(menu.current());
+            else if (!menu.key(event)) menu = null;
+            return true;
+        }
+        if (event.key() == InputConstants.KEY_F && event.hasControlDownWithQuirk()) {
+            findSetting(true);
+            return true;
+        }
+        if (event.key() == InputConstants.KEY_ESCAPE && filter != null) {
+            findSetting(false);
+            return true;
+        }
+        if (host.getFocused() != composer || !event.isConfirmation()) return false;
         send();
         return true;
     }
 
     private void send() {
-        if (selected == null || composer.getValue().isBlank()) return;
+        if (composer.getValue().isBlank()) return;
         String prompt = composer.getValue().strip();
         composer.setValue("");
         reply(prompt);
@@ -349,11 +429,15 @@ final class CodexClickView implements ClickView {
         String reply = apply(prompt);
         chat.messages.add(new Exchange(prompt, reply, System.nanoTime()));
         if (chat.messages.size() > HISTORY_LIMIT) chat.messages.removeFirst();
+        if (filter != null || selected == modules.clickGui) {
+            filter = null;
+            host.refreshWorkspace();
+        }
+        if (!modules.theme.value().equals("Codex")) return;
         buildFeed();
         chat.followReply = true;
         followReply(chat);
         host.setFocused(composer);
-        if (!modules.theme.value().equals("Codex")) host.refreshWorkspace();
     }
 
     private String apply(String prompt) {
@@ -400,14 +484,64 @@ final class CodexClickView implements ClickView {
 
     private static String preview(String text) { return text.length() <= 240 ? text : text.substring(0, 237) + "…"; }
 
-    private boolean clickSetting(double x, double y) {
-        if (selected == null || !feed.has(x, y)) return false;
+    @Override public boolean menuOpen() { return menu != null; }
+
+    @Override public void drawMenu(GuiGraphicsExtractor graphics) {
+        if (menu != null) {
+            graphics.nextStratum();
+            menu.draw(graphics);
+        }
+    }
+
+    private void changed() {
+        VibeFabric.saveSettings();
+        conversation().followReply = false;
+        if (selected == modules.clickGui) host.refreshWorkspace();
+        else buildFeed();
+    }
+
+    private void choose(String choice) {
+        Option option = menu.option;
+        option.toggle(choice);
+        if (!option.multi() || !option.visible()) menu = null;
+        changed();
+    }
+
+    private void prefill(Option option) {
+        composer.setValue("set " + option.label() + (option.ranged() ? " min " : " to "));
+        host.setFocused(composer);
+    }
+
+    private boolean clickSetting(double x, double y, boolean edit) {
+        if (!feed.has(x, y)) return false;
         double rowY = y - feed.y + conversation().scroll;
         for (Block block : blocks) {
-            if (block.option == null || !block.bounds.has(x, rowY)) continue;
-            if (block.option.action()) return host.captureKey(block.option, null);
-            composer.setValue(block.kind == Kind.STATUS ? "toggle" : "set " + block.option.label() + " to ");
-            host.setFocused(composer);
+            if (!block.bounds.has(x, rowY)) continue;
+            if (block.kind == Kind.HEADING && !edit) {
+                conversation().collapsed = !conversation().collapsed;
+                conversation().followReply = false;
+                buildFeed();
+                return true;
+            }
+            Row row = block.row;
+            if (row == null) return false;
+            Option option = row.option;
+            Box control = row.control(feed.x, feed.y + block.bounds.y - conversation().scroll, block.bounds.h);
+            host.setFocused(null);
+            if (option.action()) return host.captureKey(option, null);
+            if (edit) prefill(option);
+            else if (ClickGui.isSwitch(option) && !option.multi()) {
+                option.adjust(1);
+                changed();
+            } else if (option.color()) host.openColorPicker(option, control.right(), control.bottom());
+            else if (option.numeric() && x >= control.x - 3 && x <= row.trackEnd(control) + 3) {
+                slider = new Slider(row, control, x);
+                slider.move(x);
+            } else if (row.segmented() && control.has(x, y)) {
+                option.toggle(row.segmentAt(control, x));
+                changed();
+            } else if (!option.choices().isEmpty()) menu = new ChoiceMenu(option, control, frame);
+            else prefill(option);
             return true;
         }
         return false;
@@ -417,12 +551,17 @@ final class CodexClickView implements ClickView {
         if (selected == null || !feed.has(x, y)) return false;
         double rowY = y - feed.y + conversation().scroll;
         for (Block block : blocks)
-            if (block.kind == Kind.SETTING && block.bounds.has(x, rowY)) return host.captureKey(block.option, null);
+            if (block.kind == Kind.SETTING && block.bounds.has(x, rowY)) return host.captureKey(block.row.option, null);
         return false;
     }
 
     @Override public boolean scroll(double x, double y, double vertical) {
         if (vertical == 0) return false;
+        if (menu != null) {
+            menu.scroll(vertical);
+            return true;
+        }
+        if (slider != null) return true;
         int delta = (int)Math.signum(vertical) * 40;
         if (sidebar.has(x, y)) {
             navScroll = Math.clamp(navScroll - delta, 0, navLimit);
@@ -432,7 +571,7 @@ final class CodexClickView implements ClickView {
             else if (focused instanceof EditBox && selected != null) host.setFocused(composer);
             return true;
         }
-        if (selected == null || !feed.has(x, y)) return false;
+        if (x < splitter.right() || x >= frame.right() || y < feed.y || y >= inputBox.y) return false;
         Conversation chat = conversation();
         chat.followReply = false;
         chat.scroll = Math.clamp(chat.scroll - delta, 0, feedLimit);
@@ -440,39 +579,70 @@ final class CodexClickView implements ClickView {
     }
 
     @Override public void draw(GuiGraphicsExtractor graphics) {
-        Glass.round(graphics, frame.x, frame.y, frame.w, frame.h, 3, EDGE);
-        Glass.round(graphics, frame.x + 1, frame.y + 1, frame.w - 2, frame.h - 2, 2, MAIN);
+        Glass.round(graphics, frame.x, frame.y, frame.w, frame.h, 4, EDGE);
+        Glass.round(graphics, frame.x + 1, frame.y + 1, frame.w - 2, frame.h - 2, 3, SIDE);
         int divider = splitter.x + 2;
-        graphics.fill(frame.x + 1, titleBar.bottom(), divider, frame.bottom() - 1, SIDE);
-        graphics.fill(titleBar.x + 1, titleBar.y + 1, titleBar.right() - 1, titleBar.bottom(), BAR);
-        graphics.fill(frame.x + 1, titleBar.bottom(), frame.right() - 1, titleBar.bottom() + 1, DIVIDER);
-        boolean splitHovered = splitter.has(graphics.mouseX(), graphics.mouseY()) || drag != null && drag.mode == DragMode.SIDEBAR;
-        graphics.fill(divider, titleBar.bottom() + 1, divider + 1, frame.bottom() - 1, splitHovered ? ACCENT : DIVIDER);
-        icon(graphics, "vibex", frame.x + 7, frame.y + 4, 12, ACCENT);
-        BRAND.aligned(graphics, "Vibex", frame.x + 23, frame.y + 10, TEXT);
-        EMPHASIS.draw(graphics, "Categories", sidebar.x + 4, sidebar.y - 9, MUTED);
-        field(graphics, searchBox, search.isFocused(), 2);
-        SvgIconTextures.centered(graphics, "codex", "search", searchBox.x + 9, searchBox.y + searchBox.h / 2f, 10, MUTED);
-        scrollbar(graphics, sidebar, navScroll, navLimit);
-        String username = client.player == null ? client.getUser().getName() : client.player.getGameProfile().name();
-        int profileY = frame.bottom() - 18;
-        graphics.fill(sidebar.x + 2, profileY - 5, sidebar.right() - 2, profileY - 4, DIVIDER);
-        Glass.round(graphics, frame.x + 8, profileY, 12, 12, 6, SELECTED);
-        EMPHASIS.centered(graphics, username.isEmpty() ? "?" : username.substring(0, 1).toUpperCase(Locale.ROOT),
-                frame.x + 8, profileY, 12, 12, ACCENT);
-        ClickThemeDesign.left(graphics, COPY, username, frame.x + 25, profileY, sidebar.w - 22, 12, MUTED);
+        boolean splitHovered = !sidebarHidden && (splitter.has(graphics.mouseX(), graphics.mouseY())
+                || drag != null && drag.mode == DragMode.SIDEBAR);
+        int panelX = Math.max(frame.x + 1, divider);
+        Glass.round(graphics, panelX, titleBar.bottom(), frame.right() - panelX - 1, frame.bottom() - titleBar.bottom() - 1, 6, DIVIDER);
+        Glass.round(graphics, panelX + 1, titleBar.bottom() + 1, frame.right() - panelX - 2, frame.bottom() - titleBar.bottom() - 2, 5, MAIN);
+        if (splitHovered) graphics.fill(divider, titleBar.bottom() + 5, divider + 1, frame.bottom() - 5, ACCENT);
+        if (!sidebarHidden) drawSidebar(graphics);
         if (!PLACEMENT.maximized) {
             boolean hot = grip.has(graphics.mouseX(), graphics.mouseY()) || drag != null && drag.mode == DragMode.RESIZE;
             icon(graphics, "resize", grip.x, grip.y, grip.w, hot ? ACCENT : QUIET);
         }
-        graphics.fill(divider + 1, frame.y + 37, frame.right() - 7, frame.y + 38, DIVIDER);
-        int headerWidth = Math.min(feed.w, frame.right() - feed.x - (host.hasEditor(selected) ? 28 : 10));
-        LABEL.aligned(graphics, selected.category(), feed.x + 2, frame.y + 28, QUIET);
-        int titleX = feed.x + 13 + (int)Math.ceil(LABEL.width(selected.category()));
-        icon(graphics, "expand", titleX - 9, frame.y + 25, 7, QUIET);
-        ClickThemeDesign.left(graphics, EMPHASIS, selected.name(), titleX, frame.y + 21, feed.x + headerWidth - titleX, 14, TEXT);
-        field(graphics, inputBox, composer.isFocused(), 3);
+
+        int right = find.x - 2;
+        int titleX = divider + 11;
+        if (filter != null) {
+            Glass.round(graphics, divider + 6, find.y, find.right() - divider - 6, 16, 5, HOVER);
+            icon(graphics, "search", divider + 8, find.y + 3, 10, MUTED);
+        } else {
+            int categoryWidth = (int)Math.ceil(COPY.width(selected.category()));
+            if (right - titleX > categoryWidth + 12 + EMPHASIS.width(selected.name())) {
+                COPY.aligned(graphics, selected.category(), titleX, frame.y + 29, QUIET);
+                titleX += categoryWidth + 12;
+                icon(graphics, "expand", titleX - 10, frame.y + 25, 8, QUIET);
+            }
+            ClickThemeDesign.left(graphics, EMPHASIS, selected.name(), titleX, frame.y + 21, right - titleX, 16, TEXT);
+        }
+        if (find.has(graphics.mouseX(), graphics.mouseY())) Glass.round(graphics, find.x, find.y, find.w, find.h, 4, INPUT);
+        icon(graphics, filter == null ? "search" : "close", find.x + 3, find.y + 3, 10, MUTED);
+        if (moduleSwitch != null) {
+            Box a = moduleSwitch;
+            if (selected.alwaysEnabled()) EMPHASIS.centered(graphics, "Always enabled", a.x, a.y, a.w, a.h, MUTED);
+            else {
+                boolean hot = menu == null && a.has(graphics.mouseX(), graphics.mouseY());
+                if (hot) Glass.round(graphics, a.x, a.y, a.w, a.h, 4, HOVER);
+                COPY.centered(graphics, selected.active() ? "Enabled" : "Disabled", a.x, a.y, 35, a.h, selected.active() ? ACCENT : MUTED);
+                CodexControls.toggle(graphics, a.right() - 21, a.y + 3, selected.active(), hot);
+            }
+        }
+        Glass.round(graphics, inputBox.x, inputBox.y, inputBox.w, inputBox.h, 10, INPUT);
+        Glass.roundOutline(graphics, inputBox.x, inputBox.y, inputBox.w, inputBox.h, 10, .5f, composer.isFocused() ? 0xff676c88 : EDGE);
+        int available = inputBox.w - 88;
+        String context = COPY.fit(selected.name(), available);
+        COPY.aligned(graphics, context, inputBox.right() - 26 - COPY.width(context), inputBox.bottom() - 11, MUTED);
         drawFeed(graphics);
+    }
+
+    private void drawSidebar(GuiGraphicsExtractor graphics) {
+        BRAND.aligned(graphics, "Vibex", frame.x + 9, frame.y + 29, TEXT);
+        icon(graphics, "vibex", sidebar.right() - 16, frame.y + 23, 12, MUTED);
+        Glass.round(graphics, searchBox.x, searchBox.y, searchBox.w, searchBox.h, 5, HOVER);
+        if (search.isFocused()) Glass.roundOutline(graphics, searchBox.x, searchBox.y, searchBox.w, searchBox.h, 5, .5f, QUIET);
+        icon(graphics, "search", searchBox.x + 3, searchBox.y + 3, 10, MUTED);
+        EMPHASIS.aligned(graphics, search.getValue().isEmpty() ? "Categories" : "Results", sidebar.x + 5, sidebar.y - 7, QUIET);
+        if (noMatches) COPY.aligned(graphics, "No modules found", sidebar.x + 5, sidebar.y + 8, MUTED);
+        scrollbar(graphics, sidebar, navScroll, navLimit);
+        String username = client.player == null ? client.getUser().getName() : client.player.getGameProfile().name();
+        int profileY = frame.bottom() - 18;
+        Glass.round(graphics, frame.x + 8, profileY, 11, 11, 6, 0xff247fb3);
+        EMPHASIS.centered(graphics, username.isEmpty() ? "?" : username.substring(0, 1).toUpperCase(Locale.ROOT),
+                frame.x + 8, profileY, 11, 11, 0xffe6f4ff);
+        ClickThemeDesign.left(graphics, COPY, username, frame.x + 23, profileY, sidebar.w - 22, 11, MUTED);
     }
 
     private void drawFeed(GuiGraphicsExtractor graphics) {
@@ -481,57 +651,54 @@ final class CodexClickView implements ClickView {
         int scroll = chat.scroll;
         graphics.enableScissor(feed.x, feed.y, feed.right(), feed.bottom());
         try {
-            for (Block block : blocks) {
+            for (int i = 0; i < blocks.size(); i++) {
+                Block block = blocks.get(i);
                 Box a = block.bounds;
                 int top = feed.y + a.y - scroll;
                 if (top + a.h <= feed.y || top >= feed.bottom()) continue;
-                boolean hot = block.option != null && feed.has(graphics.mouseX(), graphics.mouseY())
+                boolean hot = menu == null && feed.has(graphics.mouseX(), graphics.mouseY())
                         && a.has(graphics.mouseX(), graphics.mouseY() - feed.y + scroll);
-                if (block.kind == Kind.SETTING) {
-                    drawSetting(graphics, block, top, hot);
+                if (block.kind == Kind.HEADING) {
+                    Glass.round(graphics, a.x, top, a.w, a.h, 5, hot ? HOVER : USER_BUBBLE);
+                    if (!chat.collapsed) graphics.fill(a.x, top + a.h - 5, a.right(), top + a.h, hot ? HOVER : USER_BUBBLE);
+                    icon(graphics, "settings", a.x + 7, top + 5, 11, MUTED);
+                    EMPHASIS.aligned(graphics, block.lines.getFirst(), a.x + 23, top + 10, TEXT);
+                    icon(graphics, chat.collapsed ? "expand" : "collapse", a.right() - 17, top + 6, 9, MUTED);
                     continue;
                 }
-                if (block.kind == Kind.USER || hot)
-                    Glass.round(graphics, a.x, top, a.w, a.h, 3, hot ? HOVER : USER_BUBBLE);
+                if (block.kind == Kind.SETTING) {
+                    boolean last = i + 1 == blocks.size() || blocks.get(i + 1).kind != Kind.SETTING;
+                    int background = hot ? HOVER : CARD;
+                    if (last) Glass.round(graphics, a.x, top, a.w, a.h, 5, background);
+                    graphics.fill(a.x, top, a.right(), top + a.h - (last ? 5 : 0), background);
+                    graphics.fill(a.x, top, a.right(), top + 1, DIVIDER);
+                    int cy = top + a.h / 2 - (block.lines.size() - 1) * LINE / 2;
+                    for (String line : block.lines) {
+                        COPY.aligned(graphics, line, a.x + block.pad, cy, TEXT);
+                        cy += LINE;
+                    }
+                    block.row.draw(graphics, block.row.control(a.x, top, a.h), hot);
+                    continue;
+                }
+                if (block.kind == Kind.USER)
+                    Glass.round(graphics, a.x, top, a.w, a.h, 10, USER_BUBBLE);
                 if (block.kind == Kind.AUTHOR) icon(graphics, "vibex", a.x + 1, top, 10, ACCENT);
-                if (hot) icon(graphics, "edit", a.right() - 14, top + (a.h - 11) / 2, 11, ACCENT);
-                var face = block.kind == Kind.AUTHOR || block.kind == Kind.HEADING ? EMPHASIS : COPY;
-                int color = switch (block.kind) {
-                    case AUTHOR -> ACCENT;
-                    case STATUS -> hot ? ACCENT : MUTED;
-                    default -> TEXT;
-                };
+                var face = block.kind == Kind.AUTHOR ? EMPHASIS : COPY;
+                int color = block.kind == Kind.AUTHOR ? ACCENT : TEXT;
                 int remaining = block.visibleCharacters();
-                int y = top + (block.kind == Kind.USER ? 6 : 1);
-                if (remaining == 0) COPY.draw(graphics, "Typing…", a.x + block.pad, y, MUTED);
+                int y = top + (block.kind == Kind.USER ? 10 : 5);
+                if (remaining == 0) COPY.aligned(graphics, "Typing…", a.x + block.pad, y, MUTED);
                 else for (String line : block.lines) {
                     if (remaining <= 0) break;
                     int end = Math.min(line.length(), remaining);
                     if (end > 0 && Character.isHighSurrogate(line.charAt(end - 1))) end--;
-                    face.draw(graphics, line.substring(0, end), a.x + block.pad, y, color);
+                    face.aligned(graphics, line.substring(0, end), a.x + block.pad, y, color);
                     remaining -= line.length();
                     y += LINE;
                 }
             }
         } finally { graphics.disableScissor(); }
-        scrollbar(graphics, feed, scroll, feedLimit);
-    }
-
-    private static void drawSetting(GuiGraphicsExtractor graphics, Block block, int top, boolean hot) {
-        Box a = block.bounds;
-        graphics.fill(a.x, top, a.right(), top + a.h, hot ? HOVER : INPUT);
-        graphics.fill(a.x, top + a.h - 1, a.right(), top + a.h, DIVIDER);
-        int y = top + 4;
-        for (String line : block.lines) {
-            COPY.draw(graphics, line, a.x + block.pad, y, TEXT);
-            y += LINE;
-        }
-        y = top + 4;
-        for (String value : block.values) {
-            COPY.draw(graphics, value, a.x + settingDivider(a.w), y, MUTED);
-            y += LINE;
-        }
-        if (hot) icon(graphics, "edit", a.right() - 14, top + (a.h - 10) / 2, 10, ACCENT);
+        scrollbar(graphics, new Box(frame.right() - 6, feed.y, 2, feed.h), scroll, feedLimit);
     }
 
     private void followReply(Conversation chat) {
@@ -548,26 +715,23 @@ final class CodexClickView implements ClickView {
         chat.scroll = chat.followReply ? Math.clamp(bottom - feed.h, 0, feedLimit) : feedLimit;
     }
 
-    private static void field(GuiGraphicsExtractor graphics, Box a, boolean focused, int radius) {
-        Glass.round(graphics, a.x, a.y, a.w, a.h, radius, focused ? 0xff535c8a : DIVIDER);
-        Glass.round(graphics, a.x + 1, a.y + 1, a.w - 2, a.h - 2, radius - 1, INPUT);
-    }
-
-    private static void scrollbar(GuiGraphicsExtractor graphics, Box a, int scroll, int limit) {
+    static void scrollbar(GuiGraphicsExtractor graphics, Box a, int scroll, int limit) {
         if (limit == 0 || a.h <= 0) return;
         int thumb = Math.min(a.h, Math.max(10, a.h * a.h / (limit + a.h)));
         int y = a.y + (a.h - thumb) * scroll / limit;
         Glass.round(graphics, a.right() - 2, y, 2, thumb, 1, 0xff535976);
     }
 
-    private static void icon(GuiGraphicsExtractor graphics, String name, int x, int y, int size, int tint) {
+    static void icon(GuiGraphicsExtractor graphics, String name, int x, int y, int size, int tint) {
         SvgIconTextures.draw(graphics, "codex", name, x, y, size, tint);
     }
 
-    private void addButton(String label, String icon, Box a, ButtonStyle style, Runnable press) {
+    private Button addButton(String label, String icon, Box a, ButtonStyle style, Runnable press) {
         var button = new Button(label, icon, a, false, press, null, "", style);
-        if (style != ButtonStyle.LINK) button.setTooltip(Tooltip.create(Component.literal(label.equals("×") ? "Close" : label)));
+        if (style == ButtonStyle.ICON || style == ButtonStyle.SEND)
+            button.setTooltip(Tooltip.create(Component.literal(label.equals("×") ? "Close" : label)));
         host.addWorkspaceWidget(button);
+        return button;
     }
 
     private static final class Input extends ClickInput {
@@ -607,13 +771,18 @@ final class CodexClickView implements ClickView {
         @Override protected void extractContents(GuiGraphicsExtractor graphics) {
             if (clip != null) graphics.enableScissor(clip.x, clip.y, clip.right(), clip.bottom());
             try {
-                boolean hot = isHovered() || isFocused();
-                int color = selected || hot ? TEXT : MUTED;
+                boolean hot = active && (isHovered() || isFocused());
+                int color = !active ? EDGE : selected || hot ? TEXT : style == ButtonStyle.MENU ? QUIET : MUTED;
                 if (hot || selected || style == ButtonStyle.SEND) {
-                    int background = style == ButtonStyle.SEND ? (hot ? 0xffd0d8ff : ACCENT) : selected ? SELECTED : HOVER;
-                    Glass.round(graphics, getX(), getY(), width, height, 2, background);
+                    int background = style == ButtonStyle.SEND ? (hot ? 0xffe6ebff : ACCENT) : selected ? 0xff2a2d40 : HOVER;
+                    Glass.round(graphics, getX(), getY(), width, height, style == ButtonStyle.SEND ? 7 : 4, background);
                 }
-                if (style == ButtonStyle.LINK) {
+                if (style == ButtonStyle.MENU) {
+                    COPY.centered(graphics, getMessage().getString(), getX(), getY(), width, height, color);
+                } else if (style == ButtonStyle.MODULE) {
+                    ClickThemeDesign.left(graphics, COPY, getMessage().getString(), getX() + 17, getY(), width - 21, height, color);
+                    if (selected) CodexClickView.icon(graphics, "conversation", getX() + 4, getY() + 3, 8, QUIET);
+                } else if (style == ButtonStyle.LINK) {
                     SvgIconTextures.centered(graphics, "codex", icon, getX() + 9, getY() + height / 2f, 10,
                             ClickThemeDesign.symbolTint(icon, selected ? ACCENT : color));
                     if (!disclosure.isEmpty())
@@ -628,16 +797,16 @@ final class CodexClickView implements ClickView {
         }
     }
 
-    private enum ButtonStyle { LINK, ICON, SEND }
+    private enum ButtonStyle { LINK, MODULE, ICON, MENU, SEND }
     private enum DragMode { MOVE, RESIZE, SIDEBAR }
-    private enum Kind { AUTHOR, HEADING, REPLY, SETTING, STATUS, USER }
+    private enum Kind { AUTHOR, HEADING, REPLY, SETTING, USER }
     private record Drag(DragMode mode, Box bounds, int sideWidth, double x, double y) { }
-    private record Box(int x, int y, int w, int h) {
+    record Box(int x, int y, int w, int h) {
         int right() { return x + w; }
         int bottom() { return y + h; }
         boolean has(double px, double py) { return px >= x && px < right() && py >= y && py < bottom(); }
     }
-    private record Block(Box bounds, List<String> lines, List<String> values, Kind kind, int pad, long started, Option option) {
+    private record Block(Box bounds, List<String> lines, Kind kind, int pad, long started, Row row) {
         int visibleCharacters() {
             if (started == 0) return Integer.MAX_VALUE;
             long elapsed = (System.nanoTime() - started) / 1_000_000L;
@@ -656,6 +825,6 @@ final class CodexClickView implements ClickView {
         final List<Exchange> messages = new ArrayList<>();
         String draft = "";
         int scroll;
-        boolean followReply;
+        boolean followReply, collapsed;
     }
 }

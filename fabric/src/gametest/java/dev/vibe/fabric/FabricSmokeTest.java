@@ -2076,6 +2076,7 @@ final class FabricSmokeTest {
         click(context, "Maximize");
         context.waitTicks(4);
         context.takeScreenshot("vibex-settings");
+        vibexControls(context);
         var options = VibeFabric.MODULES.visuals;
         sendVibex(context, "set Range to 32");
         if (options.blockRange.number() != 32) throw new AssertionError("Vibex did not apply the range setting");
@@ -2103,6 +2104,96 @@ final class FabricSmokeTest {
         if (!VibeFabric.MODULES.theme.value().equals("Skeet")) throw new AssertionError("Vibex could not switch themes");
         context.runOnClient(c -> c.gui.screen().onClose());
         context.waitForScreen(VibeHome.class);
+    }
+
+    private static void vibexControls(ClientGameTestContext context) {
+        context.runOnClient(c -> c.getWindow().setWindowed(1362, 906));
+        context.waitFor(c -> c.getWindow().getWidth() >= 1300, 100);
+        context.waitTicks(4);
+        var options = VibeFabric.MODULES.visuals;
+        // Maximized workspace, one description line, then a settings header and 20-unit rows.
+        int right = context.computeOnClient(c -> {
+            var input = vibexComposer(c.gui.screen());
+            input.setValue("set Range to ");
+            return input.getX() + input.getWidth();
+        });
+        int first = 101;
+        context.runOnClient(c -> {
+            var screen = c.gui.screen();
+            var left = new MouseButtonInfo(1, 0);
+            int switchX = c.getWindow().getGuiScaledWidth() - 24;
+            screen.mouseClicked(new MouseButtonEvent(switchX, 33, left), false);
+            if (!options.blocks.active()) throw new AssertionError("Module switch did not enable Block ESP");
+            screen.mouseClicked(new MouseButtonEvent(switchX, 33, left), false);
+            if (options.blocks.active()) throw new AssertionError("Module switch did not disable Block ESP");
+            screen.mouseClicked(new MouseButtonEvent(right - 12, first + 40, left), false);
+            if (!options.blockEsp.style.value().equals("Both")) throw new AssertionError("Segmented selector ignored Both");
+            screen.mouseClicked(new MouseButtonEvent(right - 10, first + 60, left), false);
+            if (options.blockEsp.throughWalls.on()) throw new AssertionError("Inline switch did not turn off");
+            var start = new MouseButtonEvent(right - 150, first + 120, left);
+            var end = new MouseButtonEvent(right - 35, first + 120, left);
+            if (!screen.mouseClicked(start, false) || !screen.mouseDragged(end, 115, 0) || !screen.mouseReleased(end)
+                    || options.blockRange.number() != 48) throw new AssertionError("Vibex slider did not reach its maximum");
+            if (!vibexComposer(screen).getValue().equals("set Range to ")) throw new AssertionError("Direct edits erased a draft");
+            vibexComposer(screen).setValue("");
+        });
+        click(context, "Clear search");
+        context.waitTicks(3);
+        context.takeScreenshot("vibex-controls");
+        context.runOnClient(c -> {
+            var screen = c.gui.screen();
+            var left = new MouseButtonInfo(1, 0);
+            String before = options.blockEsp.color.value();
+            screen.mouseClicked(new MouseButtonEvent(right - 10, first, left), false);
+            var sample = new MouseButtonEvent(right - 94, first + 69, left);
+            screen.mouseClicked(sample, false);
+            screen.mouseReleased(sample);
+            screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false));
+            if (screen != c.gui.screen() || before.equals(options.blockEsp.color.value()))
+                throw new AssertionError("Vibex swatch did not open a working color picker");
+        });
+        click(context, "Auto Farm");
+        context.runOnClient(c -> {
+            var screen = c.gui.screen();
+            screen.keyPressed(new KeyEvent(InputConstants.KEY_F, InputConstants.KEYCODE_F, InputConstants.MOD_CONTROL, false));
+            if (!(screen.getFocused() instanceof net.minecraft.client.gui.components.EditBox filter)
+                    || !filter.getMessage().getString().equals("Find setting"))
+                throw new AssertionError("Ctrl+F did not focus the setting filter");
+            filter.setValue("Break Delay");
+            var left = new MouseButtonInfo(1, 0);
+            var edge = new MouseButtonEvent(right - 56, first, left);
+            screen.mouseClicked(edge, false);
+            screen.mouseReleased(edge);
+            var range = VibeFabric.MODULES.autoFarm.breakDelay;
+            if (range.lower() != 50 || range.upper() != 2000) throw new AssertionError("Filtered range edit changed the wrong handle");
+            screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false));
+        });
+        click(context, "Back");
+        setInput(context, "Ambience");
+        click(context, "Ambience");
+        context.runOnClient(c -> {
+            var screen = c.gui.screen();
+            var left = new MouseButtonInfo(1, 0);
+            screen.mouseClicked(new MouseButtonEvent(right - 10, first, left), false);
+            screen.mouseClicked(new MouseButtonEvent(right - 12, first + 36, left), false);
+            screen.mouseClicked(new MouseButtonEvent(right - 12, first + 52, left), false);
+            if (!options.atmosphere.effects.selected("Weather") || !options.atmosphere.effects.selected("Fog"))
+                throw new AssertionError("Multi-select did not keep both choices");
+        });
+        context.waitTicks(3);
+        context.takeScreenshot("vibex-multi");
+        context.runOnClient(c -> {
+            var screen = c.gui.screen();
+            screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false));
+            if (c.gui.screen() != screen) throw new AssertionError("Escape closed the workspace with a menu open");
+            screen.mouseClicked(new MouseButtonEvent(right - 12, first + 20, new MouseButtonInfo(1, 0)), false);
+            screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0, false));
+            screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEYCODE_RETURN, 0, false));
+            if (!options.atmosphere.timeMode.value().equals("Dawn")) throw new AssertionError("Mode picker ignored keyboard selection");
+        });
+        click(context, "Back");
+        click(context, "Hide sidebar");
+        click(context, "Show sidebar");
     }
 
     private static void resizeVibex(ClientGameTestContext context) {

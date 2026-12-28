@@ -16,4 +16,8 @@ public interface ClickView {
     boolean drag(MouseButtonEvent event);
     boolean release(MouseButtonEvent event);
     boolean keyPressed(KeyEvent event);
+    /** Whether an open menu takes clicks before the widgets do. */
+    default boolean menuOpen() { return false; }
+    /** Draws an open menu above the widgets. */
+    default void drawMenu(GuiGraphicsExtractor g) { }
 }
