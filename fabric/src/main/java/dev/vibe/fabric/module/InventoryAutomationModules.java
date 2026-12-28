@@ -132,6 +132,12 @@ public final class InventoryAutomationModules {
         return title.contains("chest") || title.contains("container") || title.contains("barrel") || title.contains("shulker");
     }
 
+    /** Whether ChestStealer takes care of the chest that is open now. */
+    boolean loots(Minecraft client) {
+        ContainerScreen screen = client.gui.screen() instanceof ContainerScreen visible ? visible : silentWindow(client);
+        return chestStealer.active() && screen != null && eligibleTitle(screen);
+    }
+
     private ContainerScreen silentWindow(Minecraft client) {
         return silentScreen != null && silentPlayer == client.player && silentLevel == client.level
                 && silentPlayer.isAlive() && silentPlayer.containerMenu == silentScreen.getMenu() ? silentScreen : null;

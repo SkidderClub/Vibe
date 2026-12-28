@@ -179,7 +179,7 @@ public final class Modules {
             combat.projectiles.bowAimbot, combat.projectiles.projectileAura, combat.network.backtrack, combat.network.lagRange,
             combat.network.tickBase, combat.network.timerRange, combat.critAndReset.wtap, combat.critAndReset.sprintReset,
             combat.reachAndVelocity.reach, combat.reachAndVelocity.velocity, combat.leftClicker.module, combat.shieldBreaker.module,
-            sprint, movement.autoWalk.module, movement.elytraSwap.module, movement.teleport.module,
+            sprint, movement.autoWalk.module, movement.jumpLeague.module, movement.elytraSwap.module, movement.teleport.module,
             guiMove.module, movement.antiAfk.module, noSlow.module, moveFix,
             combat.killAura.module, combat.autoTotem.module, combat.pearlBind.module,
             combat.crystalAura.module, combat.anchorAura.module, combat.surround.module, combat.surroundBreaker.module, combat.holeEsp.module,

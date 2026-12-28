@@ -4,6 +4,7 @@ package dev.vibe.ui.menu;
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
             new Entry("28.12.2026", new String[] {
+                    "+ Jump League in Movement runs one parkour module after the other, loots ender chests if you want, and leaves jumps it can't do to you",
                     "+ Slots, GTA, Battlefront 3, Cosmetics, custom models and nine ClickGUI themes are extensions in the launcher",
                     "+ LegacyAIAuraTesting extension with AIAura and AIAura V2, switched off at first",
                     "+ World Downloader with a Download world button in the Esc menu",

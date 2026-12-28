@@ -3,6 +3,7 @@ package dev.vibe.fabric.rotation;
 import dev.vibe.aiaura.MouseMath;
 import dev.vibe.combat.RotationMath;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.module.JumpLeagueModule;
 import dev.vibe.movement.OrbitSteering;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.Minecraft;
@@ -215,8 +216,11 @@ public final class MoveFix {
     }
 
     private static boolean canCorrect(LocalPlayer source) {
-        return source == player && !source.isPassenger() && !VibeFabric.CAMERA.flying();
+        return source == player && !source.isPassenger() && (!VibeFabric.CAMERA.flying() || drives());
     }
+
+    /** Jump League walks the player by itself, also while the camera is flying somewhere else. */
+    private static boolean drives() { return request != null && request.owner().equals(JumpLeagueModule.OWNER); }
 
     private static String correction() {
         String override = request != null ? request.correction() : returning != null ? returning.correction() : null;
