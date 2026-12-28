@@ -84,7 +84,7 @@ public class ParkourSolverTest {
     /** Honey halves a jump. The way across must not depend on where the player happened to look. */
     @Test public void hopsOffHoneyFromEveryAngle() {
         ParkourWorld world = world(0, 10, 0, 0, 10, 7);
-        ParkourCell honey = new ParkourCell(new double[]{.0625, 0, .0625, .9375, .9375, .9375}, .6f, .4f, .5f, 0, false, false, true, true, false);
+        ParkourCell honey = new ParkourCell(new double[]{.0625, 0, .0625, .9375, .9375, .9375}, .6f, .4f, .5f, 0, false, false, true, true, false, null);
         for (int z : new int[]{1, 2, 4, 5}) world.set(0, 10, z, honey);
         for (float yaw : new float[]{0, 27, 40, -90, 123.4f}) {
             ParkourState start = new ParkourState(.5, 11, .5);
@@ -93,6 +93,24 @@ public class ParkourSolverTest {
             assertTrue(yaw + " " + result.reason(), result.found());
             assertTrue(yaw + " searched " + result.searched(), result.searched() < 200_000);
         }
+    }
+
+    /** Slime far below throws the player up onto something they could not jump to. */
+    @Test public void usesSlimeFarBelow() {
+        ParkourWorld world = world(0, 23, 0, 0, 23, 1, 0, 17, 14);
+        ParkourCell slime = new ParkourCell(new double[]{0, 0, 0, 1, 1, 1}, .8f, 1, 1, 1, false, false, false, true, false, null);
+        for (int x = -1; x <= 1; x++) for (int z = 6; z <= 8; z++) world.set(x, 10, z, slime);
+        reaches(world, new ParkourState(.5, 24, .5), 0, 17, 14);
+    }
+
+    @Test public void floatsUpThroughWater() {
+        ParkourWorld world = world(0, 10, 0, 0, 10, 1, 0, 10, 2, 0, 10, 3, 0, 14, 5);
+        for (int y = 11; y <= 14; y++) {
+            world.set(0, y, 3, ParkourCell.AIR.with(new ParkourCell.Water(y == 14 ? 8 / 9. : 1, 0, 0, -1)));
+            for (int[] side : new int[][]{{-1, 3}, {1, 3}, {0, 4}}) world.set(side[0], y, side[1], ParkourCell.STONE);
+            if (y > 12) world.set(0, y, 2, ParkourCell.STONE);
+        }
+        reaches(world, 0, 14, 5);
     }
 
     @Test public void turnsNoFasterThanAllowed() {
@@ -133,7 +151,7 @@ public class ParkourSolverTest {
 
     @Test public void standsBesideAFencePostAndJumpsFarSideways() {
         ParkourWorld world = world(0, 10, 0, 0, 10, 4, 0, 11, 4, 0, 10, 8);
-        world.set(0, 11, 4, new ParkourCell(new double[]{.375, 0, .375, .625, 1.5, .625}, .6f, 1, 1, 0, false, true, false, false, false));
+        world.set(0, 11, 4, new ParkourCell(new double[]{.375, 0, .375, .625, 1.5, .625}, .6f, 1, 1, 0, false, true, false, false, false, null));
         reaches(world, 0, 10, 8);
         reaches(world(0, 10, 0, 0, 10, -1, -1, 10, -1, -1, 10, 0, 3, 10, 3), 3, 10, 3);
     }

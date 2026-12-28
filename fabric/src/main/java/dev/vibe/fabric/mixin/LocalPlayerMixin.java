@@ -17,6 +17,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -24,6 +25,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LocalPlayer.class)
 abstract class LocalPlayerMixin {
+    @Shadow protected int sprintTriggerTime;
+
     @Inject(method = "aiStep", at = @At("HEAD"))
     private void vibe$creativeFlight(CallbackInfo ci) {
         VibeFabric.MODULES.movement.fly.beforeInput((LocalPlayer)(Object)this);
@@ -39,7 +42,10 @@ abstract class LocalPlayerMixin {
         VibeFabric.MODULES.world.scaffoldAndBlockIn.input(player);
         VibeFabric.MODULES.world.bed.input(player);
         MoveFix.applyMovement(player, sampledKeys);
-        if (VibeFabric.MODULES.sprint.active() && MoveFix.forwardImpulse(player, player.input.hasForwardImpulse())
+        // Jump League wades through water, sprinting there would make the player swim.
+        boolean wades = player.isInWater() && VibeFabric.MODULES.movement.jumpLeague.running();
+        if (wades) sprintTriggerTime = 0;
+        if (!wades && VibeFabric.MODULES.sprint.active() && MoveFix.forwardImpulse(player, player.input.hasForwardImpulse())
                 && !player.isShiftKeyDown() && !player.horizontalCollision && MoveFix.permitsSprint(player)) player.setSprinting(true);
         if (VibeFabric.MODULES.fastLadder.active()) vibe$fastLadder(player);
     }

@@ -13,6 +13,9 @@ public final class ParkourPhysics {
     private double[] boxes = new double[6 * 64];
     private int count;
     private double mx, my, mz;
+    /** What the water around the player does: how deep they stand in it, whether it covers their eyes, and its push. */
+    private double depth, flowX, flowY, flowZ;
+    private boolean under;
 
     public ParkourPhysics(ParkourWorld world) { this(world, .1f, .42f, .08, 180); }
 
@@ -36,18 +39,29 @@ public final class ParkourPhysics {
     void settle(ParkourState s) {
         mx = mz = 0;
         support(s);
+        water(s);
+        s.wet = depth > 0;
     }
 
     /** Moves the state one tick on. False means the player touched something that ends the run. */
     public boolean tick(ParkourState s, ParkourInput input) {
         if (s.jumpDelay > 0) s.jumpDelay--;
+        if (s.wet) {
+            water(s);
+            // The player would start to swim and lie flat, which needs another set of rules.
+            if (under && s.sprinting) return false;
+            double push = Math.sqrt(flowX * flowX + flowY * flowY + flowZ * flowZ), px = s.vx + flowX, pz = s.vz + flowZ;
+            double more = px * px + pz * pz < 9e-6 && push > 1e-5 && push < .0045 ? .0045 / push : 1;
+            s.vx += flowX * more; s.vy += flowY * more; s.vz += flowZ * more;
+        }
         if (input.forward()) s.sprinting = true;
-        if (!input.forward() || s.blocked) s.sprinting = false;
+        if (!input.forward() || s.blocked || s.wet) s.sprinting = false;
         if (s.vx * s.vx + s.vz * s.vz < 9e-6) { s.vx = 0; s.vz = 0; }
         if (Math.abs(s.vy) < .003) s.vy = 0;
         if (input.forward()) s.yaw = turn >= 180 ? input.yaw() : s.yaw + Math.clamp(Mth.wrapDegrees(input.yaw() - s.yaw), -turn, turn);
         float sin = Mth.sin(s.yaw * RAD), cos = Mth.cos(s.yaw * RAD);
         if (!input.jump()) s.jumpDelay = 0;
+        else if (s.wet && (!s.ground || depth > .4)) s.vy += .04f;
         else if (s.ground && s.jumpDelay == 0) {
             float factor = cell(s.x, s.y, s.z).jump();
             if (factor == 1) factor = below(s, .500001f).jump();
@@ -55,6 +69,7 @@ public final class ParkourPhysics {
             if (s.sprinting) { s.vx += -sin * .2; s.vz += cos * .2; }
             s.jumpDelay = 10;
         }
+        if (s.wet) return swim(s, input, sin, cos);
         float friction = s.ground ? below(s, .500001f).friction() : 1;
         if (input.forward()) {
             float speed = s.sprinting ? sprintSpeed : walkSpeed;
@@ -101,7 +116,82 @@ public final class ParkourPhysics {
             double fall = Math.abs(s.vy);
             if (fall < .1) { s.vx *= .4 + fall * .2; s.vz *= .4 + fall * .2; }
         }
+        return end(s);
+    }
+
+    private boolean end(ParkourState s) {
+        if (world.wet()) { water(s); s.wet = depth > 0; }
         return !world.touches() || inside(s);
+    }
+
+    /** One tick in water, after the keys. The player never swims in it, only wades and floats up. */
+    private boolean swim(ParkourState s, ParkourInput input, float sin, float cos) {
+        boolean falling = s.vy <= 0;
+        double old = s.y;
+        if (input.forward()) {
+            double push = (double).98f * .02f;
+            s.vx -= push * sin;
+            s.vz += push * cos;
+        }
+        double wantX = s.vx, wantY = s.vy, wantZ = s.vz;
+        collide(s, wantX, wantY, wantZ);
+        if (mx * mx + my * my + mz * mz > EPS
+                || wantX * wantX + wantY * wantY + wantZ * wantZ - (mx * mx + my * my + mz * mz) < EPS) {
+            s.x += mx; s.y += my; s.z += mz;
+        }
+        boolean hitX = Math.abs(wantX - mx) >= 1e-5f, hitZ = Math.abs(wantZ - mz) >= 1e-5f, hitY = wantY != my;
+        s.ground = hitY && wantY < 0;
+        support(s);
+        s.blocked = (hitX || hitZ) && !glancing(input, sin, cos);
+        if (hitX) s.vx = 0;
+        if (hitZ) s.vz = 0;
+        if (hitY) s.vy = 0;
+        float slow = cell(s.x, s.y, s.z).speed();
+        if (slow == 1) slow = below(s, .500001f).speed();
+        s.vx *= slow;
+        s.vz *= slow;
+        if ((hitX || hitZ) && cell(s.x, s.y, s.z).climbable()) s.vy = .2;
+        s.vx *= .8f;
+        s.vy *= .8f;
+        s.vz *= .8f;
+        s.vy = falling && Math.abs(s.vy - .005) >= .003 && Math.abs(s.vy - gravity / 16) < .003 ? -.003 : s.vy - gravity / 16;
+        if ((hitX || hitZ) && input.jump() && free(s.x + s.vx, old + s.vy + .6f, s.z + s.vz)) s.vy = .3f;
+        return end(s);
+    }
+
+    /** Whether a player fits here without touching a block or water. */
+    private boolean free(double x, double y, double z) {
+        for (int by = Mth.floor(y) - 1; by <= Mth.floor(y + HEIGHT); by++) for (int bx = Mth.floor(x - HALF); bx <= Mth.floor(x + HALF); bx++)
+            for (int bz = Mth.floor(z - HALF); bz <= Mth.floor(z + HALF); bz++) {
+                ParkourCell cell = world.get(bx, by, bz);
+                if (cell.water() != null && by >= Mth.floor(y)) return false;
+                double[] b = cell.boxes();
+                for (int i = 0; i < b.length; i += 6)
+                    if (bx + b[i] < x + HALF - EPS && bx + b[i + 3] > x - HALF + EPS && by + b[i + 1] < y + HEIGHT - EPS && by + b[i + 4] > y + EPS
+                            && bz + b[i + 2] < z + HALF - EPS && bz + b[i + 5] > z - HALF + EPS) return false;
+            }
+        return true;
+    }
+
+    private void water(ParkourState s) {
+        depth = flowX = flowY = flowZ = 0;
+        under = false;
+        double in = .001, low = s.y + in, eye = s.y + 1.62;
+        int count = 0, cx = Mth.floor(s.x), cz = Mth.floor(s.z);
+        for (int x = Mth.floor(s.x - HALF + in); x <= Mth.ceil(s.x + HALF - in) - 1; x++) for (int y = Mth.floor(low); y <= Mth.ceil(s.y + HEIGHT - in) - 1; y++)
+            for (int z = Mth.floor(s.z - HALF + in); z <= Mth.ceil(s.z + HALF - in) - 1; z++) {
+                ParkourCell.Water water = world.get(x, y, z).water();
+                if (water == null || y + water.height() < low) continue;
+                double top = y + water.height();
+                if (x == cx && z == cz && eye >= y && eye <= top) under = true;
+                depth = Math.max(top - s.y, depth);
+                double part = depth < .4 ? depth : 1;
+                flowX += water.x() * part; flowY += water.y() * part; flowZ += water.z() * part;
+                count++;
+            }
+        if (count == 0) return;
+        double scale = flowX * flowX + flowY * flowY + flowZ * flowZ < 1e-5f ? 0 : .014 / count;
+        flowX *= scale; flowY *= scale; flowZ *= scale;
     }
 
     private boolean glancing(ParkourInput input, float sin, float cos) {

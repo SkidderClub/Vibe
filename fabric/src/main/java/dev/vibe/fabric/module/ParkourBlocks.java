@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
@@ -16,7 +17,9 @@ import net.minecraft.world.level.block.HoneyBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
 /** Turns the blocks around a course into what the parkour search needs to know about them. */
@@ -31,8 +34,13 @@ public final class ParkourBlocks {
             BlockState state = level.getBlockState(pos);
             if (state.isAir()) continue;
             // Bamboo and dripstone sit somewhere else in every block.
+            FluidState fluid = state.getFluidState();
             ParkourCell cell = state.hasOffsetFunction() || state.getBlock() instanceof TrapDoorBlock ? cell(level, player, pos, state)
                     : known.computeIfAbsent(state, s -> cell(level, player, pos, s));
+            if (fluid.is(FluidTags.WATER) && !cell.deadly()) {
+                Vec3 flow = fluid.getFlow(level, pos);
+                cell = cell.with(new ParkourCell.Water(fluid.getHeight(level, pos), flow.x, flow.y, flow.z));
+            }
             world.set(pos.getX(), pos.getY(), pos.getZ(), cell);
         }
         return world;
@@ -40,7 +48,7 @@ public final class ParkourBlocks {
 
     private static ParkourCell cell(BlockGetter level, CollisionContext player, BlockPos pos, BlockState state) {
         Block block = state.getBlock();
-        if (!state.getFluidState().isEmpty() || block instanceof BaseFireBlock || state.is(BlockTags.PORTALS)
+        if (state.getFluidState().is(FluidTags.LAVA) || state.is(Blocks.BUBBLE_COLUMN) || block instanceof BaseFireBlock || state.is(BlockTags.PORTALS)
                 || state.is(Blocks.COBWEB) || state.is(Blocks.SWEET_BERRY_BUSH)
                 || state.is(Blocks.POWDER_SNOW) || state.is(Blocks.WITHER_ROSE)) return ParkourCell.DEADLY;
         List<AABB> shapes = state.getCollisionShape(level, pos, player).toAabbs();
@@ -54,7 +62,7 @@ public final class ParkourBlocks {
                 state.is(BlockTags.SUPPRESSES_BOUNCE) ? 0 : block.getBounceRestitution(),
                 state.is(BlockTags.CLIMBABLE) || block instanceof TrapDoorBlock && ladderHatch(level, pos, state),
                 state.is(BlockTags.FENCES) || state.is(BlockTags.WALLS) || block instanceof FenceGateBlock,
-                block instanceof HoneyBlock, state.is(Blocks.SLIME_BLOCK), false);
+                block instanceof HoneyBlock, state.is(Blocks.SLIME_BLOCK), false, null);
     }
 
     private static boolean ladderHatch(BlockGetter level, BlockPos pos, BlockState state) {

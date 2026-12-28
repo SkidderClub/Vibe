@@ -6,7 +6,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -42,14 +44,14 @@ public final class ParkourSolver {
     /**
      * How greedy a search is, how fast it leaves a spot where it doesn't get on, and after how many ticks of progress it settles
      * on what it has. Settling keeps a long course as easy as its parts. Fineness is how far apart two states must be to count as
-     * different ones; the longest jumps need a small one.
+     * different ones. After leaps states on one spot it tries aimed jumps from there, never when negative.
      */
-    private record Style(double weight, double crowd, int settle, double fineness) { }
+    private record Style(double weight, double crowd, int settle, double fineness, int leaps) { }
 
-    private static final int TURNS = 16, LIMIT = 4_000_000;
+    private static final int TURNS = 16, LIMIT = 4_000_000, AIMS = 24, SHARE = 120;
     /** Run side by side: the first is best on long courses, the greedy one on short ones with dead ends. */
-    private static final Style[] STYLES = {new Style(1.5, .1, 40, .16), new Style(3, 3, 0, .16), new Style(2, 1, 30, .16),
-            new Style(1.5, .1, 40, .08)};
+    private static final Style[] STYLES = {new Style(1.5, .1, 40, .16, 40), new Style(3, 3, 0, .16, -1), new Style(3, 3, 0, .16, 100),
+            new Style(2, 1, 30, .16, 0), new Style(1.5, .1, 40, .08, 40)};
     /** Every state tries the eight straight headings and takes turns with the ones in between. */
     private static final float[] BETWEEN = {22.5f, 11.25f, 33.75f};
     private static final double PLATE = .7, PROGRESS = 8;
@@ -225,16 +227,16 @@ public final class ParkourSolver {
         List<Step> steps = new ArrayList<>();
         ParkourState state = start.copy();
         for (Node n : nodes) for (int i = 0; i < n.length; i++) {
-            ParkourInput input = i == 0 ? n.input : hold(n.input);
+            ParkourInput input = i == 0 ? n.input : hold(n.input, state);
             physics.tick(state, input);
             steps.add(new Step(new ParkourInput(input.forward(), state.yaw, input.jump()), state.copy()));
         }
         return steps;
     }
 
-    /** Jump is a tap: holding it would block the next jump for ten ticks. */
-    private static ParkourInput hold(ParkourInput input) {
-        return input.jump() ? new ParkourInput(input.forward(), input.yaw(), false) : input;
+    /** Jump is a tap: holding it would block the next jump for ten ticks. Only in water it keeps the player up. */
+    private static ParkourInput hold(ParkourInput input, ParkourState s) {
+        return input.jump() && !s.wet ? new ParkourInput(input.forward(), input.yaw(), false) : input;
     }
 
     /** What the searches of one leg share: the best route so far and when to stop looking for a faster one. */
@@ -264,6 +266,9 @@ public final class ParkourSolver {
         boolean over() { return cancelled.getAsBoolean() || best != null && System.nanoTime() > deadline; }
     }
 
+    /** The top of a block to land on, with its middle and its edges. */
+    private record Aim(ParkourCourse.Block block, boolean climb, double x, double y, double z, double minX, double minZ, double maxX, double maxZ) { }
+
     private static final class Search {
         private final ParkourPhysics physics;
         private final ParkourMap map;
@@ -279,6 +284,11 @@ public final class ParkourSolver {
         private final LongOpenHashSet seen = new LongOpenHashSet();
         /** How many states each spot already has, so that one hard jump cannot eat the whole search. */
         private final Long2IntOpenHashMap crowd = new Long2IntOpenHashMap();
+        /** What each block leads to, and the states that already tried it. */
+        private final Map<ParkourCourse.Block, List<Aim>> aims = new HashMap<>();
+        private final LongOpenHashSet leapt = new LongOpenHashSet();
+        /** Ticks tried in aimed jumps. */
+        private long spent;
         int count;
 
         Search(ParkourPhysics physics, ParkourMap map, ParkourGoal goal, Set<ParkourCourse.Block> spots, Style style, Race race) {
@@ -323,13 +333,121 @@ public final class ParkourSolver {
             int hold = s.ground ? 2 : Math.abs(s.vy) > .6 ? 6 : 3;
             boolean fast = s.ground && s.vx * s.vx + s.vz * s.vz > .01;
             attempt(node, STAY, 2);
+            if (s.ground && style.leaps >= 0 && crowd.get(place(s)) >= style.leaps) leap(node);
             for (int i = 0; i < TURNS; i++) {
                 float yaw = -180 + (i >> 1) * 45 + (i & 1) * offset;
                 attempt(node, new ParkourInput(true, yaw, false), hold);
                 if (fast) attempt(node, new ParkourInput(true, yaw, false), 1);
-                if (s.ground) attempt(node, new ParkourInput(true, yaw, true), 3);
+                if (s.ground || s.wet) attempt(node, new ParkourInput(true, yaw, true), 3);
             }
-            if (s.ground) attempt(node, new ParkourInput(false, 0, true), 3);
+            if (s.ground || s.wet) attempt(node, new ParkourInput(false, 0, true), 3);
+        }
+
+        /** Runs straight at each block that could be next, jumps as late as possible and steers to a spot on it. */
+        private void leap(Node node) {
+            ParkourState s = node.state;
+            if (!s.supported || spent > count * SHARE || !leapt.add(key(s))) return;
+            double top = Double.POSITIVE_INFINITY;
+            if (s.vy > .3) {
+                top = s.y + .05;
+                for (double v = Math.max(s.vy, .42); v > 0; v = (v - .08) * .98) top += v;
+            }
+            int tried = 0;
+            for (Aim aim : aims.computeIfAbsent(new ParkourCourse.Block(s.supportX, s.supportY, s.supportZ), this::aims)) {
+                if (aim.y > top) continue;
+                if (tried++ == AIMS) break;
+                // The middle of the block, or else just its edge.
+                for (double margin = 0; margin <= 1; margin++) {
+                    double ax = margin == 0 ? aim.x : Math.clamp(s.x, aim.minX - .22, aim.maxX + .22);
+                    double az = margin == 0 ? aim.z : Math.clamp(s.z, aim.minZ - .22, aim.maxZ + .22);
+                    boolean landed = s.vy > .3 && fly(node, aim, ax, az, 0, false);
+                    int edge = edge(s, ax, az);
+                    landed |= fly(node, aim, ax, az, edge, false) || fly(node, aim, ax, az, Math.max(0, edge - 1), false);
+                    if (edge > 6) landed |= fly(node, aim, ax, az, 0, true);
+                    if (landed) break;
+                }
+            }
+        }
+
+        /** How many ticks the player can run this way before the jump has to come. */
+        private int edge(ParkourState from, double ax, double az) {
+            ParkourState s = from.copy();
+            spent += 12;
+            for (int i = 0; i < 24; i++) if (!physics.tick(s, new ParkourInput(true, yaw(s, ax, az), false)) || !s.ground) return i;
+            return 24;
+        }
+
+        private static float yaw(ParkourState s, double ax, double az) { return (float)Math.toDegrees(Math.atan2(s.x - ax, az - s.z)); }
+
+        /** Hops first, for more speed, when asked to. */
+        private boolean fly(Node node, Aim aim, double ax, double az, int jump, boolean hop) {
+            ParkourState s = node.state.copy();
+            Node last = node;
+            boolean gone = false;
+            for (int i = 0; i < 90; i++, spent++) {
+                ParkourInput input;
+                if (!gone) {
+                    if (hop && i > 0 && s.ground) { hop = false; jump = i + edge(s, ax, az); }
+                    input = new ParkourInput(true, yaw(s, ax, az), i == jump);
+                    gone = i == jump && !hop;
+                } else input = steer(s, aim, ax, az);
+                if (!physics.tick(s, input) || s.y < aim.y - 1.3 && s.vy < 0) return false;
+                last = new Node(s.copy(), last, input, 1, last.ticks + 1, 0);
+                boolean ground = s.ground || aim.climb && map.climb(s) && Math.abs(s.y - aim.y) < 1;
+                if (!ground) continue;
+                boolean there = aim.climb ? map.climb(s) : s.supported && s.supportX == aim.block.x() && s.supportY == aim.block.y() && s.supportZ == aim.block.z();
+                if (!there && !gone) continue;
+                if (done(physics, s, goal, spots)) { race.finish(last); return true; }
+                double rest = remaining(s);
+                // Another block is as good, as long as it leads on.
+                if (rest == Double.POSITIVE_INFINITY || !there && (!s.supported || rest > map.remaining(node.state) - PROGRESS)) return false;
+                if (seen.add(key(s))) open.add(new Node(last.state, last.parent, input, 1, last.ticks, last.ticks + rest * style.weight + crowd.addTo(place(s), 1) * style.crowd));
+                return there;
+            }
+            return false;
+        }
+
+        /** Presses towards the spot, lets go or pushes back, whichever lands closest to it. */
+        private ParkourInput steer(ParkourState s, Aim aim, double ax, double az) {
+            int ticks = 0;
+            for (double y = s.y, v = s.vy; ticks < 80 && (v > 0 || y > aim.y); ticks++) { y += v; v = (v - .08) * .98; }
+            double slide = (1 - Math.pow(.91, ticks)) / .09, left = ticks <= 1 ? 1 : (1 - Math.pow(.91, ticks - 1)) / .09;
+            double dx = ax - s.x - s.vx * slide, dz = az - s.z - s.vz * slide, off = Math.sqrt(dx * dx + dz * dz);
+            if (off < .0255 * left * .5) return STAY;
+            return new ParkourInput(true, (float)Math.toDegrees(Math.atan2(-dx, dz)), false);
+        }
+
+        private List<Aim> aims(ParkourCourse.Block from) {
+            record Found(Aim aim, double rest) { }
+            List<Found> found = new ArrayList<>();
+            ParkourWorld world = physics.world();
+            double here = map.from(from.x(), from.y(), from.z());
+            boolean spring = world.bounce(from.x(), from.y(), from.z()) > 0;
+            int range = 9;
+            for (int dy = -24; dy <= (spring ? 14 : 1); dy++) for (int dx = -range; dx <= range; dx++) for (int dz = -range; dz <= range; dz++) {
+                int x = from.x() + dx, y = from.y() + dy, z = from.z() + dz;
+                if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1 && dy >= -1 || !spring && !ParkourCourse.reaches(dx, dy, dz) || !ParkourCourse.usable(world, x, y, z) || world.get(x, y, z).water() != null || world.get(x, y + 1, z).covers()) continue;
+                double rest = map.from(x, y, z);
+                if (rest >= here) continue;
+                ParkourCell cell = world.get(x, y, z);
+                double minX = 1, minZ = 1, maxX = 0, maxZ = 0;
+                double[] b = cell.boxes();
+                for (int i = 0; i < b.length; i += 6) if (b[i + 4] == cell.top()) {
+                    minX = Math.min(minX, b[i]); minZ = Math.min(minZ, b[i + 2]); maxX = Math.max(maxX, b[i + 3]); maxZ = Math.max(maxZ, b[i + 5]);
+                }
+                boolean climb = cell.climbable();
+                if (climb) { minX = minZ = .35; maxX = maxZ = .65; }
+                found.add(new Found(new Aim(new ParkourCourse.Block(x, y, z), climb, x + (minX + maxX) / 2, y + (climb ? .3 : cell.top()), z + (minZ + maxZ) / 2,
+                        x + minX, z + minZ, x + maxX, z + maxZ), rest));
+            }
+            found.sort(Comparator.comparingDouble(Found::rest));
+            return found.stream().map(Found::aim).toList();
+        }
+
+        /** On slime the map's own time counts: a real throw first goes on above where it leads, which looks like a step back. */
+        private double remaining(ParkourState s) {
+            double rest = map.remaining(s);
+            return s.ground && s.supported && s.vy > .2 ? Math.min(rest, map.from(s.supportX, s.supportY, s.supportZ)) : rest;
         }
 
         private void attempt(Node node, ParkourInput input, int length) {
@@ -337,7 +455,7 @@ public final class ParkourSolver {
             boolean air = !s.ground;
             int ticks = 0;
             while (ticks < length) {
-                if (!physics.tick(s, ticks == 0 ? input : hold(input))) return;
+                if (!physics.tick(s, ticks == 0 ? input : hold(input, s))) return;
                 ticks++;
                 if (s.ground == air) break;
             }
@@ -345,7 +463,7 @@ public final class ParkourSolver {
                 race.finish(new Node(s, node, input, ticks, node.ticks + ticks, 0));
                 return;
             }
-            double rest = map.remaining(s);
+            double rest = remaining(s);
             if (rest == Double.POSITIVE_INFINITY || !seen.add(key(s))) return;
             open.add(new Node(s, node, input, ticks, node.ticks + ticks,
                     node.ticks + ticks + rest * style.weight + crowd.addTo(place(s), 1) * style.crowd));
@@ -366,6 +484,7 @@ public final class ParkourSolver {
             k = k * 1000003 + Math.round(s.vz / speed);
             k = k * 1000003 + Math.round(s.vy / speed);
             if (physics.turnsSlowly()) k = k * 1000003 + Math.round(Mth.wrapDegrees(s.yaw) / 45);
+            if (s.wet) k ^= 0x5bd1e995L << 20;
             return k * 4 + (s.ground ? 1 : 0) + (s.sprinting ? 2 : 0);
         }
     }

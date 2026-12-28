@@ -40,9 +40,9 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
 /**
- * Runs parkour modules from checkpoint to checkpoint. A checkpoint is a gold or emerald block with a pressure plate. While it
- * runs one module it already plans the next ones, and where it finds no way it goes as far as it can and leaves that part to
- * the player.
+ * Runs parkour modules from checkpoint to checkpoint. A checkpoint is a gold or emerald block with a pressure plate, and the
+ * next one always lies further south (+z). While it runs one module it already plans the next ones, and where it finds no way
+ * it goes as far as it can and leaves that part to the player.
  */
 public final class JumpLeagueModule {
     public static final String OWNER = "jumpleague";
@@ -89,7 +89,7 @@ public final class JumpLeagueModule {
     private final EnderChestStop chest = new EnderChestStop();
     private ClientLevel world;
     private Marks marks;
-    private Vec3 last = Vec3.ZERO, heading = Vec3.ZERO, tried;
+    private Vec3 last = Vec3.ZERO, tried;
     private Job search;
     private Plan plan;
     private Stuck stuck;
@@ -163,13 +163,7 @@ public final class JumpLeagueModule {
     }
 
     private void pass(BlockPos pos) {
-        if (!passed.isEmpty() && !passed.contains(pos)) heading = along(Vec3.atCenterOf(pos).subtract(Vec3.atCenterOf(List.copyOf(passed).getLast())));
         if (passed.add(pos)) { waiting = false; stuck = null; tried = null; }
-    }
-
-    /** Modules follow each other along one axis. */
-    private static Vec3 along(Vec3 way) {
-        return Math.abs(way.x) > Math.abs(way.z) ? new Vec3(Math.signum(way.x), 0, 0) : new Vec3(0, 0, Math.signum(way.z));
     }
 
     /** Plans from where the player stands. */
@@ -249,7 +243,6 @@ public final class JumpLeagueModule {
             if (!spares.containsKey(from)) {
                 ParkourState start = new ParkourState(at.x, at.y, at.z);
                 start.vy = -.08 * .98f;
-                start.yaw = (float)Math.toDegrees(Math.atan2(-heading.x, heading.z));
                 spares.put(from, job(level, p, next, start, 2, searchTime.number()));
                 return;
             }
@@ -353,44 +346,23 @@ public final class JumpLeagueModule {
         return marks;
     }
 
-    /** The next checkpoint from here and the ender chests on the way, or null when there is none. */
+    /** The next checkpoint from here and the ender chests on the way, or null when there is none. Nothing behind the player counts. */
     private Course course(Vec3 at, Set<BlockPos> planned) {
-        boolean fresh = passed.isEmpty() && planned.isEmpty();
+        if (marks.golds.isEmpty() && marks.emeralds.isEmpty()) return null;
         BlockPos target = null;
-        if (fresh) {
-            // In front of the start: it comes first, and shows where the course leads.
-            target = marks.golds.stream().filter(g -> g.distToCenterSqr(at) < 24 * 24).min(Comparator.comparingDouble(g -> g.distToCenterSqr(at))).orElse(null);
-            if (target != null && past(target, at)) target = null;
-            else if (target != null && Vec3.atCenterOf(target).subtract(at).horizontalDistance() > 2) this.heading = along(Vec3.atCenterOf(target).subtract(at));
-            else if (target == null && marks.golds.isEmpty()) return null;
+        double best = Double.POSITIVE_INFINITY;
+        for (List<BlockPos> list : List.of(marks.emeralds, marks.golds, marks.bare)) for (BlockPos pos : list) {
+            if (passed.contains(pos) || planned.contains(pos)) continue;
+            Vec3 to = Vec3.atCenterOf(pos).subtract(at);
+            double aside = Math.abs(to.x);
+            if (to.z < 1.2 || aside > LANE) continue;
+            // Modules can lie side by side, and builders use emerald blocks too.
+            double score = to.z + aside * 4 + (list == marks.bare ? 40 : 0);
+            if (score < best) { best = score; target = pos; }
         }
-        if (target == null) {
-            Vec3 heading = this.heading;
-            double best = Double.POSITIVE_INFINITY;
-            for (List<BlockPos> list : List.of(marks.emeralds, marks.golds, marks.bare)) for (BlockPos pos : list) {
-                if (passed.contains(pos) || planned.contains(pos)) continue;
-                Vec3 to = Vec3.atCenterOf(pos).subtract(at);
-                double score = to.length(), ahead = to.dot(heading);
-                if (heading != Vec3.ZERO) {
-                    double aside = to.subtract(heading.scale(ahead)).horizontalDistance();
-                    if (ahead < 2 || aside > LANE) continue;
-                    // Modules can lie side by side.
-                    score = ahead + aside * 4;
-                } else if (list == marks.golds) score += 30;
-                // Builders use emerald blocks too.
-                if (list == marks.bare) score += 40;
-                if (score < best) { best = score; target = pos; }
-            }
-            if (target == null) {
-                if (heading == Vec3.ZERO || passed.size() + planned.size() > 1) return null;
-                // The way to the start plate said nothing about the way after it.
-                this.heading = Vec3.ZERO;
-                return course(at, planned);
-            }
-            if (heading == Vec3.ZERO) this.heading = along(Vec3.atCenterOf(target).subtract(at));
-        }
+        if (target == null) return null;
         List<ParkourGoal> goals = new ArrayList<>();
-        if (enderChests.on() && !fresh) {
+        if (enderChests.on()) {
             Vec3 way = Vec3.atCenterOf(target).subtract(at);
             double length = way.lengthSqr();
             List<BlockPos> chests = new ArrayList<>(marks.chests);
@@ -404,17 +376,6 @@ public final class JumpLeagueModule {
         }
         goals.add(new ParkourGoal(target.getX(), target.getY(), target.getZ(), false));
         return new Course(target, goals);
-    }
-
-    /** Whether the player is already on the way from this start to the end closest to it. */
-    private boolean past(BlockPos start, Vec3 at) {
-        Vec3 from = Vec3.atCenterOf(start);
-        var ends = new ArrayList<>(marks.emeralds);
-        ends.addAll(marks.bare);
-        BlockPos end = ends.stream().min(Comparator.comparingDouble(e -> e.distToCenterSqr(from))).orElse(null);
-        if (end == null || at.subtract(from).dot(Vec3.atCenterOf(end).subtract(from)) <= 0 || at.subtract(from).horizontalDistance() < 1) return false;
-        heading = along(Vec3.atCenterOf(end).subtract(from));
-        return true;
     }
 
     /** Presses the planned keys, as long as the player is exactly where the plan put them. */
@@ -461,7 +422,7 @@ public final class JumpLeagueModule {
     private void press(LocalPlayer p, List<ParkourSolver.Step> steps, ParkourState expected) {
         ParkourInput next = steps.get(step).input();
         if (next.forward() && !turn(p, next.yaw(), p.getXRot(), 180, camera())) { stop(); return; }
-        p.input.keyPresses = new Input(next.forward(), false, false, false, next.jump(), false, next.forward());
+        p.input.keyPresses = new Input(next.forward(), false, false, false, next.jump(), false, next.forward() && !p.isInWater());
         step++;
     }
 
@@ -500,11 +461,13 @@ public final class JumpLeagueModule {
         boolean strayed = step > 0 && expected.distance(p.getX(), p.getY(), p.getZ()) < 8 && checkpoint(p.position()) == null;
         Plan failed = plan;
         stop();
+        // Before a round starts the server holds everyone in place. The same way works as soon as it lets go.
+        if (failed != null && failed.start.distance(p.getX(), p.getY(), p.getZ()) < 1) { wait = 0; return; }
         known.remove(failed);
         if (strayed && ++failures >= ATTEMPTS) {
             failures = 0;
-            wait = 200;
-            say(p, "The server keeps moving you, trying again in 10 seconds");
+            wait = 60;
+            say(p, "The server keeps moving you, trying again in 3 seconds");
         }
     }
 
@@ -573,7 +536,6 @@ public final class JumpLeagueModule {
         looted.clear();
         tries.clear();
         chest.forget();
-        heading = Vec3.ZERO;
         stuck = null;
         tried = null;
         waiting = false;

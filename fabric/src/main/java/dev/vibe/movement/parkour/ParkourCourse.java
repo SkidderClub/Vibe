@@ -38,6 +38,9 @@ final class ParkourCourse {
         return squares;
     }
 
+    /** Whether the best jump there is could get this far. */
+    static boolean reaches(int dx, int dy, int dz) { return gap(dx, dz) <= FAR[Math.max(0, -dy)] + (dy < 0 ? 2 : 0); }
+
     /** The space between the start and the goals, or null when no jumps connect them. Far also counts the longest jumps. */
     static Area area(ParkourWorld world, ParkourState start, Set<Block> goals, boolean far, BooleanSupplier cancelled) {
         double[] reach = far ? FAR : REACH;
@@ -69,7 +72,7 @@ final class ParkourCourse {
         for (Block b : all) {
             double away = away(goal, b.x, b.y, b.z);
             if (away > limit) break;
-            if (away < last + 1.5 || world.get(b.x, b.y, b.z).climbable()) continue;
+            if (away < last + 1.5 || world.get(b.x, b.y, b.z).holds()) continue;
             picked.add(b);
             last = away;
         }
@@ -115,8 +118,9 @@ final class ParkourCourse {
 
     static boolean usable(ParkourWorld world, int x, int y, int z) {
         ParkourCell cell = world.get(x, y, z);
-        if (cell.climbable()) return true;
-        if (cell.empty() || cell.deadly()) return false;
+        if (cell.deadly()) return false;
+        if (cell.holds()) return true;
+        if (cell.empty()) return false;
         ParkourCell above = world.get(x, y + 1, z);
         return above.top() < .9 || cell.top() < .6 || !covers(above);
     }

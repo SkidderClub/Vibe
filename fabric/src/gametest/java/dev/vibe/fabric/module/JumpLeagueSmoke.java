@@ -20,6 +20,10 @@ public final class JumpLeagueSmoke {
                     "ladder[facing=north] 0 5 3", "0 6 7"},
             {"ender chest", "stone 0 0 3", "stone 3 0 5", "ender_chest 4 1 5", "stone 0 0 8", "0 0 11"},
             {"soul sand and honey", "soul_sand 0 0 1", "soul_sand 0 0 2", "honey_block 0 0 4", "honey_block 0 0 5", "0 0 7"},
+            {"slime far below", "stone 0 0 1", "slime_block 0 -9 6", "slime_block 0 -9 7", "0 -3 12"},
+            {"up through water", "stone 0 0 1", "stone 0 0 3", "glass 0 3 2", "glass 0 4 2",
+                    "glass -1 1 3", "glass -1 2 3", "glass -1 3 3", "glass -1 4 3", "glass 1 1 3", "glass 1 2 3", "glass 1 3 3", "glass 1 4 3",
+                    "stone 0 1 4", "stone 0 2 4", "stone 0 3 4", "stone 0 4 4", "water 0 1 3", "water 0 2 3", "water 0 3 3", "water 0 4 3", "0 4 7"},
     };
 
     private static final String[] MODES = {"Silent", "Camera", "Freecam"};
@@ -60,7 +64,8 @@ public final class JumpLeagueSmoke {
                 }
                 server.runCommand("tp @p 0.5 51 0.5 40 0");
                 context.waitFor(c -> c.player.getY() == 51 && c.player.onGround(), 60);
-                context.waitTicks(10);
+                // Water needs a moment until it flows.
+                context.waitTicks(course[0].contains("water") ? 100 : 10);
                 if (how.equals("Freecam")) context.runOnClient(c -> VibeFabric.MODULES.visuals.freecam.enabled().set("On"));
                 context.runOnClient(c -> league.module.enabled().set("On"));
                 boolean began = false, stopped = false, there = false;
@@ -87,18 +92,70 @@ public final class JumpLeagueSmoke {
                 if (!there) failed.append(course[0]).append(" (").append(how).append(") ended at ").append(at).append("; ");
             }
             context.runOnClient(c -> league.module.enabled().set("Off"));
+            build(server::runCommand);
+            onward(context, server::runCommand, failed);
+            held(context, server::runCommand, failed);
             round(context, server::runCommand, failed);
         }
         if (!failed.isEmpty()) throw new AssertionError("Jump League did not finish: " + failed);
     }
 
-    /** Four checkpoints in a row. The last part has a gap no player can jump, so the module has to wait there. */
-    private static void round(ClientGameTestContext context, java.util.function.Consumer<String> server, StringBuilder failed) {
-        var league = VibeFabric.MODULES.movement.jumpLeague;
+    /** Four checkpoints in a row. The last part has a gap no player can jump. */
+    private static void build(java.util.function.Consumer<String> server) {
         server.accept("fill -8 40 -8 8 66 40 minecraft:air");
         for (String block : new String[]{"gold_block 0 50 0", "stone 0 50 4", "emerald_block 0 50 8", "stone 1 50 11", "gold_block 0 51 15",
                 "stone 0 51 19", "stone 0 51 26", "emerald_block 0 51 30"}) server.accept("setblock " + block.substring(block.indexOf(' ') + 1) + " minecraft:" + block.substring(0, block.indexOf(' ')));
         for (String plate : new String[]{"0 51 0", "0 51 8", "0 52 15", "0 52 30"}) server.accept("setblock " + plate + " minecraft:oak_pressure_plate");
+    }
+
+    /** Switched on between two checkpoints, or put back there by a fall it knows nothing about, it goes on and never back. */
+    private static void onward(ClientGameTestContext context, java.util.function.Consumer<String> server, StringBuilder failed) {
+        var league = VibeFabric.MODULES.movement.jumpLeague;
+        context.runOnClient(c -> { league.enderChests.set("Off"); league.rotateCamera.set("Off"); league.rotationSpeed.set("90"); });
+        for (boolean again : new boolean[]{true, false}) {
+            if (again) context.runOnClient(c -> league.module.enabled().set("Off"));
+            server.accept("tp @p 1.5 51 11.5 180 0");
+            context.waitFor(c -> Math.abs(c.player.getZ() - 11.5) < .01 && c.player.onGround(), 60);
+            context.waitTicks(3);
+            context.runOnClient(c -> league.module.enabled().set("On"));
+            double lowest = 20, z = 0;
+            for (long end = System.nanoTime() + 20_000_000_000L; z < 14.8 && System.nanoTime() < end; ) {
+                context.waitTicks(1);
+                z = context.computeOnClient(c -> c.player.getZ());
+                lowest = Math.min(lowest, z);
+            }
+            System.out.println("Jump League from the middle got to " + z + ", lowest " + lowest);
+            if (z < 14.8 || lowest < 10.6) failed.append("from the middle it went to ").append(lowest).append(" and ended at ").append(z).append("; ");
+        }
+        context.runOnClient(c -> league.module.enabled().set("Off"));
+    }
+
+    /** Before a round the server puts everyone back all the time. The module keeps trying and is off as soon as that ends. */
+    private static void held(ClientGameTestContext context, java.util.function.Consumer<String> server, StringBuilder failed) {
+        var league = VibeFabric.MODULES.movement.jumpLeague;
+        server.accept("tp @p 1.5 51 11.5 0 0");
+        context.waitFor(c -> Math.abs(c.player.getZ() - 11.5) < .01 && c.player.onGround(), 60);
+        context.waitTicks(3);
+        context.runOnClient(c -> league.module.enabled().set("On"));
+        int tries = 0;
+        for (int i = 0; i < 160; i++) {
+            context.waitTicks(1);
+            if (context.computeOnClient(c -> c.player.position().distanceTo(new net.minecraft.world.phys.Vec3(1.5, 51, 11.5))) > .4) {
+                server.accept("tp @p 1.5 51 11.5");
+                context.waitFor(c -> Math.abs(c.player.getZ() - 11.5) < .01, 20);
+                tries++;
+            }
+        }
+        int ticks = 0;
+        for (; ticks < 60 && context.computeOnClient(c -> c.player.getZ()) < 14.8; ticks++) context.waitTicks(1);
+        System.out.println("Jump League was held " + tries + " times and took " + ticks + " ticks afterwards");
+        if (tries < 6 || ticks == 60) failed.append("held at the start it tried ").append(tries).append(" times and then took ").append(ticks).append(" ticks; ");
+        context.runOnClient(c -> league.module.enabled().set("Off"));
+    }
+
+    /** At the gap no one can jump the module has to wait. */
+    private static void round(ClientGameTestContext context, java.util.function.Consumer<String> server, StringBuilder failed) {
+        var league = VibeFabric.MODULES.movement.jumpLeague;
         server.accept("tp @p 0.5 51 0.5 0 0");
         context.waitFor(c -> c.player.getY() == 51 && c.player.onGround(), 60);
         context.waitTicks(10);

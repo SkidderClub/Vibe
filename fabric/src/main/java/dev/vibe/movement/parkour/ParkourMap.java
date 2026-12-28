@@ -96,7 +96,8 @@ final class ParkourMap {
             ParkourCell cell = world.get(bx, by, bz);
             if (cell == ParkourCell.AIR) continue;
             sticky |= cell.jump() < 1;
-            if (cell.climbable()) for (int i = 0; i < 16; i++) {
+            if (cell.holds()) for (int i = 0; i < 16; i++) {
+                if (!cell.climbable() && (i >> 2) / 4. >= cell.water().height()) break;
                 int x = (bx - x0) * 2 + (i & 1), y = (by - y0) * 4 + (i >> 2), z = (bz - z0) * 2 + (i >> 1 & 1);
                 if (within(x, y, z)) climb[at(x, y, z)] = true;
             }
@@ -290,9 +291,12 @@ final class ParkourMap {
 
     /** Ticks to the goal from an exact state, or infinity when it can no longer get there. */
     double remaining(ParkourState s) {
-        if (s.ground) return look(ground, s.x, s.y, s.z);
         double best = Double.POSITIVE_INFINITY;
-        if (climb(s)) best = look(ground, s.x, s.y, s.z);
+        // Slime throws the player up in the same tick in which they land.
+        if (s.ground) {
+            best = look(ground, s.x, s.y, s.z);
+            if (s.vy <= .2) return best;
+        } else if (climb(s)) best = look(ground, s.x, s.y, s.z);
         int tick = 0;
         while (tick < SPEEDS.length - 1 && SPEEDS[tick] > s.vy + .04) tick++;
         if (s.vy > .46) {
@@ -310,7 +314,15 @@ final class ParkourMap {
         return Math.min(best, ahead);
     }
 
-    private boolean climb(ParkourState s) {
+    /** Ticks to the goal from the top of a block. */
+    double from(int x, int y, int z) {
+        ParkourCell cell = world.get(x, y, z);
+        double top = y + (cell.climbable() ? .5 : cell.top()), rest = look(ground, x + .5, top, z + .5);
+        if (world.bounce(x, y, z) > 0) for (int phase = 3; phase < phases; phase++) rest = Math.min(rest, look(phase, x + .5, top + .25, z + .5));
+        return rest;
+    }
+
+    boolean climb(ParkourState s) {
         int x = (int)Math.floor((s.x - x0) * 2), y = (int)Math.floor((s.y - y0) * 4), z = (int)Math.floor((s.z - z0) * 2);
         return within(x, y, z) && climb[at(x, y, z)];
     }
