@@ -2,6 +2,7 @@ package dev.vibe.movement.parkour;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +57,27 @@ final class ParkourCourse {
             maxX = Math.max(maxX, b.x); maxY = Math.max(maxY, b.y); maxZ = Math.max(maxZ, b.z);
         }
         return new Area(minX - 2, minY - 1, minZ - 2, maxX + 2, maxY + 4, maxZ + 2);
+    }
+
+    /** Blocks that ordinary jumps may lead to when none reaches the goal, the closest to it first and each a few blocks further back. */
+    static List<Block> closest(ParkourWorld world, ParkourState start, ParkourGoal goal, BooleanSupplier cancelled) {
+        double limit = away(goal, (int)Math.floor(start.x), (int)Math.floor(start.y) - 1, (int)Math.floor(start.z)) - 3;
+        List<Block> all = new ArrayList<>(spread(world, floor(world, start), Set.of(), REACH, false, cancelled).keySet());
+        all.sort(Comparator.comparingDouble(b -> away(goal, b.x, b.y, b.z)));
+        List<Block> picked = new ArrayList<>();
+        double last = Double.NEGATIVE_INFINITY;
+        for (Block b : all) {
+            double away = away(goal, b.x, b.y, b.z);
+            if (away > limit) break;
+            if (away < last + 1.5 || world.get(b.x, b.y, b.z).climbable()) continue;
+            picked.add(b);
+            last = away;
+        }
+        return picked;
+    }
+
+    static double away(ParkourGoal goal, int x, int y, int z) {
+        return Math.hypot(goal.x() - x, goal.z() - z) + Math.abs(goal.y() - y) * .5;
     }
 
     private static List<Block> floor(ParkourWorld world, ParkourState s) {

@@ -3,8 +3,10 @@ package dev.vibe.movement.parkour;
 import java.util.HashSet;
 import java.util.Set;
 
-/** A block to step on, or with visit a block to stand still next to, close enough to use it. */
-public record ParkourGoal(int x, int y, int z, boolean visit) {
+/** A block to step on, with rest one to stand still on, or with visit one to stand still next to, close enough to use it. */
+public record ParkourGoal(int x, int y, int z, boolean visit, boolean rest) {
+    public ParkourGoal(int x, int y, int z, boolean visit) { this(x, y, z, visit, false); }
+
     private static final double REACH = 3.8, EYES = 1.62;
 
     /** Every block the player may end up on. */

@@ -87,7 +87,41 @@ public final class JumpLeagueSmoke {
                 if (!there) failed.append(course[0]).append(" (").append(how).append(") ended at ").append(at).append("; ");
             }
             context.runOnClient(c -> league.module.enabled().set("Off"));
+            round(context, server::runCommand, failed);
         }
         if (!failed.isEmpty()) throw new AssertionError("Jump League did not finish: " + failed);
+    }
+
+    /** Four checkpoints in a row. The last part has a gap no player can jump, so the module has to wait there. */
+    private static void round(ClientGameTestContext context, java.util.function.Consumer<String> server, StringBuilder failed) {
+        var league = VibeFabric.MODULES.movement.jumpLeague;
+        server.accept("fill -8 40 -8 8 66 40 minecraft:air");
+        for (String block : new String[]{"gold_block 0 50 0", "stone 0 50 4", "emerald_block 0 50 8", "stone 1 50 11", "gold_block 0 51 15",
+                "stone 0 51 19", "stone 0 51 26", "emerald_block 0 51 30"}) server.accept("setblock " + block.substring(block.indexOf(' ') + 1) + " minecraft:" + block.substring(0, block.indexOf(' ')));
+        for (String plate : new String[]{"0 51 0", "0 51 8", "0 52 15", "0 52 30"}) server.accept("setblock " + plate + " minecraft:oak_pressure_plate");
+        server.accept("tp @p 0.5 51 0.5 0 0");
+        context.waitFor(c -> c.player.getY() == 51 && c.player.onGround(), 60);
+        context.waitTicks(10);
+        context.runOnClient(c -> { league.enderChests.set("Off"); league.rotateCamera.set("Off"); league.rotationSpeed.set("90"); league.module.enabled().set("On"); });
+        long end = System.nanoTime() + 60_000_000_000L;
+        int idle = 0, moving = 0;
+        while (!context.computeOnClient(c -> league.waiting()) && System.nanoTime() < end) {
+            context.waitTicks(1);
+            double z = context.computeOnClient(c -> c.player.getZ()), speed = context.computeOnClient(c -> c.player.getDeltaMovement().horizontalDistance());
+            if (z > 1 && z < 18) { moving++; if (speed < .01) idle++; }
+        }
+        double z = context.computeOnClient(c -> c.player.getZ());
+        System.out.println("Jump League round waits at " + z + ", stood still " + idle + " of " + moving + " ticks before");
+        if (!context.computeOnClient(c -> league.waiting()) || z < 18.6 || z > 20.4) failed.append("round did not wait before the gap but at ").append(z).append("; ");
+        // The player walks about first, then does the jump.
+        context.waitTicks(40);
+        if (!context.computeOnClient(c -> league.waiting())) failed.append("round took the controls back; ");
+        server.accept("tp @p 0.5 52 26.5");
+        while (context.computeOnClient(c -> c.player.getZ()) < 29.7 && System.nanoTime() < end) context.waitTicks(1);
+        context.waitTicks(20);
+        var at = context.computeOnClient(c -> c.player.position());
+        System.out.println("Jump League round ended at " + at);
+        if (at.y != 52 || Math.abs(at.z - 30.5) > .85) failed.append("round ended at ").append(at).append("; ");
+        context.runOnClient(c -> league.module.enabled().set("Off"));
     }
 }

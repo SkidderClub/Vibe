@@ -137,4 +137,27 @@ public class ParkourSolverTest {
         reaches(world, 0, 10, 8);
         reaches(world(0, 10, 0, 0, 10, -1, -1, 10, -1, -1, 10, 0, 3, 10, 3), 3, 10, 3);
     }
+
+    @Test public void goesAsFarAsItCanAndStandsStillThere() {
+        long end = System.nanoTime() + 3_000_000_000L;
+        var result = ParkourSolver.solve(new ParkourPhysics(world(0, 10, 0, 0, 10, 4, 0, 10, 8, 0, 10, 16)), new ParkourState(.5, 11, .5), 0, 10, 16, () -> System.nanoTime() > end);
+        assertFalse(result.found());
+        assertFalse(result.complete());
+        assertTrue(result.end().ground && result.end().vx == 0 && result.end().vz == 0);
+        assertEquals(8.5, result.end().z, .81);
+    }
+
+    @Test public void joinsTwoModulesAndCanAlwaysStop() {
+        ParkourWorld world = world(0, 10, 0, 0, 10, 4, 0, 10, 8, 0, 10, 12, 1, 10, 16);
+        ParkourPhysics physics = new ParkourPhysics(world);
+        var first = solve(world, 0, 10, 8);
+        ParkourState state = first.end().copy();
+        for (var step : first.brake()) assertTrue(physics.tick(state, step.input()) && state.ground);
+        assertTrue(state.vx == 0 && state.vz == 0);
+        var next = ParkourSolver.solve(physics, first.end(), 1, 10, 16, () -> false);
+        assertTrue(next.reason(), next.found());
+        state = first.end().copy();
+        for (var step : next.steps()) physics.tick(state, step.input());
+        assertEquals(0, state.distance(next.end().x, next.end().y, next.end().z), 0);
+    }
 }

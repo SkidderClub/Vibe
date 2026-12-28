@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.PriorityQueue;
 import java.util.Set;
@@ -19,17 +20,25 @@ public final class ParkourSolver {
     /** The input holds the yaw the player really has, after any limit on turning. */
     public record Step(ParkourInput input, ParkourState after) { }
     /**
-     * Steps are empty when no route was found; the reason is then a short text for the player. Ends has the number of steps
-     * after which each goal is reached, or -1 for a visit that was left out.
+     * The way to the last goal, or as far as it goes when that one can't be reached; the reason is then a short text for the
+     * player. Ends has the number of steps after which each goal is reached, or -1 for one that was left out. Brake has the
+     * steps that stop the player there. Left is about how many ticks are missing.
      */
-    public record Result(List<Step> steps, int[] ends, String reason, int searched) {
-        public boolean found() { return !steps.isEmpty(); }
+    public record Result(List<Step> steps, int[] ends, List<Step> brake, double left, String reason, int searched) {
+        /** Whether the way leads to the last goal. */
+        public boolean complete() { return ends.length > 0 && ends[ends.length - 1] >= 0; }
+        public boolean found() { return complete() && !steps.isEmpty(); }
+        /** Where the player is afterwards, or null without any steps. */
+        public ParkourState end() { return steps.isEmpty() ? null : steps.getLast().after(); }
     }
 
     private record Node(ParkourState state, Node parent, ParkourInput input, int length, int ticks, double score) implements Comparable<Node> {
         @Override public int compareTo(Node other) { return Double.compare(score, other.score); }
     }
-    private record Leg(List<Step> steps, String reason, int searched) { }
+    /** Without steps, part leads as far as the search got, to a place to stand still. */
+    private record Leg(List<Step> steps, List<Step> part, double left, String reason, int searched) {
+        Leg(List<Step> steps, String reason, int searched) { this(steps, List.of(), Double.POSITIVE_INFINITY, reason, searched); }
+    }
     /**
      * How greedy a search is, how fast it leaves a spot where it doesn't get on, and after how many ticks of progress it settles
      * on what it has. Settling keeps a long course as easy as its parts. Fineness is how far apart two states must be to count as
@@ -43,7 +52,7 @@ public final class ParkourSolver {
             new Style(1.5, .1, 40, .08)};
     /** Every state tries the eight straight headings and takes turns with the ones in between. */
     private static final float[] BETWEEN = {22.5f, 11.25f, 33.75f};
-    private static final double PLATE = .7;
+    private static final double PLATE = .7, PROGRESS = 8;
     private static final long MAP_LIMIT = 80_000_000, POLISH = 700_000_000, VISIT = 5_000_000_000L;
     /** States without progress before a search takes back the last part it settled on. */
     private static final int PATIENCE = 40_000;
@@ -55,6 +64,10 @@ public final class ParkourSolver {
     }
 
     public static Result solve(ParkourPhysics physics, ParkourState from, List<ParkourGoal> goals, BooleanSupplier cancelled) {
+        return solve(physics, from, goals, Runtime.getRuntime().availableProcessors() - 1, cancelled);
+    }
+
+    public static Result solve(ParkourPhysics physics, ParkourState from, List<ParkourGoal> goals, int threads, BooleanSupplier cancelled) {
         ParkourState state = from.copy();
         physics.settle(state);
         List<Step> steps = new ArrayList<>();
@@ -64,45 +77,93 @@ public final class ParkourSolver {
         for (int i = 0; i < ends.length; i++) {
             ParkourGoal goal = goals.get(i);
             long begun = System.nanoTime();
-            Leg leg = leg(physics, state, goal, goal.visit() ? () -> cancelled.getAsBoolean() || System.nanoTime() - begun > VISIT : cancelled);
+            Leg leg = leg(physics, state, goal, threads, goal.visit() ? () -> cancelled.getAsBoolean() || System.nanoTime() - begun > VISIT : cancelled);
             searched += leg.searched;
             if (leg.steps == null) {
                 ends[i] = -1;
                 if (goal.visit()) continue;
                 // A chest can be somewhere that has no way on.
                 if (visited && !cancelled.getAsBoolean()) {
-                    Result plain = solve(physics, from, goals.stream().filter(g -> !g.visit()).toList(), cancelled);
+                    Result plain = solve(physics, from, goals.stream().filter(g -> !g.visit()).toList(), threads, cancelled);
                     int at = 0;
-                    for (int j = 0; j < ends.length; j++) ends[j] = goals.get(j).visit() || !plain.found() ? -1 : plain.ends[at++];
-                    return new Result(plain.steps, ends, plain.reason, plain.searched + searched);
+                    for (int j = 0; j < ends.length; j++) ends[j] = goals.get(j).visit() ? -1 : plain.ends[at++];
+                    return new Result(plain.steps, ends, plain.brake, plain.left, plain.reason, plain.searched + searched);
                 }
-                return new Result(List.of(), new int[0], leg.reason, searched);
+                steps.addAll(leg.part);
+                for (int j = i; j < ends.length; j++) ends[j] = -1;
+                return new Result(steps, ends, List.of(), leg.left, leg.reason, searched);
             }
             steps.addAll(leg.steps);
             if (!leg.steps.isEmpty()) state = leg.steps.getLast().after().copy();
             if (goal.visit()) {
                 visited = true;
-                while (state.vx != 0 || state.vz != 0) {
-                    physics.tick(state, STAY);
-                    steps.add(new Step(STAY, state.copy()));
-                }
+                rest(physics, state, steps);
             }
             ends[i] = steps.size();
         }
-        return new Result(steps, ends, steps.isEmpty() ? "Already there" : "", searched);
+        List<Step> brake = brake(physics, state);
+        return new Result(steps, ends, brake == null ? List.of() : brake, 0, steps.isEmpty() ? "Already there" : "", searched);
+    }
+
+    /** Lets go of the keys until the player stands still. */
+    private static void rest(ParkourPhysics physics, ParkourState state, List<Step> steps) {
+        while (state.vx != 0 || state.vz != 0) {
+            physics.tick(state, STAY);
+            steps.add(new Step(STAY, state.copy()));
+        }
+    }
+
+    /** Whether the player comes to a stop here just by letting go. */
+    private static ParkourState still(ParkourPhysics physics, ParkourState s) {
+        ParkourState rest = s.copy();
+        for (int i = 0; i < 60 && (i == 0 || rest.vx != 0 || rest.vz != 0); i++) if (!physics.tick(rest, STAY) || !rest.ground) return null;
+        return rest.vx == 0 && rest.vz == 0 ? rest : null;
+    }
+
+    /** The keys that stop the player before the edge, or null when nothing does. */
+    private static List<Step> brake(ParkourPhysics physics, ParkourState s) {
+        float back = (float)Math.toDegrees(Math.atan2(s.vx, -s.vz));
+        for (int ticks = 0; ticks <= 6; ticks++) {
+            ParkourState state = s.copy();
+            List<Step> steps = new ArrayList<>();
+            boolean on = true;
+            for (int i = 0; i < ticks && on; i++) {
+                on = physics.tick(state, new ParkourInput(true, back, false)) && state.ground;
+                steps.add(new Step(new ParkourInput(true, state.yaw, false), state.copy()));
+            }
+            if (!on || still(physics, state) == null) continue;
+            rest(physics, state, steps);
+            return steps;
+        }
+        return null;
     }
 
     private static final ParkourInput STAY = new ParkourInput(false, 0, false);
 
-    private static Leg leg(ParkourPhysics physics, ParkourState start, ParkourGoal goal, BooleanSupplier cancelled) {
+    private static Leg leg(ParkourPhysics physics, ParkourState start, ParkourGoal goal, int threads, BooleanSupplier cancelled) {
         Set<ParkourCourse.Block> spots = goal.spots(physics.world());
         if (done(physics, start, goal, spots)) return new Leg(List.of(), "", 0);
-        Leg usual = leg(physics, start, goal, spots, false, cancelled);
+        Leg leg = leg(physics, start, goal, spots, false, threads, cancelled);
         // Nothing connects the two with ordinary jumps.
-        return usual.steps == null && usual.searched == 0 && !cancelled.getAsBoolean() ? leg(physics, start, goal, spots, true, cancelled) : usual;
+        if (leg.steps == null && leg.searched == 0 && !cancelled.getAsBoolean()) leg = leg(physics, start, goal, spots, true, threads, cancelled);
+        if (leg.steps != null || leg.searched > 0 || goal.visit() || goal.rest() || cancelled.getAsBoolean()) return leg;
+        // Then at least up to where the jumps end.
+        int searched = 0;
+        for (ParkourCourse.Block near : ParkourCourse.closest(physics.world(), start, goal, cancelled)) {
+            Leg part = leg(physics, start, new ParkourGoal(near.x(), near.y(), near.z(), false, true), threads, cancelled);
+            searched += part.searched;
+            List<Step> steps = part.steps != null ? new ArrayList<>(part.steps) : part.part;
+            if (steps.isEmpty() && !cancelled.getAsBoolean()) continue;
+            if (steps.isEmpty()) break;
+            rest(physics, steps.getLast().after().copy(), steps);
+            ParkourState end = steps.getLast().after();
+            double left = 1000 + 10 * ParkourCourse.away(goal, (int)Math.floor(end.x), (int)Math.floor(end.y) - 1, (int)Math.floor(end.z));
+            return new Leg(null, steps, left, leg.reason, searched);
+        }
+        return new Leg(null, leg.reason, searched);
     }
 
-    private static Leg leg(ParkourPhysics physics, ParkourState start, ParkourGoal goal, Set<ParkourCourse.Block> spots, boolean far, BooleanSupplier cancelled) {
+    private static Leg leg(ParkourPhysics physics, ParkourState start, ParkourGoal goal, Set<ParkourCourse.Block> spots, boolean far, int threads, BooleanSupplier cancelled) {
         ParkourCourse.Area area = ParkourCourse.area(physics.world(), start, spots, far, cancelled);
         if (area == null) return new Leg(null, "The emerald block is out of reach", 0);
         if (ParkourMap.states(area.maxX() - area.minX() + 1, area.maxY() - area.minY() + 1, area.maxZ() - area.minZ() + 1) > MAP_LIMIT)
@@ -112,8 +173,8 @@ public final class ParkourSolver {
         if (cancelled.getAsBoolean()) return new Leg(null, "Stopped", 0);
         if (map.remaining(start) == Double.POSITIVE_INFINITY) return new Leg(null, "No way to the emerald block", 0);
 
-        Race race = new Race(cancelled);
-        int count = Math.clamp(Runtime.getRuntime().availableProcessors() - 1, 1, STYLES.length);
+        Race race = new Race(cancelled, map.remaining(start) - PROGRESS);
+        int count = Math.clamp(threads, 1, STYLES.length);
         Search[] searches = new Search[count];
         Thread[] helpers = new Thread[count];
         for (int i = 0; i < count; i++) {
@@ -139,17 +200,22 @@ public final class ParkourSolver {
             end = race.best;
         }
         if (end != null) return new Leg(replay(physics, start, end), "", searched);
-        return new Leg(null, cancelled.getAsBoolean() ? "Stopped" : "No jump sequence found", searched);
+        List<Step> part = new ArrayList<>();
+        if (race.furthest != null) {
+            part = replay(physics, start, race.furthest);
+            rest(physics, part.getLast().after().copy(), part);
+        }
+        return new Leg(null, part, race.left, cancelled.getAsBoolean() ? "Stopped" : "No jump sequence found", searched);
     }
 
     private static boolean done(ParkourPhysics physics, ParkourState s, ParkourGoal goal, Set<ParkourCourse.Block> spots) {
         if (!s.ground || !s.supported || !spots.contains(new ParkourCourse.Block(s.supportX, s.supportY, s.supportZ))) return false;
-        // Far enough in from the edge to press the plate on the block.
-        if (!goal.visit()) return Math.abs(s.x - goal.x() - .5) <= PLATE && Math.abs(s.z - goal.z() - .5) <= PLATE;
+        // Far enough in from the edge to press the plate on the block, and slow enough to stay there if need be.
+        if (!goal.visit() && !goal.rest())
+            return Math.abs(s.x - goal.x() - .5) <= PLATE && Math.abs(s.z - goal.z() - .5) <= PLATE && brake(physics, s) != null;
         // The player lets go of the keys here and must not slide off, or out of reach.
-        ParkourState rest = s.copy();
-        for (int i = 0; i < 60 && (i == 0 || rest.vx != 0 || rest.vz != 0); i++) if (!physics.tick(rest, STAY) || !rest.ground) return false;
-        return rest.vx == 0 && rest.vz == 0 && goal.sees(physics.world(), rest.x, rest.y + 1.62, rest.z);
+        ParkourState rest = still(physics, s);
+        return rest != null && (goal.rest() || goal.sees(physics.world(), rest.x, rest.y + 1.62, rest.z));
     }
 
     private static List<Step> replay(ParkourPhysics physics, ParkourState start, Node end) {
@@ -177,8 +243,17 @@ public final class ParkourSolver {
         private final long begun = System.nanoTime();
         private volatile Node best;
         private volatile long deadline;
+        /** The state closest to the goal from which the player can wait, and the ticks still missing there. */
+        private Node furthest;
+        private volatile double left;
 
-        Race(BooleanSupplier cancelled) { this.cancelled = cancelled; }
+        Race(BooleanSupplier cancelled, double left) { this.cancelled = cancelled; this.left = left; }
+
+        synchronized void reached(Node node, double rest) {
+            if (rest >= left) return;
+            left = rest;
+            furthest = node;
+        }
 
         synchronized void finish(Node end) {
             if (best != null && best.ticks <= end.ticks) return;
@@ -239,6 +314,10 @@ public final class ParkourSolver {
             Node best = race.best;
             if (best != null && node.ticks + map.remaining(s) * .7 >= best.ticks) return;
             count++;
+            if (best == null && s.ground && node.parent != null) {
+                double rest = map.remaining(s);
+                if (rest < race.left - 1 && still(physics, s) != null) race.reached(node, rest);
+            }
             float offset = BETWEEN[count % 3];
             // Steering matters less in a long fall or a throw.
             int hold = s.ground ? 2 : Math.abs(s.vy) > .6 ? 6 : 3;
