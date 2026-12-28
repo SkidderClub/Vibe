@@ -33,24 +33,6 @@ public final class VibeHome extends TitleScreen {
     private Glass.Control drawerClose;
     private final XpDesktop desktop = new XpDesktop(this);
     private boolean xp;
-    private int cardY, cardHeight;
-    private AccountsScreen folding;
-    private long foldStart;
-    static final float FOLD = .26f;
-
-    record Area(int x, int y, int width, int height) { }
-
-    /** The main panel. Pages that open inside it use the same bounds. */
-    static Area area(int width, int height) {
-        int w = Math.min(360, width - 24), h = Math.min(height >= 300 ? 300 : 252, height - 20);
-        return new Area((width - w) / 2, (height - h) / 2, w, h);
-    }
-
-    /** Whether the account manager opens in the main panel, where the account is shown. */
-    static boolean hostsAccounts() {
-        var theme = MenuBackdrops.theme();
-        return theme != Glass.Theme.LUNA && theme != Glass.Theme.METRO && theme != Glass.Theme.WIIMENU;
-    }
 
     @Override public Component getTitle() { return Component.literal("Vibe"); }
 
@@ -59,7 +41,7 @@ public final class VibeHome extends TitleScreen {
         if (!launcherRequestPending) return;
         launcherRequestPending = false;
         if (dev.vibe.launcher.LauncherBridge.consumeAccountsRequest(FabricLoader.getInstance().getGameDir().toFile())) {
-            act("Alt Manager");
+            minecraft.gui.setScreen(new AccountsScreen(this));
         }
     }
 
@@ -69,12 +51,7 @@ public final class VibeHome extends TitleScreen {
             case "Singleplayer" -> minecraft.gui.setScreen(new VibeWorlds(this));
             case "Multiplayer" -> minecraft.gui.setScreen(minecraft.options.skipMultiplayerWarning
                     ? new VibeMultiplayer(this) : new SafetyScreen(this));
-            case "Alt Manager" -> {
-                if (hostsAccounts()) MenuCompositor.stayOpen();
-                minecraft.gui.setScreen(new AccountsScreen(this));
-            }
-            case "Gallery" -> minecraft.gui.setScreen(new BackgroundGallery(this));
-            case "Font" -> minecraft.gui.setScreen(new TypefaceScreen(this));
+            case "Alt Manager" -> minecraft.gui.setScreen(new AccountsScreen(this));
             case "Discord" -> ConfirmLinkScreen.confirmLinkNow(this, URI.create("https://dsc.gg/vibe-skidder-club"));
             case "Themes" -> minecraft.gui.setScreen(new MenuThemeScreen(this));
             case "Mods" -> minecraft.gui.setScreen(new MenuDocumentScreen(this, "Mods", null));
@@ -135,11 +112,10 @@ public final class VibeHome extends TitleScreen {
             finishInit();
             return;
         }
-        var area = area(width, height);
-        x = area.x();
-        y = area.y();
-        w = area.width();
-        h = area.height();
+        w = Math.min(360, width - 24);
+        h = Math.min(height >= 300 ? 300 : 252, height - 20);
+        x = (width - w) / 2;
+        y = (height - h) / 2;
         int left = x + 16, innerWidth = w - 32;
         boolean large = h >= 280;
         int gap = large ? 8 : 5, mainHeight = large ? 42 : 24;
@@ -148,9 +124,8 @@ public final class VibeHome extends TitleScreen {
         int accountY = body + 2 * (mainHeight + gap);
         int footer = accountY + accountHeight + gap;
         int bottom = footer + smallHeight + gap;
-        cardY = accountY;
-        cardHeight = accountHeight;
-        int quarter = (innerWidth - 3 * gap) / 4, third = (innerWidth - smallHeight - 3 * gap) / 3;
+        int third = (innerWidth - 2 * gap) / 3;
+        int after = left + smallHeight + gap, half = (left + innerWidth - after - gap) / 2;
         var singleplayer = add("Singleplayer", left, body, innerWidth, mainHeight, true,
                 () -> act("Singleplayer"));
         var multiplayer = add("Multiplayer", left, body + mainHeight + gap, innerWidth, mainHeight, true, () -> act("Multiplayer"));
@@ -165,16 +140,16 @@ public final class VibeHome extends TitleScreen {
         add("Alt Manager", left, accountY, innerWidth, accountHeight, false,
                 () -> act("Alt Manager"))
                 .detail(minecraft.getUser().getName(), headSize + 5).title("Playing as");
-        String[] row = {"Discord", "Themes", "Gallery", "Mods"};
-        for (int i = 0; i < row.length; i++) {
-            String name = row[i];
-            add(name, left + i * (quarter + gap), footer, i == 3 ? innerWidth - 3 * (quarter + gap) : quarter, smallHeight, false, () -> act(name));
-        }
+        add("Discord", left, footer, third, smallHeight, false,
+                () -> act("Discord"));
+        add("Themes", left + third + gap, footer, third, smallHeight, false,
+                () -> act("Themes"));
+        add("Mods", left + 2 * (third + gap), footer, innerWidth - 2 * (third + gap), smallHeight, false,
+                () -> act("Mods"));
         place(new MenuMode.Toggle(MenuBackdrops.theme(), left, bottom, smallHeight));
-        int after = left + smallHeight + gap;
-        add("Font", after, bottom, third, smallHeight, false, () -> act("Font"));
-        add("Options", after + third + gap, bottom, third, smallHeight, false, () -> act("Options"));
-        add("Quit", after + 2 * (third + gap), bottom, left + innerWidth - after - 2 * (third + gap), smallHeight, false, minecraft::stop);
+        add("Options", after, bottom, half, smallHeight, false,
+                () -> act("Options"));
+        add("Quit", after + half + gap, bottom, left + innerWidth - after - half - gap, smallHeight, false, minecraft::stop);
         int headerWidth = Math.min(72, (w - 100) / 2);
         int licensesWidth = Math.min(84, (w - 100) / 2);
         add("Licenses", x + w - 24 - headerWidth - licensesWidth, y + 13, licensesWidth, 22, false,
@@ -378,18 +353,6 @@ public final class VibeHome extends TitleScreen {
             return;
         }
         Glass.panel(graphics, theme, x, y, w, h);
-        Wii.plain(() -> graphics.text(font, counts, width - font.width(counts) - 9, 6, 0xffffffff, true));
-        float progress = folding == null ? 0 : 1 - (System.nanoTime() - foldStart) / 1e9f / FOLD;
-        if (progress <= 0) folding = null;
-        if (folding == null) drawMain(graphics);
-        else fold(graphics, folding, progress);
-        drawLanguage(graphics);
-        drawDrawer(graphics);
-    }
-
-    private void drawMain(GuiGraphicsExtractor graphics) {
-        String version = "v" + FabricLoader.getInstance().getModContainer("vibe").orElseThrow()
-                .getMetadata().getVersion().getFriendlyString();
         int logo = h >= 280 ? 40 : 28, name = x + 16 + logo;
         HudGhosts.logo(graphics, x + 10, y + 23 - logo / 2, logo);
         LegacyMenuFont.TITLE.draw(graphics, "Vibe", name, y + 18, MenuMode.shadow(0xb0000000));
@@ -397,37 +360,14 @@ public final class VibeHome extends TitleScreen {
         LegacyMenuFont.TITLE.draw(graphics, "Vibe", name, y + 16, 0xfff2f3f5);
         LegacyMenuFont.BODY.draw(graphics, version, name + 52, y + 22, MenuMode.shadow(0xa0000000));
         LegacyMenuFont.BODY.draw(graphics, version, name + 52, y + 21, Glass.TEXT);
+        Wii.plain(() -> graphics.text(font, counts, width - font.width(counts) - 9, 6, 0xffffffff, true));
         for (var widget : children()) {
             if (widget != drawerClose && widget instanceof Renderable renderable) renderable.extractRenderState(graphics);
         }
         PlayerFaceExtractor.extractRenderState(graphics, ResolvableProfile.createResolved(minecraft.getGameProfile()),
                 headX, headY, headSize);
-    }
-
-    /** Opens the account card into the whole panel and pushes the other rows out of it. */
-    void fold(GuiGraphicsExtractor graphics, AccountsScreen accounts, float progress) {
-        float t = Math.clamp(progress, 0f, 1f);
-        t = t * t * (3 - 2 * t);
-        int top = Math.round(cardY + (y - cardY) * t), bottom = Math.round(cardY + cardHeight + (y + h - cardY - cardHeight) * t);
-        if (top > y) part(graphics, y, top, top - cardY, () -> drawMain(graphics));
-        if (bottom < y + h) part(graphics, bottom, y + h, bottom - cardY - cardHeight, () -> drawMain(graphics));
-        part(graphics, top, bottom, top - y, () -> accounts.drawContent(graphics));
-    }
-
-    private void part(GuiGraphicsExtractor graphics, int top, int bottom, int shift, Runnable draw) {
-        graphics.enableScissor(x, top, x + w, bottom);
-        graphics.pose().pushMatrix().translate(0, shift);
-        try { draw.run(); } finally {
-            graphics.pose().popMatrix();
-            graphics.disableScissor();
-        }
-    }
-
-    /** Called when the account manager closes, so it folds back into the card. */
-    void folding(AccountsScreen accounts) {
-        folding = accounts;
-        foldStart = System.nanoTime();
-        MenuCompositor.stayOpen();
+        drawLanguage(graphics);
+        drawDrawer(graphics);
     }
 
     private void toggleDrawer(boolean open) {

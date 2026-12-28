@@ -19,9 +19,7 @@ public final class Modules {
     public final Option menuColor = Option.choice("Accent", "Automatic", "Automatic", "Ozean", "Lavender", "Mint", "Rose", "Amber", "Graphite");
     public final Option menuColorMode = Option.choice("Color", "Solid", "Solid", "Fade", "Rainbow");
     public final Option menuAppearance = Option.choice("Appearance", "Dark", "Dark", "Light");
-    /** Settings from before this option existed keep Segoe UI, see ClientSettings. */
-    public final Option menuTypeface = Option.choice("Typeface", "Roboto", "Roboto", "Segoe UI", "Inter", "Nunito");
-    public final List<Option> menu = List.of(menuBackground, menuStyle, menuColor, menuColorMode, menuAppearance, menuTypeface);
+    public final List<Option> menu = List.of(menuBackground, menuStyle, menuColor, menuColorMode, menuAppearance);
 
     /** More themes come from the ClickGUI extension. */
     public final Option theme = Option.choice("Theme", "Skeet", "Skeet", "Augustus", "Augustus Latest",

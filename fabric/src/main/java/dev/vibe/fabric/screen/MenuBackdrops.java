@@ -7,6 +7,7 @@ import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
@@ -46,10 +47,15 @@ public final class MenuBackdrops {
     private static MenuTheme preview;
     private static TextureTarget scene;
     private static Preset lastPreset;
+    private static final long REVEAL = 850_000_000L;
     /** The background that is being replaced, kept until the new one has spread over it. */
     private static TextureTarget outgoing;
-    private static long revealed, lastDraw;
-    private static final long REVEAL = 850_000_000L;
+    /** The same for a look without a shader, which has no texture of its own. */
+    private static final MenuCompositor.Thumbnail STILL = new MenuCompositor.Thumbnail();
+    private static boolean fromStill;
+    /** The shader file or the look on screen. */
+    private static Object shown;
+    private static long revealed = System.nanoTime() - REVEAL, lastDraw;
     private static final GuiPipeline REVEAL_PIPELINE = dev.vibe.fabric.render.ShaderManager.fragment("menu/backdrop_reveal", "menu/backdrop_reveal");
     private static long lastFrame;
 
@@ -124,9 +130,11 @@ public final class MenuBackdrops {
         MenuTheme active = draft == null ? FabricMenuThemes.active() : draft;
         var background = PRESETS.get(VibeFabric.MODULES.menuBackground.value());
         String file = active == null ? background == null ? null : background.file() : active.background ? active.shader : null;
-        if (file == null || theme() != Glass.Theme.LAVALAMP) return fallback(graphics);
-        Preset preset = preset(file);
-        if (preset == null) return fallback(graphics);
+        var look = theme();
+        Preset preset = file == null || look != Glass.Theme.LAVALAMP ? null : preset(file);
+        long now = System.nanoTime();
+        change(graphics, preset == null ? look : file, now);
+        if (preset == null) return fallback(graphics, look, now);
         var client = Minecraft.getInstance();
         var target = client.gameRenderer.mainRenderTarget();
         var window = client.getWindow();
@@ -140,14 +148,6 @@ public final class MenuBackdrops {
         double scale = Math.min(1, Math.sqrt(budget / ((double)width * height)));
         int bufferWidth = Math.max(1, (int)Math.round(width * scale));
         int bufferHeight = Math.max(1, (int)Math.round(height * scale));
-        long now = System.nanoTime();
-        if (scene != null && lastPreset != null && lastPreset != preset && now - lastDraw < 500_000_000L) {
-            var spare = outgoing;
-            outgoing = scene;
-            scene = spare;
-            revealed = now;
-        }
-        lastDraw = now;
         if (scene == null || scene.width != bufferWidth || scene.height != bufferHeight) {
             if (scene != null) scene.destroyBuffers();
             scene = new TextureTarget("Vibe menu backdrop", bufferWidth, bufferHeight, target.getColorTexture().getFormat(), null);
@@ -161,58 +161,92 @@ public final class MenuBackdrops {
         if (lastPreset != preset || now - lastFrame >= interval) {
             float mouseX = (float)(client.mouseHandler.getScaledXPos(window) / graphics.guiWidth() * bufferWidth);
             float mouseY = (float)(client.mouseHandler.getScaledYPos(window) / graphics.guiHeight() * bufferHeight);
-            if (!render(preset, scene, mouseX, mouseY, (now - ORIGIN) / 1e9f, accent())) return fallback(graphics);
+            if (!render(preset, scene, mouseX, mouseY, (now - ORIGIN) / 1e9f, accent())) return fallback(graphics, look, now);
             lastPreset = preset;
             lastFrame = now;
         }
         var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-        float reveal = (now - revealed) / (float)REVEAL;
-        boolean changing = outgoing != null && reveal < 1;
-        ((GuiBlitAccess)graphics).vibe$blit(GuiPipeline.TEXTURED, (changing ? outgoing : scene).getColorTextureView(), sampler, 0, 0,
+        boolean changing = changing(now);
+        ((GuiBlitAccess)graphics).vibe$blit(GuiPipeline.TEXTURED, changing ? outgoing() : scene.getColorTextureView(), sampler, 0, 0,
                 graphics.guiWidth(), graphics.guiHeight(), 0, 1, 1, 0, 0xffffffff);
-        if (changing) {
-            float tile = Math.round(reveal * reveal * (3 - 2 * reveal) * 1024);
-            ((GuiBlitAccess)graphics).vibe$blit(REVEAL_PIPELINE, scene.getColorTextureView(), sampler, 0, 0,
-                    graphics.guiWidth(), graphics.guiHeight(), tile + .25f, tile + .75f, .75f, .25f, 0xff000000 | accent());
-        }
-        daylight(graphics);
+        int day = daylight();
+        if (day > 0 && !(changing && fromStill)) graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), day << 24 | 0xffffff);
+        if (changing) reveal(graphics, scene.getColorTextureView(), now, false, day);
         return true;
     }
 
-    private static void daylight(GuiGraphicsExtractor graphics) {
-        if (!MenuMode.supports(theme()) || Minecraft.getInstance().level != null) return;
-        int alpha = Math.round(52 * MenuMode.progress());
-        if (alpha > 0) graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), alpha << 24 | 0xffffff);
+    /** Keeps the old background when another theme is selected. A menu that was closed in between starts without a transition. */
+    private static void change(GuiGraphicsExtractor graphics, Object next, long now) {
+        if (shown != null && !shown.equals(next) && now - lastDraw < 500_000_000L) {
+            if (shown instanceof Glass.Theme look) {
+                var window = Minecraft.getInstance().getWindow();
+                MenuCompositor.beginThumbnail(graphics, STILL, 0, 0, graphics.guiWidth(), graphics.guiHeight(),
+                        Math.max(1, window.getWidth()), Math.max(1, window.getHeight()));
+                still(graphics, look);
+                MenuCompositor.endThumbnail(graphics);
+                fromStill = true;
+                revealed = now;
+            } else if (scene != null) {
+                var spare = outgoing;
+                outgoing = scene;
+                scene = spare;
+                lastPreset = null;
+                fromStill = false;
+                revealed = now;
+            }
+        }
+        shown = next;
+        lastDraw = now;
+        if (fromStill && !changing(now)) {
+            STILL.close();
+            fromStill = false;
+        }
     }
 
-    /** Whether the active look has a shader behind the menus. */
-    static boolean shows() {
-        var active = FabricMenuThemes.active();
-        return theme() == Glass.Theme.LAVALAMP && (active == null ? PRESETS.containsKey(VibeFabric.MODULES.menuBackground.value()) : active.background);
+    private static boolean changing(long now) { return now - revealed < REVEAL; }
+    private static GpuTextureView outgoing() { return fromStill ? STILL.view() : outgoing.getColorTextureView(); }
+
+    /** Spreads a background from the middle, or opens it there when it is the one that leaves. */
+    private static void reveal(GuiGraphicsExtractor graphics, GpuTextureView texture, long now, boolean leaving, int day) {
+        float t = (now - revealed) / (float)REVEAL;
+        float u = Math.round(t * t * (3 - 2 * t) * 1024), v = leaving ? 1 : 0;
+        ((GuiBlitAccess)graphics).vibe$blit(REVEAL_PIPELINE, texture, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR), 0, 0,
+                graphics.guiWidth(), graphics.guiHeight(), u + .25f, u + .75f, v + .75f, v + .25f, 255 - day << 24 | accent() & 0xffffff);
     }
 
-    private static boolean fallback(GuiGraphicsExtractor graphics) {
-        if (theme() == Glass.Theme.WIIMENU) {
+    /** How much white the light mode puts over a shader background. */
+    private static int daylight() {
+        return Minecraft.getInstance().level != null ? 0 : Math.round(52 * MenuMode.progress());
+    }
+
+    private static boolean fallback(GuiGraphicsExtractor graphics, Glass.Theme look, long now) {
+        still(graphics, look);
+        if (changing(now)) reveal(graphics, outgoing(), now, true, fromStill ? 0 : daylight());
+        return false;
+    }
+
+    /** The background of a look without a shader. */
+    private static void still(GuiGraphicsExtractor graphics, Glass.Theme look) {
+        if (look == Glass.Theme.WIIMENU) {
             Wii.background(graphics, graphics.guiWidth(), graphics.guiHeight(), 1);
-            return false;
+            return;
         }
-        if (theme() == Glass.Theme.METRO) {
+        if (look == Glass.Theme.METRO) {
             Metro.background(graphics, graphics.guiWidth(), graphics.guiHeight(), Metro.DARK);
-            return false;
+            return;
         }
-        if (theme() == Glass.Theme.LUNA) {
+        if (look == Glass.Theme.LUNA) {
             XpDesktop.wallpaper(graphics, 0, 0, graphics.guiWidth(), graphics.guiHeight());
-            return false;
+            return;
         }
-        int top = theme() == Glass.Theme.SKEET ? 0xff171717 : 0xff101724;
-        int bottom = theme() == Glass.Theme.SKEET ? 0xff242424 : 0xff263447;
-        if (MenuMode.supports(theme()) && Minecraft.getInstance().level == null) {
+        int top = look == Glass.Theme.SKEET ? 0xff171717 : 0xff101724;
+        int bottom = look == Glass.Theme.SKEET ? 0xff242424 : 0xff263447;
+        if (MenuMode.supports(look) && Minecraft.getInstance().level == null) {
             float light = MenuMode.progress();
             top = ClickThemeDesign.mix(top, 0xffdfe6ef, light);
             bottom = ClickThemeDesign.mix(bottom, 0xffb9c7d8, light);
         }
         graphics.fillGradient(0, 0, graphics.guiWidth(), graphics.guiHeight(), top, bottom);
-        return false;
     }
 
     private static Preset preset(String name) {
@@ -290,6 +324,10 @@ public final class MenuBackdrops {
         scene = null;
         if (outgoing != null) outgoing.destroyBuffers();
         outgoing = null;
+        STILL.close();
+        fromStill = false;
+        shown = null;
+        revealed = System.nanoTime() - REVEAL;
         lastPreset = null;
         FILE_PRESETS.values().forEach(preset -> preset.cache().close());
         FILE_PRESETS.clear();

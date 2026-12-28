@@ -82,7 +82,7 @@ public final class MenuCompositor {
         return screen instanceof VibeHome || screen instanceof MinibloxConnectScreen || screen instanceof VibeMultiplayer || screen instanceof AccountsScreen
                 || screen instanceof VibeWorlds || screen instanceof VibeLanguages || screen instanceof MenuThemeScreen
                 || screen instanceof MenuThemeEditor || screen instanceof MenuThemeEditor.ColorScreen
-                || screen instanceof MenuDocumentScreen || screen instanceof BackgroundGallery || screen instanceof TypefaceScreen || screen instanceof ToolScreen || screen instanceof AprilColorQuiz || screen instanceof GamertagSetup
+                || screen instanceof MenuDocumentScreen || screen instanceof ToolScreen || screen instanceof AprilColorQuiz || screen instanceof GamertagSetup
                 || screen instanceof ClickGui click && click.lavaGlass() || screen instanceof HudEditor;
     }
 
@@ -118,9 +118,6 @@ public final class MenuCompositor {
         mark(graphics, WINDOW_MARKER);
         return frameWindow;
     }
-
-    /** The next screen opens inside the same window with an animation of its own. */
-    static void stayOpen() { previousWindow = null; }
 
     static void endWindow(GuiGraphicsExtractor graphics) { mark(graphics, CONTENT_MARKER); }
     static boolean inside() { return frameScreen != null; }
@@ -218,6 +215,8 @@ public final class MenuCompositor {
             if (texture != null) ((GuiBlitAccess)graphics).vibe$blit(GuiPipeline.TEXTURED, texture.getColorTextureView(), linear(),
                     x, y, x + w, y + h, 0, 1, 1, 0, 0xffffffff);
         }
+
+        GpuTextureView view() { return texture.getColorTextureView(); }
 
         void close() {
             if (texture != null) texture.destroyBuffers();

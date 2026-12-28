@@ -13,7 +13,8 @@ float noise(vec2 p) {
     return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y);
 }
 
-// The new background spreads from the middle with a liquid, glowing edge.
+// The new background spreads from the middle with a liquid, glowing edge. In the second row the old one lies on top
+// and opens instead. The alpha is what the light mode leaves of the picture.
 void main() {
     float t = floor(texCoord0.x) / 1024.;
     vec2 uv = (fract(texCoord0) - .25) * 2.;
@@ -25,9 +26,11 @@ void main() {
     float front = mix(-.30, reach + .30, t);
     float d = length(p) + (wave - .5) * .42 - front;
     float shown = 1. - smoothstep(-.07, .05, d);
+    if (texCoord0.y >= 1.) shown = 1. - shown;
     float edge = exp(-d * d / .0035) * (1. - smoothstep(.75, 1., t));
     vec2 bent = uv + normalize(p + vec2(1e-4)) * edge * .035;
     vec3 color = texture(Sampler0, clamp(bent, 0., 1.)).rgb;
+    color = mix(vec3(1.), color, vertexColor.a);
     color += mix(vertexColor.rgb, vec3(1.), .35) * edge * .55;
     fragColor = vec4(color, max(shown, edge * .55));
 }

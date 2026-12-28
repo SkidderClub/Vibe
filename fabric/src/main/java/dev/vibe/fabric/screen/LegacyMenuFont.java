@@ -33,7 +33,7 @@ public final class LegacyMenuFont {
     public static final LegacyMenuFont LARGE_BOLD = new LegacyMenuFont(Font.BOLD, 16);
     public static final LegacyMenuFont TITLE = new LegacyMenuFont(Font.BOLD, 18);
     /** The face of {@link Glass#label}, for text that has to sit exactly in the middle. */
-    public static final LegacyMenuFont MENU = asset("font/nunito-semibold.ttf", 10).adaptive(Font.PLAIN);
+    public static final LegacyMenuFont MENU = asset("font/nunito-semibold.ttf", 10);
     // A readable medium-weight face for compact server information at every GUI scale.
     public static final LegacyMenuFont SERVER = asset("codex/Inter-SemiBold.ttf", 10);
     public static final LegacyMenuFont SERVER_BOLD = new LegacyMenuFont(SERVER.font.deriveFont(Font.BOLD), 10);
@@ -43,36 +43,26 @@ public final class LegacyMenuFont {
     private final Font font;
     private final float size;
     private final boolean pixelAligned;
-    /** The style a chosen typeface takes over with, or -1 for text whose font belongs to its design. */
-    private final int adaptive;
     private final LinkedHashMap<String, Label> labels = new LinkedHashMap<>(64, .75f, true);
     private static long nextTexture;
 
     private LegacyMenuFont(int style, int size) {
-        this(new Font("Segoe UI", style, size), size, false, style);
+        this(new Font("Segoe UI", style, size), size);
     }
 
     private LegacyMenuFont(Font font, int size) {
         this(font, size, false);
     }
 
-    private LegacyMenuFont(Font font, float size, boolean pixelAligned) { this(font, size, pixelAligned, -1); }
-
-    private LegacyMenuFont(Font font, float size, boolean pixelAligned, int adaptive) {
-        this.adaptive = adaptive;
+    private LegacyMenuFont(Font font, float size, boolean pixelAligned) {
         this.font = font;
         this.size = size;
         this.pixelAligned = pixelAligned;
     }
 
     public LegacyMenuFont pixelAligned(float size) {
-        return new LegacyMenuFont(font, size, true, adaptive);
+        return new LegacyMenuFont(font, size, true);
     }
-
-    private LegacyMenuFont adaptive(int style) { return new LegacyMenuFont(font, size, pixelAligned, style); }
-
-    /** A face for the typeface list that ignores the current choice. */
-    public static LegacyMenuFont sample(String typeface) { return new LegacyMenuFont(Typefaces.face(typeface).plain(), 12); }
 
     /** Segoe UI Light, or the plain bundled face on systems without it. */
     public static LegacyMenuFont light(int size) {
@@ -219,9 +209,7 @@ public final class LegacyMenuFont {
 
     private Label label(String text, int scale) {
         String clean = clean(text);
-        String typeface = adaptive < 0 ? Typefaces.CLASSIC : Typefaces.selected();
-        Font font = typeface.equals(Typefaces.CLASSIC) ? this.font : Typefaces.face(typeface).style(adaptive);
-        String key = typeface.charAt(0) + ":" + scale + ":" + clean;
+        String key = scale + ":" + clean;
         Label label = labels.get(key);
         if (label == null) {
             Font derived = font.deriveFont(size * scale);

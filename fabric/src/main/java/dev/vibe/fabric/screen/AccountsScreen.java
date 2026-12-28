@@ -58,15 +58,11 @@ public final class AccountsScreen extends Screen {
     private String query = "";
     private int x, y, w, h, first, left, inner, body, searchY, listY, listWidth, rowHeight, statusY, rail;
     private boolean wide;
-    /** Set when this page opens inside the main menu's panel instead of a window of its own. */
-    private final VibeHome home;
-    private long opened;
     private String status = "Choose a profile to play.";
 
     public AccountsScreen(Screen parent) {
         super(Component.literal("Alt Manager"));
         this.parent = parent;
-        home = parent instanceof VibeHome menu && VibeHome.hostsAccounts() ? menu : null;
         try {
             profiles = new FabricAccounts(FabricAccounts.directory());
             selected = profiles.accounts().stream().filter(profiles::selected).findFirst().orElse(null);
@@ -85,17 +81,10 @@ public final class AccountsScreen extends Screen {
         h = Math.min(420, height - 20);
         x = (width - w) / 2;
         y = (height - h) / 2;
-        if (home != null) {
-            var area = VibeHome.area(width, height);
-            x = area.x();
-            y = area.y();
-            w = area.width();
-            h = area.height();
-        }
         left = x + 14;
         inner = w - 28;
         wide = w >= 500 && h >= 380;
-        body = y + (wide ? 64 : h >= 280 ? 54 : 44);
+        body = y + (wide ? 64 : 44);
         statusY = y + h - 37;
         rail = left + inner - 190;
         listWidth = wide ? inner - 208 : inner;
@@ -500,13 +489,6 @@ public final class AccountsScreen extends Screen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
         Glass.panel(graphics, theme, x, y, w, h);
-        if (opened == 0) opened = System.nanoTime();
-        float progress = (System.nanoTime() - opened) / 1e9f / VibeHome.FOLD;
-        if (home != null && progress < 1) home.fold(graphics, this, progress);
-        else drawContent(graphics);
-    }
-
-    void drawContent(GuiGraphicsExtractor graphics) {
         String title = loginTask != null ? deviceCode != null ? "Sign in" : "Please wait" : page.title;
         LegacyMenuFont.TITLE.draw(graphics, title, left, y + 14, Glass.TEXT);
         String subtitle = page == Page.COOKIES
@@ -625,9 +607,6 @@ public final class AccountsScreen extends Screen {
     @Override public void onClose() {
         if (loginTask != null) cancelMicrosoftSignIn();
         else if (page != Page.ACCOUNTS) show(Page.ACCOUNTS);
-        else {
-            if (home != null) home.folding(this);
-            minecraft.gui.setScreen(parent);
-        }
+        else minecraft.gui.setScreen(parent);
     }
 }

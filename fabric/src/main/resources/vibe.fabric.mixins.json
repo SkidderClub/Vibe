@@ -23,7 +23,6 @@
     "LoadingOverlayMixin",
     "WindowIconMixin",
     "DialogCopyMixin",
-    "DirectConnectMixin",
     "DialogAccess",
     "HotbarGlowStateMixin",
     "HotbarItemGlowMixin",

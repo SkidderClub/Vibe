@@ -41,7 +41,6 @@ installation and use; the following files have distinct legal/documentation role
 | [webgl-noise-MIT.txt](webgl-noise-MIT.txt) | Complete MIT permission/warranty text with the Ashima Arts and Stefan Gustavson copyright notices for the noise implementation. |
 | [Mixin-MIT.txt](Mixin-MIT.txt) | MIT license for the bundled Mixin 0.7.11 runtime. |
 | [OFL-1.1.txt](OFL-1.1.txt) | SIL Open Font License for the bundled Noto Sans CJK font. |
-| [ROBOTO-APACHE-2.0.txt](ROBOTO-APACHE-2.0.txt) | Apache License 2.0 for the bundled Roboto fonts. |
 | [FONT_NOTICES.md](FONT_NOTICES.md) | Bundled Standard Galactic and Aurebesh display-font attribution and local license links. |
 | [SCHIZOID.md](SCHIZOID.md) | File-by-file Schizoid provenance, adaptations and source-distribution instructions. |
 
@@ -181,12 +180,6 @@ The adapted ES5 emulator in
 is based on [JSNES](https://github.com/bfirsh/jsnes), by Ben Firshman and
 contributors. Upstream is [Apache-2.0](https://github.com/bfirsh/jsnes/blob/v1.2.1/LICENSE).
 The imported snapshot's exact revision is not recorded in this repository.
-
-### Roboto
-
-`Roboto-Regular.ttf` and `Roboto-Bold.ttf` in `fabric/src/main/resources/assets/vibe/font/`
-are the unmodified fonts from [Roboto](https://github.com/google/roboto), copyright 2015
-Google Inc., under the [Apache License 2.0](ROBOTO-APACHE-2.0.txt). The licence is included in the JAR.
 
 ### Noto Sans CJK
 

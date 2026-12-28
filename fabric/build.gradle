@@ -301,7 +301,7 @@ processResources {
 
 jar {
     from('../LICENSE')
-    from('../LICENSES') { include 'OFL-1.1.txt', 'GOTHAJ-SCAFFOLD.md', 'SCHIZOID.md', 'webgl-noise-MIT.txt', 'LIQUIDBOUNCE-CUBECRAFT-FLY.md', 'GPL-3.0.txt', 'ROBOTO-APACHE-2.0.txt'; into 'LICENSES' }
+    from('../LICENSES') { include 'OFL-1.1.txt', 'GOTHAJ-SCAFFOLD.md', 'SCHIZOID.md', 'webgl-noise-MIT.txt', 'LIQUIDBOUNCE-CUBECRAFT-FLY.md', 'GPL-3.0.txt'; into 'LICENSES' }
 }
 
 fabricApi {
