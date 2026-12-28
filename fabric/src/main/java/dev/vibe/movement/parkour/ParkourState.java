@@ -5,6 +5,8 @@ public final class ParkourState {
     public double x, y, z, vx, vy, vz;
     public boolean ground, sprinting, blocked;
     public int jumpDelay;
+    /** Where the last step was headed; only matters when turning is limited. */
+    public float yaw;
     /** The block the player stands on, as Minecraft picks it when several are below the feet. */
     boolean supported;
     int supportX, supportY, supportZ;
@@ -19,7 +21,7 @@ public final class ParkourState {
     public ParkourState copy() {
         ParkourState s = new ParkourState();
         s.x = x; s.y = y; s.z = z; s.vx = vx; s.vy = vy; s.vz = vz;
-        s.ground = ground; s.sprinting = sprinting; s.blocked = blocked; s.jumpDelay = jumpDelay;
+        s.ground = ground; s.sprinting = sprinting; s.blocked = blocked; s.jumpDelay = jumpDelay; s.yaw = yaw;
         s.supported = supported; s.supportX = supportX; s.supportY = supportY; s.supportZ = supportZ;
         return s;
     }

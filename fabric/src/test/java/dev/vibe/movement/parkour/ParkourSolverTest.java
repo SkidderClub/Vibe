@@ -78,4 +78,43 @@ public class ParkourSolverTest {
             assertFalse(step.after().y < 12 && Math.abs(step.after().z - 2.5) < .79 && Math.abs(step.after().x - .5) < .79);
         reaches(world, 0, 10, 4);
     }
+
+    /** Honey halves a jump. The way across must not depend on where the player happened to look. */
+    @Test public void hopsOffHoneyFromEveryAngle() {
+        ParkourWorld world = world(0, 10, 0, 0, 10, 7);
+        ParkourCell honey = new ParkourCell(new double[]{.0625, 0, .0625, .9375, .9375, .9375}, .6f, .4f, .5f, 0, false, false, true, true, false);
+        for (int z : new int[]{1, 2, 4, 5}) world.set(0, 10, z, honey);
+        for (float yaw : new float[]{0, 27, 40, -90, 123.4f}) {
+            ParkourState start = new ParkourState(.5, 11, .5);
+            start.yaw = yaw;
+            var result = ParkourSolver.solve(new ParkourPhysics(world, .1f, .42f, .08, 90), start, 0, 10, 7, () -> false);
+            assertTrue(yaw + " " + result.reason(), result.found());
+            assertTrue(yaw + " searched " + result.searched(), result.searched() < 200_000);
+        }
+    }
+
+    @Test public void turnsNoFasterThanAllowed() {
+        ParkourWorld world = world(0, 10, 0, 2, 10, 3, -1, 10, 5, 2, 10, 8);
+        ParkourState start = new ParkourState(.5, 11, .5);
+        start.yaw = 180;
+        var result = ParkourSolver.solve(new ParkourPhysics(world, .1f, .42f, .08, 30), start, 2, 10, 8, () -> false);
+        assertTrue(result.reason(), result.found());
+        float yaw = 180;
+        for (var step : result.steps()) {
+            assertTrue(Math.abs(net.minecraft.util.Mth.wrapDegrees(step.after().yaw - yaw)) < 30.01);
+            yaw = step.after().yaw;
+        }
+    }
+
+    @Test public void stopsAtAChestOnTheWayAndLeavesOutOneOutOfReach() {
+        ParkourWorld world = world(0, 10, 0, 0, 10, 3, 3, 10, 5, 4, 11, 5, 0, 10, 8, 15, 30, 5);
+        var goals = java.util.List.of(new ParkourGoal(15, 30, 5, true), new ParkourGoal(4, 11, 5, true), new ParkourGoal(0, 10, 8, false));
+        var result = ParkourSolver.solve(new ParkourPhysics(world), new ParkourState(.5, 11, .5), goals, () -> false);
+        assertTrue(result.reason(), result.found());
+        assertEquals(-1, result.ends()[0]);
+        ParkourState stop = result.steps().get(result.ends()[1] - 1).after();
+        assertTrue(stop.ground && stop.vx == 0 && stop.vz == 0);
+        assertTrue(stop.distance(4.5, 11.5, 5.5) < 5);
+        assertEquals(result.steps().size(), result.ends()[2]);
+    }
 }

@@ -8,24 +8,29 @@ public final class ParkourPhysics {
     private static final float RAD = (float)(Math.PI / 180), STEP = .6f;
 
     private final ParkourWorld world;
-    private final float walkSpeed, sprintSpeed, jumpPower;
+    private final float walkSpeed, sprintSpeed, jumpPower, turn;
     private final double gravity;
     private double[] boxes = new double[6 * 64];
     private int count;
     private double mx, my, mz;
 
-    public ParkourPhysics(ParkourWorld world) { this(world, .1f, .42f, .08); }
+    public ParkourPhysics(ParkourWorld world) { this(world, .1f, .42f, .08, 180); }
 
-    /** The speed is the one without sprinting; the jump power already includes Jump Boost. */
-    public ParkourPhysics(ParkourWorld world, float walkSpeed, float jumpPower, double gravity) {
+    /** The speed is the one without sprinting; the jump power already includes Jump Boost. Turn is degrees per tick. */
+    public ParkourPhysics(ParkourWorld world, float walkSpeed, float jumpPower, double gravity, float turn) {
         this.world = world;
         this.walkSpeed = walkSpeed;
         this.sprintSpeed = (float)((double)walkSpeed * (1 + (double).3f));
         this.jumpPower = jumpPower;
         this.gravity = gravity;
+        this.turn = turn;
     }
 
+    /** Another one for the same world, for use on another thread. */
+    ParkourPhysics copy() { return new ParkourPhysics(world, walkSpeed, jumpPower, gravity, turn); }
+
     public ParkourWorld world() { return world; }
+    boolean turnsSlowly() { return turn < 90; }
 
     /** Finds the block below a player that stands still. */
     void settle(ParkourState s) {
@@ -40,7 +45,8 @@ public final class ParkourPhysics {
         if (!input.forward() || s.blocked) s.sprinting = false;
         if (s.vx * s.vx + s.vz * s.vz < 9e-6) { s.vx = 0; s.vz = 0; }
         if (Math.abs(s.vy) < .003) s.vy = 0;
-        float sin = Mth.sin(input.yaw() * RAD), cos = Mth.cos(input.yaw() * RAD);
+        if (input.forward()) s.yaw = turn >= 180 ? input.yaw() : s.yaw + Math.clamp(Mth.wrapDegrees(input.yaw() - s.yaw), -turn, turn);
+        float sin = Mth.sin(s.yaw * RAD), cos = Mth.cos(s.yaw * RAD);
         if (!input.jump()) s.jumpDelay = 0;
         else if (s.ground && s.jumpDelay == 0) {
             float factor = cell(s.x, s.y, s.z).jump();
@@ -95,7 +101,7 @@ public final class ParkourPhysics {
             double fall = Math.abs(s.vy);
             if (fall < .1) { s.vx *= .4 + fall * .2; s.vz *= .4 + fall * .2; }
         }
-        return inside(s);
+        return !world.touches() || inside(s);
     }
 
     private boolean glancing(ParkourInput input, float sin, float cos) {

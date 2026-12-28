@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 /** Finds which blocks belong to the course: the platforms between the player and the goal. */
@@ -12,14 +13,34 @@ final class ParkourCourse {
     record Block(int x, int y, int z) { }
     record Area(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) { }
 
+    private static final int DROP = 24;
+    /** The square of how far one jump gets, by the blocks it goes down. */
+    private static final double[] REACH = reach();
+
     private ParkourCourse() { }
 
-    static Area area(ParkourWorld world, ParkourState start, Block goal, BooleanSupplier cancelled) {
-        Map<Block, Integer> out = spread(world, floor(world, start), goal, false, cancelled);
-        Integer length = out.get(goal);
-        if (length == null) return null;
-        Map<Block, Integer> back = spread(world, List.of(goal), null, true, cancelled);
-        int limit = length + 4, minX = goal.x, minY = goal.y, minZ = goal.z, maxX = minX, maxY = minY, maxZ = minZ;
+    private static double[] reach() {
+        double[] squares = new double[DROP + 1];
+        double y = 0, v = .42;
+        int ticks = 0;
+        for (int drop = 0; drop <= DROP; drop++) {
+            while (v > 0 || y > -drop) { y += v; v = (v - .08) * .98; ticks++; }
+            double far = Math.min(9, 5.2 + (ticks - 12) * .3);
+            squares[drop] = far * far;
+        }
+        return squares;
+    }
+
+    /** The space between the start and the goals, or null when no jumps connect them. */
+    static Area area(ParkourWorld world, ParkourState start, Set<Block> goals, BooleanSupplier cancelled) {
+        Map<Block, Integer> out = spread(world, floor(world, start), goals, false, cancelled);
+        List<Block> reached = new ArrayList<>();
+        int length = Integer.MAX_VALUE;
+        for (Block goal : goals) if (out.containsKey(goal)) { reached.add(goal); length = Math.min(length, out.get(goal)); }
+        if (reached.isEmpty()) return null;
+        Map<Block, Integer> back = spread(world, reached, Set.of(), true, cancelled);
+        Block one = reached.getFirst();
+        int limit = length + 4, minX = one.x, minY = one.y, minZ = one.z, maxX = minX, maxY = minY, maxZ = minZ;
         for (var entry : out.entrySet()) {
             Integer rest = back.get(entry.getKey());
             if (rest == null || entry.getValue() + rest > limit) continue;
@@ -39,7 +60,7 @@ final class ParkourCourse {
     }
 
     /** Counts jumps, not ticks. Steps are generous; the exact search sorts out the impossible ones. */
-    private static Map<Block, Integer> spread(ParkourWorld world, List<Block> from, Block until, boolean reverse, BooleanSupplier cancelled) {
+    private static Map<Block, Integer> spread(ParkourWorld world, List<Block> from, Set<Block> until, boolean reverse, BooleanSupplier cancelled) {
         Map<Block, Integer> seen = new HashMap<>();
         ArrayDeque<Block> open = new ArrayDeque<>(from);
         for (Block b : from) seen.put(b, 0);
@@ -48,21 +69,21 @@ final class ParkourCourse {
             Block b = open.poll();
             int jumps = seen.get(b) + 1;
             if (jumps > end) break;
-            boolean spring = world.get(b.x, b.y, b.z).bounce() > 0;
-            for (int dx = -5; dx <= 5; dx++) for (int dz = -5; dz <= 5; dz++) for (int dy = -12; dy <= (reverse || spring ? 8 : 2); dy++) {
-                if (dx * dx + dz * dz > (dy >= 0 ? 25 : dy > -4 ? 34 : 50)) continue;
+            boolean spring = world.bounce(b.x, b.y, b.z) > 0;
+            for (int dy = -DROP; dy <= (reverse || spring ? 14 : 2); dy++) for (int dx = -9; dx <= 9; dx++) for (int dz = -9; dz <= 9; dz++) {
+                if (dx * dx + dz * dz > (spring || reverse ? 81 : REACH[Math.max(0, -dy)])) continue;
                 Block to = reverse ? new Block(b.x - dx, b.y - dy, b.z - dz) : new Block(b.x + dx, b.y + dy, b.z + dz);
-                if (reverse && dy > 2 && world.get(to.x, to.y, to.z).bounce() == 0) continue;
+                if (reverse && (dy > 2 || dx * dx + dz * dz > REACH[Math.max(0, -dy)]) && world.bounce(to.x, to.y, to.z) == 0) continue;
                 if (seen.containsKey(to) || !usable(world, to.x, to.y, to.z)) continue;
                 seen.put(to, jumps);
                 open.add(to);
-                if (to.equals(until)) end = jumps + 4;
+                if (until.contains(to)) end = Math.min(end, jumps + 4);
             }
         }
         return seen;
     }
 
-    private static boolean usable(ParkourWorld world, int x, int y, int z) {
+    static boolean usable(ParkourWorld world, int x, int y, int z) {
         ParkourCell cell = world.get(x, y, z);
         if (cell.climbable()) return true;
         if (cell.empty() || cell.deadly()) return false;

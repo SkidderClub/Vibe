@@ -6,7 +6,7 @@
 
 #### New
 
-- Jump League in Movement runs the Jump League parkour for you. Stand on the gold start plate and it works out the jumps to the emerald block by itself, on any module, and starts again after a fall. Rotate Camera, Show Path and Search Time are its settings.
+- Jump League in Movement runs the Jump League parkour for you. Stand on the gold start plate and it works out the jumps to the emerald block by itself, on any module, and starts again after a fall. It plans several routes at once and takes the fastest. Rotation Speed limits how fast it turns, Ender Chests makes it open and loot the ender chests on the way, and Rotate Camera, Show Path and Search Time are its other settings. It works with MoveFix and while Freecam is on.
 - Extensions in the launcher for what used to be part of Vibe: Gambling-Extension (Slots and the CounterStrike animations), Gta-Extension (GTA7 and GTA8), Battlefront 3-Extension, Cosmetic-Extension (Cosmetics and Cosmetics Editor), ClickGUI-Extension (Futuristic, NeverLose, Xanax, PacketV3, SuizideX, Wurst, Diablo, Fan and Codex) and Custommodelrender-Extension. They are switched on, and your settings and saves are kept.
 - LegacyAIAuraTesting-Extension with AIAura and AIAura V2. It is switched off.
 - Every extension is published with each Vibe build, and the launcher downloads the ones you use.

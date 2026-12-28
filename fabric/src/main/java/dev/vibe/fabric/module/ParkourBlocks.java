@@ -41,7 +41,7 @@ public final class ParkourBlocks {
     private static ParkourCell cell(BlockGetter level, CollisionContext player, BlockPos pos, BlockState state) {
         Block block = state.getBlock();
         if (!state.getFluidState().isEmpty() || block instanceof BaseFireBlock || state.is(BlockTags.PORTALS)
-                || state.is(Blocks.COBWEB) || state.is(Blocks.CACTUS) || state.is(Blocks.SWEET_BERRY_BUSH)
+                || state.is(Blocks.COBWEB) || state.is(Blocks.SWEET_BERRY_BUSH)
                 || state.is(Blocks.POWDER_SNOW) || state.is(Blocks.WITHER_ROSE)) return ParkourCell.DEADLY;
         List<AABB> shapes = state.getCollisionShape(level, pos, player).toAabbs();
         double[] boxes = new double[shapes.size() * 6];

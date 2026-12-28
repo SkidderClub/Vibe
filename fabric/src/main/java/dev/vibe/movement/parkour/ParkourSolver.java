@@ -1,56 +1,142 @@
 package dev.vibe.movement.parkour;
 
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.PriorityQueue;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
+import net.minecraft.util.Mth;
 
 /**
- * Finds the keys that take a player to a goal block. Every candidate is run through the game's own movement,
+ * Finds the keys that take a player through a list of goals. Every candidate is run through the game's own movement,
  * so any mix of jumps, ladders, ice or slime works without knowing the course.
  */
 public final class ParkourSolver {
+    /** The input holds the yaw the player really has, after any limit on turning. */
     public record Step(ParkourInput input, ParkourState after) { }
-    /** Steps are empty when no route was found; the reason is then a short text for the player. */
-    public record Result(List<Step> steps, String reason, int searched) {
+    /**
+     * Steps are empty when no route was found; the reason is then a short text for the player. Ends has the number of steps
+     * after which each goal is reached, or -1 for a visit that was left out.
+     */
+    public record Result(List<Step> steps, int[] ends, String reason, int searched) {
         public boolean found() { return !steps.isEmpty(); }
     }
 
     private record Node(ParkourState state, Node parent, ParkourInput input, int length, int ticks, double score) implements Comparable<Node> {
         @Override public int compareTo(Node other) { return Double.compare(score, other.score); }
     }
+    private record Leg(List<Step> steps, String reason, int searched) { }
+    /** How greedy a search is, and how fast it leaves a spot where it doesn't get on. */
+    private record Style(double weight, double crowd) { }
 
-    private static final int TURNS = 16, LIMIT = 1_500_000;
-    private static final double[] FINENESS = {.16, .08, .04};
-    private static final long MAP_LIMIT = 60_000_000;
+    private static final int TURNS = 16, LIMIT = 4_000_000;
+    /** Run side by side. The greedy ones find hard routes, the careful ones find fast routes. */
+    private static final Style[] STYLES = {new Style(2, .2), new Style(3, 3), new Style(5, 30), new Style(1.5, .1)};
+    /** Every state tries the eight straight headings and takes turns with the ones in between. */
+    private static final float[] BETWEEN = {22.5f, 11.25f, 33.75f};
+    private static final double FINENESS = .16, PLATE = .7;
+    private static final long MAP_LIMIT = 80_000_000, POLISH = 700_000_000, VISIT = 5_000_000_000L;
 
     private ParkourSolver() { }
 
     public static Result solve(ParkourPhysics physics, ParkourState from, int goalX, int goalY, int goalZ, BooleanSupplier cancelled) {
-        ParkourState start = from.copy();
-        physics.settle(start);
-        var goal = new ParkourCourse.Block(goalX, goalY, goalZ);
-        ParkourCourse.Area area = ParkourCourse.area(physics.world(), start, goal, cancelled);
-        if (area == null) return failed("The emerald block is out of reach", 0);
-        if (ParkourMap.states(area.maxX() - area.minX() + 1, area.maxY() - area.minY() + 1, area.maxZ() - area.minZ() + 1) > MAP_LIMIT)
-            return failed("The course is too large", 0);
-        ParkourMap map = new ParkourMap(physics.world(), area.minX(), area.minY(), area.minZ(), area.maxX(), area.maxY(), area.maxZ());
-        map.solve(goalX, goalY, goalZ, cancelled);
-        if (map.remaining(start) == Double.POSITIVE_INFINITY) return failed("No way to the emerald block", 0);
-        int searched = 0;
-        for (double fineness : FINENESS) {
-            Search search = new Search(physics, map, goal, fineness);
-            Node end = search.run(start, cancelled);
-            searched += search.count;
-            if (cancelled.getAsBoolean()) return failed("Stopped", searched);
-            if (end != null) return new Result(replay(physics, start, end), "", searched);
-        }
-        return failed("No jump sequence found", searched);
+        return solve(physics, from, List.of(new ParkourGoal(goalX, goalY, goalZ, false)), cancelled);
     }
 
-    private static Result failed(String reason, int searched) { return new Result(List.of(), reason, searched); }
+    public static Result solve(ParkourPhysics physics, ParkourState from, List<ParkourGoal> goals, BooleanSupplier cancelled) {
+        ParkourState state = from.copy();
+        physics.settle(state);
+        List<Step> steps = new ArrayList<>();
+        int[] ends = new int[goals.size()];
+        int searched = 0;
+        boolean visited = false;
+        for (int i = 0; i < ends.length; i++) {
+            ParkourGoal goal = goals.get(i);
+            long begun = System.nanoTime();
+            Leg leg = leg(physics, state, goal, goal.visit() ? () -> cancelled.getAsBoolean() || System.nanoTime() - begun > VISIT : cancelled);
+            searched += leg.searched;
+            if (leg.steps == null) {
+                ends[i] = -1;
+                if (goal.visit()) continue;
+                // A chest can be somewhere that has no way on.
+                if (visited && !cancelled.getAsBoolean()) {
+                    Result plain = solve(physics, from, goals.stream().filter(g -> !g.visit()).toList(), cancelled);
+                    int at = 0;
+                    for (int j = 0; j < ends.length; j++) ends[j] = goals.get(j).visit() || !plain.found() ? -1 : plain.ends[at++];
+                    return new Result(plain.steps, ends, plain.reason, plain.searched + searched);
+                }
+                return new Result(List.of(), new int[0], leg.reason, searched);
+            }
+            steps.addAll(leg.steps);
+            if (!leg.steps.isEmpty()) state = leg.steps.getLast().after().copy();
+            if (goal.visit()) {
+                visited = true;
+                while (state.vx != 0 || state.vz != 0) {
+                    physics.tick(state, STAY);
+                    steps.add(new Step(STAY, state.copy()));
+                }
+            }
+            ends[i] = steps.size();
+        }
+        return new Result(steps, ends, steps.isEmpty() ? "Already there" : "", searched);
+    }
+
+    private static final ParkourInput STAY = new ParkourInput(false, 0, false);
+
+    private static Leg leg(ParkourPhysics physics, ParkourState start, ParkourGoal goal, BooleanSupplier cancelled) {
+        Set<ParkourCourse.Block> spots = goal.spots(physics.world());
+        if (done(physics, start, goal, spots)) return new Leg(List.of(), "", 0);
+        ParkourCourse.Area area = ParkourCourse.area(physics.world(), start, spots, cancelled);
+        if (area == null) return new Leg(null, "The emerald block is out of reach", 0);
+        if (ParkourMap.states(area.maxX() - area.minX() + 1, area.maxY() - area.minY() + 1, area.maxZ() - area.minZ() + 1) > MAP_LIMIT)
+            return new Leg(null, "The course is too large", 0);
+        ParkourMap map = new ParkourMap(physics.world(), area.minX(), area.minY(), area.minZ(), area.maxX(), area.maxY(), area.maxZ());
+        map.solve(start, spots, cancelled);
+        if (cancelled.getAsBoolean()) return new Leg(null, "Stopped", 0);
+        if (map.remaining(start) == Double.POSITIVE_INFINITY) return new Leg(null, "No way to the emerald block", 0);
+
+        Race race = new Race(cancelled);
+        int count = Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, STYLES.length);
+        Search[] searches = new Search[count];
+        Thread[] helpers = new Thread[count];
+        for (int i = 0; i < count; i++) {
+            Search search = searches[i] = new Search(physics.copy(), map, goal, spots, STYLES[i], race);
+            if (i == 0) continue;
+            helpers[i] = Thread.ofPlatform().daemon().name("Vibe parkour search " + i).priority(Thread.currentThread().getPriority())
+                    .start(() -> search.run(start));
+        }
+        searches[0].run(start);
+        boolean interrupted = false;
+        for (int i = 1; i < count; i++) {
+            try { helpers[i].join(); } catch (InterruptedException e) { interrupted = true; }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
+        int searched = 0;
+        for (Search search : searches) searched += search.count;
+        Node end = race.best;
+        // One search alone still gets its turn with the other styles.
+        for (int i = count; end == null && i < STYLES.length && !race.over(); i++) {
+            Search search = new Search(physics, map, goal, spots, STYLES[i], race);
+            search.run(start);
+            searched += search.count;
+            end = race.best;
+        }
+        if (end != null) return new Leg(replay(physics, start, end), "", searched);
+        return new Leg(null, cancelled.getAsBoolean() ? "Stopped" : "No jump sequence found", searched);
+    }
+
+    private static boolean done(ParkourPhysics physics, ParkourState s, ParkourGoal goal, Set<ParkourCourse.Block> spots) {
+        if (!s.ground || !s.supported || !spots.contains(new ParkourCourse.Block(s.supportX, s.supportY, s.supportZ))) return false;
+        // Far enough in from the edge to press the plate on the block.
+        if (!goal.visit()) return Math.abs(s.x - goal.x() - .5) <= PLATE && Math.abs(s.z - goal.z() - .5) <= PLATE;
+        // The player lets go of the keys here and must not slide off, or out of reach.
+        ParkourState rest = s.copy();
+        for (int i = 0; i < 60 && (i == 0 || rest.vx != 0 || rest.vz != 0); i++) if (!physics.tick(rest, STAY) || !rest.ground) return false;
+        return rest.vx == 0 && rest.vz == 0 && goal.sees(physics.world(), rest.x, rest.y + 1.62, rest.z);
+    }
 
     private static List<Step> replay(ParkourPhysics physics, ParkourState start, Node end) {
         List<Node> nodes = new ArrayList<>();
@@ -61,54 +147,76 @@ public final class ParkourSolver {
         for (Node n : nodes) for (int i = 0; i < n.length; i++) {
             ParkourInput input = i == 0 ? n.input : hold(n.input);
             physics.tick(state, input);
-            steps.add(new Step(input, state.copy()));
+            steps.add(new Step(new ParkourInput(input.forward(), state.yaw, input.jump()), state.copy()));
         }
         return steps;
     }
 
-    /** Jump is a tap: holding it would block the next jump for ten ticks. On ladders it stays down. */
+    /** Jump is a tap: holding it would block the next jump for ten ticks. */
     private static ParkourInput hold(ParkourInput input) {
         return input.jump() ? new ParkourInput(input.forward(), input.yaw(), false) : input;
+    }
+
+    /** What the searches of one leg share: the best route so far and when to stop looking for a faster one. */
+    private static final class Race {
+        private final BooleanSupplier cancelled;
+        private final long begun = System.nanoTime();
+        private volatile Node best;
+        private volatile long deadline;
+
+        Race(BooleanSupplier cancelled) { this.cancelled = cancelled; }
+
+        synchronized void finish(Node end) {
+            if (best != null && best.ticks <= end.ticks) return;
+            if (best == null) deadline = System.nanoTime() + Math.min(POLISH, 100_000_000 + System.nanoTime() - begun);
+            best = end;
+        }
+
+        boolean over() { return cancelled.getAsBoolean() || best != null && System.nanoTime() > deadline; }
     }
 
     private static final class Search {
         private final ParkourPhysics physics;
         private final ParkourMap map;
-        private final ParkourCourse.Block goal;
-        private final double fineness;
+        private final ParkourGoal goal;
+        private final Set<ParkourCourse.Block> spots;
+        private final Style style;
+        private final Race race;
         private final PriorityQueue<Node> open = new PriorityQueue<>();
         private final LongOpenHashSet seen = new LongOpenHashSet();
-        private Node end;
+        /** How many states each spot already has, so that one hard jump cannot eat the whole search. */
+        private final Long2IntOpenHashMap crowd = new Long2IntOpenHashMap();
         int count;
 
-        Search(ParkourPhysics physics, ParkourMap map, ParkourCourse.Block goal, double fineness) {
-            this.physics = physics; this.map = map; this.goal = goal; this.fineness = fineness;
+        Search(ParkourPhysics physics, ParkourMap map, ParkourGoal goal, Set<ParkourCourse.Block> spots, Style style, Race race) {
+            this.physics = physics; this.map = map; this.goal = goal; this.spots = spots; this.style = style; this.race = race;
         }
 
-        Node run(ParkourState start, BooleanSupplier cancelled) {
+        void run(ParkourState start) {
             open.add(new Node(start.copy(), null, null, 0, 0, 0));
-            while (end == null && !open.isEmpty() && count < LIMIT) {
-                Node node = open.poll();
-                if ((count & 255) == 0 && cancelled.getAsBoolean()) return null;
-                expand(node);
+            while (!open.isEmpty() && count < LIMIT) {
+                if ((count & 63) == 0 && race.over()) return;
+                expand(open.poll());
             }
-            return end;
         }
 
         private void expand(Node node) {
             ParkourState s = node.state;
+            Node best = race.best;
+            if (best != null && node.ticks + map.remaining(s) * .7 >= best.ticks) return;
             count++;
-            float offset = (count & 1) * 180f / TURNS;
-            int hold = s.ground ? 2 : 3;
+            float offset = BETWEEN[count % 3];
+            // Steering matters less in a long fall or a throw.
+            int hold = s.ground ? 2 : Math.abs(s.vy) > .6 ? 6 : 3;
             boolean fast = s.ground && s.vx * s.vx + s.vz * s.vz > .01;
-            attempt(node, new ParkourInput(false, 0, false), 2);
-            for (int i = 0; i < TURNS && end == null; i++) {
-                float yaw = -180 + offset + i * 360f / TURNS;
+            attempt(node, STAY, 2);
+            for (int i = 0; i < TURNS; i++) {
+                float yaw = -180 + (i >> 1) * 45 + (i & 1) * offset;
                 attempt(node, new ParkourInput(true, yaw, false), hold);
                 if (fast) attempt(node, new ParkourInput(true, yaw, false), 1);
                 if (s.ground) attempt(node, new ParkourInput(true, yaw, true), 3);
             }
-            if (s.ground && end == null) attempt(node, new ParkourInput(false, 0, true), 3);
+            if (s.ground) attempt(node, new ParkourInput(false, 0, true), 3);
         }
 
         private void attempt(Node node, ParkourInput input, int length) {
@@ -120,21 +228,31 @@ public final class ParkourSolver {
                 ticks++;
                 if (s.ground == air) break;
             }
-            boolean done = s.ground && s.supported && s.supportX == goal.x() && s.supportY == goal.y() && s.supportZ == goal.z();
-            double rest = done ? 0 : map.remaining(s);
-            if (rest == Double.POSITIVE_INFINITY || !done && !seen.add(key(s))) return;
-            Node next = new Node(s, node, input, ticks, node.ticks + ticks, node.ticks + ticks + rest * 2);
-            if (done) end = next; else open.add(next);
+            if (done(physics, s, goal, spots)) {
+                race.finish(new Node(s, node, input, ticks, node.ticks + ticks, 0));
+                return;
+            }
+            double rest = map.remaining(s);
+            if (rest == Double.POSITIVE_INFINITY || !seen.add(key(s))) return;
+            open.add(new Node(s, node, input, ticks, node.ticks + ticks,
+                    node.ticks + ticks + rest * style.weight + crowd.addTo(place(s), 1) * style.crowd));
+        }
+
+        private static long place(ParkourState s) {
+            long k = (long)Math.floor(s.x * 2);
+            k = k * 1000003 + (long)Math.floor(s.z * 2);
+            return (k * 1000003 + (long)Math.floor(s.y * 2)) * 2 + (s.ground ? 1 : 0);
         }
 
         private long key(ParkourState s) {
-            double speed = fineness * .5;
-            long k = (long)Math.floor(s.x / fineness);
-            k = k * 1000003 + (long)Math.floor(s.z / fineness);
-            k = k * 1000003 + (long)Math.floor(s.y / (fineness * .5));
+            double speed = FINENESS * .5;
+            long k = (long)Math.floor(s.x / FINENESS);
+            k = k * 1000003 + (long)Math.floor(s.z / FINENESS);
+            k = k * 1000003 + (long)Math.floor(s.y / (FINENESS * .5));
             k = k * 1000003 + Math.round(s.vx / speed);
             k = k * 1000003 + Math.round(s.vz / speed);
             k = k * 1000003 + Math.round(s.vy / speed);
+            if (physics.turnsSlowly()) k = k * 1000003 + Math.round(Mth.wrapDegrees(s.yaw) / 45);
             return k * 4 + (s.ground ? 1 : 0) + (s.sprinting ? 2 : 0);
         }
     }

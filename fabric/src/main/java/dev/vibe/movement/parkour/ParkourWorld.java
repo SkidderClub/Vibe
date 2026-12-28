@@ -4,6 +4,7 @@ package dev.vibe.movement.parkour;
 public final class ParkourWorld {
     public final int minX, minY, minZ, sizeX, sizeY, sizeZ;
     private final ParkourCell[] cells;
+    private boolean touches;
 
     public ParkourWorld(int minX, int minY, int minZ, int sizeX, int sizeY, int sizeZ) {
         this.minX = minX; this.minY = minY; this.minZ = minZ;
@@ -15,7 +16,11 @@ public final class ParkourWorld {
         return x >= minX && y >= minY && z >= minZ && x < minX + sizeX && y < minY + sizeY && z < minZ + sizeZ;
     }
 
+    /** Whether any block changes a player who is inside it. */
+    boolean touches() { return touches; }
+
     public void set(int x, int y, int z, ParkourCell cell) {
+        touches |= cell.deadly() || cell.honey();
         cells[index(x, y, z)] = cell == ParkourCell.AIR ? null : cell;
     }
 
@@ -23,6 +28,12 @@ public final class ParkourWorld {
         if (!contains(x, y, z)) return ParkourCell.AIR;
         ParkourCell cell = cells[index(x, y, z)];
         return cell == null ? ParkourCell.AIR : cell;
+    }
+
+    /** How much the top of a block throws a player back. A carpet passes on the bounce of the slime below it. */
+    float bounce(int x, int y, int z) {
+        ParkourCell cell = get(x, y, z);
+        return cell.bounce() == 0 && !cell.empty() && cell.top() < .2 ? get(x, y - 1, z).bounce() : cell.bounce();
     }
 
     private int index(int x, int y, int z) {

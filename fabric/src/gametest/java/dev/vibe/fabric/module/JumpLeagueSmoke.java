@@ -18,8 +18,11 @@ public final class JumpLeagueSmoke {
             {"ladder", "stone 0 1 4", "stone 0 2 4", "stone 0 3 4", "stone 0 4 4", "stone 0 5 4",
                     "ladder[facing=north] 0 1 3", "ladder[facing=north] 0 2 3", "ladder[facing=north] 0 3 3", "ladder[facing=north] 0 4 3",
                     "ladder[facing=north] 0 5 3", "0 6 7"},
+            {"ender chest", "stone 0 0 3", "stone 3 0 5", "ender_chest 4 1 5", "stone 0 0 8", "0 0 11"},
             {"soul sand and honey", "soul_sand 0 0 1", "soul_sand 0 0 2", "honey_block 0 0 4", "honey_block 0 0 5", "0 0 7"},
     };
+
+    private static final String[] MODES = {"Silent", "Camera", "Freecam"};
 
     public static void verify(ClientGameTestContext context) {
         var league = VibeFabric.MODULES.movement.jumpLeague;
@@ -28,13 +31,21 @@ public final class JumpLeagueSmoke {
             var server = session.getServer();
             context.waitFor(c -> c.player != null && c.gui.screen() == null && c.player.onGround(), 300);
             server.runCommand("gamemode adventure @p");
-            for (int camera = 0; camera < 2; camera++) for (int i = 0; i < COURSES.length; i++) {
+            // Damage makes the server send a velocity of its own.
+            server.runCommand("gamerule minecraft:fall_damage false");
+            for (int mode = 0; mode < MODES.length; mode++) for (int i = 0; i < COURSES.length; i++) {
                 String[] course = COURSES[i];
-                boolean rotate = camera == 1;
+                String how = MODES[mode];
                 context.runOnClient(c -> {
                     league.module.enabled().set("Off");
-                    league.rotateCamera.set(rotate ? "On" : "Off");
+                    league.rotateCamera.set(how.equals("Camera") ? "On" : "Off");
+                    league.rotationSpeed.set(how.equals("Freecam") ? "45" : "90");
+                    league.enderChests.set("On");
+                    c.player.getInventory().clearContent();
                 });
+                server.runCommand("clear @p");
+                server.runCommand("item replace entity @p enderchest.0 with minecraft:diamond 3");
+                server.runCommand("item replace entity @p enderchest.20 with minecraft:stick 5");
                 server.runCommand("fill -8 40 -8 8 66 30 minecraft:air");
                 server.runCommand("setblock 0 50 0 minecraft:gold_block");
                 server.runCommand("setblock 0 51 0 minecraft:light_weighted_pressure_plate");
@@ -50,22 +61,30 @@ public final class JumpLeagueSmoke {
                 server.runCommand("tp @p 0.5 51 0.5 40 0");
                 context.waitFor(c -> c.player.getY() == 51 && c.player.onGround(), 60);
                 context.waitTicks(10);
+                if (how.equals("Freecam")) context.runOnClient(c -> VibeFabric.MODULES.visuals.freecam.enabled().set("On"));
                 context.runOnClient(c -> league.module.enabled().set("On"));
-                boolean began = false, stopped = false;
+                boolean began = false, stopped = false, there = false;
                 double lowest = 60;
                 int[] goal = end;
-                for (int tick = 0; tick < 400 && !stopped; tick++) {
+                // Ticks can pass faster than real time here, so the search gets its own limit in seconds.
+                long searchEnd = System.nanoTime() + 20_000_000_000L;
+                for (int tick = 0; tick < 400 && !stopped && System.nanoTime() < (began ? Long.MAX_VALUE : searchEnd); tick += began ? 1 : 0) {
                     context.waitTicks(1);
                     boolean running = context.computeOnClient(c -> league.running());
                     lowest = Math.min(lowest, context.computeOnClient(c -> c.player.getY()));
+                    there |= context.computeOnClient(c -> c.player.onGround() && Math.abs(c.player.getX() - goal[0] - .5) < .73
+                            && Math.abs(c.player.getZ() - goal[2] - .5) < .73 && c.player.getY() == goal[1] + 1);
                     began |= running;
                     stopped = began && !running;
-                    if (i == 0 && camera == 0 && tick == 45) context.takeScreenshot("jump-league");
+                    if (i == 0 && mode == 0 && tick == 45) context.takeScreenshot("jump-league");
                 }
                 var at = context.computeOnClient(c -> c.player.position());
-                boolean there = Math.abs(at.x - goal[0] - .5) < .81 && Math.abs(at.z - goal[2] - .5) < .81 && at.y == goal[1] + 1;
-                System.out.println("Jump League " + course[0] + " camera=" + rotate + " reached=" + there + " at " + at);
-                if (!there) failed.append(course[0]).append(" (camera ").append(rotate).append(") ended at ").append(at).append("; ");
+                context.runOnClient(c -> VibeFabric.MODULES.visuals.freecam.enabled().set("Off"));
+                boolean looted = !course[0].equals("ender chest") || context.computeOnClient(c -> c.player.getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) == 3
+                        && c.player.getInventory().countItem(net.minecraft.world.item.Items.STICK) == 5 && c.gui.screen() == null);
+                there &= looted;
+                System.out.println("Jump League " + course[0] + " " + how + " reached=" + there + " at " + at);
+                if (!there) failed.append(course[0]).append(" (").append(how).append(") ended at ").append(at).append("; ");
             }
             context.runOnClient(c -> league.module.enabled().set("Off"));
         }
