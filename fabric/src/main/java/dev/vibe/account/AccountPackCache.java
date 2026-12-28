@@ -1,19 +1,26 @@
 package dev.vibe.account;
 
+import com.google.common.net.HostAndPort;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.User;
+import net.minecraft.client.multiplayer.ServerData.ServerPackStatus;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.resources.server.DownloadQueue;
 import net.minecraft.client.resources.server.DownloadQueue.BatchConfig;
 import net.minecraft.client.resources.server.DownloadQueue.BatchResult;
@@ -22,12 +29,78 @@ import net.minecraft.util.Util;
 
 /** Downloads and their logs belong to the profile in use when a pack is requested. */
 public final class AccountPackCache {
+    private static final String PREFERENCES_FILE = "server-preferences.properties";
     private static final Map<Path, CompletableFuture<BatchResult>> pending = new HashMap<>();
 
     private AccountPackCache() { }
 
     public static Path folder(Path accounts, UUID profileId) {
         return accounts.toAbsolutePath().normalize().resolve("server-resource-packs").resolve(profileId.toString());
+    }
+
+    public static String serverKey(String address) {
+        var parsed = ServerAddress.parseString(address);
+        var hostAndPort = HostAndPort.fromParts(parsed.getHost().toLowerCase(Locale.ROOT), parsed.getPort());
+        var routing = parsed.getProperties();
+        return routing.isEmpty() ? hostAndPort.toString() : hostAndPort + "?" + routing;
+    }
+
+    public static synchronized ServerPackStatus preference(Path accounts, UUID profileId, String address) {
+        Path target = folder(accounts, profileId);
+        if (Files.notExists(target, LinkOption.NOFOLLOW_LINKS)) return ServerPackStatus.PROMPT;
+        try {
+            var value = readPreferences(checkedPath(target)).getProperty(serverKey(address));
+            if (value != null) return ServerPackStatus.valueOf(value);
+        } catch (IOException | IllegalArgumentException error) {
+            LogUtils.getLogger().warn("Could not read the account's server resource pack preferences", error);
+        }
+        return ServerPackStatus.PROMPT;
+    }
+
+    public static synchronized void setPreference(Path accounts, UUID profileId, String address, ServerPackStatus status) {
+        Path target = folder(accounts, profileId);
+        if (status == ServerPackStatus.PROMPT && Files.notExists(target, LinkOption.NOFOLLOW_LINKS)) return;
+        try {
+            Files.createDirectories(target.getParent().getParent());
+            Path directory = checkedPath(target);
+            Properties preferences = readPreferences(directory);
+            String key = serverKey(address);
+            if (status == ServerPackStatus.PROMPT) {
+                if (preferences.remove(key) == null) return;
+            } else if (status.name().equals(preferences.setProperty(key, status.name()))) {
+                return;
+            }
+
+            // Keep preferences at the root of the account cache so Minecraft's pack cleaner skips them.
+            Files.createDirectories(directory);
+            Path file = directory.resolve(PREFERENCES_FILE);
+            Path temporary = Files.createTempFile(directory, "server-preferences-", ".tmp");
+            try {
+                try (var output = Files.newOutputStream(temporary)) {
+                    preferences.store(output, null);
+                }
+                try {
+                    Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException ignored) {
+                    Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+        } catch (IOException | IllegalArgumentException error) {
+            LogUtils.getLogger().warn("Could not save the account's server resource pack preference", error);
+        }
+    }
+
+    private static Properties readPreferences(Path directory) throws IOException {
+        Properties preferences = new Properties();
+        Path file = directory.resolve(PREFERENCES_FILE);
+        if (!Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
+            try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+                preferences.load(input);
+            }
+        }
+        return preferences;
     }
 
     public static synchronized CompletableFuture<BatchResult> download(Path accounts, User user, BatchConfig vanilla,
