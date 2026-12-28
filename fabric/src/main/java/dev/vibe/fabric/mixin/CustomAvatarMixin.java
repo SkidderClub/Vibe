@@ -27,7 +27,9 @@ abstract class CustomAvatarMixin {
             }, false);
         if (!(model instanceof PlayerModel player) || !(state instanceof AvatarRenderState avatar)
                 || dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE.replacesPlayerModel(net.minecraft.client.Minecraft.getInstance(), avatar.id)
-                || !VibeFabric.EXTENSIONS.queryService(dev.vibe.fabric.extension.CustomModelRenderer.class,
+                || !VibeFabric.EXTENSIONS.queryService(dev.vibe.fabric.extension.PlayerModelOverride.class,
+                        models -> models.submitPlayer(player, avatar, pose, collector, light, overlay, tint, outline), false)
+                && !VibeFabric.EXTENSIONS.queryService(dev.vibe.fabric.extension.CustomModelRenderer.class,
                         models -> models.submitPlayer(player, avatar, pose, collector, light, overlay, tint, outline), false))
             draw.call(collector, model, state, pose, type, light, overlay, tint, uv, outline);
     }
