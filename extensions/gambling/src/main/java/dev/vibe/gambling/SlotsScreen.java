@@ -1,5 +1,6 @@
 package dev.vibe.gambling;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.screen.Glass;
 import dev.vibe.fabric.screen.HudPrimitives;
 import dev.vibe.fabric.screen.LegacyMenuFont;
@@ -13,6 +14,8 @@ import net.minecraft.network.chat.Component;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import dev.vibe.gambling.CasinoFloor.Game;
+import dev.vibe.gambling.CasinoFloor.Destination;
+import dev.vibe.game.slots.LotusTables;
 import dev.vibe.gambling.CasinoFloor.Station;
 import static com.mojang.blaze3d.platform.InputConstants.*;
 import java.util.List;
@@ -45,6 +48,9 @@ public final class SlotsScreen extends Screen {
     private static final LegacyMenuFont TITLE = LegacyMenuFont.desktop("Georgia", java.awt.Font.BOLD, 16);
     private static final Game[] GAMES = Game.values();
     private final CasinoFloor floor = new CasinoFloor();
+    private boolean directory;
+    private static final Destination[] AREAS=Destination.values();
+    private final LotusGames lotus=new LotusGames();
     private final Path save;
     private boolean atTable, captured, confirmLeave, paytable;
     private long sessionNet;
@@ -129,7 +135,7 @@ public final class SlotsScreen extends Screen {
     private int rouletteResult;
     private int casePrice, nextStop;
     private long nextRetry;
-    private boolean animating() { return pendingRoundId != null || caseRoundId != null || rouletteRoundId != null; }
+    private boolean animating() { return pendingRoundId != null || caseRoundId != null || rouletteRoundId != null || lotus.pending!=null; }
     private String notice = "";
 
     private enum RouletteChoice {
@@ -202,6 +208,8 @@ public final class SlotsScreen extends Screen {
 
         long now = System.currentTimeMillis();
         if (now < nextRetry) return;
+        if (lotus.pending!=null && now-lotus.start>=lotus.result.table().duration && finishTableRound(lotus.pending))
+            lotus.pending=null;
         if (pendingRoundId != null) {
             if (outcome != null && nextStop<5 && now-spinStartedAt>=CasinoMotion.stop(nextStop)) {
                 clickSound(.88f+.10f*nextStop);
@@ -228,7 +236,7 @@ public final class SlotsScreen extends Screen {
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
         layout();
         g = graphics;
-        capture(economy.isAdultVerified() && !atTable && dialogue == null && minecraft.gui.overlay() == null);
+        capture(economy.isAdultVerified() && !atTable && !directory && dialogue == null && minecraft.gui.overlay() == null);
         if (captured) look();
         pointerX = (int)(g.mouseX()/scale);
         pointerY = (int)(g.mouseY()/scale);
@@ -236,7 +244,11 @@ public final class SlotsScreen extends Screen {
         float elapsed = Math.clamp((now-lastFrame)*1e-9f,0f,.08f);
         lastFrame = now;
         if (!atTable && economy.isAdultVerified()) time += elapsed;
-        if (!atTable && dialogue == null && economy.isAdultVerified()) floor.advance(elapsed);
+        if (!atTable && !directory && dialogue == null && economy.isAdultVerified()) {
+            int before=floor.collected();
+            floor.advance(elapsed);
+            if (before!=floor.collected()) clickSound(1.6f);
+        }
         CasinoRenderer.draw(g, floor.camera((float)width/height), time, width, height);
         g.pose().pushMatrix().scale(scale);
         try {
@@ -251,6 +263,7 @@ public final class SlotsScreen extends Screen {
                 if (paytable) drawPaytable();
             } else {
                 drawFloor();
+                if (directory) drawDirectory();
                 if (dialogue != null) popup();
             }
         } finally {
@@ -268,10 +281,14 @@ public final class SlotsScreen extends Screen {
         if (captured == hold) return;
         captured = hold;
         var window = minecraft.getWindow();
-        SDLMouse.SDL_WarpMouseInWindow(window.handle(),window.getScreenWidth()/2f,window.getScreenHeight()/2f);
-        SDLMouse.SDL_SetWindowRelativeMouseMode(window.handle(),hold);
-        if (hold) SDLMouse.SDL_GetRelativeMouseState(null,null); // Drop movement from before the grab.
-        else minecraft.mouseHandler.resyncMousePosition();
+        double x = window.getScreenWidth()/2.0, y = window.getScreenHeight()/2.0;
+        if (hold) {
+            InputConstants.grabMouse(window,x,y);
+            SDLMouse.SDL_GetRelativeMouseState(null,null); // Drop movement from before the grab.
+        } else {
+            InputConstants.releaseMouse(window,x,y);
+            minecraft.mouseHandler.resyncMousePosition();
+        }
     }
 
     private void look() {
@@ -305,15 +322,21 @@ public final class SlotsScreen extends Screen {
     private void drawFloor() {
         g.fillGradient(0,0,viewW+1,72,0xcc090613,0x00090613);
         g.fillGradient(0,viewH-68,viewW+1,viewH+1,0x00090613,0xe6090613);
-        TITLE.aligned(g,"Vibe Royal",18,22,GOLD);
+        TITLE.aligned(g,"Lotus Hotel",18,22,GOLD);
+        UI.aligned(g,floor.area().title,31+TITLE.width("Lotus Hotel"),22,PAPER);
+        button(viewW-268,10,viewW-187,34,"Explore  [M]",false);
         String wallet = economy.getBalance()+" Vibe Tokens";
-        UI.aligned(g,wallet,viewW-195-UI.width(wallet),22,GOLD);
+        UI.aligned(g,wallet,viewW-281-UI.width(wallet),22,GOLD);
         button(viewW-180,10,viewW-89,34,"Games  [Tab]",true);
         button(viewW-83,10,viewW-10,34,"Exit  [Esc]",false);
         int cx=viewW/2, cy=viewH/2;
         var target = focus();
         Glass.round(g,cx-2,cy-2,4,4,2,0xaaffffff);
-        if (target != null) {
+        if (floor.atLift()) {
+            UI.centered(g,"[E]  Lift to "+(floor.area()==Destination.SUITE?"reception":"Sky Suite"),0,viewH-75,viewW,30,GOLD);
+        } else if (floor.atReception()) {
+            UI.centered(g,"[E]  Ask reception for directions",0,viewH-75,viewW,30,GOLD);
+        } else if (target != null) {
             Station s = target.station();
             String hint = "[E]  " + (target.dealer() ? "Talk to "+s.name()+" about " : "") + s.game().title;
             int w = (int)UI.width(hint)+32;
@@ -321,7 +344,36 @@ public final class SlotsScreen extends Screen {
             Glass.roundOutline(g,cx-w/2,viewH-72,w,26,6,1,GOLD);
             UI.centered(g,hint,cx-w/2,viewH-72,w,26,GOLD);
         }
-        UI.centered(g,"WASD   Walk          Mouse or arrows   Look          E or click   Interact          Tab   All games",0,viewH-40,viewW,32,PAPER);
+        if (floor.area()==Destination.PARK || floor.area()==Destination.PLAZA) {
+            String hunt=floor.collected()==CasinoFloor.BLOSSOMS.size()?"Lotus festival   /   All flowers found" :
+                    "Find the floating lotuses   "+floor.collected()+" / "+CasinoFloor.BLOSSOMS.size();
+            Glass.round(g,14,43,(int)UI.width(hunt)+22,21,5,0xc2180e24);
+            UI.aligned(g,hunt,24,53,0xffffb3db);
+        }
+        UI.centered(g,"WASD   Walk       Shift   Run       Mouse   Look       E or click   Interact       M   Explore       Tab   Games",0,viewH-40,viewW,32,PAPER);
+    }
+
+    private void drawDirectory() {
+        shade();
+        int x=viewW/2-210,y=viewH/2-162;
+        window(x,y,x+420,y+324,"Lotus Hotel","Choose a destination");
+        button(x+351,y+9,x+409,y+30,"Close",false);
+        for (Destination area:AREAS) {
+            int t=y+43+area.ordinal()*48;
+            boolean hover=hit(x+13,t,x+407,t+43,pointerX,pointerY);
+            row(x+13,t,x+407,t+43,area==floor.area(),hover);
+            UI.aligned(g,String.valueOf(area.ordinal()+1),x+27,t+21,GOLD);
+            UI.aligned(g,area.title,x+53,t+13,PAPER);
+            UI.aligned(g,area.description,x+53,t+29,DIM);
+            UI.aligned(g,area==floor.area() ? "Here" : "Go",x+363,t+21,GOLD);
+        }
+        UI.centered(g,"Walk through the lobby to the lifts, or out the front to the park.",x,y+283,420,29,DIM);
+    }
+
+    private void travel(Destination area) {
+        directory=false;
+        floor.travel(area);
+        clickSound(1.15f);
     }
 
     private void popup() {
@@ -347,6 +399,16 @@ public final class SlotsScreen extends Screen {
     }
 
     private void interact(CasinoFloor.Focus target) {
+        if (floor.atLift()) {
+            if (floor.area()==Destination.SUITE) floor.returnToLobby();
+            else travel(Destination.SUITE);
+            return;
+        }
+        if (floor.atReception()) {
+            floor.stop();
+            directory=true;
+            return;
+        }
         if (target == null) return;
         floor.stop();
         if (target.dealer()) dialogue = target.station();
@@ -384,11 +446,11 @@ public final class SlotsScreen extends Screen {
         int menuLeft = left + 14, menuRight = menuEdge(), bodyTop = top + 39, bottom = top + panelHeight - 14;
         panel(menuLeft, bodyTop, menuRight, bottom, "Games");
         for (int index = 0; index < GAMES.length; index++) {
-            Game game = GAMES[index]; int y = bodyTop + 22 + index * 42;
+            Game game = GAMES[index]; int y = bodyTop + 22 + index * 28;
             boolean selected = selectedGame == index;
-            row(menuLeft + 8, y, menuRight - 8, y + 35, selected, hit(menuLeft + 8, y, menuRight - 8, y + 35, mouseX, mouseY));
-            label(dev.vibe.language.LanguageManager.translate(game.title), menuLeft + 16, y + 5, selected ? GOLD : PAPER);
-            label(dev.vibe.language.LanguageManager.translate(game.subtitle), menuLeft + 16, y + 19, DIM);
+            row(menuLeft + 8, y, menuRight - 8, y + 24, selected, hit(menuLeft + 8, y, menuRight - 8, y + 24, mouseX, mouseY));
+            label(dev.vibe.language.LanguageManager.translate(game.title), menuLeft + 16, y + 8, selected ? GOLD : PAPER);
+            if (game.atrium()!=null) UI.aligned(g,"NEW",menuRight-43,y+12,0xffff95c4);
         }
         drawWallet(menuLeft + 8, bodyTop + 282, menuRight - 8, bottom - 8, mouseX, mouseY);
         int contentLeft = menuRight + 14, contentRight = left + panelWidth - 14;
@@ -399,7 +461,8 @@ public final class SlotsScreen extends Screen {
         else if (selected == Game.POKER) drawHoldem(contentLeft + 18, bodyTop + 31, contentRight - 18, bottom - 12, mouseX, mouseY);
         else if (selected == Game.BLACKJACK) drawBlackjack(contentLeft + 18, bodyTop + 31, contentRight - 18, bottom - 12, mouseX, mouseY);
         else if (selected == Game.CASES) drawCases(contentLeft + 18, bodyTop + 31, contentRight - 18, bottom - 12, mouseX, mouseY);
-        else drawRoulette(contentLeft + 18, bodyTop + 31, contentRight - 18, bottom - 12, mouseX, mouseY);
+        else if (selected==Game.ROULETTE) drawRoulette(contentLeft + 18, bodyTop + 31, contentRight - 18, bottom - 12, mouseX, mouseY);
+        else lotus.draw(selected.atrium(),contentLeft+18,bodyTop+31,contentRight-18);
     }
 
     private void drawWallet(int x, int y, int right, int bottom, int mouseX, int mouseY) {
@@ -565,6 +628,74 @@ public final class SlotsScreen extends Screen {
         for (int index = 0; index < SlotConfig.BETS.length; index++) {
             int bx = x + 34 + index * 53;
             button(bx, top, bx + 48, top + 22, String.valueOf(SlotConfig.BETS[index]), selectedBet == index);
+        }
+    }
+
+    private final class LotusGames {
+        private final int[] selections=new int[LotusTables.Table.values().length];
+        private String pending;
+        private long start;
+        private LotusTables.Result result;
+
+        void draw(LotusTables.Table table,int x,int y,int right) {
+            long elapsed=System.currentTimeMillis()-start;
+            LotusTables.Result shown=result!=null && result.table()==table ? result : null;
+            boolean busy=pending!=null;
+            int choice=selections[table.ordinal()];
+            UI.aligned(g,table.rules,x,y+5,DIM);
+            if (table==LotusTables.Table.BACCARAT) {
+                felt(x,y,right,shown==null);
+                if (shown!=null) {
+                    int count=(int)Math.clamp(elapsed/271,0,6);
+                    var player=shown.player();
+                    var bank=shown.banker();
+                    int pc=Math.min(player.size(),(count+1)/2);
+                    int bc=Math.min(bank.size(),Math.min(count/2,count-pc)+(player.size()==2 && count==5 ? 1:0));
+                    drawCards("Player",player.subList(0,pc),x,y+39,false);
+                    drawCards("Banker",bank.subList(0,bc),x,y+104,false);
+                    if (!busy) {
+                        TITLE.aligned(g,String.valueOf(shown.first()),right-58,y+56,GOLD);
+                        TITLE.aligned(g,String.valueOf(shown.second()),right-58,y+123,GOLD);
+                    }
+                }
+            } else if (table==LotusTables.Table.DICE) {
+                LotusGamesArt.dice(g,x,y+16,right,shown,elapsed);
+            } else LotusGamesArt.derby(g,x,y+16,right,shown,elapsed);
+            int pitch=(right-x+4)/table.options.size();
+            for (int i=0;i<table.options.size();i++) {
+                int bx=x+i*pitch;
+                button(bx,y+185,bx+pitch-4,y+209,table.options.get(i),i==choice);
+            }
+            drawBetButtons(x,y+224,pointerX,pointerY);
+            boolean funded=economy.getBalance()>=SlotConfig.BETS[selectedBet];
+            button(x+44+SlotConfig.BETS.length*53,y+224,right,y+246,busy?"In play":funded?table.action:"Insufficient tokens",!busy && funded);
+            UI.aligned(g,trim(notice,right-x),x,y+268,GOLD);
+            UI.aligned(g,"Returns include your wager. Fractions round down to whole tokens.",x,y+292,DIM);
+        }
+
+        void click(Game game,int x,int y,int right,int mx,int my) {
+            LotusTables.Table table=game.atrium();
+            int pitch=(right-x+4)/table.options.size();
+            for (int i=0;i<table.options.size();i++) {
+                int bx=x+i*pitch;
+                if (hit(bx,y+185,bx+pitch-4,y+209,mx,my)) {
+                    selections[table.ordinal()]=i;
+                    return;
+                }
+            }
+            if (chooseBet(mx,my,x,y+224)) return;
+            if (!hit(x+44+SlotConfig.BETS.length*53,y+224,right,y+246,mx,my)) return;
+            int wager=SlotConfig.BETS[selectedBet];
+            if (economy.getBalance()<wager) { notice="Not enough Vibe Tokens"; return; }
+            var roll=LotusTables.play(table,selections[table.ordinal()],wager,outcomeRandom);
+            var saved=economy.beginRound(game.title,wager,roll.description(),roll.payout(),System.currentTimeMillis());
+            if (saved==null) { saveFailure(); return; }
+            dealt.clear();
+            pending=saved.getId();
+            result=roll;
+            start=System.currentTimeMillis();
+            notice="In play   /   "+table.options.get(roll.choice())+"   /   "+wager+" Vibe Tokens";
+            clickSound(.84f);
         }
     }
 
@@ -1008,7 +1139,7 @@ public final class SlotsScreen extends Screen {
         layout();
         var local = new MouseButtonEvent(event.x() / scale, event.y() / scale, event.buttonInfo());
         if (!economy.isAdultVerified() && super.mouseClicked(local, twice)) return true;
-        if (economy.isAdultVerified() && !atTable && dialogue == null) {
+        if (economy.isAdultVerified() && !atTable && !directory && dialogue == null) {
             interact(focus());
             return true;
         }
@@ -1027,6 +1158,15 @@ public final class SlotsScreen extends Screen {
     private void click(int mouseX, int mouseY) {
         layout();
         if (!economy.isAdultVerified()) { clickAgeGate(mouseX, mouseY); return; }
+        if (directory) {
+            int x=viewW/2-210,y=viewH/2-162;
+            if (!hit(x,y,x+420,y+324,mouseX,mouseY) || hit(x+351,y+9,x+409,y+30,mouseX,mouseY)) directory=false;
+            for (Destination area:AREAS) {
+                int t=y+43+area.ordinal()*48;
+                if (hit(x+13,t,x+407,t+43,mouseX,mouseY)) travel(area);
+            }
+            return;
+        }
         if (paytable) {
             int x=viewW/2-210,y=viewH/2-174;
             if (!hit(x,y,x+420,y+348,mouseX,mouseY) || hit(x+350,y+9,x+409,y+29,mouseX,mouseY)) paytable=false;
@@ -1051,8 +1191,8 @@ public final class SlotsScreen extends Screen {
         if (animating()) return;
         int menuLeft = left + 14, menuRight = menuEdge(), bodyTop = top + 39, bottom = top + panelHeight - 14;
         for (int index = 0; index < GAMES.length; index++) {
-            int y = bodyTop + 22 + index * 42;
-            if (hit(menuLeft + 8, y, menuRight - 8, y + 35, mouseX, mouseY)) {
+            int y = bodyTop + 22 + index * 28;
+            if (hit(menuLeft + 8, y, menuRight - 8, y + 24, mouseX, mouseY)) {
                 if (economy.getPendingRound()==null) visit(GAMES[index]);
                 else notice = "Finish your current round before switching games";
                 return;
@@ -1069,6 +1209,10 @@ public final class SlotsScreen extends Screen {
         if (selectedGame == Game.BLACKJACK.ordinal()) { clickBlackjack(mouseX, mouseY, menuRight + 32, bodyTop + 31, left + panelWidth - 32); return; }
         if (selectedGame == Game.CASES.ordinal()) { clickCases(mouseX, mouseY, menuRight + 32, bodyTop + 31, left + panelWidth - 32); return; }
         if (selectedGame == Game.ROULETTE.ordinal()) { clickRoulette(mouseX, mouseY, menuRight + 32, bodyTop + 31, left + panelWidth - 32); return; }
+        if (GAMES[selectedGame].atrium()!=null) {
+            lotus.click(GAMES[selectedGame],menuRight+32,bodyTop+31,left+panelWidth-32,mouseX,mouseY);
+            return;
+        }
         if (pendingRoundId != null) return;
         int x = menuRight + 27, betTop = slotBetTop();
         for (int index = 0; index < SlotConfig.BETS.length; index++) {
@@ -1336,6 +1480,16 @@ public final class SlotsScreen extends Screen {
         }
         if (event.key()==KEY_ESCAPE) { onClose(); return true; }
         if (economy.isAdultVerified() && !atTable) {
+            if (event.key()==KEY_M && dialogue==null) {
+                floor.stop();
+                directory=!directory;
+                return true;
+            }
+            if (directory) {
+                int index=event.key()-KEY_1;
+                if (index>=0 && index<AREAS.length) travel(AREAS[index]);
+                return true;
+            }
             if (dialogue != null) {
                 if (event.isConfirmation()) visit(dialogue.game());
                 return true;
@@ -1365,6 +1519,7 @@ public final class SlotsScreen extends Screen {
     }
 
     @Override public void onClose() {
+        if (directory) { directory=false; return; }
         if (paytable) { paytable=false; return; }
         if (dialogue != null) { dialogue = null; return; }
         if (confirmLeave) { confirmLeave=false; return; }
@@ -1373,6 +1528,7 @@ public final class SlotsScreen extends Screen {
             if (pendingRoundId!=null) finishAnimatedRound();
             if (caseRoundId!=null) finishCaseOpening();
             if (rouletteRoundId!=null && finishTableRound(rouletteRoundId)) rouletteRoundId=null;
+            if (lotus.pending!=null && finishTableRound(lotus.pending)) lotus.pending=null;
             if (animating()) { minecraft.gui.setScreen(parent); return; }
             if (blackjack != null && blackjack.isComplete()) settleBlackjack();
             if (holdem != null && holdem.isComplete()) {

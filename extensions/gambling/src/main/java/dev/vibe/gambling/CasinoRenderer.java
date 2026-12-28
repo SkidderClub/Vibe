@@ -47,7 +47,7 @@ public final class CasinoRenderer extends PictureInPictureRenderer<CasinoRendere
     @Override protected void renderToTexture(View view, PoseStack pose, SubmitNodeCollector out) {
         lastFrame = view;
         Camera c = view.camera;
-        lens.setupPerspective(.045f, 60, c.fov(), view.x1, view.y1);
+        lens.setupPerspective(.045f, 145, c.fov(), view.x1, view.y1);
         RenderSystem.setProjectionMatrix(buffer.getBuffer(lens), ProjectionType.PERSPECTIVE);
         // The opaque beam pass gives emissive textured quads with depth writes, independent of world lighting.
         out.submitCustomGeometry(new PoseStack(), RenderTypes.beaconBeam(CasinoArt.texture(), false),
@@ -61,7 +61,7 @@ public final class CasinoRenderer extends PictureInPictureRenderer<CasinoRendere
         super.close();
     }
 
-    private static final class Room {
+    static class Room {
         static final int GOLD = 0xfff0b357, LIGHT = 0xffffe39b, WOOD = 0xff552338, DARK = 0xff201324;
         static final float PI = (float)Math.PI, TAU = 2*PI;
         final Matrix4fStack m = new Matrix4fStack(12);
@@ -77,13 +77,16 @@ public final class CasinoRenderer extends PictureInPictureRenderer<CasinoRendere
         }
 
         void draw() {
+            LotusHotel hotel = new LotusHotel(out,camera,time);
+            hotel.drawHotel();
+            if (camera.y()>CasinoFloor.SKY_FLOOR || camera.z()>21) return;
             for (int i = -5; i < 5; i++) for (int j = -5; j < 5; j++) {
                 m.pushMatrix().translate(i*2+1, 0, j*2+1).rotateX(-PI/2);
                 tile(0,0,0,2,2,0,CasinoArt.CARPET,256,256, -1);
                 m.popMatrix();
             }
             box(0,6.1f,0,20,.2f,20,0xff191326);
-            for (int i = 0; i < 4; i++) {
+            for (int i = 1; i < 4; i+=2) {
                 m.pushMatrix().rotateY(i*PI/2);
                 wall();
                 m.popMatrix();
@@ -103,6 +106,7 @@ public final class CasinoRenderer extends PictureInPictureRenderer<CasinoRendere
                 chandelier(5*i);
             }
             for (Station s : CasinoFloor.STATIONS) {
+                if (Math.abs(s.z()-camera.z())>26) continue;
                 m.pushMatrix().translate(s.x(),0,s.z()).rotateY(s.turn());
                 if (s.cabinet()) {
                     for (int i = -1; i <= 1; i++) cabinet(i*.91f,s.accent(),s.game().ordinal()+i);
@@ -111,7 +115,8 @@ public final class CasinoRenderer extends PictureInPictureRenderer<CasinoRendere
                 int n = s.game().ordinal();
                 float signHeight = s.cabinet() ? 2.61f : 2.5f;
                 box(0,signHeight,-.31f,2.52f,.56f,.15f,GOLD);
-                for (int side : new int[]{-1,1}) box(side*.95f,4.35f,-.31f,.022f,3.3f,.022f,GOLD);
+                float height = s.z()<-10?9:6;
+                for (int side : new int[]{-1,1}) box(side*.95f,(height+2.7f)/2,-.31f,.022f,height-2.7f,.022f,GOLD);
                 tile(0,signHeight,-.228f,2.46f,.515f,n%3*320,CasinoArt.GAMES+n/3*72,320,68,-1);
                 m.popMatrix();
                 float angle = (float)Math.atan2(camera.x()-s.dealerX(),camera.z()-s.dealerZ());
@@ -134,6 +139,8 @@ public final class CasinoRenderer extends PictureInPictureRenderer<CasinoRendere
         }
 
         void lighting() {
+            new LotusHotel(out,camera,time).glow();
+            if (camera.y()>CasinoFloor.SKY_FLOOR || camera.z()>21) return;
             for (Station s : CasinoFloor.STATIONS) {
                 falloff(s.dealerX(),.008f,s.dealerZ(),.59f,.5f,0xbd100717,false);
                 m.pushMatrix().translate(s.x(),0,s.z()).rotateY(s.turn());
@@ -245,6 +252,18 @@ public final class CasinoRenderer extends PictureInPictureRenderer<CasinoRendere
                 box(x,1.062f,.26f,.061f,.01f,.077f,i%2==0 ? 0xffd32254 : DARK);
                 for (int k=0;k<=i%3+1;k++) cylinder(.8f+(i%2)*.132f,1.057f+.042f*k,.3f-i*.13f,
                         .061f,.04f,8,k%2==0 ? s.accent() : LIGHT);
+            }
+            if (s.game()==Game.DICE) {
+                for (int i=-1;i<=1;i+=2) {
+                    m.pushMatrix().translate(i*.23f,1.18f,-.21f).rotateY(time*.78f*i);
+                    box(0,0,0,.26f,.26f,.26f,0xfffb526b);
+                    for (int j=-1;j<=1;j++) box(j*.072f,.135f,j*.072f,.038f,.01f,.038f,-1);
+                    m.popMatrix();
+                }
+            }
+            if (s.game()==Game.RACE) {
+                box(0,1.07f,-.08f,1.4f,.04f,.78f,0xff215c9b);
+                for (int i=0;i<4;i++) box(.55f*(float)Math.sin(time+i),1.108f,-.36f+i*.17f,.17f,.04f,.08f,i%2==0?GOLD:-1);
             }
             if (s.game()==Game.ROULETTE) {
                 m.pushMatrix().translate(-.46f,1.04f,-.16f).rotateY(time*.7f);

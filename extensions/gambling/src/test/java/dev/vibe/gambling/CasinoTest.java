@@ -120,7 +120,7 @@ public class CasinoTest {
         }
     }
 
-    @Test public void allSixGamesHaveStationsAndEntrancePicksMatchTheCamera() {
+    @Test public void allGamesHaveStationsAndEntrancePicksMatchTheCamera() {
         var games=EnumSet.noneOf(CasinoFloor.Game.class);
         for (var s : CasinoFloor.STATIONS) assertTrue(games.add(s.game()));
         assertEquals(EnumSet.allOf(CasinoFloor.Game.class),games);
@@ -140,7 +140,8 @@ public class CasinoTest {
         floor.press(KEY_W);
         for (int i=0;i<200;i++) floor.advance(.05f);
         float z=floor.camera(1.6f).z();
-        assertTrue(z>=-9.35 && z<-9);
+        assertTrue(z>=-29.2 && z<-29);
+        assertTrue(floor.atLift());
         floor.stop();
         floor.advance(.05f);
         assertEquals(z,floor.camera(1.6f).z(),0);
@@ -152,5 +153,62 @@ public class CasinoTest {
         for (int i=0;i<100;i++) floor.advance(.05f);
         assertTrue(floor.camera(1.6f).z()>4);
         assertTrue(floor.camera(1.6f).z()<6);
+    }
+
+    @Test public void parkBridgeCanBeCrossedAndTheLiftHasTwoStops() {
+        var floor=new CasinoFloor();
+        floor.press(KEY_S);
+        for (int i=0;i<100;i++) floor.advance(.05f);
+        assertEquals(CasinoFloor.Destination.PARK,floor.area());
+        assertTrue(floor.camera(1.6f).y()>2.7);
+        for (int i=0;i<100;i++) floor.advance(.05f);
+        assertEquals(CasinoFloor.Destination.PLAZA,floor.area());
+        assertEquals(1,floor.collected());
+        floor.travel(CasinoFloor.Destination.SUITE);
+        assertTrue(floor.camera(1.6f).y()>CasinoFloor.SKY_FLOOR);
+        assertNull(floor.pick(350,200,700,400));
+        floor.press(KEY_W);
+        for (int i=0;i<60;i++) floor.advance(.05f);
+        assertTrue(floor.atLift());
+        floor.returnToLobby();
+        assertEquals(CasinoFloor.Destination.ATRIUM,floor.area());
+        assertFalse(floor.atLift());
+    }
+
+    @Test public void atriumHasSelectableTablesAndGardenHasNoPhantomTables() {
+        var floor=new CasinoFloor();
+        floor.travel(CasinoFloor.Destination.ATRIUM);
+        for (int side : new int[]{-1,1}) {
+            floor.travel(CasinoFloor.Destination.ATRIUM);
+            floor.turn(side*.78f,.15f);
+            var pick=floor.pick(400,250,800,500);
+            assertNotNull(pick);
+            assertEquals(side==-1 ? CasinoFloor.Game.BACCARAT : CasinoFloor.Game.DICE,pick.station().game());
+        }
+        floor.travel(CasinoFloor.Destination.PARK);
+        floor.turn((float)Math.PI,0);
+        assertNull(floor.pick(165,260,800,500));
+    }
+
+    @Test public void allLotusesReachableWithoutWagersAndTravelPreservesProgress() {
+        var floor=new CasinoFloor();
+        for (int side:new int[]{KEY_A,KEY_D}) {
+            floor.travel(CasinoFloor.Destination.CASINO);
+            walk(floor,KEY_S,46);
+            walk(floor,side,68);
+            walk(floor,side,15);
+            walk(floor,KEY_S,68);
+        }
+        assertEquals(4,floor.collected());
+        floor.travel(CasinoFloor.Destination.PLAZA);
+        walk(floor,KEY_S,15);
+        floor.travel(CasinoFloor.Destination.SUITE);
+        assertEquals(CasinoFloor.BLOSSOMS.size(),floor.collected());
+    }
+
+    private static void walk(CasinoFloor floor,int key,int frames) {
+        floor.press(key);
+        for (int i=0;i<frames;i++) floor.advance(.05f);
+        floor.release(key);
     }
 }

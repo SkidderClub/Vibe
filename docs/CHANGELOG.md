@@ -27,6 +27,8 @@
 
 #### New
 
+- Slots now opens the Lotus Hotel. Nine games have their own tables or machines, with dealers who explain the rules. Try Baccarat, Lucky Seven and Koi Derby in the new atrium. Press Tab for all games. Reels stop one at a time, cards turn over as they land, and the roulette wheel and cases are animated. Book of Vibe has a paytable, and leaving an unfinished hand asks first.
+- Walk out the front of the hotel to explore Moonlight Park, cross the koi pond and find five floating lotuses in a single visit. Take the lift by reception up to the Sky Suite. Use WASD to walk, Shift to run, E or left click to interact, and M to travel between areas.
 - Light mode for the main menu. The moon button turns smoothly into a sun, and every menu page fades with it, the Alt Manager included. It works with the shader backgrounds, Minimalistic and Skeet.
 - Selecting a theme in Themes changes the background with a shader transition, for every menu look.
 - Settings can have their own key, in every ClickGUI theme. Middle click a setting or one choice of a mode, then press the key. Escape removes it.

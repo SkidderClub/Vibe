@@ -33,9 +33,12 @@ public final class CasinoSmoke {
             c.gui.toastManager().clear();
         });
         context.waitTicks(8);
+        // Fabric's client game test InputConstantsMixin cancels native cursor grabbing.
+        // Assert the requested state here and exercise aiming via the same look method.
+        context.waitFor(c -> screen.holdsMouse(),100);
         context.takeScreenshot("casino-small");
         context.runOnClient(c -> {
-            if (!screen.holdsMouse() || !relative(c)) throw new AssertionError("The casino did not take the mouse on entry");
+            if (!screen.holdsMouse()) throw new AssertionError("The casino did not request mouse capture on entry");
             screen.keyPressed(new KeyEvent(KEY_TAB,0,0,false));
         });
         context.waitTicks(4);
@@ -61,7 +64,7 @@ public final class CasinoSmoke {
         context.runOnClient(c -> {
             click(screen,.85,.62);
             click(screen,.85,.62);
-            click(screen,.13,.30);
+            click(screen,.13,.25);
             var pending=SlotEconomy.load(save).getPendingRound();
             if (pending==null || !pending.getGame().equals("Book of Vibe")) throw new AssertionError("Dealer interaction failed");
         });
@@ -82,7 +85,7 @@ public final class CasinoSmoke {
         });
         context.waitTicks(50);
         context.runOnClient(c -> {
-            click(screen,.13,.38);
+            click(screen,.13,.31);
             click(screen,.84,.58);
             click(screen,.5,.58);
         });
@@ -93,7 +96,7 @@ public final class CasinoSmoke {
             screen.onClose();
             for (int i=0;i<4;i++) click(screen,.5,.58);
             if (SlotEconomy.load(save).getPendingRound()!=null) throw new AssertionError("Poker settlement failed");
-            click(screen,.13,.64);
+            click(screen,.13,.49);
             click(screen,.84,.63);
         });
         context.waitTicks(14);
@@ -110,7 +113,7 @@ public final class CasinoSmoke {
         context.takeScreenshot("casino-walk");
         context.runOnClient(c -> {
             screen.keyPressed(new KeyEvent(KEY_TAB,0,0,false));
-            click(screen,.13,.47);
+            click(screen,.13,.37);
             click(screen,.84,.58);
             checkGame(save,"Blackjack");
         });
@@ -120,7 +123,7 @@ public final class CasinoSmoke {
             click(screen,.54,.58);
             screen.onClose();
             screen.keyPressed(new KeyEvent(KEY_TAB,0,0,false));
-            click(screen,.13,.55);
+            click(screen,.13,.43);
             click(screen,.87,.152);
             click(screen,.84,.52);
             checkGame(save,"Vibe Cases");
@@ -129,7 +132,7 @@ public final class CasinoSmoke {
         context.takeScreenshot("casino-case");
         context.waitTicks(33);
         context.runOnClient(c -> {
-            click(screen,.13,.29);
+            click(screen,.13,.25);
             click(screen,.8,.38);
             checkGame(save,"Mines");
             click(screen,.34,.26);
@@ -157,7 +160,53 @@ public final class CasinoSmoke {
             resumed.onClose();
             resumed.onClose();
         });
+        hotel(context,save);
         knifeCase(context,save.resolveSibling("knives.dat"));
+    }
+
+    private static void hotel(ClientGameTestContext context,Path save) {
+        var screen=context.computeOnClient(c -> {
+            var slots=new SlotsScreen(c.gui.screen(),save);
+            c.gui.setScreen(slots);
+            slots.keyPressed(new KeyEvent(KEY_M,0,0,false));
+            return slots;
+        });
+        context.waitTicks(4);
+        context.runOnClient(c -> {
+            if (screen.holdsMouse() || relative(c)) throw new AssertionError("The hotel directory needs a free pointer");
+        });
+        context.takeScreenshot("lotus-directory");
+        for (var area:CasinoFloor.Destination.values()) {
+            context.runOnClient(c -> {
+                if (area.ordinal()>0) screen.keyPressed(new KeyEvent(KEY_M,0,0,false));
+                screen.keyPressed(new KeyEvent(KEY_1+area.ordinal(),0,0,false));
+            });
+            context.waitTicks(5);
+            context.takeScreenshot("lotus-"+area.name().toLowerCase(java.util.Locale.ROOT));
+        }
+        context.runOnClient(c -> screen.keyPressed(new KeyEvent(KEY_TAB,0,0,false)));
+        for (var game:CasinoFloor.Game.values()) {
+            if (game.atrium()==null) continue;
+            context.runOnClient(c -> {
+                click(screen,.13,(93+28*game.ordinal())/482.0);
+                click(screen,.84,.68);
+                checkGame(save,game.title);
+            });
+            context.waitTicks(game==CasinoFloor.Game.BACCARAT?43:16);
+            context.takeScreenshot("lotus-"+game.name().toLowerCase(java.util.Locale.ROOT));
+            context.waitTicks(game.atrium().duration/50+2);
+            context.runOnClient(c -> {
+                if (SlotEconomy.load(save).getPendingRound()!=null) throw new AssertionError(game.title+" failed to settle");
+            });
+        }
+        context.runOnClient(c -> {
+            var wallet=SlotEconomy.load(save);
+            if (wallet.getHistory().size()!=11 ||
+                    wallet.getBalance()!=1000+wallet.getHistory().stream().mapToLong(SlotEconomy.Transaction::getNet).sum())
+                throw new AssertionError("Unexpected resort wallet balance");
+            screen.onClose();
+            screen.onClose();
+        });
     }
 
     /** Wins a skin for one weapon, uses it there only, and gets one back after an interrupted opening. */
@@ -169,7 +218,7 @@ public final class CasinoSmoke {
             c.gui.setScreen(slots);
             for (var weapon : Weapon.all()) if (settings.skinSetting(weapon).getModes().size()!=1) throw new AssertionError("Skins were offered before they were won");
             slots.keyPressed(new KeyEvent(KEY_TAB,0,0,false));
-            click(slots,.13,.55);
+            click(slots,.13,.43);
             return slots;
         });
         context.waitTicks(30);

@@ -67,7 +67,22 @@ final class CasinoArt {
                 g.fillRect(i+k, j, 3, 4);
             }
         }
+        g.setPaint(new GradientPaint(0,128,new Color(0x080922),0,384,new Color(0x0d1136)));
+        g.fillRect(256,128,256,256);
+        for (int i=0;i<91;i++) {
+            g.setColor(new Color(0xb9c7ff));
+            g.fillRect(256+lights.nextInt(255),153+lights.nextInt(229),1,1);
+        }
         banner(g, 0, SIGN, 640, 104, "V I B E   R O Y A L", 53);
+        banner(g, 640, SIGN, 380, 104, "L O T U S   H O T E L", 29);
+        banner(g, 512, SKY, 256, 64, "Lotus Atrium", 26);
+        banner(g, 768, SKY, 256, 64, "Moonlight Park", 25);
+        banner(g, 512, SKY+64, 256, 64, "Sky Suite   [E]", 25);
+        banner(g, 768, SKY+64, 256, 64, "Reception", 26);
+        banner(g, 512, SKY+128, 256, 64, "Royal Casino", 25);
+        banner(g, 768, SKY+128, 256, 64, "Lobby   [E]", 26);
+        banner(g, 512, SKY+192, 256, 64, "Blossom Walk", 24);
+        banner(g, 768, SKY+192, 256, 64, "Sky Terrace", 26);
         for (var game : CasinoFloor.Game.values())
             banner(g, game.ordinal()%3 * 320, GAMES + game.ordinal()/3 * 72, 320, 68, game.title, 30);
         g.dispose();
