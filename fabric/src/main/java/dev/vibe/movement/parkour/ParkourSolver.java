@@ -32,16 +32,18 @@ public final class ParkourSolver {
     private record Leg(List<Step> steps, String reason, int searched) { }
     /**
      * How greedy a search is, how fast it leaves a spot where it doesn't get on, and after how many ticks of progress it settles
-     * on what it has. Settling keeps a long course as easy as its parts.
+     * on what it has. Settling keeps a long course as easy as its parts. Fineness is how far apart two states must be to count as
+     * different ones; the longest jumps need a small one.
      */
-    private record Style(double weight, double crowd, int settle) { }
+    private record Style(double weight, double crowd, int settle, double fineness) { }
 
     private static final int TURNS = 16, LIMIT = 4_000_000;
     /** Run side by side: the first is best on long courses, the greedy one on short ones with dead ends. */
-    private static final Style[] STYLES = {new Style(1.5, .1, 40), new Style(3, 3, 0), new Style(2, 1, 30), new Style(2, .2, 50)};
+    private static final Style[] STYLES = {new Style(1.5, .1, 40, .16), new Style(3, 3, 0, .16), new Style(2, 1, 30, .16),
+            new Style(1.5, .1, 40, .08)};
     /** Every state tries the eight straight headings and takes turns with the ones in between. */
     private static final float[] BETWEEN = {22.5f, 11.25f, 33.75f};
-    private static final double FINENESS = .16, PLATE = .7;
+    private static final double PLATE = .7;
     private static final long MAP_LIMIT = 80_000_000, POLISH = 700_000_000, VISIT = 5_000_000_000L;
     /** States without progress before a search takes back the last part it settled on. */
     private static final int PATIENCE = 40_000;
@@ -95,7 +97,13 @@ public final class ParkourSolver {
     private static Leg leg(ParkourPhysics physics, ParkourState start, ParkourGoal goal, BooleanSupplier cancelled) {
         Set<ParkourCourse.Block> spots = goal.spots(physics.world());
         if (done(physics, start, goal, spots)) return new Leg(List.of(), "", 0);
-        ParkourCourse.Area area = ParkourCourse.area(physics.world(), start, spots, cancelled);
+        Leg usual = leg(physics, start, goal, spots, false, cancelled);
+        // Nothing connects the two with ordinary jumps.
+        return usual.steps == null && usual.searched == 0 && !cancelled.getAsBoolean() ? leg(physics, start, goal, spots, true, cancelled) : usual;
+    }
+
+    private static Leg leg(ParkourPhysics physics, ParkourState start, ParkourGoal goal, Set<ParkourCourse.Block> spots, boolean far, BooleanSupplier cancelled) {
+        ParkourCourse.Area area = ParkourCourse.area(physics.world(), start, spots, far, cancelled);
         if (area == null) return new Leg(null, "The emerald block is out of reach", 0);
         if (ParkourMap.states(area.maxX() - area.minX() + 1, area.maxY() - area.minY() + 1, area.maxZ() - area.minZ() + 1) > MAP_LIMIT)
             return new Leg(null, "The course is too large", 0);
@@ -271,10 +279,10 @@ public final class ParkourSolver {
         }
 
         private long key(ParkourState s) {
-            double speed = FINENESS * .5;
-            long k = (long)Math.floor(s.x / FINENESS);
-            k = k * 1000003 + (long)Math.floor(s.z / FINENESS);
-            k = k * 1000003 + (long)Math.floor(s.y / (FINENESS * .5));
+            double fine = style.fineness, speed = fine * .5;
+            long k = (long)Math.floor(s.x / fine);
+            k = k * 1000003 + (long)Math.floor(s.z / fine);
+            k = k * 1000003 + (long)Math.floor(s.y / speed);
             k = k * 1000003 + Math.round(s.vx / speed);
             k = k * 1000003 + Math.round(s.vz / speed);
             k = k * 1000003 + Math.round(s.vy / speed);
