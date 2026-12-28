@@ -384,6 +384,9 @@ if (project.hasProperty('xpThemeSmoke')) {
 if (project.hasProperty('codexThemeSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.codexThemeSmoke=true') }
 }
+if (project.hasProperty('freecamSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.freecamSmoke=true') }
+}
 if (project.hasProperty('cameraHudSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.cameraHudSmoke=true') }
 }

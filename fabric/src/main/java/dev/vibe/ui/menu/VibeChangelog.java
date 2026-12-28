@@ -3,6 +3,10 @@ package dev.vibe.ui.menu;
 /** Static release notes used by the expandable main-menu changelog. */
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
+            new Entry("28.12.2026", new String[] {
+                    "+ Freecam has two modes: Drone, and Basic for moving the third person camera freely",
+                    "~ Your hand is hidden while Freecam is on"
+            }),
             new Entry("27.12.2026", new String[] {
                     "+ Light mode for the main menu, with a moon that turns into a sun",
                     "+ Gallery shows every menu background and keeps the one you leave on",

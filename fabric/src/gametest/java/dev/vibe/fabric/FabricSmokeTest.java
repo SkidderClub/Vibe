@@ -171,6 +171,10 @@ public final class FabricSmokeTest implements FabricClientGameTest {
             codexTheme(context);
             return;
         }
+        if (Boolean.getBoolean("vibe.freecamSmoke")) {
+            dev.vibe.fabric.module.FreecamSmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.cameraHudSmoke")) {
             cameraHud(context);
             return;

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### 28 December 2026
+
+#### New
+
+- Freecam has two modes. Drone is the FPV drone from before. Basic starts at your third person view and moves only the camera, with the movement keys, Space, Shift and the mouse. Camera Speed sets how fast it goes.
+
+#### Improved
+
+- Your hand is hidden while Freecam is on, in both modes.
+
 ### 27 December 2026
 
 #### New

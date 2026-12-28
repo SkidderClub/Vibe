@@ -89,7 +89,7 @@ public final class VisualModules {
     public final Option freeLookHold = Option.toggle("Hold", true);
     public final Module freeLook = visual("FreeLook", "Look around independently of player aim; Hold uses this module's keybind", freeLookHold);
     public final FreecamSettings flight = new FreecamSettings();
-    public final Module freecam = flight.module("Freecam", "Fly an FPV drone or play a camera rig");
+    public final Module freecam = flight.module("Freecam", "Fly an FPV drone or move the camera away from your player");
 
     public final Option saturationStrength = Option.decimal("Saturation", 1, -1, 5, .05);
     public final Module saturation = visual("Saturation", "Adjust world colour saturation", saturationStrength);

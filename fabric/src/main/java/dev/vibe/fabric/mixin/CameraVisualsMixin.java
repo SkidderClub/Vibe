@@ -59,7 +59,7 @@ abstract class CameraVisualsMixin {
     @ModifyExpressionValue(method = "calculateFov", at = @At(value = "INVOKE", target = "Ljava/lang/Integer;intValue()I"))
     private int vibe$worldFov(int vanilla) {
         var visual = VibeFabric.MODULES.visuals;
-        if (VibeFabric.CAMERA.flying()) return visual.flight.fov.getInt();
+        if (VibeFabric.CAMERA.drone()) return visual.flight.fov.getInt();
         return Minecraft.getInstance().player != null && visual.fovChanger.active() ? visual.fov.number() : vanilla;
     }
 
