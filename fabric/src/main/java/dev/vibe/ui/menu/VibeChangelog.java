@@ -4,6 +4,9 @@ package dev.vibe.ui.menu;
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
             new Entry("29.12.2026", new String[] {
+                    "+ Browser in Meme: Firefox with uBlock Origin inside Minecraft, with saved logins and tabs",
+                    "+ Browser HUD element for videos and livestreams while you play",
+                    "+ Open links from chat in Vibe Browser",
                     "+ MCF adds or removes a friend with the mouse wheel or your own key, at any distance",
                     "+ Particle Modifier changes the speed of particles and lets them glow",
                     "+ Every menu theme has its own loading animation for worlds and servers",

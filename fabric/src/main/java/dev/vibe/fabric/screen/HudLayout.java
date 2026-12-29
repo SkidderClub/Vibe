@@ -56,7 +56,7 @@ public final class HudLayout {
 
     public HudLayout(dev.vibe.fabric.module.ClientModules modules) {
         music = new HudMusic(modules);
-        elements = List.of(
+        elements = new java.util.concurrent.CopyOnWriteArrayList<>(List.of(
             watermark.element,
             array.element,
             coordinates,
@@ -76,7 +76,7 @@ public final class HudLayout {
             containers.element, keystrokes.element,
             radar.element, extras.network, extras.moneyGraph, dashboard.killFeed, dashboard.timeline,
             instruments.candle, instruments.bindList, instruments.countdown, voice.element
-        );
+        ));
         array.element.position(9, 9, Horizontal.RIGHT, Vertical.TOP);
         music.element.position(12, 88, Horizontal.RIGHT, Vertical.BOTTOM);
         ghosts.element.position(12, 142, Horizontal.LEFT, Vertical.BOTTOM);
@@ -103,6 +103,17 @@ public final class HudLayout {
         updateBounds();
     }
 
+    /** Adds the element of an extension. Its saved place is kept while the extension is missing. */
+    public void register(HudAddon addon) {
+        if (elements.stream().anyMatch(element -> element.key().equals(addon.element.key())))
+            throw new IllegalArgumentException("HUD element already registered: " + addon.element.name);
+        addon.element.addon = addon;
+        elements.add(addon.element);
+        general.add(addon.element, this::options);
+    }
+
+    public void unregister(HudAddon addon) { elements.remove(addon.element); }
+
     public void render(GuiGraphicsExtractor graphics) {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.gui.screen() instanceof HudEditor) return;
@@ -119,6 +130,7 @@ public final class HudLayout {
                     || element == extras.scoreboard || element == containers.element) continue;
             if (element == extras.target && island.target() || element == extras.notifications && island.notifications()) continue;
             if (element == instruments.bar && instruments.progressOnChest(client)) continue;
+            if (element.addon != null && !element.addon.hasContent(client)) continue;
             element.draw(graphics, element.x(graphics.guiWidth()), element.y(graphics.guiHeight()), false, 1);
         }
     }
@@ -492,6 +504,7 @@ public final class HudLayout {
     }
 
     List<Option> options(Element element) {
+        if (element.addon != null) return element.addon.options();
         if (element == clock.element) return clock.options;
         if (element == watermark.element) return watermark.options;
         if (element == array.element) return array.options;
@@ -596,6 +609,7 @@ public final class HudLayout {
         dashboard.measureSession(client);
         instruments.measure(client, preview);
         voice.measure(client, preview);
+        for (Element element : elements) if (element.addon != null) element.addon.measure(client, preview);
     }
 
     private static int belowDefaultWindow(Element element, int top, int next) {
@@ -617,6 +631,7 @@ public final class HudLayout {
     }
 
     private boolean hasWindowContent(Element element, Minecraft client) {
+        if (element.addon != null) return element.addon.hasContent(client);
         if (element == blockCounter.element) return blockCounter.hasContent();
         if (element == itemCounter.element) return itemCounter.hasContent();
         if (element == music.element) return music.hasContent();
@@ -655,6 +670,7 @@ public final class HudLayout {
         final Option generalSize = Option.toggle("General Size", true), generalStyle = Option.toggle("General Style", true);
         private java.util.function.BooleanSupplier visibility;
         Option frameTheme;
+        HudAddon addon;
         private int stackOffset;
         private float taskbarScaleLimit = Float.POSITIVE_INFINITY;
         private int width, height;
@@ -755,11 +771,11 @@ public final class HudLayout {
             if (horizontal != null) return horizontal == Horizontal.RIGHT;
             return x == -2 || x >= 0 && x > Math.max(0, viewport - width()) / 2;
         }
-        int baseWidth() { return width; }
-        int baseHeight() { return height; }
+        public int baseWidth() { return width; }
+        public int baseHeight() { return height; }
         int width() { return Math.round(outerWidth(width) * scale()); }
         int height() { return Math.round(outerHeight(height) * scale()); }
-        void setSize(int width, int height) { this.width = width; this.height = height; }
+        public void setSize(int width, int height) { this.width = width; this.height = height; }
         private void position(int x, int y, Horizontal horizontal, Vertical vertical) {
             this.x = x;
             this.y = y;
@@ -825,7 +841,8 @@ public final class HudLayout {
                     if (!preview && !VibeFabric.HUD.hasWindowContent(this, client)) return;
                     beginWindow(graphics);
                 }
-                switch (name) {
+                if (addon != null) addon.draw(graphics, client, preview);
+                else switch (name) {
                     case "Watermark" -> VibeFabric.HUD.watermark.draw(graphics, client.font);
                     case "Coordinates" -> VibeFabric.HUD.drawCoordinates(graphics, client);
                     case "Clock" -> VibeFabric.HUD.clock.draw(graphics, client.font);

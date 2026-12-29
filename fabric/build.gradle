@@ -152,7 +152,7 @@ def localGrimExtensionJar = tasks.register('localGrimExtensionJar', Jar) {
 // Features of Vibe that ship as extensions of their own, by folder and JAR name.
 def featureExtensions = [
     gambling: 'Gambling', gta: 'Gta', battlefront3: 'Battlefront3', cosmetica: 'Cosmetic',
-    clickgui: 'ClickGUI', custommodels: 'Custommodelrender', legacyaiaura: 'LegacyAIAuraTesting',
+    browser: 'Browser', clickgui: 'ClickGUI', custommodels: 'Custommodelrender', legacyaiaura: 'LegacyAIAuraTesting',
 ]
 def featureSets = [:], featureJars = [:]
 featureExtensions.each { folder, asset ->
@@ -224,6 +224,7 @@ featureSets.each { folder, set ->
     if (!file("../extensions/${folder}/src/test/java").directory) return
     def tests = sourceSets.create("${folder}Test") {
         java.srcDir "../extensions/${folder}/src/test/java"
+        resources.srcDir "../extensions/${folder}/src/test/resources"
         compileClasspath += set.output + sourceSets.main.output + sourceSets.test.compileClasspath
         runtimeClasspath += set.output + sourceSets.main.output + sourceSets.test.runtimeClasspath
     }
@@ -426,6 +427,13 @@ if (project.hasProperty('accountPackSmoke')) {
 }
 if (project.hasProperty('battlefrontSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.battlefrontSmoke=true') }
+}
+// -PbrowserCertificate=<file> for networks that check HTTPS themselves, -PbrowserOnline also opens real sites.
+if (project.hasProperty('browserSmoke')) {
+    tasks.named('runClientGameTest') {
+        jvmArgs('-Dvibe.browserSmoke=true', "-Dvibe.browserOnline=${project.hasProperty('browserOnline')}")
+        if (project.hasProperty('browserCertificate')) jvmArgs("-Dvibe.browser.certificate=${project.property('browserCertificate')}")
+    }
 }
 if (project.hasProperty('casinoSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.casinoSmoke=true') }

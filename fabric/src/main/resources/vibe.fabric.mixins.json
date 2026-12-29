@@ -54,6 +54,7 @@
     "ServerJoinHistoryMixin$Connecting",
     "ServerJoinHistoryMixin$Disconnected",
     "ChatHudMixin",
+    "ConfirmLinkMixin",
     "ChatHudTextMixin",
     "ChatHudRowMixin",
     "ChatHudFadeMixin",

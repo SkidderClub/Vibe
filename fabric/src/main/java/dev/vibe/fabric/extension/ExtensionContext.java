@@ -6,7 +6,9 @@ import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.fabric.screen.ClickThemeDesign;
 import dev.vibe.fabric.screen.Glass;
+import dev.vibe.fabric.screen.HudAddon;
 import io.netty.channel.Channel;
+import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -164,6 +166,23 @@ public final class ExtensionContext {
         var entry = new ExtensionManager.Guarded<>(getId(), callback);
         owner.hudCallbacks.add(entry);
         cleanup.add(() -> owner.hudCallbacks.remove(entry));
+    }
+
+    /** Adds an element to Vibe's HUD and its editor. */
+    public void registerHud(HudAddon addon) {
+        checkOpen();
+        if (addon == null) throw new IllegalArgumentException("Missing HUD element");
+        owner.hudAddons.add(addon);
+        cleanup.add(() -> owner.hudAddons.remove(addon));
+    }
+
+    /** Offers another way to open a web address in Minecraft's question before a link opens. */
+    public void registerLinkOpener(String label, Consumer<URI> opener) {
+        checkOpen();
+        if (label == null || label.isBlank() || opener == null) throw new IllegalArgumentException("Invalid link opener");
+        var entry = new ExtensionManager.LinkOpener(getId(), label, opener);
+        owner.linkOpeners.add(entry);
+        cleanup.add(() -> owner.linkOpeners.remove(entry));
     }
 
     public void onWorldRender(Consumer<LevelSubmitContext> callback) {

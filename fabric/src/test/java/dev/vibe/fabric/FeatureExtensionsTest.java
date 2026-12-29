@@ -32,7 +32,7 @@ import static org.junit.Assert.*;
 public final class FeatureExtensionsTest {
     private static final String BUNDLED = "vibe.bundledExtensions";
     private static final List<String> THEMES = List.of("Futuristic", "NeverLose", "Xanax", "PacketV3", "SuizideX", "Wurst", "Diablo", "Fan", "Codex");
-    private static final List<String> MODULES = List.of("GTA7", "GTA8", "Battlefront 3", "Slots", "Cosmetics", "Cosmetics Editor",
+    private static final List<String> MODULES = List.of("GTA7", "GTA8", "Battlefront 3", "Slots", "Browser", "Cosmetics", "Cosmetics Editor",
             "AI Aura", "AI Aura V2", "Custom Model Renderer");
     @Rule public final TemporaryFolder temp = new TemporaryFolder();
 
@@ -53,8 +53,10 @@ public final class FeatureExtensionsTest {
             assertTrue(after.toString(), after.containsAll(MODULES));
             assertTrue(modules.theme.choices().toString(), modules.theme.choices().containsAll(THEMES));
             assertTrue(modules.visuals.animation.styleOption("Swords").choices().contains("CounterStrike"));
-            for (String name : List.of("GTA7", "GTA8", "Battlefront 3", "Slots", "Custom Model Renderer")) assertTrue(name, manager.hasScreen(module(modules, name)));
-            assertEquals(java.util.Set.of("GTA7", "GTA8", "Battlefront 3", "Slots"), java.util.Set.copyOf(after.subList(after.indexOf("Rewound Pit") + 1, after.indexOf("Rewound Pit") + 5)));
+            for (String name : List.of("GTA7", "GTA8", "Battlefront 3", "Slots", "Browser", "Custom Model Renderer")) assertTrue(name, manager.hasScreen(module(modules, name)));
+            assertEquals(java.util.Set.of("GTA7", "GTA8", "Battlefront 3", "Slots", "Browser"), java.util.Set.copyOf(after.subList(after.indexOf("Rewound Pit") + 1, after.indexOf("Rewound Pit") + 6)));
+            assertEquals(1, manager.hudAddons().size());
+            assertEquals(1, manager.linkOpeners().size());
             for (var service : List.of(AvatarLayer.class, FriendProfileProvider.class, CustomModelRenderer.class)) assertNotNull(manager.getService(service));
             assertTrue(manager.getCommands().stream().anyMatch(command -> command.names().contains(".models")));
         }

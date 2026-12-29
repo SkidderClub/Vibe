@@ -67,6 +67,10 @@ final class FabricSmokeTest {
             dev.vibe.fabric.screen.ThemedScreensSmoke.verify(context);
             return;
         }
+        if (Boolean.getBoolean("vibe.browserSmoke")) {
+            dev.vibe.extension.browser.BrowserSmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.playerToolsSmoke")) {
             dev.vibe.fabric.module.PlayerToolsSmoke.verify(context);
             return;

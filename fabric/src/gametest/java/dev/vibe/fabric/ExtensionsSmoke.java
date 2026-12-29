@@ -28,7 +28,7 @@ final class ExtensionsSmoke {
         context.runOnClient(client -> {
             var extensions = VibeFabric.EXTENSIONS;
             VibeFabric.LOGGER.info("Extensions: {}", extensions.getStatus());
-            if (extensions.getLoaded().size() != (present ? 9 : 0)) throw new AssertionError("Loaded " + extensions.getStatus());
+            if (extensions.getLoaded().size() != (present ? 10 : 0)) throw new AssertionError("Loaded " + extensions.getStatus());
             for (String theme : THEMES)
                 if (modules.theme.choices().contains(theme) != present) throw new AssertionError("ClickGUI theme " + theme);
             for (String name : SCREENS)

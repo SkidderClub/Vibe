@@ -47,6 +47,19 @@ public final class ExtensionManager implements AutoCloseable {
     final Map<Module, Function<Screen, Screen>> screens = new LinkedHashMap<>();
     final Map<Class<?>, Object> services = new HashMap<>();
 
+    final List<dev.vibe.fabric.screen.HudAddon> hudAddons = new CopyOnWriteArrayList<>();
+    final List<LinkOpener> linkOpeners = new CopyOnWriteArrayList<>();
+
+    public record LinkOpener(String owner, String label, java.util.function.Consumer<java.net.URI> opener) { }
+
+    public List<dev.vibe.fabric.screen.HudAddon> hudAddons() { return hudAddons; }
+    public List<LinkOpener> linkOpeners() { return linkOpeners; }
+
+    public void openLink(LinkOpener entry, java.net.URI link) {
+        try { entry.opener.accept(link); }
+        catch (RuntimeException | LinkageError error) { report(entry.owner, "Could not open a link", error); }
+    }
+
     private final List<ExtensionContext> contexts = new ArrayList<>();
     private final List<String> status = new ArrayList<>();
     private final List<ExtensionDescriptor> loaded = new ArrayList<>();

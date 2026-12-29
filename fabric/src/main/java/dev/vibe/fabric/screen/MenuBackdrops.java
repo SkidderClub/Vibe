@@ -72,7 +72,7 @@ public final class MenuBackdrops {
     }
 
     /** In a world, a menu left on lava takes the general HUD theme, so one switch turns the look off in game. */
-    static Glass.Theme screenTheme() {
+    public static Glass.Theme screenTheme() {
         var theme = theme();
         if (theme == Glass.Theme.WIIMENU && Wii.dark(Minecraft.getInstance().gui.screen())) return Glass.Theme.WII;
         return theme == Glass.Theme.LAVALAMP && !outside()
@@ -129,7 +129,7 @@ public final class MenuBackdrops {
         return base.accent;
     }
 
-    static boolean draw(GuiGraphicsExtractor graphics) { return draw(graphics, null); }
+    public static boolean draw(GuiGraphicsExtractor graphics) { return draw(graphics, null); }
 
     static boolean draw(GuiGraphicsExtractor graphics, MenuTheme draft) {
         boolean shader = backdrop(graphics, draft);

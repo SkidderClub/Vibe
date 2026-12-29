@@ -33,24 +33,26 @@ final class HudGeneral {
             initial.put(option, option.value());
             option.onChange(ignored -> links.stream().filter(l -> l.general == option && l.follow().on()).forEach(this::apply));
         }
-        for (Element element : elements) {
-            // Some elements use the style field for a rendering mode instead of a theme.
-            if (!element.style.choices().contains("Lavalamp")) element.frameTheme = theme;
-            links.add(new Link(element, element.scale, scale, element.scale.value()));
-            if (element.style.choices().contains("Lavalamp")) links.add(new Link(element, element.style, theme, element.style.value()));
-            for (Option option : settings.apply(element)) {
-                Option general = option == element.style ? null : counterpart(option);
-                if (general != null) links.add(new Link(element, option, general, option.value()));
-            }
-            for (Option follow : List.of(element.generalSize, element.generalStyle)) follow.onChange(value -> {
-                for (Link link : links) if (link.follow() == follow) {
-                    if (value.equals("On")) {
-                        kept.put(link, link.option.value());
-                        apply(link);
-                    } else if (kept.containsKey(link)) link.option.set(kept.get(link));
-                }
-            });
+        for (Element element : elements) add(element, settings);
+    }
+
+    void add(Element element, Function<Element, List<Option>> settings) {
+        // Some elements use the style field for a rendering mode instead of a theme.
+        if (!element.style.choices().contains("Lavalamp")) element.frameTheme = theme;
+        links.add(new Link(element, element.scale, scale, element.scale.value()));
+        if (element.style.choices().contains("Lavalamp")) links.add(new Link(element, element.style, theme, element.style.value()));
+        for (Option option : settings.apply(element)) {
+            Option general = option == element.style ? null : counterpart(option);
+            if (general != null) links.add(new Link(element, option, general, option.value()));
         }
+        for (Option follow : List.of(element.generalSize, element.generalStyle)) follow.onChange(value -> {
+            for (Link link : links) if (link.follow() == follow) {
+                if (value.equals("On")) {
+                    kept.put(link, link.option.value());
+                    apply(link);
+                } else if (kept.containsKey(link)) link.option.set(kept.get(link));
+            }
+        });
     }
 
     private Option counterpart(Option option) {

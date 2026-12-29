@@ -6,6 +6,10 @@
 
 #### New
 
+- Browser-Extension with the Browser module in Meme: a real Firefox inside Minecraft with tabs, uBlock Origin and saved logins. It opens on your chosen page and brings your tabs back after a restart. Firefox is downloaded from Mozilla when you first use it.
+- The Browser HUD element plays the video or livestream of the open page while you play, or shows the whole page. You can give pause, mute and the element a key.
+- Links from chat have an Open in Vibe Browser button.
+- Vibe Launcher 2.7.0 downloads the Browser-Extension and has a switch for it.
 - MCF in Client adds the player under your crosshair as a friend when you press the mouse wheel, or removes them again. It works at any distance. You can bind an extra key and switch the mouse wheel off.
 - Particle Modifier in Visual slows particles down or speeds them up, from 0.05 to 1.5, and can give them the N an o glow.
 - Every menu theme has its own animation while a world or server loads, and the background opens to show the finished world.

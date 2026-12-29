@@ -118,6 +118,7 @@ public final class VibeFabric implements ClientModInitializer {
         dev.vibe.fabric.miniblox.FabricMiniblox.registerPayload();
         MODULES.waifu.load(FabricLoader.getInstance().getGameDir());
         EXTENSIONS.load();
+        EXTENSIONS.hudAddons().forEach(HUD::register);
         FRIENDS.load();
         TARGETS.load();
         MODULES.boardGames.load(DIRECTORY);

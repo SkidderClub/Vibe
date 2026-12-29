@@ -82,7 +82,7 @@ jobs:
           version=${{ steps.version.outputs.version }}
           mkdir -p dist
           # Vibe itself and one JAR for every extension in this repository.
-          for name in Vibe-Fabric Vibe-Gambling-Fabric Vibe-Gta-Fabric Vibe-Battlefront3-Fabric Vibe-Cosmetic-Fabric Vibe-ClickGUI-Fabric \
+          for name in Vibe-Fabric Vibe-Gambling-Fabric Vibe-Gta-Fabric Vibe-Battlefront3-Fabric Vibe-Browser-Fabric Vibe-Cosmetic-Fabric Vibe-ClickGUI-Fabric \
               Vibe-Custommodelrender-Fabric Vibe-LegacyAIAuraTesting-Fabric Vibe-LocalGrim-Fabric Vibe-Example-Fabric; do
             cp "fabric/build/libs/$name-26.4-$base.jar" "dist/$name-26.4-$version.jar"
           done
