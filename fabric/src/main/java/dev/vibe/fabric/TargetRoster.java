@@ -7,10 +7,12 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.NavigableMap;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
@@ -21,6 +23,7 @@ public final class TargetRoster {
     private static final Gson JSON = new Gson();
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
     private final NavigableMap<String, String> entries = new TreeMap<>(Comparator.naturalOrder());
+    private Set<String> temporary = Set.of();
     private final Path path;
 
     TargetRoster(Path directory) { path = directory.resolve("targets.json"); }
@@ -43,7 +46,16 @@ public final class TargetRoster {
     }
 
     public List<String> list() { return List.copyOf(entries.values()); }
-    public boolean isPriority(String name) { return name != null && entries.containsKey(key(name)); }
+    public boolean isPriority(String name) {
+        if (name == null) return false;
+        String lookup = key(name);
+        return entries.containsKey(lookup) || temporary.contains(lookup);
+    }
+
+    public void setTemporary(Collection<String> names) {
+        temporary = names.isEmpty() ? Set.of()
+                : names.stream().map(TargetRoster::key).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
 
     public boolean add(String input) {
         if (input == null) return false;

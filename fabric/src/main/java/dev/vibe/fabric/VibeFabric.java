@@ -25,6 +25,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -214,7 +215,13 @@ public final class VibeFabric implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STOPPING.register(dev.vibe.fabric.screen.WaifuOverlay::release);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> dev.vibe.fabric.screen.PracticeServer.shutdown());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> dev.vibe.core.DiscordPresence.disable());
-        ClientReceiveMessageEvents.ALLOW_GAME.register((message,overlay) -> overlay || !MODULES.rewoundPit.filterMessage(message.getString()));
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> MODULES.statsChecker.save());
+        ClientSendMessageEvents.COMMAND.register(MODULES.statsChecker::manualCommand);
+        ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
+            if (overlay) return true;
+            String text = message.getString();
+            return !MODULES.statsChecker.hideResponse(Minecraft.getInstance(), text) && !MODULES.rewoundPit.filterMessage(text);
+        });
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
             if (!overlay) {
                 HUD.gameMessage(Minecraft.getInstance(), message);
@@ -265,6 +272,7 @@ public final class VibeFabric implements ClientModInitializer {
             dev.vibe.fabric.screen.PracticeServer.tick(client);
             dev.vibe.fabric.render.LavaOpacity.tick(client);
             MODULES.hypixel.tick(client);
+            MODULES.statsChecker.tick(client);
             MODULES.rewoundPit.tick(client);
             MODULES.rewoundPit.interact();
             MODULES.world.tick(client);

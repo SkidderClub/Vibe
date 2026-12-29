@@ -99,6 +99,10 @@ final class FabricSmokeTest {
             }
             return;
         }
+        if (Boolean.getBoolean("vibe.statsCheckerSmoke")) {
+            dev.vibe.fabric.module.StatsCheckerSmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.startupAndScreensSmoke")) {
             dev.vibe.fabric.screen.StartupAndScreensSmoke.verify(context);
             return;

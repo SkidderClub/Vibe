@@ -52,6 +52,27 @@ public class LegacyPortTest {
         assertEquals("None", aura.critical.value());
     }
 
+    @Test public void leftClickerCriticalWaitChanceUsesTheSelectedModeAndRoll() {
+        var click = new LeftClickerModule();
+        assertFalse(click.criticalChance.visible());
+        click.mode.set("Cooldown");
+        assertFalse(click.criticalChance.visible());
+        click.critical.set("Smart");
+        assertTrue(click.criticalChance.visible());
+        assertEquals(100, click.criticalChance.number());
+        assertEquals("Smart", click.criticalModeFor(99));
+
+        click.criticalChance.set("35");
+        assertEquals("Smart", click.criticalModeFor(34));
+        assertEquals("None", click.criticalModeFor(35));
+        click.critical.set("Always");
+        assertEquals("Always", click.criticalModeFor(34));
+        click.criticalChance.set("0");
+        assertEquals("None", click.criticalModeFor(0));
+        click.mode.set("CPS");
+        assertFalse(click.criticalChance.visible());
+    }
+
     @Test public void boostUsesTheSameAimPointOptions() {
         var aim = new AimAssistModule();
         aim.modes.set("Boost");

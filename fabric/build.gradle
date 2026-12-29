@@ -371,6 +371,9 @@ if (project.hasProperty('nanoThemeSmoke')) {
 if (project.hasProperty('nanoEspSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.nanoEspSmoke=true') }
 }
+if (project.hasProperty('statsCheckerSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.statsCheckerSmoke=true') }
+}
 if (project.hasProperty('serverUiSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.serverUiSmoke=true') }
 }

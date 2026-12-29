@@ -16,7 +16,7 @@ public final class Esp2DSettings {
     public final Gradient global;
     public final TextStyle text;
     public final List<Element> elements = new ArrayList<Element>();
-    public final Element box, healthBar, armorBar, name, distance, itemName, itemIcon, health, armor, effects;
+    public final Element box, healthBar, armorBar, name, distance, itemName, itemIcon, health, armor, effects, stats;
 
     public Esp2DSettings(Consumer<Setting<?>> register, BooleanSupplier visible) {
         this(register,visible,"");
@@ -43,6 +43,7 @@ public final class Esp2DSettings {
         health = element("Health", Kind.TEXT, "Left Up", false);
         armor = element("Armor Display", Kind.ARMOR, "Right", false);
         effects = element("Effects", Kind.TEXT, "Right Up", false);
+        stats = element("Stats", Kind.TEXT, "Top", true);
         healthBar.color.solid.setValue(0xFF53E88C);
         armorBar.color.solid.setValue(0xFF64A8FF);
     }
@@ -78,7 +79,7 @@ public final class Esp2DSettings {
             int start = Esp2DSettings.this.settings.size();
             enabled = add(new BooleanSetting(prefix + "Enabled", on, visible));
             BooleanSupplier shown = () -> visible.getAsBoolean() && enabled.isEnabled();
-            scale = add(new NumberSetting(prefix + "Scale", 1, .25, 4, .05, shown));
+            scale = add(new NumberSetting(prefix + "Scale", "Stats".equals(title) ? .8 : 1, .25, 4, .05, shown));
             position = add(new ModeSetting(prefix + "Position", side, () -> shown.getAsBoolean() && kind != Kind.BOX,
                     kind == Kind.BAR || kind == Kind.ARMOR ? new String[]{"Left", "Top", "Bottom", "Right"}
                     : new String[]{"Top", "Bottom", "Left Up", "Left Down", "Right Up", "Right Down"}));

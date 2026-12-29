@@ -37,8 +37,10 @@ public final class EspLabels {
     private final boolean hurt;
     private final float scale, blocks, health, maxHealth, armor, visibility;
     private final double time = System.nanoTime() / 1e9;
-    private record NameRun(String text, int color) { }
-    private final List<NameRun> name;
+    private record TextRun(String text, int color) { }
+    private final List<TextRun> name;
+    private final List<List<TextRun>> stats;
+    private final boolean statsOnly, vanillaName;
     private final String itemName;
     private final ItemStack held;
     private final List<ItemStack> equipment = new ArrayList<>(4);
@@ -63,19 +65,27 @@ public final class EspLabels {
 
     public static Map<String, Rect> draw(GuiGraphicsExtractor g, EspProfile profile, Player player, Rect box,
                                          float blocks, boolean hurt) {
-        var labels = new EspLabels(g, profile, player, box, blocks, hurt);
+        return draw(g, profile, player, box, blocks, hurt, false);
+    }
+
+    public static Map<String, Rect> draw(GuiGraphicsExtractor g, EspProfile profile, Player player, Rect box,
+                                         float blocks, boolean hurt, boolean statsOnly) {
+        var labels = new EspLabels(g, profile, player, box, blocks, hurt, statsOnly);
         var placed = labels.render();
         var name = placed.get(labels.settings.name.title);
         if (player != null && name != null) VibeFabric.HUD.voice.nameTag(g, player.getUUID(), name, labels.visibility);
         return placed;
     }
 
-    private EspLabels(GuiGraphicsExtractor g, EspProfile profile, Player player, Rect box, float blocks, boolean hurt) {
+    private EspLabels(GuiGraphicsExtractor g, EspProfile profile, Player player, Rect box, float blocks, boolean hurt, boolean statsOnly) {
         this.g = g;
+        this.statsOnly = statsOnly;
         boolean preview = player == null;
         visibility = dev.vibe.fabric.module.QualityOfLife.opacity(player);
         String group = preview ? profile.edit.value() : profile.kind(player);
         settings = profile.layout(group);
+        vanillaName = !preview && (statsOnly || !settings.name.enabled.isEnabled());
+        stats = settings.stats.enabled.isEnabled() ? statsRuns(player) : List.of();
         override = profile.override(group);
         this.box = box;
         this.hurt = hurt;
@@ -87,10 +97,10 @@ public final class EspLabels {
         team = preview ? 0xff55aaff : player.getTeam() == null ? 0
                 : player.getTeam().getColor().map(c -> c.rgb() | 0xff000000).orElse(0);
         Component display = preview ? Component.literal(client.getUser().getName()) : player.getDisplayName();
-        name = nameRuns(VibeFabric.MODULES.nameProtect.protect(client, display));
+        name = statsOnly ? List.of() : nameRuns(VibeFabric.MODULES.nameProtect.protect(client, display));
         held = preview ? client.level == null ? ItemStack.EMPTY : new ItemStack(Items.DIAMOND_SWORD) : player.getMainHandItem();
         itemName = preview ? "Diamond Sword" : held.isEmpty() ? "" : held.getHoverName().getString();
-        if (settings.armor.enabled.isEnabled()) {
+        if (!statsOnly && settings.armor.enabled.isEnabled()) {
             if (preview && client.level != null) {
                 for (var item : List.of(Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS))
                     equipment.add(new ItemStack(item));
@@ -99,7 +109,7 @@ public final class EspLabels {
                 if (!stack.isEmpty()) equipment.add(stack);
             }
         }
-        if (settings.effects.enabled.isEnabled()) {
+        if (!statsOnly && settings.effects.enabled.isEnabled()) {
             if (preview) {
                 effects.add(new Label("Strength II", 0xffff5c61));
                 effects.add(new Label("Absorption", 0xffffcb45));
@@ -112,14 +122,17 @@ public final class EspLabels {
     }
 
     private Map<String, Rect> render() {
+        if (statsOnly && stats.isEmpty()) return Map.of();
         Element b = settings.box;
         float stroke = EspLayout.strokeScale(scale) * b.scale.getFloat();
-        float pad = b.enabled.isEnabled() ? (b.width.getFloat() * .5f + (b.outline.isEnabled() ? b.outlineWidth.getFloat() : 0)) * stroke : 0;
+        boolean showBox = !statsOnly && b.enabled.isEnabled();
+        float pad = showBox ? (b.width.getFloat() * .5f + (b.outline.isEnabled() ? b.outlineWidth.getFloat() : 0)) * stroke : 0;
         Rect bounds = box.expand(pad);
-        if (b.enabled.isEnabled()) drawBox(b, stroke);
+        if (showBox) drawBox(b, stroke);
         var requests = new ArrayList<EspLayout.Request>();
         for (Element e : settings.elements) {
-            if (!e.enabled.isEnabled() || e.kind == Kind.BOX || e == settings.effects && effects.isEmpty()
+            if (statsOnly && e != settings.stats || !e.enabled.isEnabled() || e.kind == Kind.BOX
+                    || e == settings.stats && stats.isEmpty() || e == settings.effects && effects.isEmpty()
                     || e == settings.itemName && itemName.isEmpty() || e == settings.itemIcon && held.isEmpty()
                     || e == settings.armor && equipment.isEmpty()) continue;
             float s = size(e), w, h;
@@ -136,9 +149,13 @@ public final class EspLabels {
                     w = 0;
                     for (Label effect : effects) w = Math.max(w, textWidth(e, effect.text) * zoom);
                     h = (effects.size() * 10 - 2) * zoom;
+                } else if (e == settings.stats) {
+                    w = 0;
+                    for (var line : stats) w = Math.max(w, runsWidth(e, line) * zoom);
+                    h = (stats.size() * 10 - 2) * zoom;
+                    if (vanillaName && e.position.is("Top")) margin = Math.max(margin, .24f * box.h + 3 * zoom);
                 } else {
-                    w = (e == settings.name ? (float) name.stream().mapToDouble(run -> textWidth(e, run.text)).sum()
-                            : textWidth(e, label(e))) * zoom;
+                    w = (e == settings.name ? runsWidth(e, name) : textWidth(e, label(e))) * zoom;
                     h = 8 * zoom;
                 }
                 if (e.resolvedText().shadow.isEnabled()) margin = Math.max(margin, zoom);
@@ -185,7 +202,9 @@ public final class EspLabels {
                     var effect = effects.get(i);
                     drawText(e, r, effect.text, zoom, i * 10, effect.color);
                 }
-            } else if (e == settings.name) drawName(e, r, zoom);
+            } else if (e == settings.stats) {
+                for (int i = 0; i < stats.size(); i++) drawRuns(e, r, zoom, i * 10, stats.get(i), true);
+            } else if (e == settings.name) drawRuns(e, r, zoom, 0, name, false);
             else drawText(e, r, label(e), zoom, 0, 0);
             return;
         }
@@ -273,15 +292,48 @@ public final class EspLabels {
         return font == null ? client.font.width(value) : font.width(value);
     }
 
-    private static List<NameRun> nameRuns(Component name) {
-        var runs = new ArrayList<NameRun>();
+    private float runsWidth(Element e, List<TextRun> runs) {
+        float width = 0;
+        for (var run : runs) width += textWidth(e, run.text);
+        return width;
+    }
+
+    private static List<List<TextRun>> statsRuns(Player player) {
+        var module = VibeFabric.MODULES.statsChecker;
+        if (player == Minecraft.getInstance().player && player != null) return List.of();
+        var rows = player == null ? module.preview() : module.rows(player.getGameProfile().name());
+        if (rows.isEmpty()) return List.of();
+        int accent = module.highlight.on() ? module.goodColor.argb() & 0xffffff : -1;
+        var lines = new ArrayList<List<TextRun>>(rows.size());
+        for (var row : rows) {
+            if (row.allTime().isEmpty() && row.monthly().isEmpty()) {
+                lines.add(List.of(new TextRun(row.label(), -1)));
+                continue;
+            }
+            var line = new ArrayList<TextRun>(5);
+            line.add(new TextRun(row.label() + ": ", -1));
+            if (!row.allTime().isEmpty()) {
+                line.add(new TextRun("A: ", -1));
+                line.add(new TextRun(row.allTime(), row.goodAllTime() ? accent : -1));
+            }
+            if (!row.monthly().isEmpty()) {
+                line.add(new TextRun(row.allTime().isEmpty() ? "M: " : " - M: ", -1));
+                line.add(new TextRun(row.monthly(), row.goodMonthly() ? accent : -1));
+            }
+            lines.add(line);
+        }
+        return lines;
+    }
+
+    private static List<TextRun> nameRuns(Component name) {
+        var runs = new ArrayList<TextRun>();
         var text = new StringBuilder();
         int[] previous = {-1};
         name.visitWithoutResult((style, part) -> {
             StringDecomposer.iterateFormatted(part, style, (index, ink, glyph) -> {
                 int rgb = ink.getColor() == null ? -1 : ink.getColor().getValue();
                 if (previous[0] != rgb && !text.isEmpty()) {
-                    runs.add(new NameRun(text.toString(), previous[0]));
+                    runs.add(new TextRun(text.toString(), previous[0]));
                     text.setLength(0);
                 }
                 previous[0] = rgb;
@@ -290,21 +342,21 @@ public final class EspLabels {
             });
             return java.util.Optional.empty();
         }, Style.EMPTY);
-        if (!text.isEmpty()) runs.add(new NameRun(text.toString(), previous[0]));
+        if (!text.isEmpty()) runs.add(new TextRun(text.toString(), previous[0]));
         return List.copyOf(runs);
     }
 
-    private void drawName(Element e, Rect r, float zoom) {
+    private void drawRuns(Element e, Rect r, float zoom, int y, List<TextRun> runs, boolean highlightStats) {
         var style = e.resolvedText();
         int ink = color(style.color, r, 0);
-        String plain = String.join("", name.stream().map(NameRun::text).toList());
+        String plain = String.join("", runs.stream().map(TextRun::text).toList());
         var font = font(e);
-        g.pose().pushMatrix().translate(r.x, r.y).scale(zoom);
+        g.pose().pushMatrix().translate(r.x, r.y).scale(zoom).translate(0, y);
         try {
             outline(e, plain, font);
             float x = 0;
-            for (NameRun run : name) {
-                int rgb = run.color < 0 || override != 0 ? ink : (ink & 0xff000000) | run.color;
+            for (TextRun run : runs) {
+                int rgb = run.color < 0 || override != 0 && !highlightStats ? ink : (ink & 0xff000000) | run.color;
                 g.pose().pushMatrix().translate(x, 0);
                 paintText(font, run.text, rgb, style.shadow.isEnabled());
                 g.pose().popMatrix();

@@ -121,6 +121,7 @@ public final class Modules {
     public final Module toggleSound = toggle("ToggleSound", "Client", "Play a soft sound when enabling or disabling modules",
             false, toggleSoundStyle, toggleSoundVolume);
     public final VisualModules visuals = new VisualModules();
+    public final StatsCheckerModule statsChecker = new StatsCheckerModule();
     public final WorldModules world = new WorldModules();
     public final MovementModules movement = new MovementModules();
     public final CombatModules combat = new CombatModules();
@@ -167,7 +168,7 @@ public final class Modules {
             visuals.blockDebris, movement.step.module, world.noEscMenu, world.timer, movement.antiVoid.module,
             movement.reverseStep, movement.parkour, fastLadder, autoFish.module, world.interactAura.module,
             meme.bobblehead, bigbrain, iqZellen.module, pets.module, hypixel.module, rewoundPit.module, phone.module, girlfriend.module,
-            players.module, espEditor, visuals.targetEsp, visuals.arrows,
+            players.module, statsChecker.module, espEditor, visuals.targetEsp, visuals.arrows,
             visuals.path, items.module, visuals.tntEsp, visuals.hitmarker, visuals.killEffects, visuals.motionBlur,
             chests.module, visuals.bedEsp.module, visuals.blockChange, visuals.blocks, visuals.transparentLava, visuals.blockOverlay.module,
             visuals.cute, visuals.trajectories, fullbright, visuals.saturation, visuals.breakProgress,
