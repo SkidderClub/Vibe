@@ -35,6 +35,8 @@ public final class LeftClickerModule {
     public final Option cooldownMode = Option.choice("Cooldown Mode", "Basic", "Basic", "Advanced").when(() -> !cpsMode());
     public final Option notBlocking = Option.toggle("Not While Blocking", true);
     public final Option critical = Option.choice("Wait For Critical", "None", "None", "Always", "Smart").when(() -> !cpsMode());
+    public final Option criticalChance = Option.number("Wait For Critical Chance (%)", 100, 0, 100, 1)
+            .when(() -> !cpsMode() && !critical.selected("None"));
     public final Option reachMedian = Option.decimal("HitReach Median", 3, 0, 6, .01).when(this::advanced);
     public final Option reachVariance = Option.decimal("HitReach Variance", .01, 0, 2, .001).when(this::advanced);
     public final Option cooldownMedian = Option.decimal("Cooldown Median", 1, .75, 1.2, .01).when(this::advanced);
@@ -68,7 +70,7 @@ public final class LeftClickerModule {
 
     public final Module module = Modules.toggle("LeftClicker", "Combat", "Assist attacks using CPS or attack cooldown timing.", false,
             mode, cps, cooldownMode, cooldown, reachMedian, reachVariance, cooldownMedian, cooldownVariance,
-            delayMedian, delayVariance, smartFail, critical, cooldownFirstHit, notBlocking, requireHold, triggerMode, limitItems, itemWhitelist, breakBlocks, breakBlocksDelay,
+            delayMedian, delayVariance, smartFail, critical, criticalChance, cooldownFirstHit, notBlocking, requireHold, triggerMode, limitItems, itemWhitelist, breakBlocks, breakBlocksDelay,
             breakBlocksWhitelist, blockBreakItems, randomize, randomization, jitter, jitterAmount, forceFirstHit, localHitLogging);
 
     private static final boolean LAUNCH_HIT_LOGGING = Boolean.getBoolean("vibe.localHitDebug");
@@ -87,6 +89,7 @@ public final class LeftClickerModule {
     private boolean sentSprint;
     private int lastAttackTick = Integer.MIN_VALUE;
     private double threshold = Double.NaN;
+    private int criticalRoll;
     private BlockPos mining;
     private long mineAfter;
 
@@ -105,6 +108,12 @@ public final class LeftClickerModule {
         if (sampledAdvanced) sampleReach(now);
         threshold = sampledAdvanced ? normal(cooldownMedian.decimal(), cooldownVariance.decimal(), .75, 1.2)
                 : cooldown.lower() + random.nextDouble() * (cooldown.upper() - cooldown.lower());
+        // Keep the roll for this attack through all cooldown and critical waiting ticks.
+        criticalRoll = random.nextInt(100);
+    }
+
+    String criticalModeFor(int roll) {
+        return roll < criticalChance.number() ? critical.value() : "None";
     }
 
     private void sampleReach(long now) {
@@ -309,7 +318,7 @@ public final class LeftClickerModule {
         if (!Double.isFinite(delay) || delay <= 0) return;
         double required = pointed != null && pointed != lastCooldownTarget && cooldownFirstHit.on() ? 1 : threshold;
         double wait = attackCooldown.millisUntilReady(now, tps, delay, required);
-        String criticalMode = critical.value();
+        String criticalMode = criticalModeFor(criticalRoll);
         if (pointed instanceof LivingEntity && !criticalMode.equals("None") && (p.isSprinting() || sentSprint)
                 && !p.onGround() && (p.fallDistance > 0 || p.getDeltaMovement().y < 0)
                 && wait <= client.level.tickRateManager().millisecondsPerTick() && ClickerCriticals.eligible(p)) {

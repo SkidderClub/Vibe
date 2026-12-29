@@ -124,15 +124,18 @@ public final class EspRenderer {
         var players = VibeFabric.MODULES.players;
         var containers = VibeFabric.MODULES.chests;
         boolean images = players.module.active() && players.modes.selected("Image");
-        if (!(images || has2D(players) || has2D(containers))) return;
+        boolean playerBoxes = has2D(players);
+        boolean stats = VibeFabric.MODULES.statsChecker.showing();
+        if (!(images || playerBoxes || stats || has2D(containers))) return;
         var projection = WorldProjection.view(camera);
         float partial = state.levelRenderState.worldPartialTicks;
-        if (images || has2D(players)) {
+        if (images || playerBoxes || stats) {
             for (var player : client.level.players()) {
                 if (!showsPlayer(client, player)) continue;
                 var box = player.getBoundingBox().move(player.getPosition(partial).subtract(player.position()));
                 if (images) drawImage(graphics, client, projection, origin, box, player, players);
-                if (has2D(players)) drawProjected(graphics, projection, origin, box, players, player, -1, null);
+                if (playerBoxes || stats && player != client.player)
+                    drawProjected(graphics, projection, origin, box, players, player, -1, null, !playerBoxes);
             }
         }
         if (has2D(containers) && level == client.level) {
@@ -141,7 +144,7 @@ public final class EspRenderer {
                 if (!level.hasChunkAt(chest)) continue;
                 int type = ChestAppearance.type(level.getBlockState(chest));
                 if (containers.chest.enabled(type))
-                    drawProjected(graphics, projection, origin, chestBounds(chest, type), containers, null, type, gradient);
+                    drawProjected(graphics, projection, origin, chestBounds(chest, type), containers, null, type, gradient, false);
             }
         }
     }
@@ -193,7 +196,7 @@ public final class EspRenderer {
     }
 
     private static void drawProjected(GuiGraphicsExtractor g, Matrix4f projection, Vec3 origin, AABB bounds,
-                                      Esp settings, Player player, int chestType, EspGradient gradient) {
+                                      Esp settings, Player player, int chestType, EspGradient gradient, boolean statsOnly) {
         Vec3 center = bounds.getCenter();
         if (settings.chest != null && origin.distanceToSqr(center) > square(settings.chest.distance.number())) return;
         double x0 = Double.POSITIVE_INFINITY, y0 = Double.POSITIVE_INFINITY;
@@ -213,7 +216,8 @@ public final class EspRenderer {
         if (x1 <= 0 || y1 <= 0 || x0 >= g.guiWidth() || y0 >= g.guiHeight()) return;
         var rect = new EspLayout.Rect((float)x0, (float)y0, (float)(x1 - x0), (float)(y1 - y0));
         if (player != null) {
-            EspLabels.draw(g, settings.profiles, player, rect, (float)origin.distanceTo(player.position()), player.hurtTime > 0);
+            EspLabels.draw(g, settings.profiles, player, rect, (float)origin.distanceTo(player.position()),
+                    player.hurtTime > 0, statsOnly);
         } else {
             EspLabels.chest(g, settings.chest, chestType, (float)origin.distanceTo(center), rect.x, rect.y, rect.w, rect.h, gradient);
         }

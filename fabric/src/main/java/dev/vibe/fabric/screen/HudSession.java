@@ -353,9 +353,10 @@ final class HudSession {
             if (p.isRemoved() || client.player == null || p.level() != client.level) continue;
             String username = p.getGameProfile().name();
             var friend = VibeFabric.FRIENDS.find(username);
+            boolean target = VibeFabric.TARGETS.isPriority(username);
+            if (!target && friend == null) continue;
             String name = friend == null ? VibeFabric.MODULES.nameProtect.displayName(client, username) : friend.alias();
-            stalkerRow(graphics, client, p, name, Math.round(p.distanceTo(client.player)), 50 * index++,
-                    VibeFabric.TARGETS.isPriority(username));
+            stalkerRow(graphics, client, p, name, Math.round(p.distanceTo(client.player)), 50 * index++, target);
         }
     }
 
