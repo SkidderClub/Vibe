@@ -28,9 +28,11 @@ public final class StatsCheckerSmoke {
                         .then(Commands.argument("name", StringArgument.word()).executes(command -> {
                             commandsSent.incrementAndGet();
                             String name = StringArgument.getString(command, "name");
-                            String response = name.equals("PrivateStats")
-                                    ? "[SkyWars] Die Statistiken von diesem Spieler sind versteckt"
-                                    : card(name, period.header);
+                            String response = switch (name) {
+                                case "PrivateStats" -> "[SkyWars] Die Statistiken von diesem Spieler sind versteckt";
+                                case "NickedStats" -> nickedCard(name, period.header);
+                                default -> card(name, period.header);
+                            };
                             command.getSource().getPlayerOrException().sendSystemMessage(Component.literal(response));
                             return 1;
                         })));
@@ -47,16 +49,16 @@ public final class StatsCheckerSmoke {
             var module = VibeFabric.MODULES.statsChecker;
             context.runOnClient(c -> {
                 identifyLocalServer(c.getConnection());
-                for (String name : new String[] {"GoodStats", "PrivateStats"}) {
-                    var remote = new RemotePlayer(c.level, new GameProfile(UUID.randomUUID(), name));
-                    boolean good = name.equals("GoodStats");
-                    remote.setId(good ? 264099 : 264100);
-                    remote.setPos(c.player.getX() + (good ? -1 : 1), c.player.getY(), c.player.getZ() + 5);
+                String[] names = {"GoodStats", "PrivateStats", "NickedStats"};
+                for (int i = 0; i < names.length; i++) {
+                    var remote = new RemotePlayer(c.level, new GameProfile(UUID.randomUUID(), names[i]));
+                    remote.setId(264099 + i);
+                    remote.setPos(c.player.getX() + 2 * (i - 1), c.player.getY(), c.player.getZ() + 6);
                     remote.setYRot(180);
                     remote.setYHeadRot(180);
                     c.level.addEntity(remote);
                 }
-                module.autoTarget.set("On");
+                module.autoTarget.set("Off");
                 module.delay.set("250");
                 module.module.enabled().set("On");
             });
@@ -75,16 +77,25 @@ public final class StatsCheckerSmoke {
             context.waitFor(c -> {
                 var good = module.rows("GoodStats");
                 var hidden = module.rows("PrivateStats");
+                var nicked = module.rows("NickedStats");
                 return good.size() == 3 && !good.getFirst().monthly().isEmpty() && !good.getFirst().allTime().isEmpty()
                         && hidden.size() == 1 && hidden.getFirst().label().equals("Stats: Hidden")
-                        && VibeFabric.TARGETS.isPriority("GoodStats");
+                        && nicked.size() == 1 && nicked.getFirst().label().equals("Stats: Nicked")
+                        && VibeFabric.TARGETS.isPriority("NickedStats");
             }, 200);
             context.waitTicks(10);
-            if (commandsSent.get() != 3 || visibleReplies.get() != 0)
+            if (commandsSent.get() != 4 || visibleReplies.get() != 0)
                 throw new AssertionError("Unexpected requests or visible stat replies");
+            context.runOnClient(c -> {
+                if (VibeFabric.TARGETS.isPriority("GoodStats") || VibeFabric.TARGETS.isPriority("PrivateStats"))
+                    throw new AssertionError("Expected only the nicked player to be targeted");
+                module.autoTarget.set("On");
+            });
+            context.waitFor(c -> VibeFabric.TARGETS.isPriority("GoodStats"), 40);
             context.takeScreenshot("stats-checker-overhead");
             context.runOnClient(c -> module.module.enabled().set("Off"));
-            context.waitFor(c -> !VibeFabric.TARGETS.isPriority("GoodStats") && module.rows("GoodStats").isEmpty(), 40);
+            context.waitFor(c -> !VibeFabric.TARGETS.isPriority("GoodStats") && !VibeFabric.TARGETS.isPriority("NickedStats")
+                    && module.rows("NickedStats").isEmpty(), 40);
         }
     }
 
@@ -99,6 +110,21 @@ public final class StatsCheckerSmoke {
                 Gespielte Spiele: 20
                 Gewonnene Spiele: 11
                 Siegesquote: 55 %%
+                -----------------------
+                """.formatted(name, period);
+    }
+
+    private static String nickedCard(String name, String period) {
+        return """
+                -= Statistiken von %s (%s) =-
+                Position im Ranking: -1
+                Punkte: 0
+                Kills: 0
+                Deaths: 0
+                K/D: 0
+                Gespielte Spiele: 0
+                Gewonnene Spiele: 0
+                Siegesquote: 0 %%
                 -----------------------
                 """.formatted(name, period);
     }

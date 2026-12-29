@@ -29,7 +29,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -40,7 +39,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
 /**
- * Runs parkour modules from checkpoint to checkpoint. A checkpoint is a gold or emerald block with a pressure plate, and the
+ * Runs parkour modules from checkpoint to checkpoint. A gold pressure plate marks each checkpoint, and the
  * next one always lies further south (+z). While it runs one module it already plans the next ones, and where it finds no way
  * it goes as far as it can and leaves that part to the player.
  */
@@ -72,8 +71,8 @@ public final class JumpLeagueModule {
         /** The finished plan, or null while it is still searching or when that went wrong. */
         Plan done() { return plan.isDone() && !plan.isCompletedExceptionally() ? plan.join() : null; }
     }
-    /** The blocks around that matter. Bare emerald blocks end a course on servers that put no plate on them. */
-    private record Marks(List<BlockPos> golds, List<BlockPos> emeralds, List<BlockPos> bare, List<BlockPos> chests) { }
+    /** The blocks under checkpoint plates and the ender chests nearby. */
+    private record Marks(List<BlockPos> checkpoints, List<BlockPos> chests) { }
     /** A place where the player has to take over, and the ticks that were still missing there. */
     private record Stuck(BlockPos target, Vec3 at, double left) { }
 
@@ -157,8 +156,8 @@ public final class JumpLeagueModule {
 
     /** The checkpoint the player stands on. */
     private BlockPos checkpoint(Vec3 at) {
-        for (List<BlockPos> list : List.of(marks.golds, marks.emeralds))
-            for (BlockPos pos : list) if (Math.abs(at.y - pos.getY() - 1) < .1 && Math.abs(at.x - pos.getX() - .5) < .8 && Math.abs(at.z - pos.getZ() - .5) < .8) return pos;
+        for (BlockPos pos : marks.checkpoints)
+            if (Math.abs(at.y - pos.getY() - 1) < .1 && Math.abs(at.x - pos.getX() - .5) < .8 && Math.abs(at.z - pos.getZ() - .5) < .8) return pos;
         return null;
     }
 
@@ -323,44 +322,40 @@ public final class JumpLeagueModule {
     }
 
     private static Marks scan(ClientLevel level, LocalPlayer p) {
-        Marks marks = new Marks(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+        Marks marks = new Marks(new ArrayList<>(), new ArrayList<>());
         int cx = Mth.floor(p.getX()) >> 4, cz = Mth.floor(p.getZ()) >> 4;
         for (int x = cx - RANGE; x <= cx + RANGE; x++) for (int z = cz - RANGE; z <= cz + RANGE; z++) {
             var chunk = level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false);
             if (chunk == null) continue;
             var sections = chunk.getSections();
             for (int i = 0; i < sections.length; i++) {
-                if (!sections[i].maybeHas(s -> s.is(Blocks.EMERALD_BLOCK) || s.is(Blocks.GOLD_BLOCK) || s.is(Blocks.ENDER_CHEST))) continue;
+                if (!sections[i].maybeHas(s -> s.is(Blocks.LIGHT_WEIGHTED_PRESSURE_PLATE) || s.is(Blocks.ENDER_CHEST))) continue;
                 int base = chunk.getSectionYFromSectionIndex(i) << 4;
                 for (int y = 0; y < 16; y++) for (int dz = 0; dz < 16; dz++) for (int dx = 0; dx < 16; dx++) {
                     var state = sections[i].getBlockState(dx, y, dz);
-                    boolean emerald = state.is(Blocks.EMERALD_BLOCK), gold = state.is(Blocks.GOLD_BLOCK);
-                    if (!emerald && !gold && !state.is(Blocks.ENDER_CHEST)) continue;
+                    boolean plate = state.is(Blocks.LIGHT_WEIGHTED_PRESSURE_PLATE);
+                    if (!plate && !state.is(Blocks.ENDER_CHEST)) continue;
                     BlockPos pos = new BlockPos((x << 4) + dx, base + y, (z << 4) + dz);
-                    if (!emerald && !gold) marks.chests.add(pos);
-                    else if (level.getBlockState(pos.above()).is(BlockTags.PRESSURE_PLATES)) (gold ? marks.golds : marks.emeralds).add(pos);
-                    else if (emerald) marks.bare.add(pos);
+                    // The solver targets the surface the player stands on.
+                    if (plate) marks.checkpoints.add(pos.below());
+                    else marks.chests.add(pos);
                 }
             }
         }
-        // The end of a course stands alone. Larger pieces of emerald are part of a building.
-        Set<BlockPos> bare = new HashSet<>(marks.bare);
-        marks.bare.removeIf(pos -> BlockPos.betweenClosedStream(pos.offset(-1, -1, -1), pos.offset(1, 1, 1)).anyMatch(near -> !near.equals(pos) && bare.contains(near)));
         return marks;
     }
 
     /** The next checkpoint from here and the ender chests on the way, or null when there is none. Nothing behind the player counts. */
     private Course course(Vec3 at, Set<BlockPos> planned) {
-        if (marks.golds.isEmpty() && marks.emeralds.isEmpty()) return null;
         BlockPos target = null;
         double best = Double.POSITIVE_INFINITY;
-        for (List<BlockPos> list : List.of(marks.emeralds, marks.golds, marks.bare)) for (BlockPos pos : list) {
+        for (BlockPos pos : marks.checkpoints) {
             if (passed.contains(pos) || planned.contains(pos)) continue;
             Vec3 to = Vec3.atCenterOf(pos).subtract(at);
             double aside = Math.abs(to.x);
             if (to.z < 1.2 || aside > LANE) continue;
-            // Modules can lie side by side, and builders use emerald blocks too.
-            double score = to.z + aside * 4 + (list == marks.bare ? 40 : 0);
+            // Modules can lie side by side.
+            double score = to.z + aside * 4;
             if (score < best) { best = score; target = pos; }
         }
         if (target == null) return null;

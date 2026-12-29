@@ -3,11 +3,11 @@ package dev.vibe.fabric.module;
 import dev.vibe.fabric.VibeFabric;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 
-/** Runs real courses from the gold plate to the emerald block, each with another kind of jump. */
+/** Runs courses between gold pressure plates on different supporting blocks. */
 public final class JumpLeagueSmoke {
     private JumpLeagueSmoke() { }
 
-    /** Each entry is a block and its place, seen from the start at 0 0 0. The last one is the emerald block. */
+    /** Each entry is a block and its place, seen from the start at 0 0 0. The last entry is the finish position. */
     private static final String[][] COURSES = {
             {"stairs and gaps", "stone 0 1 3", "stone 1 2 6", "stone 1 2 10", "oak_slab 0 3 13", "0 3 16"},
             {"thin blocks", "oak_fence 0 -1 3", "iron_bars 1 0 6", "end_rod 0 0 9", "chest 1 0 12", "0 1 15"},
@@ -61,7 +61,7 @@ public final class JumpLeagueSmoke {
                 server.runCommand("item replace entity @p enderchest.0 with minecraft:diamond 3");
                 server.runCommand("item replace entity @p enderchest.20 with minecraft:stick 5");
                 server.runCommand("fill -8 40 -8 8 66 30 minecraft:air");
-                server.runCommand("setblock 0 50 0 minecraft:gold_block");
+                server.runCommand("setblock 0 50 0 minecraft:smooth_stone");
                 server.runCommand("setblock 0 51 0 minecraft:light_weighted_pressure_plate");
                 int[] end = null;
                 for (int b = 1; b < course.length; b++) {
@@ -69,8 +69,11 @@ public final class JumpLeagueSmoke {
                     boolean last = b == course.length - 1;
                     int o = last ? 0 : 1;
                     int x = Integer.parseInt(part[o]), y = 50 + Integer.parseInt(part[o + 1]), z = Integer.parseInt(part[o + 2]);
-                    server.runCommand("setblock " + x + " " + y + " " + z + " minecraft:" + (last ? "emerald_block" : part[0]));
-                    if (last) end = new int[]{x, y, z};
+                    server.runCommand("setblock " + x + " " + y + " " + z + " minecraft:" + (last ? "polished_andesite" : part[0]));
+                    if (last) {
+                        server.runCommand("setblock " + x + " " + (y + 1) + " " + z + " minecraft:light_weighted_pressure_plate");
+                        end = new int[]{x, y, z};
+                    }
                 }
                 server.runCommand("tp @p 0.5 51 0.5 40 0");
                 context.waitFor(c -> c.player.getY() == 51 && c.player.onGround(), 60);
@@ -113,9 +116,9 @@ public final class JumpLeagueSmoke {
     /** Four checkpoints in a row. The last part has a gap no player can jump. */
     private static void build(java.util.function.Consumer<String> server) {
         server.accept("fill -8 40 -8 8 66 40 minecraft:air");
-        for (String block : new String[]{"gold_block 0 50 0", "stone 0 50 4", "emerald_block 0 50 8", "stone 1 50 11", "gold_block 0 51 15",
-                "stone 0 51 19", "stone 0 51 26", "emerald_block 0 51 30"}) server.accept("setblock " + block.substring(block.indexOf(' ') + 1) + " minecraft:" + block.substring(0, block.indexOf(' ')));
-        for (String plate : new String[]{"0 51 0", "0 51 8", "0 52 15", "0 52 30"}) server.accept("setblock " + plate + " minecraft:oak_pressure_plate");
+        for (String block : new String[]{"smooth_stone 0 50 0", "stone 0 50 4", "polished_andesite 0 50 8", "stone 1 50 11", "smooth_stone 0 51 15",
+                "stone 0 51 19", "stone 0 51 26", "polished_andesite 0 51 30"}) server.accept("setblock " + block.substring(block.indexOf(' ') + 1) + " minecraft:" + block.substring(0, block.indexOf(' ')));
+        for (String plate : new String[]{"0 51 0", "0 51 8", "0 52 15", "0 52 30"}) server.accept("setblock " + plate + " minecraft:light_weighted_pressure_plate");
     }
 
     /** Switched on between two checkpoints, or put back there by a fall it knows nothing about, it goes on and never back. */

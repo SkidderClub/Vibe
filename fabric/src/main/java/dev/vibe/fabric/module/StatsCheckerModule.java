@@ -82,8 +82,7 @@ public final class StatsCheckerModule {
         }
         if (cache == null) cache = new SkyWarsStatsCache(VibeFabric.DIRECTORY.resolve("skywars-stats.json"));
         List<String> players = players(client);
-        VibeFabric.TARGETS.setTemporary(autoTarget.on()
-                ? players.stream().filter(name -> isGood(cache.get(name))).toList() : List.of());
+        VibeFabric.TARGETS.setTemporary(players.stream().filter(name -> shouldTarget(cache.get(name))).toList());
         if (pending != null) {
             if (now - pending.sent >= RESPONSE_TIMEOUT_MS) stopRound("no matching SkyWars response");
             return;
@@ -124,9 +123,10 @@ public final class StatsCheckerModule {
                 cache.put(pending.query.name, pending.query.period, pending.parser.stats());
                 received(now);
             }
-            case HIDDEN -> {
+            case HIDDEN, NICKED -> {
                 String name = pending.query.name;
-                cache.hide(name);
+                if (reply.state() == SkyWarsStatsReply.State.NICKED) cache.markNicked(name);
+                else cache.hide(name);
                 for (Period period : Period.values()) checked.add(new Query(name, period).key());
                 received(now);
             }
@@ -194,12 +194,13 @@ public final class StatsCheckerModule {
 
     public List<Row> preview() {
         return module.active()
-                ? rows(new SkyWarsStatsCache.Entry(new Stats(122, 3.2, 55), new Stats(2, 7.6, 99), false))
+                ? rows(new SkyWarsStatsCache.Entry(new Stats(122, 3.2, 55), new Stats(2, 7.6, 99), false, false))
                 : List.of();
     }
 
     List<Row> rows(SkyWarsStatsCache.Entry entry) {
         if (entry.hidden()) return List.of(new Row("Stats: Hidden", "", "", false, false));
+        if (entry.nicked()) return List.of(new Row("Stats: Nicked", "", "", false, false));
         if (entry.allTime() == null && entry.monthly() == null) return List.of();
         var rows = new ArrayList<Row>(3);
         Stats all = entry.allTime(), month = entry.monthly();
@@ -216,6 +217,10 @@ public final class StatsCheckerModule {
         return !entry.hidden() && (goodKd(all, allTimeKd) || goodKd(month, monthlyKd)
                 || goodRank(all, allTimeRank) || goodRank(month, monthlyRank)
                 || goodWin(all, allTimeWinRate) || goodWin(month, monthlyWinRate));
+    }
+
+    boolean shouldTarget(SkyWarsStatsCache.Entry entry) {
+        return entry.nicked() || autoTarget.on() && isGood(entry);
     }
 
     private void addRow(List<Row> rows, String label, String all, String month, boolean goodAll, boolean goodMonth) {

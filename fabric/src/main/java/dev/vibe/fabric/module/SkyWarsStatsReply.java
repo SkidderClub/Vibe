@@ -18,7 +18,7 @@ final class SkyWarsStatsReply {
         }
     }
 
-    enum State { UNRELATED, PART, COMPLETE, HIDDEN, UNSUPPORTED }
+    enum State { UNRELATED, PART, COMPLETE, HIDDEN, NICKED, UNSUPPORTED }
     enum Announcement { NONE, SKYWARS, STATS_AVAILABLE }
     record Result(State state, boolean hide) { }
 
@@ -38,6 +38,7 @@ final class SkyWarsStatsReply {
     private int field = -1;
     private int rank;
     private double kd;
+    private boolean negativeRank, hasCounts;
     private Stats stats;
 
     SkyWarsStatsReply(String username, Period period) {
@@ -92,14 +93,20 @@ final class SkyWarsStatsReply {
         String value = body.substring(separator + 1).strip();
         try {
             switch (field++) {
-                case 0 -> rank = value.matches("[-–—]+") ? 0 : integer(value);
+                case 0 -> {
+                    negativeRank = value.equals("-1");
+                    rank = negativeRank || value.matches("[-–—]+") ? 0 : integer(value);
+                }
                 case 4 -> kd = decimal(value);
                 case 7 -> {
                     if (!value.endsWith("%")) return State.UNSUPPORTED;
-                    stats = new Stats(rank, kd, decimal(value.substring(0, value.length() - 1).strip()));
+                    double winRate = decimal(value.substring(0, value.length() - 1).strip());
+                    // SkyWars replies with rank -1 and an otherwise empty card for nicked names.
+                    if (negativeRank && !hasCounts && kd == 0 && winRate == 0) return State.NICKED;
+                    stats = new Stats(rank, kd, winRate);
                     return stats.valid() ? State.COMPLETE : State.UNSUPPORTED;
                 }
-                default -> integer(value);
+                default -> hasCounts |= integer(value) != 0;
             }
         } catch (NumberFormatException invalid) {
             return State.UNSUPPORTED;

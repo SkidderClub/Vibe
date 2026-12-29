@@ -17,12 +17,12 @@ import org.slf4j.LoggerFactory;
 final class SkyWarsStatsCache {
     private static final Gson JSON = new Gson();
     private static final int LIMIT = 4096;
-    private static final Entry EMPTY = new Entry(null, null, false);
+    private static final Entry EMPTY = new Entry(null, null, false, false);
 
-    record Entry(Stats allTime, Stats monthly, boolean hidden) {
+    record Entry(Stats allTime, Stats monthly, boolean hidden, boolean nicked) {
         Stats get(Period period) { return period == Period.ALL_TIME ? allTime : monthly; }
-        boolean knows(Period period) { return hidden || get(period) != null; }
-        boolean unseen() { return !hidden && allTime == null && monthly == null; }
+        boolean knows(Period period) { return hidden || nicked || get(period) != null; }
+        boolean unseen() { return !hidden && !nicked && allTime == null && monthly == null; }
     }
 
     private final Path path;
@@ -54,11 +54,13 @@ final class SkyWarsStatsCache {
 
     void put(String name, Period period, Stats stats) {
         Entry previous = get(name);
-        update(name, period == Period.ALL_TIME ? new Entry(stats, previous.monthly, false)
-                : new Entry(previous.allTime, stats, false));
+        update(name, period == Period.ALL_TIME ? new Entry(stats, previous.monthly, false, false)
+                : new Entry(previous.allTime, stats, false, false));
     }
 
-    void hide(String name) { update(name, new Entry(null, null, true)); }
+    void hide(String name) { update(name, new Entry(null, null, true, false)); }
+
+    void markNicked(String name) { update(name, new Entry(null, null, false, true)); }
 
     private void update(String name, Entry entry) {
         String key = key(name);
