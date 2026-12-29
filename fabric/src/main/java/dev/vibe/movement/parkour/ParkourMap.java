@@ -19,14 +19,17 @@ final class ParkourMap {
     /** Quarter blocks below the top of a slime throw, three ticks apart. */
     private static final int[] THROWS = {0, 1, 5, 12, 21, 33, 47, 64, 84};
     private static final int[][] MOVES = moves(5), SLOW = moves(4), NEAR = moves(2);
-    private static final double[] SPOTS = {.02, .2, .3, .4, .48};
+    private static final double[] SPOTS = {.02, .2, .25, .3, .48};
 
     private final ParkourWorld world;
     private final int x0, y0, z0, nx, ny, nz, layer, phases, ground, thrown;
     private final char[] cost;
-    private final boolean[] free, stand, climb, bounce, above;
+    private final boolean[] free, stand, climb, bounce, above, slide;
     /** Where a player who jumped or stepped off somewhere can be in each phase; saves looking at the empty sky. */
     private final boolean[][] reachable;
+    /** Something too thin to fill a place, like a glass pane, that closes the way to the next place in x (1) or z (2). */
+    private final byte[] pane;
+    private final boolean[] thin;
     private boolean springs, sticky;
     private int horizon;
     private int[][] buckets = new int[128][];
@@ -43,7 +46,8 @@ final class ParkourMap {
         layer = Math.multiplyExact(Math.multiplyExact(nx, ny), nz);
         cost = new char[Math.multiplyExact(layer, springs ? thrown + THROWS.length : phases + 1)];
         Arrays.fill(cost, Character.MAX_VALUE);
-        free = new boolean[layer]; stand = new boolean[layer]; climb = new boolean[layer]; bounce = new boolean[layer]; above = new boolean[springs ? layer : 0];
+        free = new boolean[layer]; stand = new boolean[layer]; climb = new boolean[layer]; bounce = new boolean[layer]; above = new boolean[springs ? layer : 0]; slide = new boolean[layer];
+        pane = new byte[layer]; thin = new boolean[layer];
         classify();
         reachable = new boolean[phases][];
         reach();
@@ -91,29 +95,46 @@ final class ParkourMap {
 
     /** Tries a grid of spots in every half block: free when a whole body fits on one, a stand when it also has footing there. */
     private void classify() {
-        int[] taken = new int[layer], footing = new int[layer];
+        int[] taken = new int[layer], footing = new int[layer], sides = new int[layer];
         for (int by = y0 - 1; by < y0 + ny / 4 + 2; by++) for (int bz = z0 - 1; bz <= z0 + nz / 2; bz++) for (int bx = x0 - 1; bx <= x0 + nx / 2; bx++) {
             ParkourCell cell = world.get(bx, by, bz);
             if (cell == ParkourCell.AIR) continue;
             sticky |= cell.jump() < 1;
+            // Beside honey a falling player slides down slowly.
+            if (cell.honey()) for (int y = (by - y0) * 4 - 7; y <= (by - y0) * 4 + 3; y++) for (int i = 0; i < 2; i++) for (int side = -1; side <= 2; side += 3) {
+                int x = (bx - x0) * 2, z = (bz - z0) * 2;
+                if (within(x + side, y, z + i)) slide[at(x + side, y, z + i)] = true;
+                if (within(x + i, y, z + side)) slide[at(x + i, y, z + side)] = true;
+            }
             if (cell.holds()) for (int i = 0; i < 16; i++) {
                 if (!cell.climbable() && (i >> 2) / 4. >= cell.water().height()) break;
                 int x = (bx - x0) * 2 + (i & 1), y = (by - y0) * 4 + (i >> 2), z = (bz - z0) * 2 + (i >> 1 & 1);
                 if (within(x, y, z)) climb[at(x, y, z)] = true;
             }
-            if (cell.deadly()) box(bx, by, bz, bx + 1, by + 1, bz + 1, taken, null, false);
+            if (cell.deadly()) box(bx, by, bz, bx + 1, by + 1, bz + 1, taken, null, sides, false);
             double[] b = cell.boxes();
             for (int i = 0; i < b.length; i += 6)
-                box(bx + b[i], by + b[i + 1], bz + b[i + 2], bx + b[i + 3], by + b[i + 4], bz + b[i + 5], taken, footing, world.bounce(bx, by, bz) > 0);
+                box(bx + b[i], by + b[i + 1], bz + b[i + 2], bx + b[i + 3], by + b[i + 4], bz + b[i + 5], taken, footing, sides, world.bounce(bx, by, bz) > 0);
         }
         int all = (1 << SPOTS.length * SPOTS.length) - 1;
         for (int i = 0; i < layer; i++) {
             free[i] = taken[i] != all;
-            stand[i] = free[i] && (climb[i] || (footing[i] & ~taken[i]) != 0);
+            slide[i] &= free[i];
+            stand[i] = free[i] && (climb[i] || slide[i] || (footing[i] & ~taken[i]) != 0);
+            slide[i] &= !climb[i] && (footing[i] & ~taken[i]) == 0;
+        }
+        int side = (1 << SPOTS.length) - 1;
+        for (int y = 0; y < ny; y++) for (int z = 0; z < nz; z++) for (int x = 0; x < nx; x++) {
+            int i = at(x, y, z);
+            if (sides[i] == 0 || !free[i]) continue;
+            if (x + 1 < nx && (sides[i] & side) == side && free[i + 1]) pane[i] |= 1;
+            if (z + 1 < nz && sides[i] >> SPOTS.length == side && free[i + nx]) pane[i] |= 2;
+            if (pane[i] == 0) continue;
+            for (int tz = Math.max(0, z - 2); tz <= Math.min(nz - 1, z + 2); tz++) for (int tx = Math.max(0, x - 2); tx <= Math.min(nx - 1, x + 2); tx++) thin[at(tx, y, tz)] = true;
         }
     }
 
-    private void box(double ax, double ay, double az, double bx, double by, double bz, int[] taken, int[] footing, boolean spring) {
+    private void box(double ax, double ay, double az, double bx, double by, double bz, int[] taken, int[] footing, int[] sides, boolean spring) {
         int low = (int)Math.floor((ay - 1.8 - y0) * 4 + 1e-6) + 1, top = (int)Math.round((by - y0) * 4);
         int fz = Math.max(0, (int)Math.floor((az - .3 - z0) * 2)), tz = Math.min(nz - 1, (int)Math.floor((bz + .3 - z0) * 2));
         int fx = Math.max(0, (int)Math.floor((ax - .3 - x0) * 2)), tx = Math.min(nx - 1, (int)Math.floor((bx + .3 - x0) * 2));
@@ -127,6 +148,15 @@ final class ParkourMap {
                     if (ax < cx + .299 && bx > cx - .299) spots |= 1 << i * SPOTS.length + j;
                 }
             }
+            // The same for the borders to the next places.
+            int edges = 0;
+            double ex = x0 + (x + 1) / 2.0, ez = z0 + (z + 1) / 2.0;
+            for (int i = 0; i < SPOTS.length; i++) {
+                double cz = z0 + z / 2.0 + SPOTS[i], cx = x0 + x / 2.0 + SPOTS[i];
+                if (ax < ex + .299 && bx > ex - .299 && az < cz + .299 && bz > cz - .299) edges |= 1 << i;
+                if (az < ez + .299 && bz > ez - .299 && ax < cx + .299 && bx > cx - .299) edges |= 1 << SPOTS.length + i;
+            }
+            if (edges != 0) for (int y = Math.max(0, low); y < Math.min(ny, top); y++) sides[at(x, y, z)] |= edges;
             if (spots == 0) continue;
             for (int y = Math.max(0, low); y < Math.min(ny, top); y++) taken[at(x, y, z)] |= spots;
             if (footing == null || top < 0 || top >= ny) continue;
@@ -230,6 +260,7 @@ final class ParkourMap {
             for (int[] m : MOVES) for (int dy = -2; dy <= 2; dy++) from(ground, x, y, z, m, dy, time + BUNDLE, true);
             if (climb[cell]) for (int dy = -1; dy <= 1; dy += 2) if (within(x, y + dy, z) && stand[at(x, y + dy, z)] )
                 offer(ground, x, y + dy, z, time + 2);
+            if (within(x, y + 1, z) && slide[at(x, y + 1, z)]) offer(ground, x, y + 1, z, time + 2);
             for (int phase = 1; phase < phases; phase++) land(phase, x, y, z, time + BUNDLE);
             return;
         }
@@ -250,7 +281,7 @@ final class ParkourMap {
             }
             return;
         }
-        if (kind == 0 && stand[cell]) offer(ground, x, y, z, time + 1);
+        if (kind == 0 && stand[cell] && !slide[cell]) offer(ground, x, y, z, time + 1);
         if (kind == 2) {
             for (int[] m : NEAR) from(ground, x, y, z, m, 0, time + 1, false);
             for (int cut = 0; cut < 4; cut++) for (int[] m : MOVES) from(0, x, y, z, m, -cut, time + BUNDLE, false);
@@ -264,7 +295,7 @@ final class ParkourMap {
     }
 
     private void land(int phase, int x, int y, int z, int time) {
-        boolean climbs = climb[at(x, y, z)];
+        boolean climbs = climb[at(x, y, z)] || slide[at(x, y, z)];
         int highest = climbs ? 0 : -FALL[phase];
         for (int up = climbs || phase == 2 ? 0 : 1; up <= Math.max(highest, 0); up++)
             for (int[] m : NEAR) from(phase, x, y, z, m, up, time, false);
@@ -284,9 +315,22 @@ final class ParkourMap {
             int high = Math.max(y, py);
             if (!free[at(px, high, z)] && !free[at(x, high, pz)]) return;
         }
+        if ((thin[at(x, y, z)] || thin[at(x, py, z)]) && !(free[at(x, py, z)] && passes(x, z, px, pz, py)) && !(free[at(px, y, pz)] && passes(x, z, px, pz, y))) return;
         // A fall may not pass through a floor.
         for (int h = y + 1; h < py; h++) if (!free[at(x, h, z)]) return;
         offer(kind, px, py, pz, time);
+    }
+
+    /** Whether no thin wall lies between two places that are at most two apart. */
+    private boolean passes(int x, int z, int px, int pz, int y) {
+        if (x == px && z == pz) return true;
+        if (x != px) {
+            int step = Integer.signum(px - x);
+            if ((pane[at(Math.min(x, x + step), y, z)] & 1) == 0 && free[at(x + step, y, z)] && passes(x + step, z, px, pz, y)) return true;
+        }
+        if (z == pz) return false;
+        int step = Integer.signum(pz - z);
+        return (pane[at(x, y, Math.min(z, z + step))] & 2) == 0 && free[at(x, y, z + step)] && passes(x, z + step, px, pz, y);
     }
 
     /** Ticks to the goal from an exact state, or infinity when it can no longer get there. */
@@ -324,7 +368,7 @@ final class ParkourMap {
 
     boolean climb(ParkourState s) {
         int x = (int)Math.floor((s.x - x0) * 2), y = (int)Math.floor((s.y - y0) * 4), z = (int)Math.floor((s.z - z0) * 2);
-        return within(x, y, z) && climb[at(x, y, z)];
+        return within(x, y, z) && (climb[at(x, y, z)] || slide[at(x, y, z)] && s.vy < 0);
     }
 
     private double look(int kind, double px, double py, double pz) {
@@ -333,6 +377,7 @@ final class ParkourMap {
         double best = Double.POSITIVE_INFINITY;
         for (int y = low; y <= high; y++) for (int z = cz - 1; z <= cz + 1; z++) for (int x = cx - 1; x <= cx + 1; x++) {
             if (!within(x, y, z) || x != cx && z != cz && within(cx, y, cz) && !free[at(cx, y, z)] && !free[at(x, y, cz)]) continue;
+            if (within(cx, y, cz) && thin[at(cx, y, cz)] && free[at(cx, y, cz)] && !passes(cx, cz, x, z, y)) continue;
             char time = cost[kind * layer + at(x, y, z)];
             if (time == Character.MAX_VALUE) continue;
             best = Math.min(best, time + Math.sqrt((gx - x) * (gx - x) + (gz - z) * (gz - z)) * 1.5);

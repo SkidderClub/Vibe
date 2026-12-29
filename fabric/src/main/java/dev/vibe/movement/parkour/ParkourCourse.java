@@ -119,7 +119,8 @@ final class ParkourCourse {
     static boolean usable(ParkourWorld world, int x, int y, int z) {
         ParkourCell cell = world.get(x, y, z);
         if (cell.deadly()) return false;
-        if (cell.holds()) return true;
+        // The side of honey holds a player too.
+        if (cell.holds() || cell.honey()) return true;
         if (cell.empty()) return false;
         ParkourCell above = world.get(x, y + 1, z);
         return above.top() < .9 || cell.top() < .6 || !covers(above);

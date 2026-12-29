@@ -208,15 +208,31 @@ public final class ParkourPhysics {
             for (int z = Mth.floor(s.z - HALF + in); z <= z1; z++) {
                 ParkourCell cell = world.get(x, y, z);
                 if (cell.deadly()) return false;
-                if (cell.honey() && !s.ground && s.y <= y + .9375 - EPS) {
-                    double old = s.vy / .98f + .08;
-                    if (old >= -.08) continue;
-                    if (Math.abs(x + .5 - s.x) + EPS <= .4375 + HALF && Math.abs(z + .5 - s.z) + EPS <= .4375 + HALF) continue;
-                    if (old < -.13) { s.vx *= -.05 / old; s.vz *= -.05 / old; }
-                    s.vy = (-.05 - .08) * .98f;
-                }
             }
+        if (world.sticky() && !s.ground) honey(s);
         return true;
+    }
+
+    /** Honey beside the player slows a fall. Blocks they passed in this tick still count, so it holds on for a moment. */
+    private void honey(ParkourState s) {
+        double in = 1e-5, x = s.x - mx, y = s.y - my, z = s.z - mz;
+        // The game looks at the way up or down first, and then along the longer side.
+        for (int part = 0; part < 3; part++) {
+            boolean alongZ = part > 0 && Math.abs(mx) < Math.abs(mz) == (part == 1);
+            double tx = part > 0 && !alongZ ? s.x : x, ty = s.y, tz = alongZ ? s.z : z;
+            for (int by = Mth.floor(Math.min(y, ty) + in); by <= Mth.floor(Math.max(y, ty) + HEIGHT - in); by++)
+                for (int bx = Mth.floor(Math.min(x, tx) - HALF + in); bx <= Mth.floor(Math.max(x, tx) + HALF - in); bx++)
+                    for (int bz = Mth.floor(Math.min(z, tz) - HALF + in); bz <= Mth.floor(Math.max(z, tz) + HALF - in); bz++) {
+                        if (!world.get(bx, by, bz).honey() || s.y > by + .9375 - EPS) continue;
+                        double old = s.vy / .98f + .08;
+                        if (old >= -.08) return;
+                        if (Math.abs(bx + .5 - s.x) + EPS <= .4375 + HALF && Math.abs(bz + .5 - s.z) + EPS <= .4375 + HALF) continue;
+                        if (old < -.13) { s.vx *= -.05 / old; s.vz *= -.05 / old; }
+                        s.vy = (-.05 - .08) * .98f;
+                        return;
+                    }
+            x = tx; y = ty; z = tz;
+        }
     }
 
     private ParkourCell cell(double x, double y, double z) {

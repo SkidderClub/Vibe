@@ -96,6 +96,29 @@ public class ParkourSolverTest {
     }
 
     /** Slime far below throws the player up onto something they could not jump to. */
+    /** Too far for a jump: the player has to slide along the honey beside the way. */
+    @Test public void slidesAlongHoney() {
+        ParkourWorld world = world(0, 10, 0, 0, 10, 1, 0, 5, 12);
+        assertFalse(solve(world, 0, 5, 12).found());
+        ParkourCell honey = new ParkourCell(new double[]{.0625, 0, .0625, .9375, .9375, .9375}, .6f, .4f, .5f, 0, false, false, true, true, false, null);
+        for (int z = 4; z <= 10; z++) for (int y = 4; y <= 12; y++) world.set(1, y, z, honey);
+        reaches(world, 0, 5, 12);
+    }
+
+    @Test public void landsOnTheRimAroundACake() {
+        ParkourWorld world = world(0, 10, 0, 0, 10, 1, 0, 11, 4, 0, 11, 8);
+        world.set(0, 12, 4, ParkourCell.solid(.0625, 0, .0625, .9375, .5, .9375));
+        reaches(world, 0, 11, 8);
+    }
+
+    /** A pane fills no place, but closes the short way. */
+    @Test public void goesAroundPanes() {
+        ParkourWorld world = world();
+        for (int x = -6; x <= 6; x++) for (int z = 0; z <= 8; z++) world.set(x, 10, z, ParkourCell.STONE);
+        for (int x = -6; x <= 5; x++) for (int y = 11; y <= 14; y++) world.set(x, y, 4, ParkourCell.solid(0, 0, .4375, 1, 1, .5625));
+        reaches(world, 0, 10, 8);
+    }
+
     @Test public void usesSlimeFarBelow() {
         ParkourWorld world = world(0, 23, 0, 0, 23, 1, 0, 17, 14);
         ParkourCell slime = new ParkourCell(new double[]{0, 0, 0, 1, 1, 1}, .8f, 1, 1, 1, false, false, false, true, false, null);

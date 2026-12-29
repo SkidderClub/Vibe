@@ -4,7 +4,7 @@ package dev.vibe.movement.parkour;
 public final class ParkourWorld {
     public final int minX, minY, minZ, sizeX, sizeY, sizeZ;
     private final ParkourCell[] cells;
-    private boolean touches, wet;
+    private boolean touches, wet, sticky;
 
     public ParkourWorld(int minX, int minY, int minZ, int sizeX, int sizeY, int sizeZ) {
         this.minX = minX; this.minY = minY; this.minZ = minZ;
@@ -21,8 +21,12 @@ public final class ParkourWorld {
 
     boolean wet() { return wet; }
 
+    /** Whether there is honey. */
+    boolean sticky() { return sticky; }
+
     public void set(int x, int y, int z, ParkourCell cell) {
         touches |= cell.deadly() || cell.honey();
+        sticky |= cell.honey();
         wet |= cell.water() != null;
         cells[index(x, y, z)] = cell == ParkourCell.AIR ? null : cell;
     }

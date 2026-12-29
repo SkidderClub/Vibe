@@ -21,10 +21,20 @@ public final class JumpLeagueSmoke {
             {"ender chest", "stone 0 0 3", "stone 3 0 5", "ender_chest 4 1 5", "stone 0 0 8", "0 0 11"},
             {"soul sand and honey", "soul_sand 0 0 1", "soul_sand 0 0 2", "honey_block 0 0 4", "honey_block 0 0 5", "0 0 7"},
             {"slime far below", "stone 0 0 1", "slime_block 0 -9 6", "slime_block 0 -9 7", "0 -3 12"},
+            honey(),
+            {"rim around a cake", "stone 0 0 1", "stone 0 1 4", "cake 0 2 4", "0 1 8"},
             {"up through water", "stone 0 0 1", "stone 0 0 3", "glass 0 3 2", "glass 0 4 2",
                     "glass -1 1 3", "glass -1 2 3", "glass -1 3 3", "glass -1 4 3", "glass 1 1 3", "glass 1 2 3", "glass 1 3 3", "glass 1 4 3",
                     "stone 0 1 4", "stone 0 2 4", "stone 0 3 4", "stone 0 4 4", "water 0 1 3", "water 0 2 3", "water 0 3 3", "water 0 4 3", "0 4 7"},
     };
+
+    /** A wall of honey to slide along, down to a block too far for a jump. */
+    private static String[] honey() {
+        var parts = new java.util.ArrayList<>(java.util.List.of("along honey", "stone 0 0 1"));
+        for (int y = -6; y <= 2; y++) for (int z = 4; z <= 10; z++) parts.add("honey_block 1 " + y + " " + z);
+        parts.add("0 -5 12");
+        return parts.toArray(String[]::new);
+    }
 
     private static final String[] MODES = {"Silent", "Camera", "Freecam"};
 

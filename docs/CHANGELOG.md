@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### 29 December 2026
+
+#### Improved
+
+- Jump League solves more modules, some of the Ultra ones among them. It practises a hard jump until it lands, such as a throw from slime or the longest jumps, and it slides along honey and uses the narrow edge around a cake or a cactus.
+- When a module has a part that Jump League can't solve, it runs up to that part and waits for you there, where it sometimes stayed at the start before.
+
+#### Fixed
+
+- Jump League no longer plans ways through glass panes, and it runs to the real end of a module when emerald blocks are also part of the decoration.
+
 ### 28 December 2026
 
 #### New

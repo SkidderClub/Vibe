@@ -343,6 +343,9 @@ public final class JumpLeagueModule {
                 }
             }
         }
+        // The end of a course stands alone. Larger pieces of emerald are part of a building.
+        Set<BlockPos> bare = new HashSet<>(marks.bare);
+        marks.bare.removeIf(pos -> BlockPos.betweenClosedStream(pos.offset(-1, -1, -1), pos.offset(1, 1, 1)).anyMatch(near -> !near.equals(pos) && bare.contains(near)));
         return marks;
     }
 
