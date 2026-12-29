@@ -13,7 +13,8 @@ public final class VibeChangelog {
                     "~ InventoryManager, Inventory Highlight and ChestStealer judge enchantments correctly",
                     "~ NameProtect covers the scoreboard, titles, boss bars and more",
                     "~ Freecam can see from inside blocks",
-                    "~ The Esc menu is centred again"
+                    "~ The Esc menu is centred again",
+                    "~ No more crash without a microphone"
             }),
             new Entry("28.12.2026", new String[] {
                     "+ Jump League in Movement runs one parkour module after the other, loots ender chests if you want, and leaves jumps it can't do to you",

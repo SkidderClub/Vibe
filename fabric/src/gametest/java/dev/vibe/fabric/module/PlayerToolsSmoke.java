@@ -32,6 +32,7 @@ public final class PlayerToolsSmoke {
             server.runCommand("difficulty peaceful");
             server.runCommand("time set noon");
             context.runOnClient(PlayerToolsSmoke::gear);
+            chatThread(context);
 
             // A friend two hundred blocks away, far beyond the reach of the player.
             context.runOnClient(c -> {
@@ -163,6 +164,31 @@ public final class PlayerToolsSmoke {
             context.waitTicks(3);
         }
         VibeFabric.LOGGER.info("Probe player tools passed");
+    }
+
+    /** Simple Voice Chat writes to the chat from its microphone thread. The rare glyphs still have to be uploaded. */
+    private static void chatThread(ClientGameTestContext context) {
+        var chat = context.computeOnClient(c -> c.gui.hud.getChat());
+        var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        var thread = new Thread(() -> {
+            for (int i = 0; i < 12; i++) chat.addClientSystemMessage(Component.literal("Thread " + i + " " + Character.toString(0x0531 + i)));
+        }, "Chat test");
+        thread.setUncaughtExceptionHandler((ignored, error) -> failure.set(error));
+        thread.start();
+        context.waitFor(c -> !thread.isAlive(), 100);
+        context.waitTicks(3);
+        expect(failure.get() == null, "A chat message from another thread failed: " + failure.get());
+        var lines = context.computeOnClient(c -> {
+            try {
+                var field = net.minecraft.client.gui.components.ChatComponent.class.getDeclaredField("allMessages");
+                field.setAccessible(true);
+                return ((java.util.List<?>)field.get(chat)).stream().map(message -> ((net.minecraft.client.multiplayer.chat.GuiMessage)message).content().getString())
+                        .filter(line -> line.startsWith("Thread ")).map(line -> line.split(" ")[1]).toList();
+            } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+        });
+        expect(lines.equals(java.util.stream.IntStream.range(0, 12).mapToObj(i -> String.valueOf(11 - i)).toList()), "The chat kept " + lines);
+        context.runOnClient(c -> chat.clearMessages(true));
+        VibeFabric.LOGGER.info("Probe chat thread passed");
     }
 
     private static void particles(ClientGameTestContext context, net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext session, String name) {

@@ -27,6 +27,7 @@
 - The radar shows your own head in the middle when it uses player heads.
 - The Esc menu stays in the middle of the screen, also when another mod adds or hides buttons.
 - The server browser shows your new account right after you change it.
+- The game no longer crashes for players without a microphone or speaker, which Simple Voice Chat reports in the chat.
 - Jump League no longer plans ways through glass panes, and it runs to the real end of a module when emerald blocks are also part of the decoration.
 
 ### 28 December 2026
