@@ -38,7 +38,7 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
     private final List<Button> footerButtons = new ArrayList<>();
     private List<ServerSelectionList.Entry> allEntries = List.of();
     private List<ServerSelectionList.Entry> filteredEntries = List.of();
-    private String query = "";
+    private String query = "", accountName;
     private int accountX, searchWidth;
     private ServerSelectionList.OnlineServerEntry candidate, dragged;
     private ServerData lastClicked;
@@ -81,7 +81,9 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
                 }));
         accountButton = addRenderableWidget(new Glass.Control(MenuBackdrops.screenTheme(), 0, 0, 200, 27,
                 "Alt Manager", false, () -> minecraft.gui.setScreen(new AccountsScreen(this)))
-                .title(minecraft.getUser().getName()).detail("", 26));
+                .detail("", 26));
+        accountName = null;
+        updateAccount();
         applyLayout();
         if (dev.vibe.fabric.miniblox.FabricMiniblox.ensureServer(getServers())) {
             serverSelectionList.updateOnlineServers(getServers());
@@ -157,8 +159,17 @@ public final class VibeMultiplayer extends JoinMultiplayerScreen {
         serverSelectionList.setSelected(chosen != null && filteredEntries.contains(chosen) ? chosen : null);
     }
 
+    /** The account may have changed in the Alt Manager since this menu was built. */
+    private void updateAccount() {
+        String name = minecraft.getUser().getName();
+        if (accountButton == null || name.equals(accountName)) return;
+        accountName = name;
+        accountButton.title(name);
+    }
+
     @Override public void tick() {
         super.tick();
+        updateAccount();
         if (++protocolRefresh % 20 == 0 && viaButton != null) {
             String label = protocolLabel();
             if (!label.equals(viaButton.getMessage().getString())) {

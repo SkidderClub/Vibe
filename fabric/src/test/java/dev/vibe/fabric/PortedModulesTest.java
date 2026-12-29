@@ -104,14 +104,14 @@ public class PortedModulesTest {
             counts.merge(module.category(), 1, Integer::sum);
         }
         assertEquals(Integer.valueOf(23), counts.get("Combat"));
-        assertEquals(Integer.valueOf(44), counts.get("Visual"));
+        assertEquals(Integer.valueOf(45), counts.get("Visual"));
         assertEquals(Integer.valueOf(25), counts.get("Movement"));
         assertEquals(Integer.valueOf(18), counts.get("World"));
         assertEquals(Integer.valueOf(14), counts.get("Meme"));
-        assertEquals(Integer.valueOf(28), counts.get("Client"));
+        assertEquals(Integer.valueOf(29), counts.get("Client"));
         assertEquals(Integer.valueOf(9), counts.get("SMP"));
         assertEquals(Integer.valueOf(6), counts.get("Crystal PVP"));
-        assertEquals(167, modules.all.size());
+        assertEquals(169, modules.all.size());
         assertEquals("Crystal PVP", modules.combat.autoTotem.module.category());
         assertEquals("Crystal PVP", modules.combat.crystalAura.module.category());
         assertEquals("SMP", modules.visuals.blocks.category());

@@ -350,6 +350,12 @@ if (project.hasProperty('legacyVisualsSmoke')) {
 if (project.hasProperty('mouseScrollSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.mouseScrollSmoke=true') }
 }
+if (project.hasProperty('themedScreensSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.themedScreensSmoke=true') }
+}
+if (project.hasProperty('playerToolsSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.playerToolsSmoke=true') }
+}
 if (project.hasProperty('menuFeaturesSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.menuFeaturesSmoke=true') }
 }

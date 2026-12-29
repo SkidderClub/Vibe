@@ -51,10 +51,12 @@ public final class WorldTools {
     }
 
     public static void pause(GuiGraphicsExtractor g, Screen screen) {
+        // Other mods add, move and hide buttons after the menu was built.
+        centerPauseButtons(screen);
         var font = Minecraft.getInstance().font;
         int left = screen.width, top = screen.height, right = 0, bottom = 0;
         for (var child : screen.children()) {
-            if (!(child instanceof AbstractButton button) || !isPauseButton(button)) continue;
+            if (!(child instanceof AbstractButton button) || !isPauseButton(screen, button)) continue;
             left = Math.min(left, button.getX());
             right = Math.max(right, button.getRight());
             top = Math.min(top, button.getY());
@@ -79,17 +81,19 @@ public final class WorldTools {
 
     public static void centerPauseButtons(Screen screen) {
         var buttons = screen.children().stream().filter(AbstractButton.class::isInstance)
-                .map(AbstractButton.class::cast).filter(WorldTools::isPauseButton).toList();
+                .map(AbstractButton.class::cast).filter(button -> isPauseButton(screen, button)).toList();
         if (buttons.isEmpty()) return;
         int top = buttons.stream().mapToInt(AbstractButton::getY).min().orElseThrow();
         int bottom = buttons.stream().mapToInt(AbstractButton::getBottom).max().orElseThrow();
         int offset = (screen.height - (bottom + top - 18)) / 2;
         offset = Math.max(34 - top, Math.min(offset, screen.height - bottom - 16));
-        for (AbstractButton button : buttons) button.setY(button.getY() + offset);
+        if (offset != 0) for (AbstractButton button : buttons) button.setY(button.getY() + offset);
     }
 
-    private static boolean isPauseButton(AbstractButton button) {
-        return button.isVisible() && !(button instanceof Glass.Control);
+    /** The menu's own column. Buttons that a mod keeps at an edge of the screen stay there. */
+    private static boolean isPauseButton(Screen screen, AbstractButton button) {
+        return button.isVisible() && !(button instanceof Glass.Control)
+                && button.getX() >= screen.width / 2 - 130 && button.getRight() <= screen.width / 2 + 130;
     }
 
     public static AbstractWidget reconnect(int width) {

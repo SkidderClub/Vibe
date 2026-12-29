@@ -4,13 +4,29 @@
 
 ### 29 December 2026
 
+#### New
+
+- MCF in Client adds the player under your crosshair as a friend when you press the mouse wheel, or removes them again. It works at any distance. You can bind an extra key and switch the mouse wheel off.
+- Particle Modifier in Visual slows particles down or speeds them up, from 0.05 to 1.5, and can give them the N an o glow.
+- Every menu theme has its own animation while a world or server loads, and the background opens to show the finished world.
+- It snows on the menu backgrounds from 1 December to 15 January.
+
 #### Improved
 
+- Direct Connect, Add Server, the questions before you delete something, and Minecraft's options use your menu theme instead of the standard look.
+- The CounterStrike cases in Slots are one Weapon Case with every weapon and knife skin. It costs 15, and duplicates pay less to match.
 - Jump League solves more modules, some of the Ultra ones among them. It practises a hard jump until it lands, such as a throw from slime or the longest jumps, and it slides along honey and uses the narrow edge around a cake or a cactus.
 - When a module has a part that Jump League can't solve, it runs up to that part and waits for you there, where it sometimes stayed at the start before.
 
 #### Fixed
 
+- InventoryManager, Inventory Highlight and ChestStealer compare armour, swords, tools and bows by what they really do. A netherite helmet with Protection II now beats a diamond one with Protection I, and extra enchantments only decide between equal items.
+- The block slot in the Inventory Editor takes only blocks that Scaffold would use.
+- Freecam looks through the block when the camera is inside one.
+- NameProtect also covers the scoreboard, titles, the action bar, boss bars, container titles, item tooltips, signs, floating text and the death screen.
+- The radar shows your own head in the middle when it uses player heads.
+- The Esc menu stays in the middle of the screen, also when another mod adds or hides buttons.
+- The server browser shows your new account right after you change it.
 - Jump League no longer plans ways through glass panes, and it runs to the real end of a module when emerald blocks are also part of the decoration.
 
 ### 28 December 2026

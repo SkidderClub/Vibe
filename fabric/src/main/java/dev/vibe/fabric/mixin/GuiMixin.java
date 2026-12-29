@@ -78,6 +78,7 @@ abstract class GuiMixin {
     @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;applyCursor(Lcom/mojang/blaze3d/platform/Window;)V"))
     private void vibe$easterOverlays(GuiGraphicsExtractor graphics, Window window, Operation<Void> original) {
+        dev.vibe.fabric.screen.LoadingView.open(graphics);
         FabricEasterEggs.INSTANCE.renderTop(minecraft, graphics);
         original.call(graphics, window);
         // A fresh Minecraft profile can show Accessibility Onboarding before Vibe's first screen.

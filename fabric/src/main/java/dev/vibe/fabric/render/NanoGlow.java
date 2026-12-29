@@ -161,11 +161,12 @@ public final class NanoGlow {
     }
 
     public static void render(RenderTarget main, CameraRenderState camera) {
-        if (strokes.isEmpty() || !main.hasDepth()) {
+        boolean halos = !ParticleGlow.isEmpty() && ParticleGlow.active();
+        if (strokes.isEmpty() && !halos || !main.hasDepth()) {
             close();
             return;
         }
-        boolean glowing = strokes.stream().anyMatch(stroke -> stroke.strength > 0);
+        boolean glowing = halos || strokes.stream().anyMatch(stroke -> stroke.strength > 0);
         if (glowing) {
             layer = ImpactRenderer.target(layer, main);
             // JOML's no-arg Vector4f starts with w=1. The mask must start transparent.
@@ -173,6 +174,7 @@ public final class NanoGlow {
         }
         var depth = main.getDepthTextureView();
         var world = WorldProjection.view(camera);
+        if (halos) ParticleGlow.draw(layer, depth, camera);
         for (var stroke : strokes) try (var stack = MemoryStack.stackPush()) {
             int n = stroke.points.length;
             // Torus points are in local space. Cosmetic paths are already in world space.

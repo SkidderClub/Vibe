@@ -67,8 +67,8 @@ public final class HudTab {
         int columnWidth = Math.min(settings.width.getInt(), Math.max(60, (viewportW - 24) / columns));
         int w = columns * columnWidth + 9, rowHeight = settings.rowHeight.getInt();
         var messages = (TabTextAccess)client.gui.hud.getTabList();
-        var headerLines = split(client.font, messages.vibe$header(), w - 16, settings.header.isEnabled());
-        var footerLines = split(client.font, messages.vibe$footer(), w - 16, settings.footer.isEnabled());
+        var headerLines = split(client.font, dev.vibe.fabric.module.NameProtect.shown(messages.vibe$header()), w - 16, settings.header.isEnabled());
+        var footerLines = split(client.font, dev.vibe.fabric.module.NameProtect.shown(messages.vibe$footer()), w - 16, settings.footer.isEnabled());
         int heading = settings.title.getValue().isEmpty() ? 0 : 18, linesHeight = (headerLines.size() + footerLines.size()) * 10;
         int maxRows = Math.max(1, Math.min(settings.rows.getInt(), (viewportH - 48 - heading - linesHeight) / rowHeight));
         int shown = Math.min(count, maxRows * columns), rows = Math.max(1, ceilDiv(shown, columns));

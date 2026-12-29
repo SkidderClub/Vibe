@@ -123,7 +123,7 @@ public final class HudHotbar {
             if (stack.isEmpty()) continue;
             int sx = first + i * stride, ix = sx + (layout.size - 16) / 2, iy = y + pad + (layout.size - 16) / 2;
             if (labels) {
-                String label = stack.getHoverName().getString();
+                String label = dev.vibe.fabric.module.NameProtect.shown(stack.getHoverName()).getString();
                 int room = buttonWidth - 24;
                 if (XpTheme.SMALL.width(label) > room && label.contains(" "))
                     label = label.substring(label.lastIndexOf(' ') + 1);
@@ -152,7 +152,7 @@ public final class HudHotbar {
         }
         if (layout.extra > 0) experience(g, client, player, layout, preview);
         if (settings.itemName.isEnabled() && nameTicks > 0 && !stacks[selected].isEmpty()) {
-            var title = stacks[selected].getHoverName();
+            var title = dev.vibe.fabric.module.NameProtect.shown(stacks[selected].getHoverName());
             int alpha = Math.min(settings.text.getAlpha(), nameTicks * 256 / 10);
             g.text(client.font, title, (layout.width - client.font.width(title)) / 2, -12,
                     ClickThemeDesign.alpha(settings.text.getArgb(), alpha), settings.shadow.isEnabled());

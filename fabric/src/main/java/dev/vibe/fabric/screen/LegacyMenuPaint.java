@@ -48,6 +48,7 @@ public final class LegacyMenuPaint {
     private static final GuiPipeline ARC = ShaderManager.fragment("menu/progress_arc", ARC_SHADER);
     private static final GuiPipeline ARC_HALO = ShaderManager.fragment("menu/progress_arc_halo", ARC_SHADER, "SOFT_HALO");
     private static final GuiPipeline PHANTOM = ShaderManager.fragment("menu/phantom", PHANTOM_SHADER);
+    private static final GuiPipeline WORLD_LAMP = ShaderManager.fragment("menu/world_lamp", "menu/world_lamp");
     private static final GuiPipeline PARTICLE = ShaderManager.fragment("menu/particle", "menu/particle");
     private static final GuiPipeline WHEEL = ShaderManager.fragment("menu/phantom_wheel", PHANTOM_SHADER, "WHEEL");
     private static final GuiPipeline ROUNDED = ShaderManager.program("menu/rounded", ROUNDED_SHADER, ROUNDED_SHADER);
@@ -138,6 +139,15 @@ public final class LegacyMenuPaint {
         float v = Math.floorMod(Math.round(age * 32), 2048) + .25f;
         g.pose().pushMatrix().translate(x - reach, y - reach).scale(2 * reach);
         g.blit(PARTICLE, QUAD, 0, 0, 2 * u, 2 * v, 1, 1, 1, 1, 2, 2, color);
+        g.pose().popMatrix();
+    }
+
+    /** A glass ball with rising wax. The seconds repeat after 64. */
+    static void worldLamp(GuiGraphicsExtractor g, float x, float y, float radius, float level, float seconds, int color) {
+        float reach = radius * 1.6f;
+        float u = Math.round(Math.clamp(level, 0f, 1f) * 1024) + .25f, v = Math.floorMod(Math.round(seconds * 32), 2048) + .25f;
+        g.pose().pushMatrix().translate(x - reach, y - reach).scale(2 * reach);
+        g.blit(WORLD_LAMP, QUAD, 0, 0, 2 * u, 2 * v, 1, 1, 1, 1, 2, 2, color);
         g.pose().popMatrix();
     }
 

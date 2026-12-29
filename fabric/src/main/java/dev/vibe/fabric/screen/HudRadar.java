@@ -163,7 +163,7 @@ final class HudRadar {
                 marker(g, cx + 36, cy + 12, settings.targets.getArgb(), null, (float)Math.toRadians(210));
             }
             float heading = settings.rotate.isEnabled() ? 180 : yaw;
-            marker(g, cx, cy, Metro.accent(element, settings.accent.getArgb()), null, (float)Math.toRadians(heading));
+            marker(g, cx, cy, Metro.accent(element, settings.accent.getArgb()), Minecraft.getInstance().player, (float)Math.toRadians(heading));
         } finally { g.disableScissor(); }
     }
 

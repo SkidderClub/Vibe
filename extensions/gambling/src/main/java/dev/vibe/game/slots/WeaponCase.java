@@ -1,33 +1,31 @@
 package dev.vibe.game.slots;
 
-import dev.vibe.gambling.GunType;
 import dev.vibe.gambling.KnifeSkin;
-import dev.vibe.gambling.KnifeType;
 import dev.vibe.gambling.Weapon;
 import dev.vibe.game.slots.VibeCaseTable.Rarity;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Set;
 
-/** Fixed price cases that always hold one finish for one weapon. One you already own pays tokens instead. */
+/** A fixed price case that always holds one finish for one knife or gun. One you already own pays tokens instead. */
 public enum WeaponCase {
-    KNIVES("Knife Case", KnifeType.values()), GUNS("Gun Case", GunType.values());
+    WEAPONS("Weapon Case", Weapon.all());
 
-    public static final int PRICE = 100;
+    public static final int PRICE = 15;
     private static final int TOTAL_WEIGHT = 1000;
     private static final List<List<KnifeSkin>> SKINS = List.of(
             List.of(KnifeSkin.RUST, KnifeSkin.PIXEL_CAMO, KnifeSkin.BLUED, KnifeSkin.CARBON, KnifeSkin.CONTOUR, KnifeSkin.REPTILE),
             List.of(KnifeSkin.WAVES, KnifeSkin.GLACIER, KnifeSkin.KOI, KnifeSkin.MALACHITE, KnifeSkin.CIRCUIT, KnifeSkin.DAMASCUS),
             List.of(KnifeSkin.HEAT_TINT, KnifeSkin.OIL_SLICK, KnifeSkin.MAGMA, KnifeSkin.KINTSUGI),
             List.of(KnifeSkin.NEBULA, KnifeSkin.AURORA));
-    private static final int[] DUPLICATE = {25, 75, 150, 1000};
+    private static final int[] DUPLICATE = {4, 11, 22, 150};
 
     public final String title;
     public final List<Weapon> weapons;
 
-    WeaponCase(String title, Weapon... weapons) {
+    WeaponCase(String title, List<Weapon> weapons) {
         this.title = title;
-        this.weapons = List.of(weapons);
+        this.weapons = List.copyOf(weapons);
     }
 
     /** One finish on one weapon. */
@@ -62,9 +60,9 @@ public enum WeaponCase {
         throw new IllegalStateException("Rarity weights must add up to " + TOTAL_WEIGHT);
     }
 
+    /** The case of a saved round. Knives and guns had their own cases before. */
     public static WeaponCase of(String title) {
-        for (var box : values()) if (box.title.equals(title)) return box;
-        return null;
+        return WEAPONS.title.equals(title) || "Knife Case".equals(title) || "Gun Case".equals(title) ? WEAPONS : null;
     }
 
     /** Every finish from common to prismatic. */
