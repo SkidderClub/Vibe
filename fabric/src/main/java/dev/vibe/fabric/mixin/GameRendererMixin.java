@@ -75,7 +75,7 @@ abstract class GameRendererMixin {
                 || VibeFabric.MODULES.world.scaffoldAndBlockIn.preview() != null
                 || dev.vibe.fabric.render.DepthFog.active() || VibeFabric.VISUAL_FEEDBACK.hasHitMaterials()
                 || VibeFabric.DECORATIONS.hasGlow() || VibeFabric.DECORATIONS.hasFireflies()
-                || VibeFabric.DECORATIONS.hasCuteVisuals()
+                || VibeFabric.DECORATIONS.hasCuteVisuals() || dev.vibe.fabric.render.ParticleGlow.active()
                 || VibeFabric.MODULES.visuals.trajectories.active() && VibeFabric.MODULES.visuals.trajectory.glow.isEnabled()
                 || VibeFabric.MODULES.movement.targetStrafe.hasRadiusGlow();
     }

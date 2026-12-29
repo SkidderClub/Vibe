@@ -81,6 +81,18 @@ public final class NameProtect {
         return alias == null ? username : alias;
     }
 
+    /** Text as it may appear on screen. */
+    public static Component shown(Component text) {
+        return text == null || VibeFabric.MODULES == null ? text : VibeFabric.MODULES.nameProtect.protect(Minecraft.getInstance(), text);
+    }
+
+    public static List<Component> shown(List<Component> lines) {
+        if (VibeFabric.MODULES == null || !VibeFabric.MODULES.nameProtect.module.active()) return lines;
+        var result = new ArrayList<Component>(lines.size());
+        for (var line : lines) result.add(shown(line));
+        return result;
+    }
+
     public Component protect(Minecraft client, Component content) { return protect(client, content, false); }
 
     public Component protect(Minecraft client, Component content, boolean chat) {

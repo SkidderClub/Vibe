@@ -56,6 +56,12 @@ abstract class CameraVisualsMixin {
         if (VibeFabric.CAMERA.flying()) ((Camera)(Object)this).rotation().rotateZ((float)Math.toRadians(-VibeFabric.CAMERA.roll()));
         detached = transform.detached();
     }
+
+    /** From inside a solid block nothing would count as visible, so the free camera gets the spectator's exception. */
+    @ModifyExpressionValue(method = "extractRenderState", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;isSpectator()Z"))
+    private boolean vibe$seeFromInsideBlocks(boolean spectator) { return spectator || VibeFabric.CAMERA.flying(); }
+
     @ModifyExpressionValue(method = "calculateFov", at = @At(value = "INVOKE", target = "Ljava/lang/Integer;intValue()I"))
     private int vibe$worldFov(int vanilla) {
         var visual = VibeFabric.MODULES.visuals;

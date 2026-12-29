@@ -75,8 +75,14 @@ public final class MenuBackdrops {
     static Glass.Theme screenTheme() {
         var theme = theme();
         if (theme == Glass.Theme.WIIMENU && Wii.dark(Minecraft.getInstance().gui.screen())) return Glass.Theme.WII;
-        return theme == Glass.Theme.LAVALAMP && Minecraft.getInstance().level != null
+        return theme == Glass.Theme.LAVALAMP && !outside()
                 ? menu(VibeFabric.HUD.general.theme.value()) : theme;
+    }
+
+    /** Outside a world, or on the way into one. */
+    static boolean outside() {
+        var client = Minecraft.getInstance();
+        return client.level == null || LoadingView.covers(client.gui.screen());
     }
 
     static MenuTheme selected() {
@@ -104,7 +110,7 @@ public final class MenuBackdrops {
     }
 
     static int lavaAccent() {
-        if (theme() != Glass.Theme.LAVALAMP && Minecraft.getInstance().level != null)
+        if (theme() != Glass.Theme.LAVALAMP && !outside())
             return RAINBOW.sample(System.currentTimeMillis()).accent;
         return accent();
     }
@@ -126,6 +132,12 @@ public final class MenuBackdrops {
     static boolean draw(GuiGraphicsExtractor graphics) { return draw(graphics, null); }
 
     static boolean draw(GuiGraphicsExtractor graphics, MenuTheme draft) {
+        boolean shader = backdrop(graphics, draft);
+        MenuSnow.draw(graphics);
+        return shader;
+    }
+
+    private static boolean backdrop(GuiGraphicsExtractor graphics, MenuTheme draft) {
         preview = draft;
         MenuTheme active = draft == null ? FabricMenuThemes.active() : draft;
         var background = PRESETS.get(VibeFabric.MODULES.menuBackground.value());
@@ -208,15 +220,42 @@ public final class MenuBackdrops {
 
     /** Spreads a background from the middle, or opens it there when it is the one that leaves. */
     private static void reveal(GuiGraphicsExtractor graphics, GpuTextureView texture, long now, boolean leaving, int day) {
-        float t = (now - revealed) / (float)REVEAL;
+        reveal(graphics, texture, (now - revealed) / (float)REVEAL, leaving, day);
+    }
+
+    private static void reveal(GuiGraphicsExtractor graphics, GpuTextureView texture, float t, boolean leaving, int day) {
         float u = Math.round(t * t * (3 - 2 * t) * 1024), v = leaving ? 1 : 0;
         ((GuiBlitAccess)graphics).vibe$blit(REVEAL_PIPELINE, texture, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR), 0, 0,
                 graphics.guiWidth(), graphics.guiHeight(), u + .25f, u + .75f, v + .75f, v + .25f, 255 - day << 24 | accent() & 0xffffff);
     }
 
+    /** Opens the background in the middle to uncover the world behind it. */
+    static void open(GuiGraphicsExtractor graphics, float t, boolean first) {
+        if (panorama() || shown == null) {
+            graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), Math.round(255 * (1 - t)) << 24 | 0x101724);
+            return;
+        }
+        if (shown instanceof Glass.Theme look) {
+            if (first) {
+                var window = Minecraft.getInstance().getWindow();
+                MenuCompositor.beginThumbnail(graphics, STILL, 0, 0, graphics.guiWidth(), graphics.guiHeight(),
+                        Math.max(1, window.getWidth()), Math.max(1, window.getHeight()));
+                still(graphics, look);
+                MenuCompositor.endThumbnail(graphics);
+                fromStill = true;
+            }
+            if (!fromStill) return;
+            reveal(graphics, STILL.view(), t, true, 0);
+            if (t >= 1) {
+                STILL.close();
+                fromStill = false;
+            }
+        } else if (scene != null) reveal(graphics, scene.getColorTextureView(), t, true, Math.round(52 * MenuMode.progress()));
+    }
+
     /** How much white the light mode puts over a shader background. */
     private static int daylight() {
-        return Minecraft.getInstance().level != null ? 0 : Math.round(52 * MenuMode.progress());
+        return !outside() ? 0 : Math.round(52 * MenuMode.progress());
     }
 
     private static boolean fallback(GuiGraphicsExtractor graphics, Glass.Theme look, long now) {
@@ -241,7 +280,7 @@ public final class MenuBackdrops {
         }
         int top = look == Glass.Theme.SKEET ? 0xff171717 : 0xff101724;
         int bottom = look == Glass.Theme.SKEET ? 0xff242424 : 0xff263447;
-        if (MenuMode.supports(look) && Minecraft.getInstance().level == null) {
+        if (MenuMode.supports(look) && outside()) {
             float light = MenuMode.progress();
             top = ClickThemeDesign.mix(top, 0xffdfe6ef, light);
             bottom = ClickThemeDesign.mix(bottom, 0xffb9c7d8, light);
@@ -347,6 +386,10 @@ public final class MenuBackdrops {
         if (!(button instanceof net.minecraft.client.gui.components.Button)) return false;
         var client = net.minecraft.client.Minecraft.getInstance();
         var screen = client.gui.screen();
+        if (button.getClass() == net.minecraft.client.gui.components.Button.Plain.class && MenuForms.themed(screen)) {
+            MenuForms.face(graphics, button);
+            return true;
+        }
         if (!(screen instanceof VibeMultiplayer || screen instanceof VibeWorlds || screen instanceof VibeLanguages)) return false;
         float hover = button.isHovered() || button.isFocused() ? 1 : 0;
         Glass.buttonFace(graphics, client.font, screenTheme(), button.getX(), button.getY(), button.getWidth(),

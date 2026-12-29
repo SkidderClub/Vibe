@@ -14,6 +14,10 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
+import net.minecraft.client.multiplayer.chat.GuiMessageSource;
+import net.minecraft.client.multiplayer.chat.GuiMessageTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MessageSignature;
 import org.joml.Matrix3x2f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -34,6 +38,17 @@ abstract class ChatHudMixin implements ChatActions.Access {
     @Shadow public abstract void scrollChat(int distance);
     @Shadow protected abstract int getWidth();
     @Shadow protected abstract double getScale();
+
+    @Shadow private void addMessage(Component content, MessageSignature signature, GuiMessageSource source, GuiMessageTag tag) { }
+
+    /** Wrapping a line can upload a glyph, which aborts the game outside the render thread. Simple Voice Chat reports a missing microphone from its own. */
+    @Inject(method = "addMessage", at = @At("HEAD"), cancellable = true)
+    private void vibe$renderThread(Component content, MessageSignature signature, GuiMessageSource source, GuiMessageTag tag, CallbackInfo ci) {
+        var client = Minecraft.getInstance();
+        if (client.isSameThread()) return;
+        client.execute(() -> addMessage(content, signature, source, tag));
+        ci.cancel();
+    }
 
     @Override public int vibe$lineWidth() {
         return (int)Math.floor(getWidth() / getScale());

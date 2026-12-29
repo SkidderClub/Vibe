@@ -653,7 +653,7 @@ public final class InventoryAutomationModules {
         // Crystal blocks fill a general block slot only while they have no slot of their own.
         Type own = classify(stack);
         if (desired == Type.BLOCK && crystalBlock(own)) {
-            if (layout.isAssigned(own)) return false;
+            if (layout.isAssigned(own) || ScaffoldBlocks.count(stack) == 0) return false;
         } else if (!matchesType(stack, desired)) return false;
         return (desired != Type.BLOCK
                 || !layout.matchesDropRule(rule -> rule != Type.BLOCK && matchesType(stack, rule)));
@@ -767,11 +767,7 @@ public final class InventoryAutomationModules {
         double base = attributes.compute(Attributes.ATTACK_DAMAGE, 1, EquipmentSlot.MAINHAND);
         if (legacyMelee && (stack.is(Items.WOODEN_SWORD) || stack.is(Items.GOLDEN_SWORD) || stack.is(Items.STONE_SWORD)
                 || stack.is(Items.IRON_SWORD) || stack.is(Items.DIAMOND_SWORD))) base++;
-        int sharpness = 0;
-        for (var entry : stack.getEnchantments().entrySet()) {
-            if (entry.getKey().is(Enchantments.SHARPNESS)) sharpness = entry.getIntValue();
-        }
-        return base + sharpnessDamage(sharpness, legacyMelee);
+        return base + sharpnessDamage(level(stack, Enchantments.SHARPNESS), legacyMelee);
     }
 
     static double sharpnessDamage(int level, boolean legacyMelee) {
@@ -785,47 +781,103 @@ public final class InventoryAutomationModules {
         return Integer.compare(a.getMaxDamage() - a.getDamageValue(), b.getMaxDamage() - b.getDamageValue());
     }
 
-    private static double gearValue(Type type, ItemStack stack, boolean legacyMelee) {
-        // Rank swords by damage against a general target. Durability and target-specific enchantments must not undo a damage upgrade.
-        if (type == Type.SWORD) return swordDamage(stack, legacyMelee);
+    /** Higher is better. Only values of the same type can be compared. */
+    static double gearValue(Type type, ItemStack stack, boolean legacyMelee) {
         var attributes = stack.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
         var equipment = stack.get(DataComponents.EQUIPPABLE);
         double value;
-        if (equipment != null && equipment.slot().isArmor()) {
-            var slot = equipment.slot();
-            value = attributes.compute(Attributes.ARMOR, 0, slot)
-                    + .25 * attributes.compute(Attributes.ARMOR_TOUGHNESS, 0, slot)
-                    + attributes.compute(Attributes.KNOCKBACK_RESISTANCE, 0, slot);
-        } else {
-            var tool = stack.get(DataComponents.TOOL);
-            value = attributes.compute(Attributes.ATTACK_DAMAGE, 0, EquipmentSlot.MAINHAND);
-            if (tool != null) {
-                var sample = switch (type) {
-                    case PICKAXE -> Blocks.STONE;
-                    case AXE -> Blocks.OAK_LOG;
-                    case SHOVEL -> Blocks.DIRT;
-                    case HOE -> Blocks.HAY_BLOCK;
-                    default -> null;
-                };
-                if (sample != null) value = tool.getMiningSpeed(sample.defaultBlockState());
-                if (type == Type.PICKAXE) {
-                    if (tool.isCorrectForDrops(Blocks.IRON_ORE.defaultBlockState())) value += 16;
-                    if (tool.isCorrectForDrops(Blocks.DIAMOND_ORE.defaultBlockState())) value += 16;
-                    if (tool.isCorrectForDrops(Blocks.OBSIDIAN.defaultBlockState())) value += 16;
-                }
-            }
-        }
-        for (var enchantment : stack.getEnchantments().entrySet()) {
-            value += enchantment.getKey().is(EnchantmentTags.CURSE) ? -3 : enchantment.getIntValue() * .5;
-        }
-        if (stack.isDamageableItem() && stack.getDamageValue() >= stack.getMaxDamage() * .9) value -= .25;
+        if (equipment != null && equipment.slot().isArmor()) value = armorValue(stack, equipment.slot(), attributes, legacyMelee);
+        else value = switch (type) {
+            // Extras and target-specific enchantments only decide between swords of equal damage.
+            case SWORD -> swordDamage(stack, legacyMelee) + .02 * swordExtras(stack);
+            case PICKAXE, AXE, SHOVEL, HOE -> toolValue(type, stack, legacyMelee);
+            case BOW -> level(stack, Enchantments.POWER) > 0 ? 7.5 + 1.5 * level(stack, Enchantments.POWER) : 6;
+            default -> 0;
+        };
+        if (type == Type.BOW) value += level(stack, Enchantments.FLAME) * 1.2 + level(stack, Enchantments.PUNCH) * .4
+                + level(stack, Enchantments.INFINITY) * .8;
+        else if (type == Type.CROSSBOW) value += level(stack, Enchantments.QUICK_CHARGE) + level(stack, Enchantments.MULTISHOT) * .9
+                + level(stack, Enchantments.PIERCING) * .3;
+        else if (type == Type.ROD) value += level(stack, Enchantments.LURE) + level(stack, Enchantments.LUCK_OF_THE_SEA);
+        value += .004 * lasting(stack);
+        for (var enchantment : stack.getEnchantments().entrySet()) if (enchantment.getKey().is(EnchantmentTags.CURSE))
+            value -= type == Type.SWORD ? .01 : .3;
+        if (type != Type.SWORD && stack.isDamageableItem() && stack.getDamageValue() >= stack.getMaxDamage() * .9) value -= .02;
         return value;
+    }
+
+    /** How much of a usual hit a full set of this quality would take away, from 0 to 1. */
+    private static double armorValue(ItemStack stack, EquipmentSlot slot, ItemAttributeModifiers attributes, boolean legacy) {
+        // Each slot gives its own part of the armor points. A diamond piece stands for all 20 of them.
+        double share = switch (slot) {
+            case HEAD, FEET -> 3 / 20.0;
+            case CHEST -> 8 / 20.0;
+            case LEGS -> 6 / 20.0;
+            default -> 1;
+        };
+        double armor = attributes.compute(Attributes.ARMOR, 0, slot) / share;
+        double toughness = attributes.compute(Attributes.ARMOR_TOUGHNESS, 0, slot) * 4;
+        int protection = level(stack, Enchantments.PROTECTION);
+        double points, blocked;
+        if (legacy) {
+            points = 4 * Math.floor(protection == 0 ? 0 : (6 + protection * protection) / 3.0 * .75);
+            blocked = Math.min(20, armor);
+        } else {
+            points = 4 * protection;
+            blocked = Math.min(20, Math.max(armor - 10 / (2 + toughness / 4), armor / 5));
+        }
+        // The other protections work against a part of all damage only.
+        points += .8 * (level(stack, Enchantments.PROJECTILE_PROTECTION) + level(stack, Enchantments.BLAST_PROTECTION)
+                + level(stack, Enchantments.FIRE_PROTECTION)) + .6 * level(stack, Enchantments.FEATHER_FALLING);
+        double taken = (1 - blocked / 25) * (1 - Math.min(20, points) / 25);
+        return 1 - taken + .0002 * points + .0005 * armor + .05 * attributes.compute(Attributes.KNOCKBACK_RESISTANCE, 0, slot)
+                + .002 * (level(stack, Enchantments.THORNS) + level(stack, Enchantments.RESPIRATION) + level(stack, Enchantments.AQUA_AFFINITY)
+                + level(stack, Enchantments.DEPTH_STRIDER) + level(stack, Enchantments.SOUL_SPEED) + level(stack, Enchantments.SWIFT_SNEAK));
+    }
+
+    /** The real mining speed. What a pickaxe can harvest at all comes first. */
+    private static double toolValue(Type type, ItemStack stack, boolean legacyMelee) {
+        var tool = stack.get(DataComponents.TOOL);
+        if (tool == null) return swordDamage(stack, legacyMelee);
+        var sample = switch (type) {
+            case PICKAXE -> Blocks.STONE;
+            case AXE -> Blocks.OAK_LOG;
+            case SHOVEL -> Blocks.DIRT;
+            default -> Blocks.HAY_BLOCK;
+        };
+        double value = tool.getMiningSpeed(sample.defaultBlockState());
+        int efficiency = level(stack, Enchantments.EFFICIENCY);
+        if (value > 1 && efficiency > 0) value += efficiency * efficiency + 1;
+        if (type == Type.PICKAXE) {
+            if (tool.isCorrectForDrops(Blocks.IRON_ORE.defaultBlockState())) value += 100;
+            if (tool.isCorrectForDrops(Blocks.DIAMOND_ORE.defaultBlockState())) value += 100;
+            if (tool.isCorrectForDrops(Blocks.OBSIDIAN.defaultBlockState())) value += 16;
+        }
+        return value + level(stack, Enchantments.FORTUNE) + 2 * level(stack, Enchantments.SILK_TOUCH)
+                + .1 * swordDamage(stack, legacyMelee) + .25 * lasting(stack);
+    }
+
+    private static double swordExtras(ItemStack stack) {
+        return 2 * level(stack, Enchantments.FIRE_ASPECT) + level(stack, Enchantments.KNOCKBACK) + level(stack, Enchantments.LOOTING)
+                + level(stack, Enchantments.SWEEPING_EDGE) + .5 * level(stack, Enchantments.SMITE)
+                + .5 * level(stack, Enchantments.BANE_OF_ARTHROPODS);
+    }
+
+    private static double lasting(ItemStack stack) {
+        return level(stack, Enchantments.UNBREAKING) + 2 * level(stack, Enchantments.MENDING);
+    }
+
+    private static int level(ItemStack stack, net.minecraft.resources.ResourceKey<net.minecraft.world.item.enchantment.Enchantment> key) {
+        for (var entry : stack.getEnchantments().entrySet()) if (entry.getKey().is(key)) return entry.getIntValue();
+        return 0;
     }
 
     private static boolean matchesType(ItemStack stack, Type desired) {
         if (desired == null || stack == null || stack.isEmpty()) return false;
         if (desired == Type.DISK)
             return stack.has(DataComponents.JUKEBOX_PLAYABLE) || stack.is(Items.JUKEBOX) || stack.is(Items.NOTE_BLOCK);
+        // A block slot takes what Scaffold would place, so no chests, sand or plants.
+        if (desired == Type.BLOCK) return classify(stack) == Type.BLOCK && ScaffoldBlocks.count(stack) > 0;
         if (desired == Type.POTION || desired == Type.HEALING_POTION) {
             if (!stack.is(Items.POTION) && !stack.is(Items.SPLASH_POTION) && !stack.is(Items.LINGERING_POTION))
                 return false;

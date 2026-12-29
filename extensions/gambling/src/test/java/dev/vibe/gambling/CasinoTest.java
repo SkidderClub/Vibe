@@ -60,11 +60,11 @@ public class CasinoTest {
         var wallet=SlotEconomy.load(save);
         assertTrue(wallet.confirmAdultAge(30));
         var first=new SecureRandom() { @Override public int nextInt(int bound) { return 0; } };
-        var won=WeaponCase.KNIVES.open(wallet.getSkins(),first);
+        var won=WeaponCase.WEAPONS.open(wallet.getSkins(),first);
         assertEquals(KnifeSkin.RUST,won.item().skin());
         assertEquals(KnifeType.BUTTERFLY,won.item().weapon());
         assertEquals(0,won.payout());
-        var round=wallet.beginRound("Knife Case",WeaponCase.PRICE,won.label(),won.payout(),won.prize(),1);
+        var round=wallet.beginRound(WeaponCase.WEAPONS.title,WeaponCase.PRICE,won.label(),won.payout(),won.prize(),1);
         assertTrue(wallet.getSkins().isEmpty());
         // A crash between paying and the reveal must still hand over the skin.
         wallet=SlotEconomy.load(save);
@@ -72,12 +72,13 @@ public class CasinoTest {
         assertNotNull(wallet.completeRound(round.getId(),2));
         wallet=SlotEconomy.load(save);
         assertEquals(java.util.Set.of("BUTTERFLY:RUST"),wallet.getSkins());
-        assertEquals(900,wallet.getBalance());
-        var again=WeaponCase.KNIVES.open(wallet.getSkins(),first);
+        assertEquals(985,wallet.getBalance());
+        var again=WeaponCase.WEAPONS.open(wallet.getSkins(),first);
         assertNull(again.prize());
         assertTrue(again.payout()>0 && again.payout()<WeaponCase.PRICE);
-        var gun=WeaponCase.GUNS.open(wallet.getSkins(),first);
-        assertEquals("HEAVY_PISTOL:RUST",gun.prize());
+        var last=new SecureRandom() { @Override public int nextInt(int bound) { return bound==WeaponCase.WEAPONS.weapons.size() ? bound-1 : 0; } };
+        assertTrue(WeaponCase.WEAPONS.open(wallet.getSkins(),last).item().weapon() instanceof GunType);
+        for (var old : java.util.List.of("Knife Case","Gun Case","Weapon Case")) assertEquals(WeaponCase.WEAPONS,WeaponCase.of(old));
         var settings=new WeaponSettings(AnimationSettings::new);
         settings.offerSkins(wallet.getSkins());
         assertEquals(java.util.List.of("Vanilla","Rust"),settings.skinSetting(KnifeType.BUTTERFLY).getModes());

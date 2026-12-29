@@ -148,6 +148,7 @@ public final class Modules {
     public final DiscordModule discord = new DiscordModule();
     public final Killsay killsay = new Killsay();
     public final NameProtect nameProtect = new NameProtect();
+    public final MidClickFriends midClickFriends = new MidClickFriends();
     public final DebugInfo debugInfo = new DebugInfo();
     public final Module espEditor = new Module("ESP Editor", "Visual", "Edit Player ESP, ChestESP and ItemESP.", null, List.of());
     public final Module hudEditor = new Module("HUD Editor", "Client", "Move watermark and module list", null, List.of());
@@ -173,7 +174,7 @@ public final class Modules {
             chests.module, visuals.bedEsp.module, visuals.blockChange, visuals.blocks, visuals.transparentLava, visuals.blockOverlay.module,
             visuals.cute, visuals.trajectories, fullbright, visuals.saturation, visuals.breakProgress,
             visuals.fovChanger, noHurtCam, noBob, visuals.fakePlayer, visuals.smoothF5, visuals.fastSneak, visuals.freeLook,
-            visuals.itemGlow, visuals.itemPhysics, visuals.totems.module, visuals.damageEsp, visuals.crosshair, visuals.shulkerPreview, visuals.cosmetics,
+            visuals.itemGlow, visuals.itemPhysics, visuals.totems.module, visuals.particleModifier.module, visuals.damageEsp, visuals.crosshair, visuals.shulkerPreview, visuals.cosmetics,
             visuals.chunkAnimation, client.music, visuals.animations, visuals.ambience,
             targets.module, keepSprint, client.disabler,
             movement.jesus.module, movement.phase.module, combat.aimAssist.module, combat.projectiles.antiFireball,
@@ -194,7 +195,7 @@ public final class Modules {
             world.inventory.inventoryManager, combat.buffAndPicken.autoBuff, world.autoRespawn,
             world.inventory.crafter, world.inventory.chestStealer, world.autoToolAndWater.autoTool, world.autoTrap.module,
             combat.buffAndPicken.pickenSwitch, world.bed.bedAura, fastBreak.module, world.noteBot.module,
-            friends.module, client.hud, toggleSound,
+            friends.module, midClickFriends.module, client.hud, toggleSound,
             hudEditor, nameProtect.module, inventoryEditor.module, friendEditor, client.configEditor, client.chatter,
             killsay.module, keybindEditor, clickGui));
 

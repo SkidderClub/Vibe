@@ -1,6 +1,7 @@
 package dev.vibe.fabric.screen;
 
 import dev.vibe.fabric.module.Modules.Option;
+import dev.vibe.fabric.module.NameProtect;
 import dev.vibe.setting.ColorSetting;
 import dev.vibe.setting.NumberSetting;
 import java.awt.Color;
@@ -56,9 +57,9 @@ final class HudScoreboard {
                     .sorted(Comparator.comparingInt(PlayerScoreEntry::value).reversed()
                             .thenComparing(PlayerScoreEntry::owner, String.CASE_INSENSITIVE_ORDER))
                     .limit(15)
-                    .map(row -> new Row(PlayerTeam.formatNameForTeam(board.getPlayersTeam(row.owner()), row.ownerName()),
+                    .map(row -> new Row(NameProtect.shown(PlayerTeam.formatNameForTeam(board.getPlayersTeam(row.owner()), row.ownerName())),
                             row.formatValue(format))).toList();
-            title = objective.getDisplayName();
+            title = NameProtect.shown(objective.getDisplayName());
         }
         if (rows.isEmpty() && preview) {
             rows = SAMPLE;

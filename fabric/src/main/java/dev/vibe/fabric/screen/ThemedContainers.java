@@ -68,7 +68,8 @@ public final class ThemedContainers {
         var screen = Minecraft.getInstance().gui.screen();
         if (!texture.getNamespace().equals("minecraft") || !texture.getPath().startsWith(TEXTURES)
                 || width < 138 || height < 30 || !active(screen)) return false;
-        settings.surface(graphics, x, y, width, height, screen instanceof InventoryScreen ? "Inventory" : screen.getTitle().getString());
+        settings.surface(graphics, x, y, width, height, screen instanceof InventoryScreen ? "Inventory"
+                : dev.vibe.fabric.module.NameProtect.shown(screen.getTitle()).getString());
         return true;
     }
 

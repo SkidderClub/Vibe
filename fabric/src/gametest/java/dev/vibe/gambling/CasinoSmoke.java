@@ -224,9 +224,9 @@ public final class CasinoSmoke {
         context.waitTicks(30);
         context.takeScreenshot("casino-knife-case");
         context.runOnClient(c -> {
-            click(screen,.62,.436);
-            checkGame(save,"Knife Case");
-            if (SlotEconomy.load(save).getBalance()!=900) throw new AssertionError("Knife Case did not cost 100 tokens");
+            click(screen,.62,.416);
+            checkGame(save,"Weapon Case");
+            if (SlotEconomy.load(save).getBalance()!=985) throw new AssertionError("The Weapon Case did not cost 15 tokens");
         });
         for (int i=0;i<5;i++) {
             context.waitTicks(i==0 ? 8 : 22);
@@ -243,7 +243,8 @@ public final class CasinoSmoke {
             for (var other : Weapon.all()) if (settings.skinSetting(other).getModes().size()!=(other==weapon ? 2 : 1))
                 throw new AssertionError("A win counted for another weapon");
             click(screen,.52,.77);
-            if (!settings.skinSetting(weapon).is(skin.label()) || !settings.knife.is(weapon.label())) throw new AssertionError("The won skin was not put on its knife");
+            if (!settings.skinSetting(weapon).is(skin.label()) || !(weapon instanceof dev.vibe.gambling.KnifeType ? settings.knife : settings.gun).is(weapon.label()))
+                throw new AssertionError("The won skin was not put on its weapon");
             int i=dev.vibe.game.slots.WeaponCase.skins().indexOf(skin);
             clickCell(screen,i==0 ? 1 : 0);
             if (!settings.skinSetting(weapon).is(skin.label())) throw new AssertionError("A locked skin was usable");
@@ -269,7 +270,7 @@ public final class CasinoSmoke {
         });
     }
 
-    private static void clickCell(SlotsScreen screen, int i) { click(screen,.369+i%6*.1018,.570+i/6*.0956); }
+    private static void clickCell(SlotsScreen screen, int i) { click(screen,.369+i%6*.1018,.578+i/6*.0935); }
 
     private static void checkGame(Path save,String expected) {
         var round=SlotEconomy.load(save).getPendingRound();

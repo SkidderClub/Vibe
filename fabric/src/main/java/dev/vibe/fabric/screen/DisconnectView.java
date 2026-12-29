@@ -25,7 +25,7 @@ public final class DisconnectView {
     public DisconnectView(Screen parent, Component title, Component reason, List<AbstractWidget> nativeButtons,
                           ServerListHistory.Destination destination, Runnable openAccounts) {
         this.title = title;
-        this.reason = reason;
+        this.reason = dev.vibe.fabric.module.NameProtect.shown(reason);
         this.nativeButtons = nativeButtons;
         copy = new Glass.Control(MenuBackdrops.screenTheme(), 0, 0, 1, 20, "Copy text", false, this::copyReason);
         var reconnect = new Glass.Control(MenuBackdrops.screenTheme(), 0, 0, 1, 20, "Reconnect", true,

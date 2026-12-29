@@ -42,10 +42,10 @@ final class MenuMode {
     }
 
     private static boolean covers(Screen screen) {
-        return Minecraft.getInstance().level == null && supports(MenuBackdrops.theme())
+        return MenuBackdrops.outside() && supports(MenuBackdrops.theme())
                 && (screen instanceof VibeHome || screen instanceof AccountsScreen || screen instanceof MenuThemeScreen
                 || screen instanceof MenuThemeEditor || screen instanceof MenuThemeEditor.ColorScreen || screen instanceof VibeMultiplayer || screen instanceof VibeWorlds
-                || screen instanceof VibeLanguages || screen instanceof MenuDocumentScreen || screen instanceof SkycronGenScreen);
+                || screen instanceof VibeLanguages || screen instanceof MenuDocumentScreen || screen instanceof SkycronGenScreen || MenuForms.form(screen));
     }
 
     static boolean enter(Screen screen) {

@@ -3,6 +3,19 @@ package dev.vibe.ui.menu;
 /** Static release notes used by the expandable main-menu changelog. */
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
+            new Entry("29.12.2026", new String[] {
+                    "+ MCF adds or removes a friend with the mouse wheel or your own key, at any distance",
+                    "+ Particle Modifier changes the speed of particles and lets them glow",
+                    "+ Every menu theme has its own loading animation for worlds and servers",
+                    "+ Snow in the menus from 1 December to 15 January",
+                    "~ Direct Connect, Add Server and other Minecraft screens use your menu theme",
+                    "~ One Weapon Case for all weapon and knife skins, for 15",
+                    "~ InventoryManager, Inventory Highlight and ChestStealer judge enchantments correctly",
+                    "~ NameProtect covers the scoreboard, titles, boss bars and more",
+                    "~ Freecam can see from inside blocks",
+                    "~ The Esc menu is centred again",
+                    "~ No more crash without a microphone"
+            }),
             new Entry("28.12.2026", new String[] {
                     "+ Jump League in Movement runs one parkour module after the other, loots ender chests if you want, and leaves jumps it can't do to you",
                     "+ Slots, GTA, Battlefront 3, Cosmetics, custom models and nine ClickGUI themes are extensions in the launcher",
