@@ -83,7 +83,7 @@ public final class MenuCompositor {
                 || screen instanceof VibeWorlds || screen instanceof VibeLanguages || screen instanceof MenuThemeScreen
                 || screen instanceof MenuThemeEditor || screen instanceof MenuThemeEditor.ColorScreen
                 || screen instanceof MenuDocumentScreen || screen instanceof ToolScreen || screen instanceof AprilColorQuiz || screen instanceof GamertagSetup
-                || screen instanceof ClickGui click && click.lavaGlass() || screen instanceof HudEditor;
+                || screen instanceof ClickGui click && click.lavaGlass() || screen instanceof HudEditor || screen instanceof BlockPickerScreen;
     }
 
     static Rectangle beginWindow(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {

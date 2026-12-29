@@ -53,6 +53,21 @@ public class ParkourSolverTest {
         for (int gap = 1; gap <= 4; gap++) reaches(world(0, 10, 0, 0, 10, 1, 0, 10, gap + 2), 0, 10, gap + 2);
     }
 
+    @Test public void movesInFromTheLipAndBrakesOnThePlate() {
+        var physics = new ParkourPhysics(world(0, 10, 0, 0, 10, 4));
+        var plate = new ParkourGoal(0, 10, 4, false, false, true);
+        for (var start : new ParkourState[]{new ParkourState(.5, 11, .5), new ParkourState(-.19, 11, 4.5)}) {
+            var result = ParkourSolver.solve(physics, start, java.util.List.of(plate), () -> false);
+            assertTrue(result.reason(), result.found());
+            var state = result.end().copy();
+            assertEquals(.5, state.x, .42);
+            assertEquals(4.5, state.z, .42);
+            for (var step : result.brake()) assertTrue(physics.tick(state, step.input()));
+            assertEquals(.5, state.x, .42);
+            assertEquals(4.5, state.z, .42);
+        }
+    }
+
     @Test public void saysWhenAJumpIsImpossible() {
         assertFalse(solve(world(0, 10, 0, 0, 10, 6), 0, 10, 6).found());
         assertFalse(solve(world(0, 10, 0, 0, 12, 2), 0, 12, 2).found());

@@ -1,7 +1,19 @@
 package dev.vibe.fabric.module;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.screen.ClickGui;
+import java.util.List;
+import java.util.function.Consumer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.Vec3;
 
 /** Runs courses between gold pressure plates on different supporting blocks. */
 public final class JumpLeagueSmoke {
@@ -47,6 +59,16 @@ public final class JumpLeagueSmoke {
             server.runCommand("gamemode adventure @p");
             // Damage makes the server send a velocity of its own.
             server.runCommand("gamerule minecraft:fall_damage false");
+            selectedBlocks(context, server::runCommand, failed);
+            server.runCommand("setblock 0 51 0 minecraft:light_weighted_pressure_plate");
+            server.runCommand("tp @p -0.19 51 0.5");
+            context.waitFor(c -> c.player.onGround() && Math.abs(c.player.getX() + .19) < .001, 60);
+            context.waitTicks(4);
+            context.runOnClient(c -> league.module.enabled().set("On"));
+            context.waitFor(c -> !league.running() && c.player.getX() > .07 && c.player.getX() < .93
+                    && c.level.getBlockState(new BlockPos(0, 51, 0)).getValue(BlockStateProperties.POWER) > 0, 200);
+            context.runOnClient(c -> league.module.enabled().set("Off"));
+            context.waitTicks(2);
             for (int mode = 0; mode < MODES.length; mode++) for (int i = 0; i < COURSES.length; i++) {
                 String[] course = COURSES[i];
                 String how = MODES[mode];
@@ -90,8 +112,8 @@ public final class JumpLeagueSmoke {
                     context.waitTicks(1);
                     boolean running = context.computeOnClient(c -> league.running());
                     lowest = Math.min(lowest, context.computeOnClient(c -> c.player.getY()));
-                    there |= context.computeOnClient(c -> c.player.onGround() && Math.abs(c.player.getX() - goal[0] - .5) < .73
-                            && Math.abs(c.player.getZ() - goal[2] - .5) < .73 && c.player.getY() == goal[1] + 1);
+                    there |= context.computeOnClient(c -> c.player.onGround() && Math.abs(c.player.getX() - goal[0] - .5) <= .42
+                            && Math.abs(c.player.getZ() - goal[2] - .5) <= .42 && c.player.getY() == goal[1] + 1);
                     began |= running;
                     stopped = began && !running;
                     if (i == 0 && mode == 0 && tick == 45) context.takeScreenshot("jump-league");
@@ -100,8 +122,11 @@ public final class JumpLeagueSmoke {
                 context.runOnClient(c -> VibeFabric.MODULES.visuals.freecam.enabled().set("Off"));
                 boolean looted = !course[0].equals("ender chest") || context.computeOnClient(c -> c.player.getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) == 3
                         && c.player.getInventory().countItem(net.minecraft.world.item.Items.STICK) == 5 && c.gui.screen() == null);
-                there &= looted;
-                System.out.println("Jump League " + course[0] + " " + how + " reached=" + there + " at " + at);
+                var plate = new BlockPos(goal[0], goal[1] + 1, goal[2]);
+                context.waitTicks(2);
+                boolean pressed = server.computeOnServer(s -> s.overworld().getBlockState(plate).getValue(BlockStateProperties.POWER) > 0);
+                there &= looted && pressed;
+                System.out.println("Jump League " + course[0] + " " + how + " reached=" + there + " pressed=" + pressed + " at " + at);
                 if (!there) failed.append(course[0]).append(" (").append(how).append(") ended at ").append(at).append("; ");
             }
             context.runOnClient(c -> league.module.enabled().set("Off"));
@@ -111,6 +136,94 @@ public final class JumpLeagueSmoke {
             round(context, server::runCommand, failed);
         }
         if (!failed.isEmpty()) throw new AssertionError("Jump League did not finish: " + failed);
+    }
+
+    private static void clickButton(Screen screen, String name) {
+        var button = screen.children().stream().filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast)
+                .filter(b -> name.equals(b.getMessage().getString())).findFirst().orElseThrow();
+        click(screen, button.getX() + 5, button.getY() + 5);
+    }
+
+    private static void click(Screen screen, int x, int y) {
+        var event = new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+        if (!screen.mouseClicked(event, false)) throw new AssertionError("Block picker missed click at " + x + ", " + y);
+        screen.mouseReleased(event);
+    }
+
+    private static void pickCheckpoints(ClientGameTestContext context) {
+        var league = VibeFabric.MODULES.movement.jumpLeague;
+        context.runOnClient(c -> {
+            var menu = new ClickGui(null);
+            c.gui.setScreen(menu);
+            menu.openModule(league.module);
+        });
+        context.waitTicks(12);
+        context.takeScreenshot("jump-league-blocks");
+        context.runOnClient(c -> {
+            var screen = c.gui.screen();
+            var search = screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).findFirst().orElseThrow();
+            clickButton(screen, "Clear");
+            var blocks = List.of("minecraft:gold_block", "minecraft:emerald_block");
+            for (String id : blocks) {
+                search.setValue(id);
+                click(screen, search.getX(), search.getY() + 46);
+            }
+            clickButton(screen, "Selected");
+            clickButton(screen, "Apply");
+            if (!league.checkpointBlockIds().equals(blocks)) throw new AssertionError("Block picker saved " + league.checkpointBlockIds());
+            c.gui.setScreen(null);
+        });
+    }
+
+    private static void selectedBlocks(ClientGameTestContext context, Consumer<String> server, StringBuilder failed) {
+        var league = VibeFabric.MODULES.movement.jumpLeague;
+        var bind = new SettingKeys.Target(league.parkourKey, null);
+        var key = InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_K);
+        var previousKey = SettingKeys.key(league.parkourKey, null);
+        context.runOnClient(c -> {
+            league.module.enabled().set("Off");
+            SettingKeys.set(bind, key);
+        });
+        pickCheckpoints(context);
+        server.accept("fill -8 40 -8 8 66 30 minecraft:air");
+        server.accept("setblock 0 50 0 minecraft:smooth_stone");
+        server.accept("setblock 0 50 3 minecraft:gold_block");
+        server.accept("setblock 0 50 7 minecraft:emerald_block");
+        server.accept("setblock -4 50 0 minecraft:stone");
+        try {
+            for (String mode : new String[]{"automatic", "aimed key", "miss"}) {
+                boolean aimed = mode.equals("aimed key");
+                server.accept("tp @p 0.5 51 0.5 " + (aimed ? "90 23" : "0 -45"));
+                context.waitFor(c -> c.player.onGround() && c.player.position().distanceToSqr(new Vec3(.5, 51, .5)) < .01, 60);
+                context.waitTicks(10);
+                Vec3 target = aimed ? new Vec3(-3.5, 51, .5) : new Vec3(.5, 51, 7.5);
+                if (mode.equals("automatic")) context.runOnClient(c -> league.module.enabled().set("On"));
+                else context.getInput().pressKey(InputConstants.KEY_K);
+                if (mode.equals("miss")) {
+                    context.waitTicks(60);
+                    if (context.computeOnClient(c -> league.running() || c.player.position().distanceToSqr(new Vec3(.5, 51, .5)) > .01))
+                        failed.append("aiming at the sky started a route; ");
+                    continue;
+                }
+                long end = System.nanoTime() + 25_000_000_000L;
+                boolean there = false;
+                while (!there && System.nanoTime() < end) {
+                    context.waitTicks(1);
+                    there = context.computeOnClient(c -> c.player.onGround() && !league.running() && c.player.position().distanceToSqr(target) < .6);
+                }
+                var at = context.computeOnClient(c -> c.player.position());
+                System.out.println("Jump League selected blocks " + mode + " reached=" + there + " at " + at);
+                if (!there) failed.append("selected blocks ").append(mode).append(" ended at ").append(at).append("; ");
+                context.runOnClient(c -> league.module.enabled().set("Off"));
+                context.waitTicks(3);
+            }
+        } finally {
+            context.runOnClient(c -> {
+                league.module.enabled().set("Off");
+                league.checkpointBlocks.reset();
+                SettingKeys.set(bind, previousKey);
+            });
+        }
     }
 
     /** Four checkpoints in a row. The last part has a gap no player can jump. */
@@ -183,10 +296,22 @@ public final class JumpLeagueSmoke {
         double z = context.computeOnClient(c -> c.player.getZ());
         System.out.println("Jump League round waits at " + z + ", stood still " + idle + " of " + moving + " ticks before");
         if (!context.computeOnClient(c -> league.waiting()) || z < 18.6 || z > 20.4) failed.append("round did not wait before the gap but at ").append(z).append("; ");
-        // The player walks about first, then does the jump.
+        // While the solver waits, point it to a new unmarked stepping stone and let it resume the course.
         context.waitTicks(40);
         if (!context.computeOnClient(c -> league.waiting())) failed.append("round took the controls back; ");
-        server.accept("tp @p 0.5 52 26.5");
+        server.accept("setblock 0 51 23 minecraft:stone");
+        var bind = new SettingKeys.Target(league.parkourKey, null);
+        var previousKey = SettingKeys.key(league.parkourKey, null);
+        context.runOnClient(c -> {
+            SettingKeys.set(bind, InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_K));
+            Vec3 to = new Vec3(.5, 52, 23.5).subtract(c.player.getEyePosition());
+            c.player.setYRot((float)Math.toDegrees(Math.atan2(-to.x, to.z)));
+            c.player.setXRot((float)Math.toDegrees(Math.atan2(-to.y, to.horizontalDistance())));
+        });
+        context.waitTicks(6);
+        context.getInput().pressKey(InputConstants.KEY_K);
+        context.waitTicks(2);
+        context.runOnClient(c -> SettingKeys.set(bind, previousKey));
         while (context.computeOnClient(c -> c.player.getZ()) < 29.7 && System.nanoTime() < end) context.waitTicks(1);
         context.waitTicks(20);
         var at = context.computeOnClient(c -> c.player.position());

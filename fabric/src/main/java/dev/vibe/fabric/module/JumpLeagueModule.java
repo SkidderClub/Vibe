@@ -1,5 +1,6 @@
 package dev.vibe.fabric.module;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
@@ -27,19 +28,26 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.BasePressurePlateBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
 /**
- * Runs parkour modules from checkpoint to checkpoint. A gold pressure plate marks each checkpoint, and the
+ * Runs parkour modules between selected checkpoints. Gold pressure plates mark checkpoints by default, and the
  * next one always lies further south (+z). While it runs one module it already plans the next ones, and where it finds no way
  * it goes as far as it can and leaves that part to the player.
  */
@@ -49,16 +57,20 @@ public final class JumpLeagueModule {
     /** Modules planned ahead, how far to the side the next checkpoint may be, and seconds before it sets off with half a way. */
     private static final int CHAIN = 4, LANE = 24, IMPATIENT = 8;
     private static final double TOLERANCE = .002, PROGRESS = 8;
+    private static final int AIM_RANGE = 64;
     private static final int CORES = Runtime.getRuntime().availableProcessors();
+    private static final String DEFAULT_CHECKPOINT = "minecraft:light_weighted_pressure_plate";
 
     public final Option rotateCamera = Option.toggle("Rotate Camera", false);
     public final Option rotationSpeed = Option.number("Rotation Speed", 90, 15, 180, 5);
     public final Option enderChests = Option.toggle("Ender Chests", false);
     public final Option showPath = Option.toggle("Show Path", true);
     public final Option searchTime = Option.number("Search Time", 30, 5, 120, 5);
+    public final Option checkpointBlocks = Option.text("Checkpoint Blocks", DEFAULT_CHECKPOINT, 150_000);
+    public final Option parkourKey = Option.action("Parkour to Block", InputConstants.UNKNOWN.getValue(), this::parkourToBlock);
     public final Module module = Modules.toggle("Jump League", "Movement",
             "Runs one parkour module after the other and waits where it needs your help", false,
-            rotateCamera, rotationSpeed, enderChests, showPath, searchTime);
+            rotateCamera, rotationSpeed, enderChests, showPath, searchTime, checkpointBlocks, parkourKey);
 
     /** What to plan for: the goals in order, the last one is the checkpoint. */
     private record Course(BlockPos target, List<ParkourGoal> goals) { }
@@ -71,8 +83,8 @@ public final class JumpLeagueModule {
         /** The finished plan, or null while it is still searching or when that went wrong. */
         Plan done() { return plan.isDone() && !plan.isCompletedExceptionally() ? plan.join() : null; }
     }
-    /** The blocks under checkpoint plates and the ender chests nearby. */
-    private record Marks(List<BlockPos> checkpoints, List<BlockPos> chests) { }
+    /** The landing blocks of nearby checkpoints and the ender chests nearby. */
+    private record Marks(Set<BlockPos> checkpoints, List<BlockPos> chests) { }
     /** A place where the player has to take over, and the ticks that were still missing there. */
     private record Stuck(BlockPos target, Vec3 at, double left) { }
 
@@ -88,6 +100,9 @@ public final class JumpLeagueModule {
     private final EnderChestStop chest = new EnderChestStop();
     private ClientLevel world;
     private Marks marks;
+    private String scannedSelection;
+    private Set<Block> checkpointTypes = Set.of();
+    private BlockPos aimedBlock, manualTarget;
     private Vec3 last = Vec3.ZERO, tried;
     private Job search;
     private Plan plan;
@@ -103,19 +118,29 @@ public final class JumpLeagueModule {
     /** True while the module leaves a hard part to the player. */
     public boolean waiting() { return waiting; }
 
+    public List<String> checkpointBlockIds() {
+        return checkpointBlocks.value().isEmpty() ? List.of() : List.of(checkpointBlocks.value().split(","));
+    }
+
+    public List<String> defaultCheckpointBlockIds() { return List.of(DEFAULT_CHECKPOINT); }
+
     public void tick(Minecraft client) {
         LocalPlayer p = client.player;
-        if (!module.active() || p == null || client.level == null || !MovementSupport.playing(client)) { reset(); return; }
+        if ((!module.active() && manualTarget == null) || !MovementSupport.playing(client)) { reset(); return; }
         if (world != client.level) { reset(); world = client.level; }
+        updateSelection();
+        if (!module.active() && manualTarget == null) return;
         Vec3 now = p.position();
         double moved = now.distanceToSqr(last);
         if (moved > 64) teleported(now);
         still = p.onGround() && moved < 1e-8 ? still + 1 : 0;
         last = now;
         if (wait > 0) wait--;
-        if (marks == null || --scan <= 0) { marks = scan(client.level, p); scan = SCAN; }
-        BlockPos on = p.onGround() ? checkpoint(now) : null;
-        if (on != null && !running()) pass(on);
+        if (manualTarget == null) {
+            if (marks == null || --scan <= 0) refreshMarks(client.level, p);
+            if (p.onGround() && !running() && onCheckpoint(p) && landing(p.getOnPos()).insideLanding(p.getX(), p.getZ()))
+                pass(p.getOnPos());
+        }
         if (plan != null) {
             if (atChest()) chest.tick(client, p);
             extend(client.level, p);
@@ -154,14 +179,12 @@ public final class JumpLeagueModule {
                 && VibeFabric.MODULES.guiMove.permitsRotation(client.gui.screen());
     }
 
-    /** The checkpoint the player stands on. */
-    private BlockPos checkpoint(Vec3 at) {
-        for (BlockPos pos : marks.checkpoints)
-            if (Math.abs(at.y - pos.getY() - 1) < .1 && Math.abs(at.x - pos.getX() - .5) < .8 && Math.abs(at.z - pos.getZ() - .5) < .8) return pos;
-        return null;
+    private boolean onCheckpoint(LocalPlayer p) {
+        return marks != null && marks.checkpoints.contains(p.getOnPos());
     }
 
     private void pass(BlockPos pos) {
+        if (manualTarget != null && (marks == null || !marks.checkpoints.contains(pos))) return;
         if (passed.add(pos)) { waiting = false; stuck = null; tried = null; }
     }
 
@@ -169,7 +192,10 @@ public final class JumpLeagueModule {
     private void begin(ClientLevel level, LocalPlayer p) {
         wait = 5;
         Vec3 now = p.position();
-        Course course = course(now, Set.of());
+        // A player can stand on the lip of the support without touching the plate.
+        BlockPos target = manualTarget;
+        if (target == null && onCheckpoint(p) && !passed.contains(p.getOnPos())) target = p.getOnPos();
+        Course course = target == null ? course(now, Set.of()) : new Course(target, List.of(landing(target)));
         if (course == null) return;
         float turn = rotationSpeed.number();
         // Back at a checkpoint after a fall: the way is known already.
@@ -218,6 +244,7 @@ public final class JumpLeagueModule {
     private void extend(ClientLevel level, LocalPlayer p) {
         Job end = chain.peekLast();
         Plan last = end == null ? plan : end.done();
+        if (manualTarget != null && (last == null || last.result.complete())) return;
         if (last != null && chain.size() < CHAIN && last.result.end() != null && !isStuck(last)) {
             Course next = last.course;
             if (last.result.complete()) {
@@ -229,7 +256,7 @@ public final class JumpLeagueModule {
                     last.result.complete() ? searchTime.number() : Math.min(searchTime.number(), IMPATIENT + 4)));
             return;
         }
-        if (CORES < 6) return;
+        if (manualTarget != null || CORES < 6) return;
         int busy = 0;
         for (Job job : spares.values()) if (!job.plan.isDone()) busy++;
         if (busy >= Math.clamp(CORES / 6, 1, 3)) return;
@@ -274,7 +301,7 @@ public final class JumpLeagueModule {
         Job job = search;
         search = null;
         Plan done = result(job);
-        if (done == null) { wait = 100; return; }
+        if (done == null) { manualTarget = null; wait = 100; return; }
         var result = done.result;
         if (waiting) {
             // Standing somewhere to prepare for the jump is no reason to take the controls back.
@@ -284,7 +311,10 @@ public final class JumpLeagueModule {
         if (!result.steps().isEmpty()) {
             known.add(done);
             run(done);
-        } else if (result.complete()) pass(done.course.target);
+        } else if (result.complete()) {
+            pass(done.course.target);
+            manualTarget = null;
+        }
         // Parts of the course may not have arrived from the server yet.
         else if (result.searched() == 0 && tries.merge(done.course.target, 1, Integer::sum) < TRIES) { wait = 20; worlds.clear(); }
         else handOver(p, done.course.target, result.left());
@@ -300,6 +330,11 @@ public final class JumpLeagueModule {
 
     /** Leaves the next part to the player. */
     private void handOver(LocalPlayer p, BlockPos target, double left) {
+        if (manualTarget != null) {
+            finish();
+            say(p, "Could not reach the selected block");
+            return;
+        }
         boolean again = stuck != null && stuck.target.equals(target) && stuck.at.distanceToSqr(p.position()) < 1;
         stuck = new Stuck(target, p.position(), left);
         waiting = true;
@@ -321,28 +356,97 @@ public final class JumpLeagueModule {
         return goal.visit() && step == plan.result.ends()[stop];
     }
 
-    private static Marks scan(ClientLevel level, LocalPlayer p) {
-        Marks marks = new Marks(new ArrayList<>(), new ArrayList<>());
+    private void updateSelection() {
+        String selection = checkpointBlocks.value();
+        if (selection.equals(scannedSelection)) return;
+        forget();
+        scannedSelection = selection;
+        Set<Block> types = new HashSet<>();
+        for (String id : checkpointBlockIds()) {
+            Identifier key = Identifier.tryParse(id);
+            if (key == null) continue;
+            Block block = BuiltInRegistries.BLOCK.getValue(key);
+            if (!block.defaultBlockState().isAir()) types.add(block);
+        }
+        checkpointTypes = types;
+    }
+
+    /** Capture the crosshair before the tick that dispatches the action can turn the camera. */
+    public void captureAim(InputConstants.Key key) {
+        if (!key.equals(SettingKeys.key(parkourKey, null)) || key.equals(InputConstants.UNKNOWN)) return;
+        aimedBlock = null;
+        Minecraft client = Minecraft.getInstance();
+        if (client.gui.screen() != null || !MovementSupport.playing(client)) return;
+        var camera = client.gameRenderer.mainCamera();
+        Vec3 eye = camera.position();
+        var hit = client.level.clip(new ClipContext(eye, eye.add(new Vec3(camera.forwardVector()).scale(AIM_RANGE)),
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, client.player));
+        if (hit.getType() == HitResult.Type.BLOCK) aimedBlock = hit.getBlockPos().immutable();
+    }
+
+    private void parkourToBlock() {
+        Minecraft client = Minecraft.getInstance();
+        BlockPos pos = aimedBlock;
+        aimedBlock = null;
+        if (!MovementSupport.playing(client) || !able(client)) return;
+        LocalPlayer p = client.player;
+        if (pos == null || !pos.closerToCenterThan(p.position(), AIM_RANGE + 1)) {
+            say(p, "Aim at a block within " + AIM_RANGE + " blocks");
+            return;
+        }
+        BlockPos target = surface(client.level, pos, client.level.getBlockState(pos));
+        if (target == null) {
+            say(p, "You can't stand on that block");
+            return;
+        }
+        if (world != client.level) { reset(); world = client.level; }
+        updateSelection();
+        if (running()) stop();
+        stopSearch();
+        // A new route can start on a block missing from the old snapshot.
+        if (stuck != null) worlds.remove(stuck.target);
+        manualTarget = target;
+        last = p.position();
+        waiting = false;
+        stuck = null;
+        tried = null;
+        wait = 0;
+    }
+
+    private static BlockPos surface(ClientLevel level, BlockPos pos, BlockState state) {
+        // Pressure plates mark the supporting block, whose surface the solver uses as its goal.
+        if (state.getBlock() instanceof BasePressurePlateBlock) return pos.below();
+        BlockPos above = pos.above();
+        return state.getCollisionShape(level, pos).isEmpty() || level.getBlockState(above).isCollisionShapeFullBlock(level, above)
+                ? null : pos;
+    }
+
+    private void refreshMarks(ClientLevel level, LocalPlayer p) {
+        marks = new Marks(new LinkedHashSet<>(), new ArrayList<>());
+        scan = SCAN;
+        if (checkpointTypes.isEmpty()) return;
         int cx = Mth.floor(p.getX()) >> 4, cz = Mth.floor(p.getZ()) >> 4;
+        var pos = new BlockPos.MutableBlockPos();
         for (int x = cx - RANGE; x <= cx + RANGE; x++) for (int z = cz - RANGE; z <= cz + RANGE; z++) {
             var chunk = level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false);
             if (chunk == null) continue;
             var sections = chunk.getSections();
             for (int i = 0; i < sections.length; i++) {
-                if (!sections[i].maybeHas(s -> s.is(Blocks.LIGHT_WEIGHTED_PRESSURE_PLATE) || s.is(Blocks.ENDER_CHEST))) continue;
+                if (!sections[i].maybeHas(s -> checkpointTypes.contains(s.getBlock()) || s.is(Blocks.ENDER_CHEST))) continue;
                 int base = chunk.getSectionYFromSectionIndex(i) << 4;
                 for (int y = 0; y < 16; y++) for (int dz = 0; dz < 16; dz++) for (int dx = 0; dx < 16; dx++) {
                     var state = sections[i].getBlockState(dx, y, dz);
-                    boolean plate = state.is(Blocks.LIGHT_WEIGHTED_PRESSURE_PLATE);
-                    if (!plate && !state.is(Blocks.ENDER_CHEST)) continue;
-                    BlockPos pos = new BlockPos((x << 4) + dx, base + y, (z << 4) + dz);
-                    // The solver targets the surface the player stands on.
-                    if (plate) marks.checkpoints.add(pos.below());
-                    else marks.chests.add(pos);
+                    boolean checkpoint = checkpointTypes.contains(state.getBlock()), chest = state.is(Blocks.ENDER_CHEST);
+                    if (!checkpoint && !chest) continue;
+                    pos.set((x << 4) + dx, base + y, (z << 4) + dz);
+                    if (checkpoint) {
+                        BlockPos landing = surface(level, pos, state);
+                        if (landing != null) marks.checkpoints.add(landing.immutable());
+                    }
+                    if (chest) marks.chests.add(pos.immutable());
                 }
             }
         }
-        return marks;
     }
 
     /** The next checkpoint from here and the ender chests on the way, or null when there is none. Nothing behind the player counts. */
@@ -361,24 +465,30 @@ public final class JumpLeagueModule {
         if (target == null) return null;
         List<ParkourGoal> goals = new ArrayList<>();
         if (enderChests.on()) {
+            BlockPos destination = target;
             Vec3 way = Vec3.atCenterOf(target).subtract(at);
             double length = way.lengthSqr();
             List<BlockPos> chests = new ArrayList<>(marks.chests);
             chests.removeIf(c -> {
                 Vec3 to = Vec3.atCenterOf(c).subtract(at);
                 double part = to.dot(way) / length;
-                return looted.contains(c) || part <= 0 || part > 1 || to.subtract(way.scale(part)).length() > SIDE;
+                return c.equals(destination) || looted.contains(c) || part <= 0 || part > 1 || to.subtract(way.scale(part)).length() > SIDE;
             });
             chests.sort(Comparator.comparingDouble(c -> Vec3.atCenterOf(c).dot(way)));
             for (BlockPos c : chests) goals.add(new ParkourGoal(c.getX(), c.getY(), c.getZ(), true));
         }
-        goals.add(new ParkourGoal(target.getX(), target.getY(), target.getZ(), false));
+        goals.add(landing(target));
         return new Course(target, goals);
+    }
+
+    private ParkourGoal landing(BlockPos pos) {
+        boolean plate = world.getBlockState(pos.above()).getBlock() instanceof BasePressurePlateBlock;
+        return new ParkourGoal(pos.getX(), pos.getY(), pos.getZ(), false, false, plate);
     }
 
     /** Presses the planned keys, as long as the player is exactly where the plan put them. */
     public void input(LocalPlayer p) {
-        if (!running() || !module.active()) return;
+        if (!running() || (!module.active() && manualTarget == null)) return;
         List<ParkourSolver.Step> steps = brake != null ? brake : plan.result.steps();
         ParkourState expected = step > 0 ? steps.get(step - 1).after() : brake != null ? plan.result.end() : plan.start;
         if (expected.distance(p.getX(), p.getY(), p.getZ()) > TOLERANCE) {
@@ -387,7 +497,7 @@ public final class JumpLeagueModule {
         }
         if (!able(Minecraft.getInstance()) && !(brake == null && atChest())) { stop(); return; }
         if (brake != null) {
-            if (step == brake.size()) { stop(); wait = 0; }
+            if (step == brake.size()) { finish(); wait = 0; }
             else press(p, brake, expected);
             return;
         }
@@ -404,7 +514,7 @@ public final class JumpLeagueModule {
         if (step == steps.size()) {
             if (!follow(p)) return;
             steps = brake != null ? brake : plan.result.steps();
-            if (steps.isEmpty()) { stop(); return; }
+            if (steps.isEmpty()) { finish(); return; }
         }
         // The plan counts on a turn that starts from here.
         boolean starting = brake == null && (step == 0 && plan.start.vx == 0 && plan.start.vz == 0
@@ -455,8 +565,9 @@ public final class JumpLeagueModule {
     }
 
     private void strayed(LocalPlayer p, ParkourState expected) {
+        if (manualTarget != null) { finish(); return; }
         // Falling back to the start is part of the game. Being pushed off course again and again is not.
-        boolean strayed = step > 0 && expected.distance(p.getX(), p.getY(), p.getZ()) < 8 && checkpoint(p.position()) == null;
+        boolean strayed = step > 0 && expected.distance(p.getX(), p.getY(), p.getZ()) < 8 && !onCheckpoint(p);
         Plan failed = plan;
         stop();
         // Before a round starts the server holds everyone in place. The same way works as soon as it lets go.
@@ -522,9 +633,15 @@ public final class JumpLeagueModule {
         MoveFix.release(OWNER);
     }
 
+    private void finish() {
+        stop();
+        manualTarget = null;
+    }
+
     /** Drops everything that belongs to one course. */
     private void forget() {
         if (running()) stop();
+        manualTarget = null;
         stopSearch();
         for (Job job : spares.values()) job.cancelled.set(true);
         spares.clear();

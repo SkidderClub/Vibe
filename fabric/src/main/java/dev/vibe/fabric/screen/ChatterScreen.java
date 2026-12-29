@@ -134,7 +134,7 @@ public final class ChatterScreen extends Screen {
         if(draggingPhaseSlider.equals("start"))draft.phaseStartDelay=value;else draft.phaseDuration=Math.max(100,value);
     }
     private void selectPhaseBlocks(){
-        try{draft=editedRule();minecraft.gui.setScreen(new ChatterBlocksScreen(this,draft.phaseBlocks,blocks->draft.phaseBlocks=new ArrayList<>(blocks)));}
+        try{draft=editedRule();minecraft.gui.setScreen(new BlockPickerScreen(this,"BlinkPhase blocks",draft.phaseBlocks,List.of("minecraft:glass"),blocks->draft.phaseBlocks=new ArrayList<>(blocks)));}
         catch(IllegalArgumentException failure){say(failure.getMessage(),true);}
     }
     private List<Password> visiblePasswords(){List<Password> values=new ArrayList<>();String needle=text("search").toLowerCase(Locale.ROOT);for(Password p:engine.data().passwords)if((p.name+" "+p.server).toLowerCase(Locale.ROOT).contains(needle))values.add(p);values.sort(Comparator.comparing((Password p)->p.name.toLowerCase(Locale.ROOT)).thenComparing(p->p.server));return values;}

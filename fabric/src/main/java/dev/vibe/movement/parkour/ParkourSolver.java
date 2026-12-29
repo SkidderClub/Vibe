@@ -58,7 +58,6 @@ public final class ParkourSolver {
     /** Every state tries the eight straight headings and takes turns with the ones in between. */
     private static final float[] BETWEEN = {22.5f, 11.25f, 33.75f};
     static final double PROGRESS = 8;
-    private static final double PLATE = .7;
     private static final long MAP_LIMIT = 80_000_000, POLISH = 700_000_000, STUCK = 700_000_000, LOST = 5_000_000_000L, VISIT = 5_000_000_000L;
     /** States without progress before a search takes back the last part it settled on. */
     private static final int PATIENCE = 40_000;
@@ -107,7 +106,7 @@ public final class ParkourSolver {
             }
             ends[i] = steps.size();
         }
-        List<Step> brake = brake(physics, state);
+        List<Step> brake = brake(physics, state, goals.isEmpty() ? null : goals.getLast());
         return new Result(steps, ends, brake == null ? List.of() : brake, 0, steps.isEmpty() ? "Already there" : "", searched);
     }
 
@@ -137,7 +136,7 @@ public final class ParkourSolver {
     }
 
     /** The keys that stop the player before the edge, or null when nothing does. */
-    private static List<Step> brake(ParkourPhysics physics, ParkourState s) {
+    private static List<Step> brake(ParkourPhysics physics, ParkourState s, ParkourGoal goal) {
         float back = (float)Math.toDegrees(Math.atan2(s.vx, -s.vz));
         for (int ticks = 0; ticks <= 6; ticks++) {
             ParkourState state = s.copy();
@@ -147,7 +146,10 @@ public final class ParkourSolver {
                 on = physics.tick(state, new ParkourInput(true, back, false)) && state.ground;
                 steps.add(new Step(new ParkourInput(true, state.yaw, false), state.copy()));
             }
-            if (!on || still(physics, state) == null) continue;
+            if (!on) continue;
+            ParkourState stopped = still(physics, state);
+            if (stopped == null) continue;
+            if (goal != null && goal.plate() && !goal.insideLanding(stopped.x, stopped.z)) continue;
             rest(physics, state, steps);
             return steps;
         }
@@ -251,7 +253,7 @@ public final class ParkourSolver {
         if (!s.ground || !s.supported || !spots.contains(new ParkourCourse.Block(s.supportX, s.supportY, s.supportZ))) return false;
         // Far enough in from the edge to press the plate on the block, and slow enough to stay there if need be.
         if (!goal.visit() && !goal.rest())
-            return Math.abs(s.x - goal.x() - .5) <= PLATE && Math.abs(s.z - goal.z() - .5) <= PLATE && brake(physics, s) != null;
+            return goal.insideLanding(s.x, s.z) && brake(physics, s, goal) != null;
         // The player lets go of the keys here and must not slide off, or out of reach.
         ParkourState rest = still(physics, s);
         return rest != null && (goal.rest() || goal.sees(physics.world(), rest.x, rest.y + 1.62, rest.z));

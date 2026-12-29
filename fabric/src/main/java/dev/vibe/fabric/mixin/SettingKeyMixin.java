@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class SettingKeyMixin {
     @Inject(method = "click", at = @At("HEAD"), cancellable = true)
     private static void vibe$settingKey(InputConstants.Key key, CallbackInfo info) {
+        if (VibeFabric.MODULES != null) VibeFabric.MODULES.movement.jumpLeague.captureAim(key);
         SettingKeys.press(key);
         if (VibeFabric.MODULES != null && VibeFabric.MODULES.midClickFriends.wheelPressed(key)) info.cancel();
     }

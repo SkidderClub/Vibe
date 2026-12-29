@@ -226,7 +226,7 @@ public final class ClickGui extends Screen {
             label(SMALL, "Keybind", cx, bindY, cw - bindWidth - 4, bindHeight, design.muted);
             keyButton(module, cx + cw - bindWidth, bindY, bindWidth, bindHeight);
         }
-        if (hasEditor(module) && module.enabled() != null && cw >= 176)
+        if (hasEditor(module) && module.enabled() != null && cw >= 176 && module != modules.movement.jumpLeague.module)
             button("Open editor", cx + 48, bindY, 64, 18, () -> openModule(module));
         int settingsTop = compact ? bindY + 23 : body + 96;
         inspector = new Area(cx, settingsTop, cw, Math.max(1, bottom - settingsTop), "Settings");
@@ -1000,7 +1000,8 @@ public final class ClickGui extends Screen {
     }
 
     public boolean editorRow(Module module) {
-        return hasEditor(module) && module != modules.espEditor && design.layout != Layout.LAVALAMP;
+        return module == modules.movement.jumpLeague.module
+                || hasEditor(module) && module != modules.espEditor && design.layout != Layout.LAVALAMP;
     }
 
     private int settingsHeight(Module module, int step, boolean title) {
@@ -1047,7 +1048,8 @@ public final class ClickGui extends Screen {
             y += step;
         }
         if (editorRow(module)) {
-            if (area.row(y, step - 2)) button("Open editor", area.x + 3, y, area.w - 6, step - 2, () -> openModule(module));
+            String label = module == modules.movement.jumpLeague.module ? "Checkpoint blocks" : "Open editor";
+            if (area.row(y, step - 2)) button(label, area.x + 3, y, area.w - 6, step - 2, () -> openModule(module));
             y += step;
         }
         for (Option option : module.options()) {
@@ -1230,7 +1232,8 @@ public final class ClickGui extends Screen {
         return module == modules.espEditor || module == modules.hudEditor || module == modules.keybindEditor || module == modules.inventoryEditor.module
                 || module == modules.friendEditor || module == modules.client.statistics || module == modules.client.configEditor || module == modules.client.chatter
                 || module == modules.visuals.blocks || module == modules.baseFinder.module || module == modules.builder.module || module == modules.targets.module || VibeFabric.EXTENSIONS.hasScreen(module)
-                || module == modules.visuals.freecam || module == modules.nes.module || modules.boardGames.forModule(module) != null;
+                || module == modules.visuals.freecam || module == modules.nes.module || module == modules.movement.jumpLeague.module
+                || modules.boardGames.forModule(module) != null;
     }
 
     public void openModule(Module module) {
@@ -1249,6 +1252,13 @@ public final class ClickGui extends Screen {
         else if (module == modules.targets.module) screen = new TargetManagerScreen(this, modules.targets);
         else if (module == modules.visuals.freecam) screen = new ToolScreen.Rig(this);
         else if (module == modules.nes.module) screen = new NesScreen(this, modules.nes);
+        else if (module == modules.movement.jumpLeague.module) {
+            var league = modules.movement.jumpLeague;
+            screen = new BlockPickerScreen(this, "Checkpoint Blocks", league.checkpointBlockIds(), league.defaultCheckpointBlockIds(), blocks -> {
+                league.checkpointBlocks.set(String.join(",", blocks));
+                VibeFabric.saveSettings();
+            });
+        }
         else if (modules.boardGames.forModule(module) != null) screen = new BoardGameScreen(this, modules.boardGames.forModule(module));
         else {
             VibeFabric.openModuleScreen(module, this);
