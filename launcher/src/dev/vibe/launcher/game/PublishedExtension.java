@@ -2,7 +2,7 @@ package dev.vibe.launcher.game;
 
 /** The extensions published with every Vibe build for Fabric 26.4 and downloaded while they are switched on. */
 public enum PublishedExtension {
-    GAMBLING("gambling", "Gambling-Extension", "Gambling", true, "The casino with its slots, and the CounterStrike hand animations with knives, guns and skins."),
+    GAMBLING("gambling", "Gambling-Extension", "Gambling", true, "The casino with its slots, and the knives, guns, gloves and skins you win there."),
     GTA("gta", "Gta-Extension", "Gta", true, "GTA7 and GTA8: Los Vibes."),
     BATTLEFRONT("battlefront3", "Battlefront 3-Extension", "Battlefront3", true, "Battlefront 3 with its heroes, vehicles and maps."),
     BROWSER("browser", "Browser-Extension", "Browser", true, "A web browser with uBlock Origin that also plays videos in the HUD. It downloads Firefox when you first use it."),

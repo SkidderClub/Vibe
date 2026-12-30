@@ -6,7 +6,7 @@ Every Vibe build is published with its extensions as separate JARs. The launcher
 
 | Extension | JAR | Contents | At first |
 | --- | --- | --- | --- |
-| Gambling-Extension | `Vibe-Gambling-Fabric-26.4-<version>.jar` | Slots casino, and the CounterStrike hand animations with knives, guns and skins | on |
+| Gambling-Extension | `Vibe-Gambling-Fabric-26.4-<version>.jar` | Slots casino, and knives, guns, gloves and skins for CustomModelRenderer | on |
 | Gta-Extension | `Vibe-Gta-Fabric-26.4-<version>.jar` | GTA7 and GTA8: Los Vibes | on |
 | Battlefront 3-Extension | `Vibe-Battlefront3-Fabric-26.4-<version>.jar` | Battlefront 3 | on |
 | Browser-Extension | `Vibe-Browser-Fabric-26.4-<version>.jar` | [A web browser](BROWSER.md) with uBlock Origin and videos in the HUD | on |
@@ -25,7 +25,7 @@ Settings, keys, saves and won skins stay in place while an extension is missing 
 
 `extensions/example` is the smallest one. The entry class implements `dev.vibe.fabric.extension.VibeExtension`, and `META-INF/vibe-extension.json` names it. Every extension has its own class loader. It can use the public classes of Vibe and Minecraft, but it cannot contain mixins or classes in a package that Vibe already has.
 
-`ExtensionContext` offers modules (`registerModule`), screens behind a module (`registerScreen`), extra settings and choices for existing modules (`registerOptions`, `registerChoice`), hand animations (`registerHeldStyle`), auras (`registerAura`), chat commands (`registerCommand`), ClickGUI themes (`registerClickTheme`), HUD elements (`registerHud`), buttons for links from chat (`registerLinkOpener`), changes to old configs (`registerMigration`) and connections (`onConnection`). Files under `assets/` are loaded as a resource pack.
+`ExtensionContext` offers modules (`registerModule`), screens behind a module (`registerScreen`), extra settings and choices for existing modules (`registerOptions`, `registerChoice`), auras (`registerAura`), chat commands (`registerCommand`), ClickGUI themes (`registerClickTheme`), HUD elements (`registerHud`), buttons for links from chat (`registerLinkOpener`), changes to old configs (`registerMigration`) and connections (`onConnection`). Files under `assets/` are loaded as a resource pack.
 
 ## LocalGrim (Fabric 26.4)
 
@@ -140,6 +140,6 @@ Registration runs on the client thread before the active profile loads. Register
 
 `registerPlayerModel(provider)` supplies a fitted `CompiledModel` to the existing character renderer. Return `null` while loading. The first applicable provider wins, can hide vanilla armor, and uses Minecraft limb animation. Load assets asynchronously, as LEGO does.
 
-`registerService(type, instance)` publishes an optional typed service; `Vibe.getInstance().getExtensions().getService(type)` returns it or `null` when absent. Duplicate service types are rejected, and registrations are removed on initialization failure or cleanup. Core uses `PlayerSkinProvider` for optional skins (NameProtect takes priority), `FriendProfileProvider` for friend appearance controls, `AvatarLayer` for drawing on top of a player, `CustomModelRenderer` for the Custom Models extension, and `PlayerModelOverride` for an extension that draws a whole player itself, ahead of custom models. A Fabric mod's mixins can't target classes inside another extension, so use these services instead. Extension GUI screens can implement `ParticleTargetScreen` to select an existing GUI particle target.
+`registerService(type, instance)` publishes an optional typed service; `whenService(type, consumer)` hands it over as soon as another extension has published it, in whatever order they load; `Vibe.getInstance().getExtensions().getService(type)` returns it or `null` when absent. Duplicate service types are rejected, and registrations are removed on initialization failure or cleanup. Core uses `PlayerSkinProvider` for optional skins (NameProtect takes priority), `FriendProfileProvider` for friend appearance controls, `AvatarLayer` for drawing on top of a player, `CustomModelRenderer` for the Custom Models extension, and `PlayerModelOverride` for an extension that draws a whole player itself, ahead of custom models. A Fabric mod's mixins can't target classes inside another extension, so use these services instead. Extension GUI screens can implement `ParticleTargetScreen` to select an existing GUI particle target.
 
 Resources under `assets/<your-domain>/` mount as a resource pack and survive F3+T. Include `pack.mcmeta` for textures. Read other data with your extension class's `getResourceAsStream`. `getDataDirectory()` returns `vibe/extensions/<id>/`; create it when needed. `onShutdown(callback)` saves data or closes audio on exit or initialization failure. Shutdown callbacks may run off the client thread, so do not use OpenGL there.

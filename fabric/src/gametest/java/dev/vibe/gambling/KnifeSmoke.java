@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.SettingKeys;
 import dev.vibe.game.slots.WeaponCase;
+import java.util.List;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.CameraType;
 import net.minecraft.world.InteractionHand;
@@ -15,9 +16,8 @@ public final class KnifeSmoke {
     private KnifeSmoke() { }
 
     public static void verify(ClientGameTestContext context) {
-        var visuals = VibeFabric.MODULES.visuals;
+        var models = VibeFabric.MODULES.all.stream().filter(module -> module.legacyName().equals("CustomModelRenderer")).findFirst().orElseThrow();
         var settings = WeaponSettings.INSTANCE;
-        var styles = visuals.animation;
         try (var session = context.worldBuilder().setUseConsistentSettings(true).create()) {
             var server = session.getServer();
             server.runCommand("difficulty peaceful");
@@ -30,8 +30,9 @@ public final class KnifeSmoke {
                 c.player.setMainArm(HumanoidArm.RIGHT);
                 VibeFabric.HUD.elements.forEach(element -> element.shown.set("Off"));
                 c.player.getInventory().setSelectedSlot(0);
-                visuals.animations.enabled().set("On");
-                styles.itemStyles.get("Swords").setValue(WeaponSettings.COUNTER_STRIKE);
+                settings.equip(new WeaponCase.Item(KnifeType.BUTTERFLY, KnifeSkin.VANILLA));
+                if (!settings.active()) throw new AssertionError("CustomModelRenderer does not show the knives");
+                settings.offerSkins(WeaponCase.everything());
                 SettingKeys.set(new SettingKeys.Target(settings.inspect, null), InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_J));
             });
             session.getConnection().waitForChunksRender();
@@ -45,12 +46,16 @@ public final class KnifeSmoke {
                 return;
             }
             String only = System.getProperty("vibe.knifeOnly", "");
+            if (only.equals("Gloves")) {
+                gloves(context, server, settings);
+                return;
+            }
             if (!only.isEmpty() && settings.gun.getModes().contains(only)) {
                 guns(context, server, settings, only);
                 return;
             }
             for (String knife : settings.knife.getModes()) {
-                if (!only.isEmpty() && !only.equals(knife)) continue;
+                if (knife.equals("Vanilla") || !only.isEmpty() && !only.equals(knife)) continue;
                 String name = "knife-" + knife.toLowerCase(java.util.Locale.ROOT).replace(' ', '-');
                 context.runOnClient(c -> settings.knife.setValue(knife.equals("Butterfly") ? "Talon" : "Butterfly"));
                 context.waitTicks(2);
@@ -107,7 +112,7 @@ public final class KnifeSmoke {
             });
             context.waitTicks(10);
             context.runOnClient(c -> {
-                if (!styles.styleFor(c.player.getMainHandItem()).equals("Vanilla")) throw new AssertionError("Sword mode leaked");
+                if (settings.replaces(c.player.getMainHandItem())) throw new AssertionError("Sword mode leaked");
                 if (KnifeView.inspecting()) throw new AssertionError("Inspect stayed on without a knife");
             });
             context.getInput().pressKey(InputConstants.KEY_J);
@@ -118,11 +123,12 @@ public final class KnifeSmoke {
             context.runOnClient(c -> c.player.getInventory().setSelectedSlot(0));
             context.waitTicks(24);
             context.takeScreenshot("knife-shield");
-            context.runOnClient(c -> visuals.animations.enabled().set("Off"));
+            context.runOnClient(c -> models.enabled().set("Off"));
             context.waitTicks(6);
             context.takeScreenshot("knife-disabled");
-            context.runOnClient(c -> visuals.animations.enabled().set("On"));
+            context.runOnClient(c -> models.enabled().set("On"));
             guns(context, server, settings, "");
+            gloves(context, server, settings);
         }
     }
 
@@ -132,15 +138,13 @@ public final class KnifeSmoke {
         server.runCommand("item replace entity @p hotbar.0 with minecraft:bow");
         server.runCommand("item replace entity @p inventory.0 with minecraft:arrow 64");
         context.runOnClient(c -> {
-            var styles = VibeFabric.MODULES.visuals.animation;
-            styles.itemTypes.setValue(java.util.Set.of("Swords", "Bow"));
-            styles.itemStyles.get("Bow").setValue(WeaponSettings.COUNTER_STRIKE);
+            settings.gun.setValue("Rifle");
             settings.offerSkins(WeaponCase.everything());
             c.player.getInventory().setSelectedSlot(0);
         });
         int skin = 3;
         for (String gun : settings.gun.getModes()) {
-            if (!only.isEmpty() && !only.equals(gun)) continue;
+            if (gun.equals("Vanilla") || !only.isEmpty() && !only.equals(gun)) continue;
             String name = "gun-" + gun.toLowerCase(java.util.Locale.ROOT).replace(' ', '-');
             int paint = skin += 2;
             context.runOnClient(c -> {
@@ -162,7 +166,7 @@ public final class KnifeSmoke {
             context.runOnClient(c -> {
                 if (GunView.shots() != shots + 1) throw new AssertionError(gun + " did not fire once");
                 if (!c.player.getMainHandItem().is(Items.BOW)) throw new AssertionError("The bow changed");
-                settings.skinSetting(GunType.of(gun)).setValue(KnifeSkin.values()[paint].label());
+                settings.skinSetting(GunType.of(gun)).setValue(finish(GunType.of(gun), paint).label());
             });
             context.getInput().pressKey(InputConstants.KEY_J);
             context.waitTicks(3);
@@ -177,12 +181,60 @@ public final class KnifeSmoke {
         context.runOnClient(c -> c.player.setMainArm(HumanoidArm.RIGHT));
     }
 
+    /** One of the finishes that can be won for this weapon. */
+    private static KnifeSkin finish(Weapon weapon, int index) {
+        var skins = WeaponCase.of(weapon).skins();
+        return skins.get(index % skins.size());
+    }
+
+    /** Every glove on the bare hand, with a knife and with a gun, then from outside. */
+    private static void gloves(ClientGameTestContext context, net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext server, WeaponSettings settings) {
+        server.runCommand("item replace entity @p hotbar.0 with minecraft:diamond_sword");
+        server.runCommand("item replace entity @p hotbar.1 with minecraft:air");
+        server.runCommand("item replace entity @p hotbar.2 with minecraft:bow");
+        int index = 0;
+        for (var glove : GloveType.values()) {
+            var item = new WeaponCase.Item(glove, index % 2 == 0 ? KnifeSkin.VANILLA : finish(glove, index * 3 + 1));
+            String name = "glove-" + glove.name().toLowerCase(java.util.Locale.ROOT);
+            index++;
+            for (int slot = 0; slot < 3; slot++) {
+                int selected = slot;
+                context.runOnClient(c -> {
+                    settings.equip(item);
+                    c.player.getInventory().setSelectedSlot(selected);
+                });
+                context.waitTicks(24);
+                context.takeScreenshot(name + "-" + List.of("knife", "bare", "gun").get(slot));
+            }
+        }
+        context.runOnClient(c -> c.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+        context.waitTicks(5);
+        context.takeScreenshot("glove-outside");
+        context.runOnClient(c -> {
+            c.options.setCameraType(CameraType.FIRST_PERSON);
+            c.gui.setScreen(settings.openInventory(null));
+        });
+        context.waitTicks(40);
+        context.takeScreenshot("inventory");
+        context.runOnClient(c -> {
+            // Take the Operator from the loadout and open it large.
+            for (double[] at : new double[][]{{.13, .58}, {.82, .915}}) {
+                var event = new net.minecraft.client.input.MouseButtonEvent(c.gui.screen().width * at[0], c.gui.screen().height * at[1], new net.minecraft.client.input.MouseButtonInfo(1, 0));
+                c.gui.screen().mouseClicked(event, false);
+                c.gui.screen().mouseReleased(event);
+            }
+        });
+        context.waitTicks(10);
+        context.takeScreenshot("inventory-inspect");
+        context.runOnClient(c -> c.gui.setScreen(null));
+    }
+
     /** Every skin on one knife, held up in its inspect, then a few on the other models. */
     private static void skins(ClientGameTestContext context, WeaponSettings settings) {
         context.runOnClient(c -> settings.offerSkins(WeaponCase.everything()));
-        for (var skin : KnifeSkin.values()) show(context, settings, KnifeType.SKELETON, skin);
+        for (var skin : WeaponCase.WEAPONS.skins()) show(context, settings, KnifeType.SKELETON, skin);
         for (var knife : KnifeType.values()) for (int k = 0; k < 3; k++)
-            show(context, settings, knife, KnifeSkin.values()[1 + (knife.ordinal() * 3 + k) % (KnifeSkin.values().length - 1)]);
+            show(context, settings, knife, finish(knife, knife.ordinal() * 3 + k));
     }
 
     private static void show(ClientGameTestContext context, WeaponSettings settings, KnifeType knife, KnifeSkin skin) {

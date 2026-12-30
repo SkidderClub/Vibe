@@ -9,6 +9,15 @@ In Vibe 26.4 this module is the **Custommodelrender-Extension**. Its models are 
 | **Swords** | Every sword in a player's hand, in first person and third person. The model is held exactly like the sword: vanilla's first-person, third-person and blocking transforms (and Animations) still apply. |
 | **Player Model** | The player body. Head, body, arms and legs follow vanilla's pose, so walking, sneaking, swinging, blocking, bow aiming and head turning stay animated. |
 
+**Weapon Skins** decides what Swords shows:
+
+| Weapon Skins | Shows |
+| --- | --- |
+| **Slots** (default) | The knives, guns and gloves from Slots, with the skins you won. It needs the Gambling-Extension; without it Vibe uses Custom. |
+| **Custom** | Your own 3D models, as described below. |
+
+With Slots you pick a **Knife** for swords, a **Bow Weapon** for bows, **Gloves**, and a skin for each. **Inspect Key** (V) plays the inspect animation, and **Open Inventory** opens everything you won. Gloves and the weapons in the style of Valorant appear once you win a skin for them.
+
 Models load in the background. Until a model is ready, and whenever it cannot be loaded, Minecraft's own model is shown.
 
 ## Default models

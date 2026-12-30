@@ -440,7 +440,7 @@ public final class ClientSettings {
     }
 
     public JsonObject snapshot(Modules modules, JsonObject previous) {
-        previous = moveInspectKey(previous);
+        previous = moveCounterStrike(moveInspectKey(previous));
         JsonObject root = previous == null ? new JsonObject() : previous.deepCopy();
         root.remove("sessionVersion");
         root.remove("profile");
@@ -511,7 +511,7 @@ public final class ClientSettings {
         if (root == null || modules == null) return false;
         loading = true;
         try {
-            root = moveInspectKey(root);
+            root = moveCounterStrike(moveInspectKey(root));
             if (withVisuals && root.has("menu") && root.get("menu").isJsonObject()) {
                 JsonObject menu = root.getAsJsonObject("menu");
                 for (Option option : modules.menu) {
@@ -989,6 +989,76 @@ public final class ClientSettings {
             data.add("settingKeys", keys);
         }
         return moved;
+    }
+
+    /**
+     * Until 30 December 2026 the CounterStrike weapons were a style of Animations. They belong to CustomModelRenderer now.
+     * A CustomModelRenderer in use without them keeps its own sword models.
+     */
+    static JsonObject moveCounterStrike(JsonObject root) {
+        if (root == null || !(root.get("modules") instanceof JsonArray)) return root;
+        var moved = root.deepCopy();
+        var entries = moved.getAsJsonArray("modules");
+        JsonObject animations = null, models = null;
+        for (var element : entries) if (element instanceof JsonObject data) {
+            String id = getString(data, "id", "");
+            if ("animations".equalsIgnoreCase(id)) animations = data;
+            else if ("custommodelrenderer".equalsIgnoreCase(id)) models = data;
+        }
+        boolean shown = models != null && isOn(models.get("enabled"));
+        var old = animations != null && animations.get("settings") instanceof JsonObject data ? data : new JsonObject();
+        boolean knife = old.get("Swords Animation") instanceof JsonPrimitive swords && "CounterStrike".equalsIgnoreCase(swords.getAsString());
+        boolean gun = old.get("Bow Animation") instanceof JsonPrimitive bow && "CounterStrike".equalsIgnoreCase(bow.getAsString());
+        if (!knife && !gun) {
+            if (!shown || !(models.get("settings") instanceof JsonObject own) || own.has("Weapon Skins")) return root;
+            own.addProperty("Weapon Skins", "Custom");
+            return moved;
+        }
+        if (models == null) {
+            models = new JsonObject();
+            models.addProperty("id", "custommodelrenderer");
+            entries.add(models);
+        }
+        if (!(models.get("settings") instanceof JsonObject)) models.add("settings", new JsonObject());
+        var settings = models.getAsJsonObject("settings");
+        for (var item : List.of("Swords", "Bow")) if (item.equals("Swords") ? knife : gun) old.addProperty(item + " Animation", "Vanilla");
+        String items = old.has("Items") ? old.get("Items").toString() : "Swords";
+        boolean knives = knife && items.contains("Swords"), guns = gun && items.contains("Bow");
+        if (!settings.has("Weapon Skins")) {
+            // The skin of the first builds counted for all knives.
+            if (old.has("Knife Skin")) for (var name : List.of("Butterfly", "Karambit", "M9 Bayonet", "Flip Knife", "Huntsman", "Talon", "Skeleton"))
+                if (!old.has(name + " Skin")) old.add(name + " Skin", old.get("Knife Skin"));
+            for (var label : List.copyOf(old.keySet()))
+                if (label.endsWith(" Skin") || label.equals("Butterfly Inspect")) settings.add(label, old.remove(label));
+            JsonElement blade = old.remove("Knife"), pistol = old.remove("Bow Weapon");
+            if (!knives) settings.addProperty("Knife", "Vanilla");
+            else if (blade != null) settings.add("Knife", blade);
+            settings.add("Bow Weapon", guns ? pistol != null ? pistol : new JsonPrimitive("Rifle") : new JsonPrimitive("Vanilla"));
+            for (var pair : List.of("Animation Speed:Weapon Speed", "X Offset:Weapon X Offset", "Y Offset:Weapon Y Offset", "Z Offset:Weapon Z Offset")) {
+                String[] names = pair.split(":");
+                if (old.has(names[0])) settings.add(names[1], old.get(names[0]));
+            }
+            if (isOn(animations.get("enabled")) && (knives || guns)) {
+                settings.addProperty("Weapon Skins", "Slots");
+                var modes = settings.get("Modes") instanceof JsonArray list && shown ? list : new JsonArray();
+                if (!modes.toString().contains("\"Swords\"")) modes.add("Swords");
+                settings.add("Modes", modes);
+                models.addProperty("enabled", true);
+            } else settings.addProperty("Weapon Skins", shown ? "Custom" : "Slots");
+        }
+        if (animations.get("settingKeys") instanceof JsonArray keys) {
+            var own = models.get("settingKeys") instanceof JsonArray list ? list : new JsonArray();
+            for (var key : List.copyOf(keys.asList())) if (key instanceof JsonObject data && "Inspect Key".equals(getString(data, "setting", ""))) {
+                keys.remove(key);
+                if (!own.toString().contains("\"Inspect Key\"")) own.add(key);
+            }
+            if (!own.isEmpty()) models.add("settingKeys", own);
+        }
+        return moved;
+    }
+
+    private static boolean isOn(JsonElement value) {
+        return value instanceof JsonPrimitive saved && (saved.isBoolean() ? saved.getAsBoolean() : saved.getAsString().matches("(?i)on|true"));
     }
 
     private void applyKeybind(Module module, JsonObject data) {

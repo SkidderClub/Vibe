@@ -2,7 +2,6 @@ package dev.vibe.gambling;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import dev.vibe.fabric.VibeFabric;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -36,13 +35,12 @@ public final class KnifeView {
     public static void inspect() { request = true; }
 
     public static void tick(Minecraft client) {
-        var visual = VibeFabric.MODULES.visuals;
         boolean asked = request;
         request = false;
         var player = client.player;
         var settings = WeaponSettings.INSTANCE;
         InteractionHand hand = null;
-        if (player != null && visual.animations.active() && client.options.getCameraType().isFirstPerson()) {
+        if (player != null && client.options.getCameraType().isFirstPerson()) {
             if (settings.knifeFor(player.getMainHandItem())) hand = InteractionHand.MAIN_HAND;
             else if (settings.knifeFor(player.getOffhandItem())) hand = InteractionHand.OFF_HAND;
         }
@@ -69,7 +67,7 @@ public final class KnifeView {
         }
         if (client.isPaused()) return;
         var set = KnifeMotion.of(type);
-        float rate = visual.animation.animationSpeed.getFloat();
+        float rate = settings.speed.getFloat();
         boolean screen = client.gui.screen() != null;
         boolean using = !screen && client.options.keyUse.isDown() && player.getOffhandItem().isEmpty();
         use = Math.clamp(use + (using ? .4f : -.22f) * rate, 0, 1);
@@ -135,7 +133,6 @@ public final class KnifeView {
                               InteractionHand hand, PoseStack pose, SubmitNodeCollector submits, int light,
                               float partial) {
         var settings = WeaponSettings.INSTANCE;
-        var offsets = WeaponSettings.INSTANCE.animation();
         boolean main = hand == InteractionHand.MAIN_HAND;
         HumanoidArm arm = main ? avatar.mainArm : avatar.mainArm.getOpposite();
         float side = arm == HumanoidArm.RIGHT ? 1 : -1;
@@ -144,7 +141,7 @@ public final class KnifeView {
         float breathe = .006f * (float)Math.sin(avatar.ageInTicks * .1f), drift = .004f * (float)Math.sin(avatar.ageInTicks * .063f);
         pose.pushPose();
         try {
-            pose.translate(side * offsets.offsetX.getFloat(), offsets.offsetY.getFloat() + breathe, offsets.offsetZ.getFloat());
+            pose.translate(side * settings.offsetX.getFloat(), settings.offsetY.getFloat() + breathe, settings.offsetZ.getFloat());
             float left = grip[KnifeMotion.LEFT];
             if (left > .01f && main && hands.offHandItem.isEmpty()) {
                 pose.pushPose();

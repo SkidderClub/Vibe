@@ -32,7 +32,16 @@ public enum KnifeSkin {
     DAMASCUS("Damascus", .85f, 0),
     BLUED("Blued Steel", .7f, 0),
     PIXEL_CAMO("Pixel Camo", .2f, 0xff5c5040),
-    RUST("Rust", .2f, 0xff6e4a34);
+    RUST("Rust", .2f, 0xff6e4a34),
+    // The finishes of the VALORANT weapons.
+    RECON("Recon", .25f, 0xff3d443f),
+    SAKURA("Sakura", .45f, 0xffd8a7b4),
+    MAGEPUNK("Magepunk", .7f, 0xffb98242),
+    ION("Ion", .7f, 0xffd9e4ec),
+    GLITCHPOP("Glitchpop", .5f, 0xff39e0d8),
+    PRIME("Prime", .75f, 0xffd8a94e),
+    ONI("Oni", .5f, 0xffc9a45c),
+    REAVER("Reaver", .6f, 0xff4b3a66);
 
     public String label() { return label; }
     /** The color of bare metal next to the blade, or 0 for plain steel. */
@@ -175,6 +184,58 @@ public enum KnifeSkin {
             case RUST -> {
                 int coat = ramp(stretch(fbm(x * .2f, y * .22f, 83)), 0x4a2414, 0x7d3f1e, 0xa65a2a, 0x8d6a4c, 0x8b8780);
                 yield mix(coat, 0x2b1710, noise(x * 1.7f, y * 1.7f, 84) * .4f);
+            }
+            case RECON -> {
+                float value = fbm(x * .09f, y * .13f, 141) + .1f * noise(x * .5f, y * .5f, 142);
+                int cloth = value < .47f ? 0x2c332e : value < .56f ? 0x59614f : value < .64f ? 0x8b8a6f : 0x3d463f;
+                boolean stripe = Math.floorMod((int)Math.floor((x + y * .6f) / 1.4f), 14) == 0;
+                yield stripe ? 0xd8793a : cloth;
+            }
+            case SAKURA -> {
+                int ground = ramp(along + .3f * fbm(x * .06f, y * .1f, 151), 0xf6dfe4, 0xe9a9bb, 0x8f4d74);
+                float[] petal = cells(x * .34f, y * .42f, 152);
+                ground = mix(ground, 0xfff4f6, (1 - step(.16f, .22f, petal[0])) * step(.4f, .45f, petal[2]));
+                yield mix(ground, 0xd45f80, 1 - step(.03f, .07f, petal[0]));
+            }
+            case MAGEPUNK -> {
+                int brass = ramp(stretch(fbm(x * .2f, y * .3f, 161)), 0x5a3a20, 0x9a6733, 0xd2a058);
+                float arc = Math.abs(y * .22f + 1.6f * (fbm(x * .22f, 2, 162) - .5f) + .6f);
+                float arc2 = Math.abs(y * .22f + 2 * (fbm(x * .3f, 9, 163) - .5f) - .5f);
+                float glow = 1 - step(.03f, .3f, Math.min(arc, arc2));
+                yield mix(mix(0x2a1d2c, brass, step(.42f, .46f, fbm(x * .1f, y * .16f, 164))), ramp(glow, 0x7a3fd0, 0xb98aff, 0xf4eaff), glow * glow);
+            }
+            case ION -> {
+                int shell = ramp(fbm(x * .1f, y * .1f, 171), 0xdfe5ea, 0xf6f8fa, 0xcdd6de);
+                float seam = Math.abs(fraction((x + (y > -2 ? 5 : 0)) / 11) - .5f);
+                shell = mix(shell, 0x6b7785, step(.485f, .495f, seam));
+                float core = Math.abs(y + 2 + .8f * (float)Math.sin(x * .12f));
+                yield mix(mix(0xeafcff, 0x2fb4ee, step(.2f, 1, core)), shell, step(1, 1.4f, core));
+            }
+            case GLITCHPOP -> {
+                int row = (int)Math.floor(y / 1.6f);
+                float shift = (hash(row, 3, 181) - .5f) * 14;
+                float block = hash((int)Math.floor((x + shift) / 5), row, 182);
+                int color = block < .3f ? 0x1b1637 : block < .5f ? 0xf23d8f : block < .68f ? 0x25d9d2 : block < .84f ? 0xf7d13a : 0x5a34d6;
+                yield fraction(y / .8f) < .16f ? mix(color, 0x0e0b20, .45f) : color;
+            }
+            case PRIME -> {
+                float facet = Math.abs(fraction((x * .8f + Math.abs(y + 1) * 1.4f) / 17) - .5f) * 2;
+                int body = ramp(facet, 0x1d1b2c, 0x34304c, 0x4b4470);
+                float line = Math.abs(facet - .5f);
+                body = mix(0xf0c46a, body, step(.03f, .06f, line));
+                yield mix(body, 0x9a7bff, (1 - step(.02f, .3f, Math.abs(facet - .95f))) * .7f);
+            }
+            case ONI -> {
+                int lacquer = ramp(stretch(fbm(x * .08f, y * .12f, 191)), 0x12090c, 0x3a0d14, 0x8e1420);
+                float smoke = stretch(fbm(x * .1f + 2 * fbm(x * .06f, y * .09f, 192), y * .17f, 193));
+                lacquer = mix(lacquer, 0xff5a3c, step(.78f, .95f, smoke));
+                yield mix(lacquer, 0xf2ead8, step(.9f, 1, fbm(x * .28f, y * .3f, 194) + .28f));
+            }
+            case REAVER -> {
+                float[] shard = cells(x * .13f + fbm(x * .15f, y * .15f, 201) * .6f, y * .2f, 202);
+                float crack = 1 - step(0, .16f, shard[1] - shard[0]);
+                int stone = mix(0x121019, 0x2c2838, fbm(x * .4f, y * .4f, 203));
+                yield mix(stone, ramp(crack, 0x3d1a78, 0x9a4dff, 0xeed8ff), step(.05f, .5f, crack));
             }
         };
     }

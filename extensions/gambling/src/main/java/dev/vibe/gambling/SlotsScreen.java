@@ -321,7 +321,6 @@ public final class SlotsScreen extends Screen {
 
     private void drawFloor() {
         g.fillGradient(0,0,viewW+1,72,0xcc090613,0x00090613);
-        g.fillGradient(0,viewH-68,viewW+1,viewH+1,0x00090613,0xe6090613);
         TITLE.aligned(g,"Lotus Hotel",18,22,GOLD);
         UI.aligned(g,floor.area().title,31+TITLE.width("Lotus Hotel"),22,PAPER);
         button(viewW-268,10,viewW-187,34,"Explore  [M]",false);
@@ -329,20 +328,19 @@ public final class SlotsScreen extends Screen {
         UI.aligned(g,wallet,viewW-281-UI.width(wallet),22,GOLD);
         button(viewW-180,10,viewW-89,34,"Games  [Tab]",true);
         button(viewW-83,10,viewW-10,34,"Exit  [Esc]",false);
+        button(viewW-83,40,viewW-10,64,"Items  [I]",false);
         int cx=viewW/2, cy=viewH/2;
         var target = focus();
         Glass.round(g,cx-2,cy-2,4,4,2,0xaaffffff);
-        if (floor.atLift()) {
-            UI.centered(g,"[E]  Lift to "+(floor.area()==Destination.SUITE?"reception":"Sky Suite"),0,viewH-75,viewW,30,GOLD);
-        } else if (floor.atReception()) {
-            UI.centered(g,"[E]  Ask reception for directions",0,viewH-75,viewW,30,GOLD);
-        } else if (target != null) {
-            Station s = target.station();
-            String hint = "[E]  " + (target.dealer() ? "Talk to "+s.name()+" about " : "") + s.game().title;
-            int w = (int)UI.width(hint)+32;
-            Glass.round(g,cx-w/2,viewH-72,w,26,6,0xef18111e);
-            Glass.roundOutline(g,cx-w/2,viewH-72,w,26,6,1,GOLD);
-            UI.centered(g,hint,cx-w/2,viewH-72,w,26,GOLD);
+        String hint = floor.atLift() ? "Lift to "+(floor.area()==Destination.SUITE?"reception":"Sky Suite")
+                : floor.atReception() ? "Ask reception for directions"
+                : target == null ? null : (target.dealer() ? "Talk to "+target.station().name()+" about " : "")+target.station().game().title;
+        if (hint != null) {
+            int text = (int)UI.width(hint), w = text+48, x = cx-w/2, y = cy+26;
+            Glass.round(g,x,y,w,24,6,0xd918111e);
+            Glass.round(g,x+5,y+4,16,16,4,GOLD);
+            UI.centered(g,"E",x+5,y+4,16,16,DARK);
+            UI.centered(g,hint,x+22,y,w-24,24,PAPER);
         }
         if (floor.area()==Destination.PARK || floor.area()==Destination.PLAZA) {
             String hunt=floor.collected()==CasinoFloor.BLOSSOMS.size()?"Lotus festival   /   All flowers found" :
@@ -350,7 +348,6 @@ public final class SlotsScreen extends Screen {
             Glass.round(g,14,43,(int)UI.width(hunt)+22,21,5,0xc2180e24);
             UI.aligned(g,hunt,24,53,0xffffb3db);
         }
-        UI.centered(g,"WASD   Walk       Shift   Run       Mouse   Look       E or click   Interact       M   Explore       Tab   Games",0,viewH-40,viewW,32,PAPER);
     }
 
     private void drawDirectory() {
@@ -413,6 +410,11 @@ public final class SlotsScreen extends Screen {
         floor.stop();
         if (target.dealer()) dialogue = target.station();
         else visit(target.station().game());
+    }
+
+    private void inventory() {
+        floor.stop();
+        minecraft.gui.setScreen(new InventoryScreen(this));
     }
 
     private void visit(Game game) {
@@ -745,7 +747,6 @@ public final class SlotsScreen extends Screen {
         label(trim(notice, right - x), x, bottom - 30, GOLD);
     }
 
-    private static final List<KnifeSkin> SKINS = WeaponCase.skins();
     private static final String ODDS = WeaponCase.odds();
     private static final int GRID = 176, CELL = 45;
     /** The open tab, or null for the Vibe Case. */
@@ -754,7 +755,7 @@ public final class SlotsScreen extends Screen {
     /** The won item covers the table until it is put away. */
     private boolean reveal;
     /** The weapon whose skins are listed below the case. */
-    private Weapon listed = KnifeType.of(weapons().knife.getValue());
+    private Weapon listed = KnifeType.BUTTERFLY;
     private List<WeaponCase.Item> strip = sample(WeaponCase.WEAPONS);
     /** Where inside the winning tile the strip stops, and the tile that last clicked past. */
     private double stripRest;
@@ -762,18 +763,21 @@ public final class SlotsScreen extends Screen {
 
     private static WeaponSettings weapons() { return WeaponSettings.INSTANCE; }
 
+    void showCase(WeaponCase next) { show(next); }
+
     private void show(WeaponCase next) {
         box = next;
         reveal = false;
         weaponResult = null;
         if (next == null) return;
         strip = sample(next);
+        if (!next.weapons.contains(listed)) listed = next.weapons.getFirst();
     }
 
     /** One of each weapon with changing skins, for the strip of a closed case. */
     private static List<WeaponCase.Item> sample(WeaponCase box) {
         var items = new java.util.ArrayList<WeaponCase.Item>();
-        for (int i=0;i<14;i++) items.add(new WeaponCase.Item(box.weapons.get(i%box.weapons.size()),SKINS.get((i*7+4)%SKINS.size())));
+        for (int i=0;i<14;i++) items.add(new WeaponCase.Item(box.weapons.get(i%box.weapons.size()),box.skins().get((i*7+4)%box.skins().size())));
         return items;
     }
 
@@ -811,26 +815,32 @@ public final class SlotsScreen extends Screen {
 
     private void drawWeaponCase(int x, int y, int right, int mouseX, int mouseY) {
         if (caseRoundId != null || reveal) { drawOpening(x,y,right); return; }
-        label("Each skin is for one weapon. A skin you already own pays tokens.",x,y,DIM);
+        label(switch (box) {
+            case WEAPONS -> "Each skin is for one weapon. A skin you already own pays tokens.";
+            case GLOVES -> "A skin also unlocks its gloves. One you already own pays tokens.";
+            case VALORANT -> "A skin also unlocks its weapon. One you already own pays tokens.";
+        },x,y,DIM);
+        var skins = box.skins();
         drawStrip(x,y+17,right,92,68,3+(System.currentTimeMillis()%60000)/60000.0*box.weapons.size());
         boolean ready = economy.getPendingRound()==null && economy.getBalance()>=WeaponCase.PRICE;
         button(x,y+101,right,y+121,ready ? "Open for "+WeaponCase.PRICE+" tokens" : "Insufficient tokens",ready);
-        for (var tab : weaponTabs(x,y+125,right)) button(tab.left,tab.top,tab.right,tab.top+16,tab.weapon.label(),tab.weapon==listed);
+        for (var tab : weaponTabs(x,y+125,right)) button(tab.left,tab.top,tab.right,tab.top+16,tabName(tab.weapon),tab.weapon==listed);
         var won = economy.getSkins();
-        String count = SKINS.stream().filter(skin -> won.contains(listed.id(skin))).count()+" of "+SKINS.size();
+        String count = skins.stream().filter(skin -> won.contains(listed.id(skin))).count()+" of "+skins.size();
         label(count,right-4-UI.width(count),y+161,DIM);
         label(trim(notice.isEmpty() ? listed.label()+" skins" : notice,right-x-60),x,y+161,notice.isEmpty() ? PAPER : GOLD);
         int w = (right-x)/6;
-        for (int i=0;i<SKINS.size();i++) {
-            var skin = SKINS.get(i);
+        for (int i=0;i<skins.size();i++) {
+            var skin = skins.get(i);
             int l = x+i%6*w, t = y+GRID+i/6*CELL;
-            boolean owned = won.contains(listed.id(skin)), on = weapons().skinSetting(listed).is(skin.label());
+            boolean owned = won.contains(listed.id(skin)), on = weapons().equipped(new WeaponCase.Item(listed,skin));
             row(l,t,l+w-4,t+41,on,owned && hit(l,t,l+w-4,t+41,mouseX,mouseY));
             WeaponArt.icon(g,new WeaponCase.Item(listed,skin),false,l+(w-4)/2-28,t+1,56,owned ? -1 : 0xff6d6676);
             UI.centered(g,skin.label(),l,t+26,w-4,14,on ? GOLD : owned ? PAPER : 0xff81768a);
             Glass.round(g,l+6,t+38,w-16,2,1,caseRarityColor(WeaponCase.rarity(skin)));
         }
         label(ODDS,x,y+314,DIM);
+        button(right-84,y+309,right,y+327,"Inventory",false);
     }
 
     /** The strip takes the whole table, then the item it stopped on. */
@@ -865,19 +875,24 @@ public final class SlotsScreen extends Screen {
 
     private record WeaponTab(Weapon weapon, int left, int top, int right) { }
 
+    private static String tabName(Weapon weapon) { return weapon.label().replace(" Gloves",""); }
+
     /** Knives above guns. Longer names get more room. */
     private List<WeaponTab> weaponTabs(int x, int top, int right) {
         var tabs = new java.util.ArrayList<WeaponTab>();
-        for (boolean knives : new boolean[]{true,false}) {
-            var row = box.weapons.stream().filter(weapon -> weapon instanceof KnifeType == knives).toList();
+        int line = top;
+        for (var kind : Weapon.Kind.values()) {
+            var row = box.weapons.stream().filter(weapon -> weapon.kind() == kind).toList();
+            if (row.isEmpty()) continue;
             int text = 0;
-            for (var weapon : row) text += UI.width(weapon.label());
+            for (var weapon : row) text += UI.width(tabName(weapon));
             float space = (float)(right+4-x-text)/row.size(), at = x;
             for (var weapon : row) {
-                float end = at+UI.width(weapon.label())+space;
-                tabs.add(new WeaponTab(weapon,Math.round(at),knives ? top : top+18,Math.round(end)-4));
+                float end = at+UI.width(tabName(weapon))+space;
+                tabs.add(new WeaponTab(weapon,Math.round(at),line,Math.round(end)-4));
                 at = end;
             }
+            line += 18;
         }
         return tabs;
     }
@@ -900,12 +915,14 @@ public final class SlotsScreen extends Screen {
             notice = "";
             return;
         }
+        if (hit(right-84,y+309,right,y+327,mouseX,mouseY)) { inventory(); return; }
         int w = (right-x)/6;
-        for (int i=0;i<SKINS.size();i++) {
+        var skins = box.skins();
+        for (int i=0;i<skins.size();i++) {
             int l = x+i%6*w, t = y+GRID+i/6*CELL;
             if (!hit(l,t,l+w-4,t+41,mouseX,mouseY)) continue;
-            var item = new WeaponCase.Item(listed,SKINS.get(i));
-            if (economy.getSkins().contains(item.id())) wear(item,!weapons().skinSetting(listed).is(item.skin().label()));
+            var item = new WeaponCase.Item(listed,skins.get(i));
+            if (economy.getSkins().contains(item.id())) wear(item,!weapons().equipped(item));
             else notice = "Win "+item.label()+" in a "+box.title+" first";
             return;
         }
@@ -931,17 +948,23 @@ public final class SlotsScreen extends Screen {
     /** Puts a won skin on its weapon and picks that weapon, or takes the skin off again. */
     private void wear(WeaponCase.Item item, boolean on) {
         var settings = weapons();
-        settings.skinSetting(item.weapon()).setValue(on ? item.skin().label() : KnifeSkin.VANILLA.label());
-        if (on) settings.use(item.weapon());
+        if (on) settings.equip(item);
+        else settings.skinSetting(item.weapon()).setValue(KnifeSkin.VANILLA.label());
         VibeFabric.saveSettings();
         clickSound(1.2f);
-        boolean shown = VibeFabric.MODULES.visuals.animations.active() && settings.uses(item.weapon());
         notice = !on ? item.weapon().label()+" is back to Vanilla" : item.label()+" is in use"
-                + (shown ? "" : ". To see it, set "+(item.weapon() instanceof KnifeType ? "Swords" : "Bow")+" to CounterStrike in Animations");
+                + (settings.connected() ? "" : ". To see it, install the Custommodelrender extension");
     }
 
+    /** The tabs over the cases, from left to right. The last one is the Vibe Case. */
+    private static final int TABS = WeaponCase.values().length+1;
+    private int caseTab(int index, int right) { return right-TABS*84+index*84; }
+
     private void drawCases(int x, int y, int right, int bottom, int mouseX, int mouseY) {
-        for (int i=0;i<2;i++) button(right-170+i*86,y-27,right-88+i*86,y-8,i==0 ? WeaponCase.WEAPONS.title : "Vibe Case",(box==null)==(i==1));
+        for (int i=0;i<TABS;i++) {
+            var tab = i<TABS-1 ? WeaponCase.values()[i] : null;
+            button(caseTab(i,right),y-27,caseTab(i,right)+80,y-8,tab==null ? "Vibe Case" : tab.title,box==tab);
+        }
         if (box != null) { drawWeaponCase(x,y,right,mouseX,mouseY); return; }
         label("Each case holds a random collectible and a token payout",x,y,DIM);
         int cy = y+74, cx=(x+right)/2;
@@ -1084,7 +1107,7 @@ public final class SlotsScreen extends Screen {
         }
     }
 
-    private int caseRarityColor(VibeCaseTable.Rarity rarity) {
+    static int caseRarityColor(VibeCaseTable.Rarity rarity) {
         return rarity == VibeCaseTable.Rarity.PRISMATIC ? 0xFFFF7BD5 : rarity == VibeCaseTable.Rarity.MYTHIC ? 0xFFFFB86C : rarity == VibeCaseTable.Rarity.RARE ? 0xFF75B9FF : DIM;
     }
 
@@ -1332,9 +1355,9 @@ public final class SlotsScreen extends Screen {
     }
 
     private void clickCases(int mouseX, int mouseY, int x, int y, int right) {
-        for (int i=0;i<2;i++) if (hit(right-170+i*86,y-27,right-88+i*86,y-8,mouseX,mouseY)) {
+        for (int i=0;i<TABS;i++) if (hit(caseTab(i,right),y-27,caseTab(i,right)+80,y-8,mouseX,mouseY)) {
             if (caseRoundId != null) return;
-            show(i==0 ? WeaponCase.WEAPONS : null);
+            show(i<TABS-1 ? WeaponCase.values()[i] : null);
             notice = "";
             return;
         }
@@ -1496,6 +1519,7 @@ public final class SlotsScreen extends Screen {
                 if (event.isConfirmation()) visit(dialogue.game());
                 return true;
             }
+            if (event.key()==KEY_I) { inventory(); return true; }
             if (event.key()==KEY_TAB) { visit(GAMES[selectedGame]); return true; }
             if (event.key()==KEY_E) { interact(focus()); return true; }
             if (floor.press(event.key())) return true;

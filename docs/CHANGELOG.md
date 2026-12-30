@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### 30 December 2026
+
+#### New
+
+- Glove Case in Slots with six pairs of gloves and twelve skins each: Sport, Driver, Hand Wraps, Moto, Specialist and Bloodhound. You see them on your bare hand, with a knife or gun, and on your own body.
+- Valorant Case in Slots with eleven weapons in the style of Valorant and eight skins each: Tactical Knife, Hatchet, Reaper Karambit, Kunai, Ghost, Sheriff, Spectre, Phantom, Vandal, Judge and Operator. The first skin you win for one unlocks it.
+- An inventory for everything you won. Press I in Slots, or open it from CustomModelRenderer. It shows your loadout, sorts by rarity or weapon, and lets you turn an item in 3D before you equip it.
+- You can jump in the casino with Space.
+
+#### Improved
+
+- The CounterStrike weapons, their skins and the inspect key moved from Animations to CustomModelRenderer. Weapon Skins there switches between Slots, for what you won, and Custom, for your own 3D models. Your settings move along.
+- The casino has no key list at the bottom any more. A small E appears only while you look at something you can use.
+
 ### 29 December 2026
 
 #### New

@@ -4,7 +4,6 @@ import static com.mojang.blaze3d.platform.InputConstants.*;
 import static org.junit.Assert.*;
 
 import dev.vibe.game.slots.BookOfVibeSlots;
-import dev.vibe.fabric.module.AnimationSettings;
 import dev.vibe.game.slots.WeaponCase;
 import dev.vibe.game.slots.SlotConfig;
 import dev.vibe.game.slots.SlotEconomy;
@@ -51,11 +50,19 @@ public class CasinoTest {
     }
 
     @Test public void weaponCasesUnlockOneWeaponAtATime() throws Exception {
-        var skins=WeaponCase.skins();
-        assertEquals(KnifeSkin.values().length-1,skins.size());
-        assertEquals(skins.size(),EnumSet.copyOf(skins).size());
+        var painted=EnumSet.noneOf(KnifeSkin.class);
+        int prizes=0;
+        for (var box : WeaponCase.values()) {
+            assertEquals(box.skins().size(),EnumSet.copyOf(box.skins()).size());
+            painted.addAll(box.skins());
+            prizes+=box.weapons.size()*box.skins().size();
+            for (var weapon : box.weapons) assertEquals(box,WeaponCase.of(weapon));
+        }
+        assertEquals(EnumSet.complementOf(EnumSet.of(KnifeSkin.VANILLA)),painted);
+        assertEquals(13,WeaponCase.WEAPONS.weapons.size());
+        assertTrue(WeaponCase.everything().stream().allMatch(id -> id.length()<=48));
         assertTrue(WeaponCase.expectedReturn()<SlotConfig.MAX_PLAYER_RETURN);
-        assertEquals(13*skins.size(),new java.util.HashSet<>(WeaponCase.everything()).size());
+        assertEquals(prizes,new java.util.HashSet<>(WeaponCase.everything()).size());
         var save=Files.createTempDirectory("vibe-knives").resolve("wallet.dat");
         var wallet=SlotEconomy.load(save);
         assertTrue(wallet.confirmAdultAge(30));
@@ -79,7 +86,7 @@ public class CasinoTest {
         var last=new SecureRandom() { @Override public int nextInt(int bound) { return bound==WeaponCase.WEAPONS.weapons.size() ? bound-1 : 0; } };
         assertTrue(WeaponCase.WEAPONS.open(wallet.getSkins(),last).item().weapon() instanceof GunType);
         for (var old : java.util.List.of("Knife Case","Gun Case","Weapon Case")) assertEquals(WeaponCase.WEAPONS,WeaponCase.of(old));
-        var settings=new WeaponSettings(AnimationSettings::new);
+        var settings=new WeaponSettings();
         settings.offerSkins(wallet.getSkins());
         assertEquals(java.util.List.of("Vanilla","Rust"),settings.skinSetting(KnifeType.BUTTERFLY).getModes());
         assertEquals(java.util.List.of("Vanilla"),settings.skinSetting(KnifeType.KARAMBIT).getModes());
@@ -93,10 +100,10 @@ public class CasinoTest {
         var round=wallet.beginRound("Knife Case",100,"Knife Case: Common Rust",0,"RUST",1);
         wallet=SlotEconomy.load(save);
         assertNotNull(wallet.completeRound(round.getId(),2));
-        assertEquals(KnifeType.values().length,wallet.getSkins().size());
+        assertEquals(7,wallet.getSkins().size());
         assertTrue(wallet.getSkins().contains("TALON:RUST"));
         assertEquals(wallet.getSkins(),SlotEconomy.load(save).getSkins());
-        assertEquals(KnifeType.values().length,Weapon.expand("MAGMA").size());
+        assertEquals(7,Weapon.expand("MAGMA").size());
         assertEquals(java.util.List.of("RIFLE:MAGMA"),Weapon.expand("RIFLE:MAGMA"));
     }
 
@@ -154,6 +161,38 @@ public class CasinoTest {
         for (int i=0;i<100;i++) floor.advance(.05f);
         assertTrue(floor.camera(1.6f).z()>4);
         assertTrue(floor.camera(1.6f).z()<6);
+    }
+
+    @Test public void jumpingLandsAgainAndRepeatsWhileHeld() {
+        var floor=new CasinoFloor();
+        float ground=floor.camera(1.6f).y(), top=ground;
+        floor.press(KEY_SPACE);
+        floor.advance(.02f);
+        floor.release(KEY_SPACE);
+        for (int i=0;i<50;i++) {
+            floor.advance(.02f);
+            top=Math.max(top,floor.camera(1.6f).y());
+        }
+        assertEquals(1.25,top-ground,.1);
+        assertEquals(ground,floor.camera(1.6f).y(),.001);
+        floor.press(KEY_SPACE);
+        int landed=0;
+        for (int i=0;i<150;i++) {
+            floor.advance(.02f);
+            if (floor.camera(1.6f).y()-ground<.17) landed++;
+        }
+        assertTrue(landed>2);
+    }
+
+    @Test public void promptsNeedALookAtTheThing() {
+        var floor=new CasinoFloor();
+        floor.returnToLobby();
+        assertFalse(floor.atLift());
+        walk(floor,KEY_S,14);
+        floor.turn((float)Math.PI,0);
+        assertTrue(floor.atLift());
+        floor.turn((float)Math.PI/2,0);
+        assertFalse(floor.atLift());
     }
 
     @Test public void parkBridgeCanBeCrossedAndTheLiftHasTwoStops() {

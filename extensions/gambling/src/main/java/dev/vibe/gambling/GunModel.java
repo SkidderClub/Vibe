@@ -25,6 +25,7 @@ record GunModel(KnifeMesh body, KnifeMesh action, KnifeMesh magazine) {
             case BULLPUP -> bullpup();
             case SHOTGUN -> shotgun();
             case SNIPER -> sniper();
+            default -> ValorantModels.gun(type);
         };
     }
 
@@ -46,18 +47,18 @@ record GunModel(KnifeMesh body, KnifeMesh action, KnifeMesh magazine) {
 
     private static float[] p(float x, float y) { return new float[]{x, y}; }
 
-    private static KnifeMesh rail(KnifeMesh mesh, float from, float to, float y) {
+    static KnifeMesh rail(KnifeMesh mesh, float from, float to, float y) {
         mesh.plate(DARK, from, y - .5f, -1, to, y, 1);
         for (float x = from; x < to - 1; x += 2.2f) mesh.plate(DARK, x, y, -1.15f, x + 1.2f, y + .7f, 1.15f);
         return mesh;
     }
 
-    private static KnifeMesh trigger(KnifeMesh mesh, float x, float y) {
+    static KnifeMesh trigger(KnifeMesh mesh, float x, float y) {
         return mesh.strip(DARK, .75f, .28f, p(x - 5, y + .3f), p(x - 4.7f, y - 3.4f), p(x - 3.4f, y - 4.8f), p(x + 1, y - 5), p(x + 3, y - 4), p(x + 4, y - 1.6f))
                 .slab(STEEL, 0, .4f, .15f, p(x - 1.4f, y), p(x - .3f, y), p(x - .7f, y - 1.6f), p(x - 1.6f, y - 3.4f), p(x - 2.2f, y - 3.3f), p(x - 1.7f, y - 1.6f));
     }
 
-    private static KnifeMesh barrel(KnifeMesh mesh, float from, float to, float y, float radius) {
+    static KnifeMesh barrel(KnifeMesh mesh, float from, float to, float y, float radius) {
         return mesh.turned(STEEL, 0, 0, y, 0, p(from, radius * .62f), p(from, radius), p(to, radius)).turned(HOLE, 0, 0, y, 0, p(from - .04f, radius * .6f), p(from + 1, radius * .6f));
     }
 

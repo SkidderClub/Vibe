@@ -25,26 +25,43 @@ public final class WeaponImage {
         Arrays.fill(depth, Float.NEGATIVE_INFINITY);
     }
 
+    /** Where the model starts and ends along its length, its middle and its height. */
+    static float[] frame(Weapon weapon) {
+        float from, to, middle, tall;
+        if (weapon instanceof KnifeType knife) {
+            from = knife == KnifeType.M9_BAYONET || knife == KnifeType.TACTICAL ? -53 : -48;
+            to = 44;
+            middle = knife.motion == KnifeType.KARAMBIT || knife == KnifeType.TALON ? -7.5f : knife == KnifeType.FLIP ? .5f : 0;
+            tall = 30;
+        } else if (weapon instanceof GloveType) {
+            from = -8; to = 8; middle = 0; tall = 9.5f;
+        } else {
+            float[][] box = {{-29, 16, -5, 30}, {-44, 34, -6, 40}, {-69, 41, -3, 44}, {-58, 40, 0, 40}, {-68, 41, -1, 30}, {-84, 48, 0, 34},
+                    {-43, 16, -5, 30}, {-37, 18, -4, 32}, {-52, 34, -6, 40}, {-74, 42, -4, 44}, {-69, 42, -4, 44}, {-51, 38, -3, 40}, {-91, 50, 0, 36}};
+            float[] own = box[((GunType)weapon).ordinal()];
+            return own;
+        }
+        return new float[]{from, to, middle, tall};
+    }
+
+    /** The parts of a weapon at rest. */
+    static void model(Weapon weapon, PoseStack pose, java.util.function.BiConsumer<KnifeMesh, PoseStack> out) {
+        if (weapon instanceof KnifeType knife) knife.model().draw(pose, 0, 0, out);
+        else if (weapon instanceof GunType gun) gun.model().draw(pose, gun, 0, 0, out);
+        else GloveModel.pair((GloveType)weapon, pose, out);
+    }
+
     /** A weapon from the side, turned a little towards the viewer, as ARGB pixels. */
     public static int[] of(Weapon weapon, KnifeSkin skin, int width, int height) {
         var image = new WeaponImage(width, height, 8);
         var pose = new PoseStack();
-        float from, to, middle, tall;
-        if (weapon instanceof KnifeType knife) {
-            from = knife == KnifeType.M9_BAYONET ? -53 : -48;
-            to = 44;
-            middle = knife == KnifeType.KARAMBIT || knife == KnifeType.TALON ? -7.5f : knife == KnifeType.FLIP ? .5f : 0;
-            tall = 30;
-        } else {
-            float[][] box = {{-29, 16, -5, 30}, {-44, 34, -6, 40}, {-69, 41, -3, 44}, {-58, 40, 0, 40}, {-68, 41, -1, 30}, {-84, 48, 0, 34}};
-            float[] own = box[((GunType)weapon).ordinal()];
-            from = own[0]; to = own[1]; middle = own[2]; tall = own[3];
-        }
+        float[] frame = frame(weapon);
+        float from = frame[0], to = frame[1], middle = frame[2], tall = frame[3];
         float scale = Math.min(.92f * width / height / (to - from), .9f / tall);
         pose.translate(0, 0, -8);
         pose.rotateDegrees(Axis.XP, 9);
         pose.rotateDegrees(Axis.YP, -13);
-        pose.rotateDegrees(Axis.ZP, weapon instanceof KnifeType ? -7 : -3);
+        pose.rotateDegrees(Axis.ZP, weapon instanceof KnifeType ? -7 : weapon instanceof GunType ? -3 : 0);
         pose.scale(scale, scale, scale);
         pose.translate(-(from + to) / 2, -middle, 0);
         image.draw(weapon, skin, pose, 0, 0, 0, 0);
@@ -53,6 +70,7 @@ public final class WeaponImage {
 
     void draw(Weapon weapon, KnifeSkin skin, PoseStack pose, float blade, float bite, float slide, float drop) {
         if (weapon instanceof KnifeType knife) knife.model().draw(pose, blade, bite, (mesh, at) -> mesh(mesh, at, skin));
+        else if (weapon instanceof GloveType glove) GloveModel.pair(glove, pose, (mesh, at) -> mesh(mesh, at, skin));
         else if (weapon instanceof GunType gun) gun.model().draw(pose, gun, slide, drop, (mesh, at) -> mesh(mesh, at, skin));
     }
 

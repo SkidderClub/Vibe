@@ -1,36 +1,62 @@
 package dev.vibe.gambling;
 
-import dev.vibe.fabric.module.AnimationSettings;
 import dev.vibe.fabric.module.Modules;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class KnifeMotionTest {
-    @Test public void onlySwordsAndBowsOfferWeaponsAndVanillaStaysDefault() {
-        var animation = new AnimationSettings();
-        var settings = new WeaponSettings(() -> animation);
-        assertEquals(java.util.List.of("Swords", "Bow"), settings.items());
-        for (String item : settings.items()) {
-            animation.styleOption(item).addChoice(settings.name(), "Vanilla");
-            assertEquals("Vanilla", animation.styleOption(item).value());
-        }
-        assertFalse(settings.knife.isVisible());
-        assertFalse(settings.inspect.visible());
-        animation.itemStyles.get("Swords").setValue("CounterStrike");
+    /** Stands in for CustomModelRenderer. */
+    private static final class Module implements dev.vibe.fabric.extension.WeaponCollection.Host {
+        boolean selected, active;
+        @Override public boolean selected() { return selected; }
+        @Override public boolean active() { return active; }
+        @Override public void show() { selected = active = true; }
+    }
+
+    @Test public void settingsFollowTheModuleThatShowsThem() {
+        var settings = settings();
+        var module = new Module();
+        assertFalse(settings.connected());
+        assertSame(settings.options, settings.connect(module));
+        assertTrue(settings.options.stream().noneMatch(Modules.Option::visible));
+        module.selected = true;
         assertTrue(settings.knife.isVisible());
         assertTrue(settings.butterflyInspect.isVisible());
         assertTrue(settings.inspect.visible());
+        assertTrue(settings.inventory.visible());
         assertTrue(settings.skinSetting(KnifeType.BUTTERFLY).isVisible());
         assertFalse(settings.skinSetting(KnifeType.KARAMBIT).isVisible());
-        assertFalse(settings.gun.isVisible());
-        animation.itemTypes.setValue(java.util.Set.of("Swords", "Bow"));
-        animation.itemStyles.get("Bow").setValue("CounterStrike");
-        assertTrue(settings.gun.isVisible());
+        assertEquals("Vanilla", settings.gun.getValue());
+        assertEquals("None", settings.gloves.getValue());
+        settings.gun.setValue("Rifle");
         assertTrue(settings.skinSetting(GunType.RIFLE).isVisible());
         assertFalse(settings.skinSetting(GunType.SNIPER).isVisible());
         settings.knife.setValue("Karambit");
         assertFalse(settings.butterflyInspect.isVisible());
-        assertFalse(animation.blockingStyle.getModes().contains("CounterStrike"));
+        settings.knife.setValue("Vanilla");
+        settings.gun.setValue("Vanilla");
+        assertFalse(settings.inspect.visible());
+    }
+
+    @Test public void lockedWeaponsAndGlovesAppearWithTheirFirstFinish() {
+        var settings = settings();
+        var module = new Module();
+        settings.connect(module);
+        assertFalse(settings.gun.getModes().contains("Vandal"));
+        assertEquals(java.util.List.of("None"), settings.gloves.getModes());
+        settings.offerSkins(java.util.List.of("VANDAL:REAVER", "SPORT:NEBULA"));
+        assertTrue(settings.gun.getModes().contains("Vandal"));
+        assertFalse(settings.gun.getModes().contains("Phantom"));
+        assertEquals(java.util.List.of("None", "Sport Gloves"), settings.gloves.getModes());
+        assertEquals(java.util.List.of("Vanilla", "Reaver"), settings.skinSetting(GunType.VANDAL).getModes());
+        var item = new dev.vibe.game.slots.WeaponCase.Item(GloveType.SPORT, KnifeSkin.NEBULA);
+        assertNull(settings.equipped(Weapon.Kind.GLOVES));
+        settings.equip(item);
+        assertTrue(module.active);
+        assertTrue(settings.equipped(item));
+        assertEquals(item, settings.equipped(Weapon.Kind.GLOVES));
+        settings.remove(Weapon.Kind.GLOVES);
+        assertEquals("None", settings.gloves.getValue());
     }
 
     @Test public void inspectIsAnActionWithItsOwnKey() {
@@ -39,22 +65,12 @@ public class KnifeMotionTest {
         assertEquals(com.mojang.blaze3d.platform.InputConstants.KEY_V, option.initialKey().getValue());
     }
 
-    @Test public void oneSkinForAllKnivesMovesToEveryKnife() {
-        var old = com.google.gson.JsonParser.parseString("{\"Knife Skin\":\"Rust\",\"Karambit Skin\":\"Magma\"}").getAsJsonObject();
-        var moved = GamblingExtension.migrate(old);
-        assertEquals("Rust", moved.get("Butterfly Skin").getAsString());
-        assertEquals("Magma", moved.get("Karambit Skin").getAsString());
-        assertFalse(old.has("Butterfly Skin"));
-        assertSame(moved.get("Butterfly Skin"), GamblingExtension.migrate(moved).get("Butterfly Skin"));
-    }
-
     private static WeaponSettings settings() {
-        var animation = new AnimationSettings();
-        return new WeaponSettings(() -> animation);
+        return new WeaponSettings();
     }
 
     @Test public void everyGunHasAModelAndSmoothClipsThatEndInItsGrip() {
-        assertEquals(GunType.values().length, settings().gun.getModes().size());
+        assertEquals(java.util.List.of("Vanilla", "Heavy Pistol", "SMG", "Rifle", "Bullpup Rifle", "Shotgun", "Sniper Rifle"), settings().gun.getModes());
         for (var type : GunType.values()) {
             assertEquals(type, GunType.of(type.label()));
             assertTrue(type.name(), type.model().body().size() > 200);
@@ -100,9 +116,9 @@ public class KnifeMotionTest {
     }
 
     @Test public void everyKnifeHasAModelAndSmoothClipsThatEndInItsGrip() {
-        assertEquals(KnifeType.values().length, settings().knife.getModes().size());
+        assertEquals(java.util.List.of("Vanilla", "Butterfly", "Karambit", "M9 Bayonet", "Flip Knife", "Huntsman", "Talon", "Skeleton"), settings().knife.getModes());
         for (var type : KnifeType.values()) {
-            assertEquals(type, KnifeType.of(settings().knife.getModes().get(type.ordinal())));
+            assertEquals(type, KnifeType.of(type.label()));
             assertTrue(type.name(), type.model().body().size() > 200);
             var set = KnifeMotion.of(type);
             check(type, set, set.draw(), false);

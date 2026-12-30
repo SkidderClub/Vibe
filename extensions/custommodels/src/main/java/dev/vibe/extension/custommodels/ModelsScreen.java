@@ -50,6 +50,8 @@ final class ModelsScreen extends ToolScreen {
             rebuildWidgets();
         });
         action(x + 99, y + h - 46, 80, "Open folder", false, () -> models.openFolder(kind));
+        if (settings.weapons != null) action(x + 186, y + h - 46, 100, "Slots inventory", false,
+                () -> minecraft.gui.setScreen(settings.weapons.openInventory(this)));
     }
 
     private void category(ModelKind next) {

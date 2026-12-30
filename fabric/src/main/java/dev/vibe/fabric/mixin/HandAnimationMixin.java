@@ -3,6 +3,7 @@ package dev.vibe.fabric.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.vibe.fabric.VibeFabric;
+import dev.vibe.fabric.extension.WeaponCollection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -21,6 +22,12 @@ abstract class HandAnimationMixin {
             PoseStack pose, SubmitNodeCollector submits, int light, Operation<Void> draw) {
         var client = Minecraft.getInstance();
         var local = client.player;
+        if (!stack.isEmpty() && !hands.isScoping && local != null && player.avatarRenderState != null
+                && VibeFabric.EXTENSIONS.queryService(WeaponCollection.class, weapons -> {
+                    if (!weapons.replaces(stack)) return false;
+                    weapons.submit(stack, player.avatarRenderState, hands, hand, pose, submits, light, partial);
+                    return true;
+                }, false)) return;
         var visual = VibeFabric.MODULES.visuals;
         var style = visual.animation;
         boolean scaled = visual.animations.active() && !stack.isEmpty() && style.itemScale.getFloat() != 1 && !hands.isScoping;
@@ -34,14 +41,6 @@ abstract class HandAnimationMixin {
         try {
             String animation = style.styleFor(stack);
             boolean sword = stack.is(ItemTags.SWORDS);
-            var held = visual.animations.active() ? style.held(animation) : null;
-            if (held != null) {
-                if (!hands.isScoping && local != null && player.avatarRenderState != null) {
-                    held.submit(stack, player.avatarRenderState, hands, hand, pose, submits, light, partial);
-                    return;
-                }
-                animation = "Vanilla";
-            }
             boolean using = local != null && (local.isUsingItem() && local.getUsedItemHand() == hand
                     || sword && client.options.keyUse.isDown()
                     || !sword && swing > 0);

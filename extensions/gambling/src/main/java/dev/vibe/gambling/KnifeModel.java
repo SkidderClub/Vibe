@@ -24,6 +24,7 @@ record KnifeModel(KnifeMesh body, KnifeMesh blade, float hingeY, KnifeMesh bite,
             case HUNTSMAN -> huntsman();
             case TALON -> talon();
             case SKELETON -> skeleton();
+            default -> ValorantModels.knife(type);
         };
     }
 
@@ -47,7 +48,7 @@ record KnifeModel(KnifeMesh body, KnifeMesh blade, float hingeY, KnifeMesh bite,
     private static float[] p(float x, float y) { return new float[]{x, y}; }
 
     /** Thumb grooves along a spine. */
-    private static void jimping(KnifeMesh mesh, float from, float y, float slope, int count, float half) {
+    static void jimping(KnifeMesh mesh, float from, float y, float slope, int count, float half) {
         for (int i = 0; i < count; i++) {
             float x = from - i * 1.05f, top = y + slope * i;
             mesh.slab(DARK_STEEL, 0, half, .08f, p(x, top - .5f), p(x, top + .3f), p(x - .3f, top + .5f), p(x - .6f, top + .3f), p(x - .6f, top - .5f));

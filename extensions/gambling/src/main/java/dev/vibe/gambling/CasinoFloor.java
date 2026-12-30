@@ -13,7 +13,7 @@ final class CasinoFloor {
         MINES("Mines", "Three hidden mines", "Pick safe tiles to raise your multiplier. Cash out before you uncover one of the three mines."),
         POKER("Texas Hold'em", "Heads-up poker", "Reveal five community cards. Your best five-card hand plays against mine. The house takes 3% of the pot."),
         BLACKJACK("Blackjack", "Six decks", "Get closer to 21 than I do without going over. I stand on 17. A natural pays three to two."),
-        CASES("Vibe Cases", "Weapon skins and tokens", "Open a Weapon Case for a knife or gun skin you can use in the game, or a Vibe Case for tokens. These are local, virtual items."),
+        CASES("Vibe Cases", "Weapon skins and tokens", "Weapon, Glove and Valorant Cases hold skins you can use in the game. A Vibe Case holds tokens. These are local, virtual items."),
         ROULETTE("European Roulette", "Single zero", "Choose a colour, range or number. The wheel has 37 pockets, including a green zero."),
         BACCARAT("Baccarat", "Eight decks", "Back Player, Banker or a tie. Last digit closest to nine wins. I draw the third cards for you. A tie returns Player and Banker bets."),
         DICE("Lucky Seven", "Two dice", "Pick under seven, exactly seven or over seven. The two dice are fair. A seven pays five times your stake, including your bet."),
@@ -84,15 +84,20 @@ final class CasinoFloor {
         stop();
         upstairs=dest==Destination.SUITE;
         x=dest.x; z=dest.z; yaw=dest.yaw; pitch=dest.pitch;
-        sway=stride=0;
+        sway=stride=jump=lift=0;
     }
 
     Destination area() {
         return upstairs ? Destination.SUITE : z>38 ? Destination.PLAZA : z>10 ? Destination.PARK :
                 z< -10 ? Destination.ATRIUM : Destination.CASINO;
     }
-    boolean atLift() { return Math.abs(x)<2.35 && (upstairs ? z< -13 : z< -26); }
-    boolean atReception() { return !upstairs && x>2 && z< -18 && z> -21.2f; }
+    /** The things to use there are all on the far side of the room. */
+    private boolean facing(float tx,float tz) {
+        double dx=tx-x, dz=tz-z;
+        return (dx*Math.sin(yaw)-dz*Math.cos(yaw))/Math.max(.01,Math.hypot(dx,dz))>.8 && pitch>-.6f && pitch<.7f;
+    }
+    boolean atLift() { return Math.abs(x)<2.35 && (upstairs ? z< -13 : z< -26) && facing(x*.5f,upstairs ? -17.5f : -31.5f); }
+    boolean atReception() { return !upstairs && x>2 && z< -18 && z> -21.2f && facing(Math.clamp(x,3.2f,7),-23); }
     void returnToLobby() {
         travel(Destination.ATRIUM);
         z=-25.7f;
@@ -104,11 +109,13 @@ final class CasinoFloor {
     record Focus(Station station, boolean dealer, double distance) { }
     private final Set<Integer> keys = new HashSet<>();
     private float x, z = 8.6f, yaw, pitch = -.085f, stride, sway;
+    /** Height of the feet over the ground and how fast it changes. */
+    private float jump, lift;
 
     Camera camera(float aspect) {
         float fov = (float)Math.toDegrees(2 * Math.atan(Math.max(.55, 1.05 / aspect)));
         float rise = !upstairs && z>19 && z<39 && Math.abs(x)<1.9f ? bridge(z) : 0;
-        return new Camera(x, (upstairs ? SKY_FLOOR : rise) + 1.69f + sway, z, yaw, pitch, fov, petals);
+        return new Camera(x, (upstairs ? SKY_FLOOR : rise) + 1.69f + sway + jump, z, yaw, pitch, fov, petals);
     }
 
     static float bridge(float z) {
@@ -117,7 +124,7 @@ final class CasinoFloor {
 
     boolean press(int key) {
         switch (key) {
-            case KEY_W, KEY_A, KEY_S, KEY_D, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_LSHIFT -> {
+            case KEY_W, KEY_A, KEY_S, KEY_D, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_LSHIFT, KEY_SPACE -> {
                 keys.add(key);
                 return true;
             }
@@ -145,8 +152,13 @@ final class CasinoFloor {
         if (free(x + dx, z)) x += dx;
         if (free(x, z + dz)) z += dz;
         if (z>10) for (int i=0;i<BLOSSOMS.size();i++) if (BLOSSOMS.get(i).near(x,z,1.32f)) petals |= 1<<i;
-        stride += (float)Math.hypot(dx, dz) * 3.3f;
-        sway += ((forward != 0 || right != 0 ? .025f * (float)Math.sin(stride) : 0) - sway) * Math.min(dt * 14, 1);
+        // About one and a quarter blocks high, like in a world.
+        if (jump <= 0 && keys.contains(KEY_SPACE)) lift = 8.4f;
+        jump += lift*dt - 14*dt*dt;
+        lift -= 28*dt;
+        if (jump <= 0) jump = lift = 0;
+        if (jump <= 0) stride += (float)Math.hypot(dx, dz) * 3.3f;
+        sway += ((jump <= 0 && (forward != 0 || right != 0) ? .025f * (float)Math.sin(stride) : 0) - sway) * Math.min(dt * 14, 1);
     }
 
     private boolean free(float x, float z) {

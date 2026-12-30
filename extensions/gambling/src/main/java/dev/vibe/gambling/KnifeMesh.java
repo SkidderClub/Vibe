@@ -41,6 +41,9 @@ final class KnifeMesh {
     private final List<Face> faces = new ArrayList<>();
 
     private float skinScale = 1, skinX, skinY;
+    /** Faces across the length take their first direction from the depth, for parts as wide as they are deep. */
+    private boolean wrapped;
+    KnifeMesh wrap() { wrapped = true; return this; }
 
     int size() { return faces.size(); }
 
@@ -412,7 +415,7 @@ final class KnifeMesh {
         matrix.transformNormal(corner.normal, normal);
         matrix.pose().transformPosition(corner.at, at);
         // Tops and bottoms take their second direction from across the weapon.
-        float x = corner.at.x * skinScale + skinX, y = (corner.at.y + Math.abs(corner.normal.y) * corner.at.z) * skinScale + skinY;
+        float x = (corner.at.x + (wrapped ? Math.abs(corner.normal.x) * corner.at.z : 0)) * skinScale + skinX, y = (corner.at.y + Math.abs(corner.normal.y) * corner.at.z) * skinScale + skinY;
         float u = Math.clamp((x + 50) / 100, .01f, .99f), v = Math.clamp((y + 50) / 100, .01f, .99f);
         out.addVertex(at.x, at.y, at.z).setColor(shade(color, metal, gain * corner.light, normal, at))
                 .setUv(painted ? KnifeSkin.u(x) : (pattern % 2 + u) / 2, painted ? KnifeSkin.v(y) : (pattern / 2 + v) / 2)

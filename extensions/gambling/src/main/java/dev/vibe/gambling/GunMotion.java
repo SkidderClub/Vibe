@@ -23,7 +23,7 @@ final class GunMotion {
     }
 
     private static Set create(GunType type) {
-        return switch (type) {
+        return switch (type.motion) {
             case HEAVY_PISTOL -> {
                 float[] ready = pose(.19f,-.21f,-.60f, 0,0, -86,-2,0, 0,0,0,1);
                 yield new Set(ready, pose(.10f,-.155f,-.55f, -4,2, -89,0,0, 0,0,0,1), pistolDraw(ready), pistolFire(ready), pistolInspect(ready));
@@ -44,7 +44,7 @@ final class GunMotion {
                 float[] ready = pose(.22f,-.225f,-.42f, 0,0, -86,-1,0, 0,0,0,1);
                 yield new Set(ready, pose(.13f,-.18f,-.36f, -3,2, -89,0,0, 0,0,0,1), pumpDraw(ready), pumpFire(ready), longInspect(ready, false));
             }
-            case SNIPER -> {
+            default -> {
                 float[] ready = pose(.23f,-.25f,-.40f, 0,0, -86,-1,0, 0,0,0,1);
                 yield new Set(ready, pose(.12f,-.225f,-.33f, -3,2, -89,0,0, 0,0,0,1), boltDraw(ready), boltFire(ready), longInspect(ready, false));
             }

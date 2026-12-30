@@ -105,6 +105,18 @@ public final class CasinoSmoke {
         context.runOnClient(c -> {
             if (SlotEconomy.load(save).getHistory().size()!=4) throw new AssertionError("Missing game history");
             screen.onClose();
+            aim(screen,.81,.53,1);
+        });
+        context.waitTicks(4);
+        context.takeScreenshot("casino-prompt");
+        context.runOnClient(c -> {
+            aim(screen,.81,.53,-1);
+            screen.keyPressed(new KeyEvent(KEY_SPACE,0,0,false));
+        });
+        context.waitTicks(6);
+        context.takeScreenshot("casino-jump");
+        context.runOnClient(c -> {
+            screen.keyReleased(new KeyEvent(KEY_SPACE,0,0,false));
             screen.keyPressed(new KeyEvent(KEY_W,0,0,false));
         });
         context.waitTicks(19);
@@ -243,9 +255,9 @@ public final class CasinoSmoke {
             for (var other : Weapon.all()) if (settings.skinSetting(other).getModes().size()!=(other==weapon ? 2 : 1))
                 throw new AssertionError("A win counted for another weapon");
             click(screen,.52,.77);
-            if (!settings.skinSetting(weapon).is(skin.label()) || !(weapon instanceof dev.vibe.gambling.KnifeType ? settings.knife : settings.gun).is(weapon.label()))
+            if (!settings.skinSetting(weapon).is(skin.label()) || !(weapon instanceof KnifeType ? settings.knife : settings.gun).is(weapon.label()))
                 throw new AssertionError("The won skin was not put on its weapon");
-            int i=dev.vibe.game.slots.WeaponCase.skins().indexOf(skin);
+            int i=dev.vibe.game.slots.WeaponCase.WEAPONS.skins().indexOf(skin);
             clickCell(screen,i==0 ? 1 : 0);
             if (!settings.skinSetting(weapon).is(skin.label())) throw new AssertionError("A locked skin was usable");
             clickCell(screen,i);
@@ -266,6 +278,28 @@ public final class CasinoSmoke {
             if (!SlotEconomy.load(save).getSkins().contains("RIFLE:NEBULA") || !settings.skinSetting(GunType.RIFLE).getModes().contains("Nebula"))
                 throw new AssertionError("An interrupted Gun Case lost its skin");
             for (var weapon : Weapon.all()) settings.skinSetting(weapon).setValue("Vanilla");
+            // The I key opens the inventory over the floor and closes it again.
+            var slots=new SlotsScreen(null,save);
+            c.gui.setScreen(slots);
+            slots.keyPressed(new KeyEvent(KEY_I,0,0,false));
+            if (!(c.gui.screen() instanceof InventoryScreen inventory)) throw new AssertionError("The inventory did not open");
+        });
+        context.waitTicks(30);
+        context.takeScreenshot("casino-inventory");
+        context.runOnClient(c -> {
+            var inventory=(InventoryScreen)c.gui.screen();
+            inventory.keyPressed(new KeyEvent(KEY_I,0,0,false));
+            if (!(c.gui.screen() instanceof SlotsScreen slots)) throw new AssertionError("The inventory did not return to Slots");
+            slots.keyPressed(new KeyEvent(KEY_TAB,0,0,false));
+            click(slots,.13,.43);
+            slots.showCase(dev.vibe.game.slots.WeaponCase.GLOVES);
+        });
+        context.waitTicks(20);
+        context.takeScreenshot("casino-glove-case");
+        context.runOnClient(c -> ((SlotsScreen)c.gui.screen()).showCase(dev.vibe.game.slots.WeaponCase.VALORANT));
+        context.waitTicks(20);
+        context.takeScreenshot("casino-valorant-case");
+        context.runOnClient(c -> {
             c.gui.setScreen(null);
         });
     }
@@ -283,13 +317,17 @@ public final class CasinoSmoke {
 
     /** Turns until the given point is under the crosshair, clicks, and turns back. */
     private static void visit(SlotsScreen screen, double x, double y) {
+        aim(screen,x,y,1);
+        click(screen,.5,.5);
+        aim(screen,x,y,-1);
+    }
+
+    private static void aim(SlotsScreen screen, double x, double y, int way) {
         double aspect = (double)screen.width/screen.height, half = Math.max(.55,1.05/aspect);
         double yaw = Math.atan((x-.5)*2*half*aspect), pitch = Math.atan((y-.5)*2*half);
         double s = net.minecraft.client.Minecraft.getInstance().options.sensitivity().get()*.6+.2;
         double pixel = Math.toRadians(s*s*s*8*.15);
-        screen.look(yaw/pixel,pitch/pixel);
-        click(screen,.5,.5);
-        screen.look(-yaw/pixel,-pitch/pixel);
+        screen.look(way*yaw/pixel,way*pitch/pixel);
     }
 
     private static void click(SlotsScreen screen, double x, double y) {

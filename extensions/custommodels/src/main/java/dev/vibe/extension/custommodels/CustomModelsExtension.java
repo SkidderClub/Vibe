@@ -7,11 +7,12 @@ import com.google.gson.JsonPrimitive;
 import dev.vibe.fabric.extension.CustomModelRenderer;
 import dev.vibe.fabric.extension.ExtensionContext;
 import dev.vibe.fabric.extension.VibeExtension;
+import dev.vibe.fabric.extension.WeaponCollection;
 import dev.vibe.model.ModelFiles;
 import java.util.List;
 import java.util.Locale;
 
-/** Replaces swords and player models with models from disk or from Sketchfab. */
+/** Shows the weapons won in Slots, or replaces swords and player models with models from disk or from Sketchfab. */
 public final class CustomModelsExtension implements VibeExtension {
     static final List<String> SELECTIONS = List.of("Sword Model", "Character Model",
             "Wooden Sword", "Stone Sword", "Iron Sword", "Golden Sword", "Diamond Sword");
@@ -26,6 +27,9 @@ public final class CustomModelsExtension implements VibeExtension {
         context.registerMigration(module, CustomModelsExtension::migrate, "Modes", "Swords", "Sword file", "Player file",
                 "Player model", "Sword scale", "Inventory and dropped items", "Other players",
                 "Sword Model", "Character Model", "Wooden Sword", "Stone Sword", "Iron Sword", "Golden Sword", "Diamond Sword");
+        context.whenService(WeaponCollection.class, weapons -> {
+            context.registerOptions(module, models.settings.skinsOption(), models.settings.connect(weapons));
+        });
         context.onTickEnd(models::tick);
     }
 

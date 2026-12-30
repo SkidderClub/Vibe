@@ -96,7 +96,7 @@ public final class I18n {
         de("{0} could not be prepared", "{0} konnte nicht vorbereitet werden");
         de("{0} is not available", "{0} ist nicht verfügbar");
         de("Vibe {0} was published without {1}. Pick a newer version on the Versions page.", "Vibe {0} wurde ohne {1} veröffentlicht. Wähle auf der Versionen-Seite eine neuere Version.");
-        de("The casino with its slots, and the CounterStrike hand animations with knives, guns and skins.", "Das Casino mit seinen Slots und die CounterStrike-Handanimationen mit Messern, Waffen und Skins.");
+        de("The casino with its slots, and the knives, guns, gloves and skins you win there.", "Das Casino mit seinen Slots und die Messer, Waffen, Handschuhe und Skins, die du dort gewinnst.");
         de("GTA7 and GTA8: Los Vibes.", "GTA7 und GTA8: Los Vibes.");
         de("Battlefront 3 with its heroes, vehicles and maps.", "Battlefront 3 mit Helden, Fahrzeugen und Karten.");
         de("Cosmetica accessories and the Cosmetic Editor. CustomCosmetics is included in Vibe.", "Cosmetica-Accessoires und der Cosmetic Editor. CustomCosmetics ist in Vibe enthalten.");

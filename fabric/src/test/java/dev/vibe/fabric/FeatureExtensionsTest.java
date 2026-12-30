@@ -52,7 +52,15 @@ public final class FeatureExtensionsTest {
             var after = names(modules);
             assertTrue(after.toString(), after.containsAll(MODULES));
             assertTrue(modules.theme.choices().toString(), modules.theme.choices().containsAll(THEMES));
-            assertTrue(modules.visuals.animation.styleOption("Swords").choices().contains("CounterStrike"));
+            assertEquals(animations, modules.visuals.animations.options());
+            var models = module(modules, "Custom Model Renderer");
+            assertEquals("Slots", option(models, "Weapon Skins").value());
+            assertTrue(option(models, "Knife").choices().containsAll(List.of("Vanilla", "Butterfly")));
+            assertTrue(option(models, "Inspect Key").action() && option(models, "Open Inventory").action());
+            assertFalse(option(models, "Sword Model").visible());
+            option(models, "Weapon Skins").set("Custom");
+            assertTrue(option(models, "Sword Model").visible());
+            assertFalse(option(models, "Knife").visible());
             for (String name : List.of("GTA7", "GTA8", "Battlefront 3", "Slots", "Browser", "Custom Model Renderer")) assertTrue(name, manager.hasScreen(module(modules, name)));
             assertEquals(java.util.Set.of("GTA7", "GTA8", "Battlefront 3", "Slots", "Browser"), java.util.Set.copyOf(after.subList(after.indexOf("Rewound Pit") + 1, after.indexOf("Rewound Pit") + 6)));
             assertEquals(1, manager.hudAddons().size());
@@ -73,7 +81,7 @@ public final class FeatureExtensionsTest {
             first.theme.set("SuizideX");
             option(first.clickGui, "SuizideX Color").set("#112233");
             option(module(first, "GTA8"), "Graphics").set("Low");
-            first.visuals.animation.styleOption("Swords").set("CounterStrike");
+            option(module(first, "Custom Model Renderer"), "Knife").set("Talon");
             new ClientSettings(directory, new HudLayout()).save(first);
         }
         var without = new Modules();
@@ -89,7 +97,7 @@ public final class FeatureExtensionsTest {
             assertEquals("SuizideX", again.theme.value());
             assertEquals("#112233", option(again.clickGui, "SuizideX Color").value().toLowerCase(java.util.Locale.ROOT));
             assertEquals("Low", option(module(again, "GTA8"), "Graphics").value());
-            assertEquals("CounterStrike", again.visuals.animation.styleOption("Swords").value());
+            assertEquals("Talon", option(module(again, "Custom Model Renderer"), "Knife").value());
         }
     }
 

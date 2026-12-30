@@ -3,6 +3,14 @@ package dev.vibe.ui.menu;
 /** Static release notes used by the expandable main-menu changelog. */
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
+            new Entry("30.12.2026", new String[] {
+                    "+ Glove Case and Valorant Case in Slots",
+                    "+ Inventory for your skins with a 3D view, in Slots with I or from CustomModelRenderer",
+                    "+ Jump in the casino with Space",
+                    "~ The CounterStrike weapons and the inspect key moved from Animations to CustomModelRenderer",
+                    "~ Weapon Skins in CustomModelRenderer switches between Slots and your own models",
+                    "~ The casino shows a key only when you look at something you can use"
+            }),
             new Entry("29.12.2026", new String[] {
                     "+ Browser in Meme: Firefox with uBlock Origin inside Minecraft, with saved logins and tabs",
                     "+ Browser HUD element for videos and livestreams while you play",

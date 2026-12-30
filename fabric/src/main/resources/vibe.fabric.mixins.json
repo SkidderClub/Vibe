@@ -138,6 +138,7 @@
     "ChunkShaderMixin",
     "SodiumChunkMotionMixin",
     "SodiumChunkMotionMixin$Region",
+    "GloveMixin",
     "HandAnimationMixin",
     "LegacySwordUseMixin",
     "CustomModelItemMixin$Resolver",

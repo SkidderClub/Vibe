@@ -52,7 +52,18 @@ public final class ExtensionContext {
         if (owner.services.containsKey(type)) throw new IllegalArgumentException("Service already registered: " + type.getName());
         owner.services.put(type, service);
         cleanup.add(() -> owner.services.remove(type, service));
+        for (var waiting : List.copyOf(owner.awaited)) if (waiting.type() == type) waiting.deliver(service);
         return service;
+    }
+
+    /** Runs once with the service of another extension, now or when that one loads. Extensions load in no fixed order. */
+    public <T> void whenService(Class<T> type, Consumer<T> callback) {
+        checkOpen();
+        var waiting = new ExtensionManager.Awaited<>(getId(), type, callback);
+        owner.awaited.add(waiting);
+        cleanup.add(() -> owner.awaited.remove(waiting));
+        T service = owner.getService(type);
+        if (service != null) waiting.deliver(service);
     }
 
     public Module registerModule(Module module) { return registerModule(module, null); }
@@ -85,7 +96,7 @@ public final class ExtensionContext {
         cleanup.add(() -> owner.screens.remove(module));
     }
 
-    /** Adds settings to one of Vibe's modules, behind one of its own. Works for Animations and ClickGUI. */
+    /** Adds settings to one of Vibe's modules, behind one of its own. Works for ClickGUI and modules of extensions. */
     public void registerOptions(Module module, Option after, List<Option> options) {
         checkOpen();
         module.options().addAll(module.options().indexOf(after) + 1, options);
@@ -97,15 +108,6 @@ public final class ExtensionContext {
         checkOpen();
         option.addChoice(choice, after);
         cleanup.add(() -> option.removeChoice(choice));
-    }
-
-    /** Draws the hand and its item for a new style of the Animations module. */
-    public void registerHeldStyle(HeldStyle style) {
-        checkOpen();
-        var animation = owner.modules.visuals.animation;
-        for (String item : style.items()) registerChoice(animation.styleOption(item), style.name(), "Vanilla");
-        animation.heldStyles.add(style);
-        cleanup.add(() -> animation.heldStyles.remove(style));
     }
 
     /** Shares the target of an aura with Vibe, and turns it off when KillAura starts. */

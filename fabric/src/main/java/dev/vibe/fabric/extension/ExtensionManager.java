@@ -44,8 +44,14 @@ public final class ExtensionManager implements AutoCloseable {
     final List<Guarded<Consumer<LevelSubmitContext>>> worldCallbacks = new CopyOnWriteArrayList<>();
     final List<Guarded<BiConsumer<Connection, Channel>>> connectionCallbacks = new CopyOnWriteArrayList<>();
     final List<Guarded<ChatCommand>> commands = new CopyOnWriteArrayList<>();
-    final Map<Module, Function<Screen, Screen>> screens = new LinkedHashMap<>();
+    /** By identity: a module is a record, and its hash changes when an extension adds options. */
+    final Map<Module, Function<Screen, Screen>> screens = new java.util.IdentityHashMap<>();
     final Map<Class<?>, Object> services = new HashMap<>();
+    final List<Awaited<?>> awaited = new ArrayList<>();
+
+    record Awaited<T>(String owner, Class<T> type, java.util.function.Consumer<T> callback) {
+        void deliver(Object service) { callback.accept(type.cast(service)); }
+    }
 
     final List<dev.vibe.fabric.screen.HudAddon> hudAddons = new CopyOnWriteArrayList<>();
     final List<LinkOpener> linkOpeners = new CopyOnWriteArrayList<>();

@@ -25,6 +25,12 @@ abstract class CustomAvatarMixin {
                 layer.submit(body, statePlayer, pose, collector, light, overlay);
                 return true;
             }, false);
+        if (model instanceof PlayerModel body && state instanceof AvatarRenderState own && !own.isInvisible && !own.isSpectator
+                && net.minecraft.client.Minecraft.getInstance().player != null && own.id == net.minecraft.client.Minecraft.getInstance().player.getId())
+            VibeFabric.EXTENSIONS.queryService(dev.vibe.fabric.extension.WeaponCollection.class, weapons -> {
+                weapons.submitGloves(body, own, pose, collector, light);
+                return true;
+            }, false);
         if (!(model instanceof PlayerModel player) || !(state instanceof AvatarRenderState avatar)
                 || dev.vibe.fabric.easter.FabricEasterEggs.INSTANCE.replacesPlayerModel(net.minecraft.client.Minecraft.getInstance(), avatar.id)
                 || !VibeFabric.EXTENSIONS.queryService(dev.vibe.fabric.extension.PlayerModelOverride.class,

@@ -1,38 +1,53 @@
 package dev.vibe.game.slots;
 
+import static dev.vibe.gambling.KnifeSkin.*;
+
 import dev.vibe.gambling.KnifeSkin;
 import dev.vibe.gambling.Weapon;
 import dev.vibe.game.slots.VibeCaseTable.Rarity;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
-/** A fixed price case that always holds one finish for one knife or gun. One you already own pays tokens instead. */
+/** A fixed price case that always holds one finish for one weapon or pair of gloves. One you already own pays tokens instead. */
 public enum WeaponCase {
-    WEAPONS("Weapon Case", Weapon.all());
+    WEAPONS("Weapon Case", Weapon.all().stream().filter(weapon -> !weapon.locked()).toList(),
+            List.of(RUST, PIXEL_CAMO, BLUED, CARBON, CONTOUR, REPTILE),
+            List.of(WAVES, GLACIER, KOI, MALACHITE, CIRCUIT, DAMASCUS),
+            List.of(HEAT_TINT, OIL_SLICK, MAGMA, KINTSUGI),
+            List.of(NEBULA, AURORA)),
+    GLOVES("Glove Case", Weapon.all().stream().filter(weapon -> weapon.kind() == Weapon.Kind.GLOVES).toList(),
+            List.of(PIXEL_CAMO, CARBON, CONTOUR, REPTILE),
+            List.of(WAVES, KOI, MALACHITE, CIRCUIT),
+            List.of(MAGMA, KINTSUGI, OIL_SLICK),
+            List.of(NEBULA)),
+    VALORANT("Valorant Case", Weapon.all().stream().filter(Weapon::valorant).toList(),
+            List.of(RECON, SAKURA, MAGEPUNK),
+            List.of(ION, GLITCHPOP),
+            List.of(PRIME, ONI),
+            List.of(REAVER));
 
     public static final int PRICE = 15;
     private static final int TOTAL_WEIGHT = 1000;
-    private static final List<List<KnifeSkin>> SKINS = List.of(
-            List.of(KnifeSkin.RUST, KnifeSkin.PIXEL_CAMO, KnifeSkin.BLUED, KnifeSkin.CARBON, KnifeSkin.CONTOUR, KnifeSkin.REPTILE),
-            List.of(KnifeSkin.WAVES, KnifeSkin.GLACIER, KnifeSkin.KOI, KnifeSkin.MALACHITE, KnifeSkin.CIRCUIT, KnifeSkin.DAMASCUS),
-            List.of(KnifeSkin.HEAT_TINT, KnifeSkin.OIL_SLICK, KnifeSkin.MAGMA, KnifeSkin.KINTSUGI),
-            List.of(KnifeSkin.NEBULA, KnifeSkin.AURORA));
     private static final int[] DUPLICATE = {4, 11, 22, 150};
 
     public final String title;
     public final List<Weapon> weapons;
+    private final List<List<KnifeSkin>> skins;
 
-    WeaponCase(String title, List<Weapon> weapons) {
+    @SafeVarargs WeaponCase(String title, List<Weapon> weapons, List<KnifeSkin>... skins) {
         this.title = title;
-        this.weapons = List.copyOf(weapons);
+        this.weapons = weapons;
+        this.skins = List.of(skins);
     }
 
     /** One finish on one weapon. */
     public record Item(Weapon weapon, KnifeSkin skin) {
         public String id() { return weapon.id(skin); }
-        public String label() { return weapon.label() + " " + skin.label(); }
-        public Rarity rarity() { return WeaponCase.rarity(skin); }
+        public String label() { return skin == VANILLA ? weapon.label() : weapon.label() + " " + skin.label(); }
+        /** Null for the plain weapon, which no case holds. */
+        public Rarity rarity() { return skin == VANILLA ? null : WeaponCase.rarity(skin); }
     }
 
     public record Result(WeaponCase box, Item item, boolean duplicate) {
@@ -53,8 +68,8 @@ public enum WeaponCase {
         for (Rarity rarity : Rarity.values()) {
             target -= rarity.weight;
             if (target < 0) {
-                var skins = SKINS.get(rarity.ordinal());
-                return new Item(weapons.get(random.nextInt(weapons.size())), skins.get(random.nextInt(skins.size())));
+                var finishes = skins.get(rarity.ordinal());
+                return new Item(weapons.get(random.nextInt(weapons.size())), finishes.get(random.nextInt(finishes.size())));
             }
         }
         throw new IllegalStateException("Rarity weights must add up to " + TOTAL_WEIGHT);
@@ -62,19 +77,26 @@ public enum WeaponCase {
 
     /** The case of a saved round. Knives and guns had their own cases before. */
     public static WeaponCase of(String title) {
-        return WEAPONS.title.equals(title) || "Knife Case".equals(title) || "Gun Case".equals(title) ? WEAPONS : null;
+        if ("Knife Case".equals(title) || "Gun Case".equals(title)) return WEAPONS;
+        for (var box : values()) if (box.title.equals(title)) return box;
+        return null;
     }
 
-    /** Every finish from common to prismatic. */
-    public static List<KnifeSkin> skins() { return SKINS.stream().flatMap(List::stream).toList(); }
+    public static WeaponCase of(Weapon weapon) {
+        for (var box : values()) if (box.weapons.contains(weapon)) return box;
+        throw new IllegalArgumentException(weapon + " is in no case");
+    }
+
+    /** Every finish of this case from common to prismatic. */
+    public List<KnifeSkin> skins() { return skins.stream().flatMap(List::stream).toList(); }
 
     /** The wallet entries of everything the cases hold. */
     public static List<String> everything() {
-        return Weapon.all().stream().flatMap(weapon -> skins().stream().map(weapon::id)).toList();
+        return Stream.of(values()).flatMap(box -> box.weapons.stream().flatMap(weapon -> box.skins().stream().map(weapon::id))).toList();
     }
 
     public static Rarity rarity(KnifeSkin skin) {
-        for (Rarity rarity : Rarity.values()) if (SKINS.get(rarity.ordinal()).contains(skin)) return rarity;
+        for (var box : values()) for (Rarity rarity : Rarity.values()) if (box.skins.get(rarity.ordinal()).contains(skin)) return rarity;
         throw new IllegalArgumentException(skin + " is not in the case");
     }
 

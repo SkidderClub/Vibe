@@ -10,6 +10,8 @@ import net.minecraft.world.entity.HumanoidArm;
 
 /** The player's own arms, placed by where the fist is instead of by the shoulder. */
 final class Hands {
+    /** While a weapon is held the forearm lies on its side, so gloves turn the back of the hand up to the viewer. */
+    static boolean holding;
     private Hands() { }
 
     static void submit(PoseStack pose, SubmitNodeCollector submits, AvatarRenderState state, HumanoidArm arm,
@@ -19,6 +21,7 @@ final class Hands {
         var skin = state.skin.body().texturePath();
         float side = arm == HumanoidArm.RIGHT ? 1 : -1;
         pose.pushPose();
+        holding = true;
         try {
             place(pose, side, size, swing, twist);
             // Undo the model's shoulder pivot and default arm splay.
@@ -26,7 +29,10 @@ final class Hands {
             pose.translate(side * 5 / 16f, -2 / 16f, 0);
             if (arm == HumanoidArm.RIGHT) renderer.submitRightHand(pose, submits, light, skin, state.showRightSleeve);
             else renderer.submitLeftHand(pose, submits, light, skin, state.showLeftSleeve);
-        } finally { pose.popPose(); }
+        } finally {
+            holding = false;
+            pose.popPose();
+        }
     }
 
     /** Turns the forearm about the fist at the origin. */

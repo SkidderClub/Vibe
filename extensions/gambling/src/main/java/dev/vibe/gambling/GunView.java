@@ -2,7 +2,6 @@ package dev.vibe.gambling;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import dev.vibe.fabric.VibeFabric;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -39,13 +38,12 @@ public final class GunView {
     public static void inspect() { request = true; }
 
     public static void tick(Minecraft client) {
-        var visual = VibeFabric.MODULES.visuals;
         var player = client.player;
         var settings = WeaponSettings.INSTANCE;
         boolean asked = request;
         request = false;
         InteractionHand hand = null;
-        if (player != null && visual.animations.active() && client.options.getCameraType().isFirstPerson()) {
+        if (player != null && client.options.getCameraType().isFirstPerson()) {
             if (settings.gunFor(player.getMainHandItem())) hand = InteractionHand.MAIN_HAND;
             else if (settings.gunFor(player.getOffhandItem())) hand = InteractionHand.OFF_HAND;
         }
@@ -72,14 +70,14 @@ public final class GunView {
         }
         if (client.isPaused()) return;
         var set = GunMotion.of(type);
-        float rate = visual.animation.animationSpeed.getFloat();
+        float rate = settings.speed.getFloat();
         shot += 1;
         brass += 1;
         fade = Math.min(1, fade + rate / BLEND_TICKS);
         if (clip != null) {
             time += rate;
             // Pumps and bolts throw the case when they come back, everything else right away.
-            float open = type.pump() ? 7 : type == GunType.SNIPER ? 10 : -1;
+            float open = type.pump() ? 7 : type.bolt() ? 10 : -1;
             if (clip == set.fire() && previousTime < open && time >= open) brass = 0;
             if (previousTime >= clip.length()) {
                 inspecting = false;
@@ -94,7 +92,7 @@ public final class GunView {
                 shots++;
                 shot = 0;
                 spin = (float)Math.random() * 60;
-                if (!type.pump() && type != GunType.SNIPER) brass = 0;
+                if (!type.pump() && !type.bolt() && type != GunType.SHERIFF) brass = 0;
                 change(set.fire(), false, false);
             }
             charge = 0;
@@ -143,7 +141,6 @@ public final class GunView {
     public static void submit(AvatarRenderState avatar, FirstPersonHandsAndItemsRenderState hands, InteractionHand hand,
                               PoseStack pose, SubmitNodeCollector submits, int light, float partial) {
         var settings = WeaponSettings.INSTANCE;
-        var offsets = WeaponSettings.INSTANCE.animation();
         boolean main = hand == InteractionHand.MAIN_HAND;
         HumanoidArm arm = main ? avatar.mainArm : avatar.mainArm.getOpposite();
         float side = arm == HumanoidArm.RIGHT ? 1 : -1;
@@ -154,7 +151,7 @@ public final class GunView {
         float breathe = .005f * calm * (float)Math.sin(avatar.ageInTicks * .1f), drift = .003f * calm * (float)Math.sin(avatar.ageInTicks * .063f);
         pose.pushPose();
         try {
-            pose.translate(side * (offsets.offsetX.getFloat() + drift), offsets.offsetY.getFloat() + breathe, offsets.offsetZ.getFloat());
+            pose.translate(side * (settings.offsetX.getFloat() + drift), settings.offsetY.getFloat() + breathe, settings.offsetZ.getFloat());
             Vector3f right = new Vector3f(), left = new Vector3f();
             hands(shown, side, grip, right, left);
             float seen = grip[KnifeMotion.LEFT];
@@ -179,13 +176,13 @@ public final class GunView {
         } finally { pose.popPose(); }
     }
 
-    static float frontSwing(GunType shown) { return shown == GunType.HEAVY_PISTOL ? 4 : 16; }
+    static float frontSwing(GunType shown) { return shown.pistol() ? 4 : 16; }
 
     static void flash(PoseStack pose, GunType shown, float age, float turn, java.util.function.Consumer<KnifeMesh> out) {
         pose.pushPose();
         pose.translate(shown.muzzle[0] - 1, shown.muzzle[1], 0);
         pose.rotateDegrees(Axis.XP, turn);
-        float size = (age < .9f ? .8f + .5f * age : 1.25f - .6f * (age - .9f)) * (shown == GunType.SHOTGUN || shown == GunType.SNIPER ? 1.35f : 1);
+        float size = (age < .9f ? .8f + .5f * age : 1.25f - .6f * (age - .9f)) * shown.blast;
         pose.scale(size, size, size);
         out.accept(GunModel.FLASH);
         pose.translate(-1.5f, 0, 0);
@@ -197,11 +194,11 @@ public final class GunView {
     /** Out to the right, up and then down, tumbling. */
     static void brass(PoseStack pose, GunType shown, float age, java.util.function.Consumer<KnifeMesh> out) {
         pose.pushPose();
-        float x = shown == GunType.BULLPUP ? 17 : shown == GunType.HEAVY_PISTOL ? -6 : -4;
+        float x = shown == GunType.BULLPUP ? 17 : shown.pistol() ? -6 : -4;
         pose.translate(x + age * 1.1f, 5.4f + age * 3.1f - age * age * .52f, -2.6f - age * 3.6f);
         pose.rotateDegrees(Axis.YP, 20 + age * 38);
         pose.rotateDegrees(Axis.ZP, age * 61);
-        float size = shown == GunType.SHOTGUN ? .8f : shown == GunType.HEAVY_PISTOL || shown == GunType.SMG ? .42f : .6f;
+        float size = shown == GunType.SHOTGUN || shown == GunType.JUDGE ? .8f : shown.pistol() || shown.motion == GunType.SMG ? .42f : .6f;
         pose.scale(size, size, size);
         out.accept(GunModel.CASE);
         pose.popPose();

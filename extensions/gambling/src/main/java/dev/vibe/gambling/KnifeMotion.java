@@ -59,19 +59,19 @@ final class KnifeMotion {
     }
 
     private static Set create(KnifeType type) {
-        float[] ready = switch (type) {
+        float[] ready = switch (type.motion) {
             case BUTTERFLY, SKELETON -> pose(.45f,-.30f,-.80f, 0,0, -30,-13,14);
             case KARAMBIT, TALON -> pose(.45f,-.31f,-.78f, 0,4, -26,-20,10);
             case M9_BAYONET, HUNTSMAN -> pose(.46f,-.31f,-.82f, 0,0, -32,-17,16);
-            case FLIP -> pose(.45f,-.30f,-.80f, 0,0, -30,-8,14);
+            default -> pose(.45f,-.30f,-.80f, 0,0, -30,-8,14);
         };
         float[] stab = pose(.20f,-.17f,-1.04f, 14,-10, -46,-22,24);
-        return switch (type) {
+        return switch (type.motion) {
             case BUTTERFLY -> set(ready, stab, butterflyDraw(ready), butterflyInspect(ready), butterflyFlourish(ready));
             case KARAMBIT, TALON -> set(ready, stab, spinDraw(ready), clawInspect(ready));
             case SKELETON -> set(ready, stab, spinDraw(ready), ringInspect(ready));
             case FLIP -> set(ready, stab, foldDraw(ready), foldInspect(ready));
-            case M9_BAYONET, HUNTSMAN -> set(ready, stab, fixedDraw(ready), tossInspect(ready));
+            default -> set(ready, stab, fixedDraw(ready), tossInspect(ready));
         };
     }
 
