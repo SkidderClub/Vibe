@@ -102,7 +102,7 @@ public final class RiggedCompanion {
 
     /** The pose stack stands at the feet and faces where the companion looks. */
     public void submit(PoseStack pose, SubmitNodeCollector out, CompanionFollower follower, float partial, float headYaw, float headPitch,
-                       float size, int light, int overlay) {
+                       float size, Proportions proportions, int light, int overlay) {
         float time = (age + partial) / 20;
         float amount = Mth.lerp(partial, follower.previousWalkAmount, follower.walkAmount);
         // The same rhythm as the legs of Minecraft's own players.
@@ -118,7 +118,7 @@ public final class RiggedCompanion {
             float edge = Math.min(since, hurt.seconds() - since) / .08f;
             model.blend(shape, model.sample(hurt, since, false), Math.clamp(edge, 0, 1), false);
         }
-        model.apply(shape, headYaw, headPitch);
+        model.apply(shape, headYaw, headPitch, proportions);
         pose.pushPose();
         float scale = size / model.height;
         pose.scale(scale, scale, scale);

@@ -40,6 +40,17 @@ public final class GirlfriendSmoke {
             context.runOnClient(c -> { if (!girlfriend.shown()) throw new AssertionError("The model did not load"); });
             look(context, girlfriend, 0);
             context.takeScreenshot("girlfriend-idle");
+            var sizes = java.util.List.of(girlfriend.neckLength, girlfriend.headSize, girlfriend.bodyWeight, girlfriend.bellySize,
+                    girlfriend.shoulderWidth, girlfriend.armLength, girlfriend.legLength);
+            for (var size : sizes) for (boolean high : new boolean[]{false, true}) {
+                context.runOnClient(c -> {
+                    for (var other : sizes) other.setValue(1.0);
+                    size.setValue(high ? size.getMaximum() : size.getMinimum());
+                });
+                context.waitTicks(3);
+                context.takeScreenshot("girlfriend-size-" + size.getName().toLowerCase(java.util.Locale.ROOT).replace(' ', '-') + (high ? "-high" : "-low"));
+            }
+            context.runOnClient(c -> { for (var other : sizes) other.setValue(1.0); });
             context.runOnClient(c -> girlfriend.greet());
             for (int i = 0; i < 4; i++) { context.waitTicks(8); context.takeScreenshot("girlfriend-wave-" + i); }
             context.waitTicks(30);

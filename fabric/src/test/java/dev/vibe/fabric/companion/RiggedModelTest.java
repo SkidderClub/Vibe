@@ -55,6 +55,27 @@ public class RiggedModelTest {
         assertEquals("Looking down leans the head forward", 1, model.skinned[14], 1e-4);
     }
 
+    @Test public void proportionsLeaveTheRestAlone() throws IOException {
+        var model = RiggedModel.read(file(SKIN));
+        model.apply(model.rest(), 0, 0, new Proportions(1, 1.5f, 1, 1, 1, 1, 1));
+        assertEquals("The head grows from its joint", 2.5f, model.skinned[13], 1e-4);
+        assertEquals("The hips stay", 1, model.skinned[7], 1e-4);
+        model.apply(model.rest(), 0, 0, new Proportions(1, 1, 2, 1, 1, 1, 1));
+        assertEquals("Weight widens the hips", 1.7f, model.skinned[6], 1e-4);
+        assertEquals(2, model.skinned[13], 1e-4);
+        model.apply(model.rest(), 0, 0);
+        assertEquals(1, model.skinned[6], 1e-5);
+    }
+
+    @Test public void commonBoneNamesAreKnown() {
+        assertEquals(Proportions.Part.LEG, Proportions.Part.of("mixamorig:leftupleg"));
+        assertEquals(Proportions.Part.FOREARM, Proportions.Part.of("mixamorig:leftforearm"));
+        assertEquals(Proportions.Part.SHIN, Proportions.Part.of("shin.l"));
+        assertEquals(Proportions.Part.HAND, Proportions.Part.of("lefthandindex1"));
+        assertEquals(Proportions.Part.ARM, Proportions.Part.of("upper_arm.r"));
+        assertEquals(Proportions.Part.OTHER, Proportions.Part.of("armature_root".replace("armature", "")));
+    }
+
     @Test public void unusableFilesSayWhy() {
         assertTrue(assertThrows(IOException.class, () -> RiggedModel.read(file(""))).getMessage().contains("no skeleton"));
         assertTrue(assertThrows(IOException.class, () -> RiggedModel.read(new byte[64])).getMessage().contains("not a GLB"));

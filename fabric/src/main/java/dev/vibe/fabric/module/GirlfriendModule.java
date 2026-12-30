@@ -48,6 +48,21 @@ public final class GirlfriendModule {
     public final ColorSetting outfitColor=addSetting(new ColorSetting("Outfit Color",0xFF507C79,builtIn));
     public final ColorSetting accentColor=addSetting(new ColorSetting("Accent Color",0xFFD9C5DF,builtIn));
     public final ColorSetting eyeColor=addSetting(new ColorSetting("Eye Color",0xFF5F9C91,builtIn));
+    private final java.util.function.BooleanSupplier ownFile=()->!look.is(BUILT_IN);
+    public final NumberSetting neckLength=proportion("Neck Length",.4,3);
+    public final NumberSetting headSize=proportion("Head Size",.5,2);
+    public final NumberSetting bodyWeight=proportion("Body Weight",.6,2);
+    public final NumberSetting bellySize=proportion("Belly Size",.8,2);
+    public final NumberSetting shoulderWidth=proportion("Shoulder Width",.7,1.5);
+    public final NumberSetting armLength=proportion("Arm Length",.5,2);
+    public final NumberSetting legLength=proportion("Leg Length",.5,2);
+    private NumberSetting proportion(String name,double low,double high) {
+        return addSetting(new NumberSetting(name,1,low,high,.05,()->!look.is(BUILT_IN)));
+    }
+    { options.add(Modules.Option.action("Reset Proportions",com.mojang.blaze3d.platform.InputConstants.UNKNOWN.getValue(),()->{
+        for (var setting:java.util.List.of(neckLength,headSize,bodyWeight,bellySize,shoulderWidth,armLength,legLength)) setting.setValue(1.0);
+        dev.vibe.fabric.VibeFabric.saveSettings();
+    }).when(ownFile)); }
     { options.add(Modules.Option.action("Model Folder",com.mojang.blaze3d.platform.InputConstants.UNKNOWN.getValue(),()->dev.vibe.fabric.VibeFabric.openFolder(folder()))); }
     public final Modules.Module module = Modules.toggle("Girlfriend","Meme",
             "A nearby companion with local positional voice reactions",false,options.toArray(Modules.Option[]::new));
@@ -232,7 +247,8 @@ public final class GirlfriendModule {
                 pose.rotateDegrees(Axis.YP,-yaw);
                 var around=net.minecraft.core.BlockPos.containing(f.x,f.y+1.2*modelScale.getDouble(),f.z);
                 rigged.submit(pose,context.submitNodeCollector(),f,partial,-Mth.wrapDegrees(head-yaw),Mth.lerp(partial,f.previousPitch,f.pitch),
-                        1.8f*modelScale.getFloat(),net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level,around),
+                        1.8f*modelScale.getFloat(),new dev.vibe.fabric.companion.Proportions(neckLength.getFloat(),headSize.getFloat(),bodyWeight.getFloat(),
+                                bellySize.getFloat(),shoulderWidth.getFloat(),armLength.getFloat(),legLength.getFloat()),net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level,around),
                         net.minecraft.client.renderer.texture.OverlayTexture.pack(0,hitCooldown>0?3:10));
             } finally { pose.popPose(); }
             return;

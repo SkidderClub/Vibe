@@ -17,6 +17,8 @@ A file needs a skeleton and skinned meshes, at most 64 MB, 120,000 triangles and
 | Talk | A voice line plays, only above the hips |
 | Wave | Now and then while standing, only above the hips |
 
+**Neck Length**, **Head Size**, **Body Weight**, **Belly Size**, **Shoulder Width**, **Arm Length** and **Leg Length** change an own model while it moves; 1 is the size in the file and **Reset Proportions** returns to it. They find the bones by their names, such as Mixamo's or Blender's. The file itself is not changed.
+
 Missing clips are skipped. Joints with `head` and `neck` in their name turn towards you, and everything from the first `spine` or `chest` joint counts as above the hips. If a file can't be used, Vibe says why in chat.
 
 ## Behaviour
