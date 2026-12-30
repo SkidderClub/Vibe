@@ -7,6 +7,7 @@ import com.mojang.renderpearl.api.textures.FilterMode;
 import dev.vibe.fabric.companion.CompanionSkin;
 import dev.vibe.fabric.companion.CompanionFollower;
 import dev.vibe.fabric.companion.CompanionModel;
+import dev.vibe.fabric.companion.RiggedCompanion;
 import dev.vibe.setting.*;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
@@ -38,11 +39,16 @@ public final class GirlfriendModule {
     public final NumberSetting closeRadius=addSetting(new NumberSetting("Stay Within",6,3,12,.5));
     public final NumberSetting followSpeed=addSetting(new NumberSetting("Follow Speed",1,.6,1.6,.05));
     public final NumberSetting modelScale=addSetting(new NumberSetting("Model Scale",.95,.8,1.1,.05));
-    public final ModeSetting outfit=addSetting(new ModeSetting("Outfit","Goth","Goth","Chic","Casual"));
-    public final ColorSetting hairColor=addSetting(new ColorSetting("Hair Color",0xFF684332));
-    public final ColorSetting outfitColor=addSetting(new ColorSetting("Outfit Color",0xFF507C79));
-    public final ColorSetting accentColor=addSetting(new ColorSetting("Accent Color",0xFFD9C5DF));
-    public final ColorSetting eyeColor=addSetting(new ColorSetting("Eye Color",0xFF5F9C91));
+    private static final String BUILT_IN="Vibe";
+    /** Rigged GLB files from config/vibe/girlfriend. They stay on this computer. */
+    public final ModeSetting look=addSetting(new ModeSetting("Model",BUILT_IN,files().toArray(String[]::new)));
+    private final java.util.function.BooleanSupplier builtIn=()->look.is(BUILT_IN);
+    public final ModeSetting outfit=addSetting(new ModeSetting("Outfit","Goth",builtIn,"Goth","Chic","Casual"));
+    public final ColorSetting hairColor=addSetting(new ColorSetting("Hair Color",0xFF684332,builtIn));
+    public final ColorSetting outfitColor=addSetting(new ColorSetting("Outfit Color",0xFF507C79,builtIn));
+    public final ColorSetting accentColor=addSetting(new ColorSetting("Accent Color",0xFFD9C5DF,builtIn));
+    public final ColorSetting eyeColor=addSetting(new ColorSetting("Eye Color",0xFF5F9C91,builtIn));
+    { options.add(Modules.Option.action("Model Folder",com.mojang.blaze3d.platform.InputConstants.UNKNOWN.getValue(),()->dev.vibe.fabric.VibeFabric.openFolder(folder()))); }
     public final Modules.Module module = Modules.toggle("Girlfriend","Meme",
             "A nearby companion with local positional voice reactions",false,options.toArray(Modules.Option[]::new));
     private static final Identifier SKIN = Identifier.fromNamespaceAndPath("vibe","companion/girlfriend");
@@ -53,8 +59,49 @@ public final class GirlfriendModule {
     private int skinKey, hitCooldown;
     private boolean wasDead, wasEating;
     private float previousHealth = -1;
+    private RiggedCompanion rigged;
+    private String riggedName;
     private Voice voice;
     private long voiceStarted;
+
+    public static java.nio.file.Path folder() {
+        return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("vibe").resolve("girlfriend");
+    }
+
+    private static java.util.List<String> files() {
+        var names=new java.util.ArrayList<String>();
+        names.add(BUILT_IN);
+        try (var list=java.nio.file.Files.list(folder())) {
+            list.map(file->file.getFileName().toString()).filter(name->name.toLowerCase(java.util.Locale.ROOT).endsWith(".glb"))
+                    .map(name->name.substring(0,name.length()-4)).filter(name->!name.equalsIgnoreCase(BUILT_IN)).sorted().forEach(names::add);
+        } catch (java.io.IOException | RuntimeException ignored) { }
+        return names;
+    }
+
+    /** Finds files that were added while the game runs. */
+    public void refresh() {
+        var names=files();
+        if (!names.equals(look.getModes())) look.replaceModes(names);
+    }
+
+    // For the game test.
+    boolean shown() { return rigged!=null && rigged.ready(); }
+    Vec3 position() { return new Vec3(follower.x,follower.y,follower.z); }
+    void greet() { rigged.wave(); }
+    void push() { rigged.hurt(); follower.impact(.1,.35,.1); }
+
+    private void rigged(Minecraft mc) {
+        if (mc.player.tickCount%40==0) refresh();
+        if (!look.getValue().equals(riggedName)) {
+            if (rigged!=null) rigged.close();
+            riggedName=look.getValue();
+            rigged=builtIn.getAsBoolean() ? null : new RiggedCompanion(folder().resolve(riggedName+".glb"));
+        }
+        if (rigged==null) return;
+        rigged.tick(follower,voice!=null && mc.getSoundManager().isActive(voice));
+        String problem=rigged.problem();
+        if (problem!=null) mc.player.sendSystemMessage(dev.vibe.fabric.screen.VibeChat.prefix().append("Can't show "+riggedName+".glb: "+problem+"."));
+    }
 
     public void tick(Minecraft mc) {
         var p = mc.player;
@@ -66,6 +113,7 @@ public final class GirlfriendModule {
         if (hitCooldown>0) hitCooldown--;
         if (p.isAlive()) follower.tick(mc.level,p,followDistance.getDouble(),
                 Math.max(closeRadius.getDouble(),followDistance.getDouble()+1),followSpeed.getDouble(),modelScale.getDouble());
+        rigged(mc);
         boolean dead = !p.isAlive();
         if (dead && !wasDead) play("dying");
         wasDead = dead;
@@ -113,6 +161,7 @@ public final class GirlfriendModule {
                 Math.min(.4,follower.motionY()*.5+.4)+(bonus>0?.1:0),
                 follower.motionZ()*.5-dz*amount+Math.cos(yaw)*bonus*.5);
         hitCooldown=10;
+        if (rigged!=null) rigged.hurt();
         return true;
     }
 
@@ -142,6 +191,8 @@ public final class GirlfriendModule {
     public void clear(Minecraft mc) {
         if (voice!=null) mc.getSoundManager().stop(voice);
         if (model!=null) mc.getTextureManager().release(SKIN);
+        if (rigged!=null) rigged.close();
+        rigged=null; riggedName=null;
         model=null; voice=null; world=null;
         hitCooldown=0; wasEating=wasDead=false; previousHealth=-1;
         follower.clear();
@@ -164,7 +215,8 @@ public final class GirlfriendModule {
     public void submit(LevelSubmitContext context) {
         var mc=Minecraft.getInstance();
         if (!module.active() || !follower.active || mc.level!=world || mc.player==null) return;
-        skin(mc);
+        boolean file=rigged!=null && rigged.ready();
+        if (!file) skin(mc);
         float partial=context.levelState().cameraRenderState.cameraEntityPartialTicks;
         var f=follower;
         var at=new Vec3(f.previousX,f.previousY,f.previousZ).lerp(new Vec3(f.x,f.y,f.z),partial)
@@ -172,6 +224,19 @@ public final class GirlfriendModule {
         float yaw=Mth.rotLerp(partial,f.previousYaw,f.yaw);
         float head=Mth.rotLerp(partial,f.previousHeadYaw,f.headYaw);
         float amount=Mth.lerp(partial,f.previousWalkAmount,f.walkAmount);
+        if (file) {
+            var pose=context.poseStack();
+            pose.pushPose();
+            try {
+                pose.translate(at.x,at.y,at.z);
+                pose.rotateDegrees(Axis.YP,-yaw);
+                var around=net.minecraft.core.BlockPos.containing(f.x,f.y+1.2*modelScale.getDouble(),f.z);
+                rigged.submit(pose,context.submitNodeCollector(),f,partial,-Mth.wrapDegrees(head-yaw),Mth.lerp(partial,f.previousPitch,f.pitch),
+                        1.8f*modelScale.getFloat(),net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level,around),
+                        net.minecraft.client.renderer.texture.OverlayTexture.pack(0,hitCooldown>0?3:10));
+            } finally { pose.popPose(); }
+            return;
+        }
         var root=model.animate(f.limbSwing-amount*(1-partial),amount,mc.player.tickCount+partial,
                 Mth.wrapDegrees(head-yaw),Mth.lerp(partial,f.previousPitch,f.pitch),voice!=null && mc.getSoundManager().isActive(voice));
         int overlay=net.minecraft.client.renderer.texture.OverlayTexture.pack(0,hitCooldown>0?3:10);

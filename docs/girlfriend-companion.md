@@ -2,6 +2,25 @@
 
 Girlfriend remains in Meme. The adult companion has a smaller head, shaped hairline, an opaque outer scalp, a detailed 128-pixel skin, layered hair and a hair clip. A modest clothed bust is part of each outfit. Outfit defaults to Goth: a dark fitted corset-style top, cropped jacket, choker, chain-trimmed pleated skirt, fingerless gloves and laced tall boots. Chic offers the colored cropped jacket/top and skirt. Casual keeps the hoodie, jeans and sneakers. Hair, outfit, accent and eye colors are independent settings. The native walk cycle also animates the hair; idle blinking and a speaking animation add small facial movements.
 
+## Own models
+
+**Model** switches between Vibe's companion and your own files. **Model Folder** opens `config/vibe/girlfriend`; every `.glb` in it appears under Model within two seconds, with no restart. The files stay on your computer and are never uploaded.
+
+A file needs a skeleton and skinned meshes, at most 64 MB, 120,000 triangles and 4096-pixel PNG or JPEG textures, without Draco or Meshopt compression. The model looks along +Z and is scaled to the height set by Model Scale. Vibe finds clips by a word in their name:
+
+| Clip | When |
+| --- | --- |
+| Idle | Standing |
+| Walk, Run | Following, in step with the distance covered |
+| Air (or Jump, Fall) | In the air for more than two ticks |
+| Hurt (or Hit) | You hit the companion |
+| Talk | A voice line plays, only above the hips |
+| Wave | Now and then while standing, only above the hips |
+
+Missing clips are skipped. Joints with `head` and `neck` in their name turn towards you, and everything from the first `spine` or `chest` joint counts as above the hips. If a file can't be used, Vibe says why in chat.
+
+## Behaviour
+
 Follow Distance defaults to two blocks. Stay Within defaults to six blocks. Follow Speed and Model Scale are configurable. The controller follows behind the player's direction of travel; turning the camera while standing still leaves her position unchanged. It routes around loaded block shapes, steps or jumps over obstacles and floats in water. It repositions in nearby safe terrain after a teleport or if it cannot get unstuck. Creative flight keeps her nearby in clear air.
 
 The companion is render-only and is absent from Minecraft's world entity lists. It sends no movement packets and cannot become a combat target, push players, trigger blocks or change the world.
@@ -10,4 +29,4 @@ All 19 existing reactions are available as mono Vorbis clips in seven native sou
 
 Original MP3s are retained. `tools/convert-girlfriend-audio.ps1` reproduces the mono Ogg derivatives using a local libsndfile library; this library is not needed to run Vibe.
 
-Validation: `CompanionFollowerTest`, `GirlfriendVoiceTest`, `verifyCompanion`, `verifyFreecamProduction`.
+Validation: `RiggedModelTest`, `-PgirlfriendSmoke=<file.glb>`, `CompanionFollowerTest`, `GirlfriendVoiceTest`, `verifyCompanion`, `verifyFreecamProduction`.

@@ -439,6 +439,11 @@ if (project.hasProperty('casinoSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.casinoSmoke=true') }
 }
 
+// -PgirlfriendSmoke=<rigged GLB file>
+if (project.hasProperty('girlfriendSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs("-Dvibe.girlfriendModel=${project.property('girlfriendSmoke')}") }
+}
+
 if (project.hasProperty('knifeSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.knifeSmoke=true', "-Dvibe.knifeSkins=${project.hasProperty('knifeSkins')}") }
 }

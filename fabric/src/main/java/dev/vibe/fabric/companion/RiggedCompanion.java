@@ -1,0 +1,154 @@
+package dev.vibe.fabric.companion;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+
+/** A model file as the companion: picks its clips from what the follower does and draws it. */
+public final class RiggedCompanion {
+    private static int serial;
+    /** Strength of a clip, eased so that nothing snaps. */
+    private static final class Fade {
+        float now, before;
+        void tick(boolean on, float step) { before = now; now = Math.clamp(now + (on ? step : -step), 0, 1); }
+        float at(float partial) { float t = Mth.lerp(partial, before, now); return t * t * (3 - 2 * t); }
+    }
+
+    private final CompletableFuture<RiggedModel> loading;
+    private final Fade air = new Fade(), talk = new Fade(), wave = new Fade();
+    private final Random random = new Random();
+    private final List<Identifier> textures = new ArrayList<>();
+    private RiggedModel model;
+    private RiggedModel.Clip idle, walk, run, jump, hurt, speak, greet;
+    private String problem;
+    private int age, hurtAt = -1000, waveAt = -1000, nextWave = 30, falling;
+
+    public RiggedCompanion(Path file) {
+        loading = CompletableFuture.supplyAsync(() -> {
+            try { return RiggedModel.load(file); }
+            catch (IOException error) { throw new java.util.concurrent.CompletionException(error); }
+        });
+    }
+
+    /** Why the file can't be shown, once. */
+    public String problem() {
+        String text = problem;
+        problem = null;
+        return text;
+    }
+    public boolean ready() { return model != null; }
+    public RiggedModel model() { return model; }
+    public void hurt() { hurtAt = age; }
+    public void wave() { if (greet != null) waveAt = age; }
+
+    public void tick(CompanionFollower follower, boolean talking) {
+        age++;
+        if (model == null && loading.isDone()) {
+            if (textures.isEmpty() && !loading.isCompletedExceptionally()) prepare(loading.join());
+            else if (loading.isCompletedExceptionally() && nextWave >= 0) {
+                nextWave = -1;
+                try { loading.join(); }
+                catch (java.util.concurrent.CompletionException error) { problem = error.getCause() instanceof IOException cause && cause.getMessage() != null ? cause.getMessage() : "it could not be read"; }
+            }
+        }
+        if (model == null) return;
+        falling = follower.onGround ? 0 : falling + 1;
+        air.tick(falling > 2, .25f);
+        talk.tick(talking && speak != null, .2f);
+        if (follower.walkAmount > .1f) nextWave = Math.max(nextWave, age + 60);
+        if (age >= nextWave) {
+            wave();
+            nextWave = age + 500 + random.nextInt(700);
+        }
+        wave.tick(greet != null && age - waveAt < greet.seconds() * 20 && follower.walkAmount < .3f && !talking, .2f);
+    }
+
+    private void prepare(RiggedModel loaded) {
+        var client = Minecraft.getInstance();
+        for (var part : loaded.parts) {
+            var id = Identifier.fromNamespaceAndPath("vibe", "companion/model_" + serial++);
+            var image = part.texture();
+            try (var pixels = new NativeImage(image == null ? 1 : image.getWidth(), image == null ? 1 : image.getHeight(), false)) {
+                for (int y = 0; y < pixels.getHeight(); y++) for (int x = 0; x < pixels.getWidth(); x++)
+                    pixels.setPixel(x, y, image == null ? -1 : image.getRGB(x, y));
+                var texture = TextureResources.from2dImage(id::toString, pixels, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+                client.getTextureManager().registerProvider(id, new ExternalTextureProvider(texture));
+            }
+            textures.add(id);
+        }
+        idle = loaded.clip("idle", "stand", "breath");
+        walk = loaded.clip("walk");
+        run = loaded.clip("run", "sprint");
+        jump = loaded.clip("air", "jump", "fall");
+        hurt = loaded.clip("hurt", "hit", "damage");
+        speak = loaded.clip("talk", "speak");
+        greet = loaded.clip("wave", "greet");
+        model = loaded;
+    }
+
+    /** The pose stack stands at the feet and faces where the companion looks. */
+    public void submit(PoseStack pose, SubmitNodeCollector out, CompanionFollower follower, float partial, float headYaw, float headPitch,
+                       float size, int light, int overlay) {
+        float time = (age + partial) / 20;
+        float amount = Mth.lerp(partial, follower.previousWalkAmount, follower.walkAmount);
+        // The same rhythm as the legs of Minecraft's own players.
+        float step = (follower.limbSwing - follower.walkAmount * .75f * (1 - partial)) * .6662f / (2 * (float)Math.PI);
+        float[] shape = model.sample(idle, time, true);
+        if (walk != null) model.blend(shape, model.sample(walk, step * walk.seconds(), true), Math.clamp(amount * 1.8f, 0, 1), false);
+        if (run != null) model.blend(shape, model.sample(run, step * run.seconds(), true), Math.clamp((amount - .88f) / .1f, 0, 1), false);
+        if (jump != null) model.blend(shape, model.sample(jump, time, true), air.at(partial), false);
+        if (greet != null && wave.at(partial) > 0) model.blend(shape, model.sample(greet, (age + partial - waveAt) / 20, false), wave.at(partial), true);
+        if (speak != null) model.blend(shape, model.sample(speak, time, true), talk.at(partial) * .9f, true);
+        float since = (age + partial - hurtAt) / 20;
+        if (hurt != null && since < hurt.seconds()) {
+            float edge = Math.min(since, hurt.seconds() - since) / .08f;
+            model.blend(shape, model.sample(hurt, since, false), Math.clamp(edge, 0, 1), false);
+        }
+        model.apply(shape, headYaw, headPitch);
+        pose.pushPose();
+        float scale = size / model.height;
+        pose.scale(scale, scale, scale);
+        pose.translate(0, -model.floor, 0);
+        // The buffer is read after this method, so the next frame must not write into it.
+        float[] points = model.skinned.clone();
+        for (int i = 0; i < model.parts.size(); i++) {
+            var part = model.parts.get(i);
+            out.submitCustomGeometry(pose, RenderTypes.entityCutout(textures.get(i), false), (matrix, vertices) -> {
+                for (int c = 0; c < part.corners().length; c += 3) for (int k = 0; k < 4; k++) {
+                    // Entities are drawn as quads. The last corner twice leaves a triangle.
+                    int v = part.corners()[c + Math.min(k, 2)], at = v * 6;
+                    vertices.addVertex(matrix, points[at], points[at + 1], points[at + 2]).setColor(multiply(model.colors[v], part.color()))
+                            .setUv(model.uv[v * 2], model.uv[v * 2 + 1]).setOverlay(overlay).setLight(light)
+                            .setNormal(matrix, points[at + 3], points[at + 4], points[at + 5]);
+                }
+            });
+        }
+        pose.popPose();
+    }
+
+    private static int multiply(int a, int b) {
+        if (b == -1) return a;
+        return 0xff000000 | (a >> 16 & 255) * (b >> 16 & 255) / 255 << 16 | (a >> 8 & 255) * (b >> 8 & 255) / 255 << 8 | (a & 255) * (b & 255) / 255;
+    }
+
+    public void close() {
+        loading.cancel(false);
+        for (var id : textures) Minecraft.getInstance().getTextureManager().release(id);
+        textures.clear();
+        model = null;
+    }
+}

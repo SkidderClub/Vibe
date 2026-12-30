@@ -170,6 +170,10 @@ final class FabricSmokeTest {
             dev.vibe.gambling.CasinoSmoke.verify(context);
             return;
         }
+        if (System.getProperty("vibe.girlfriendModel") != null) {
+            dev.vibe.fabric.module.GirlfriendSmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.knifeSmoke")) {
             dev.vibe.gambling.KnifeSmoke.verify(context);
             return;
