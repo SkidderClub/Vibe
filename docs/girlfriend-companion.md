@@ -1,10 +1,14 @@
 # Girlfriend companion
 
+**Model** chooses who follows you. Cedric is the default: a rigged and animated 3D model that comes with Vibe, with the shirt and proportion settings below. Vibe is the drawn companion, the only one with Outfit, Hair, Outfit, Accent and Eye Color. Your own files follow after them.
+
+## Vibe
+
 Girlfriend remains in Meme. The adult companion has a smaller head, shaped hairline, an opaque outer scalp, a detailed 128-pixel skin, layered hair and a hair clip. A modest clothed bust is part of each outfit. Outfit defaults to Goth: a dark fitted corset-style top, cropped jacket, choker, chain-trimmed pleated skirt, fingerless gloves and laced tall boots. Chic offers the colored cropped jacket/top and skirt. Casual keeps the hoodie, jeans and sneakers. Hair, outfit, accent and eye colors are independent settings. The native walk cycle also animates the hair; idle blinking and a speaking animation add small facial movements.
 
 ## Own models
 
-**Model** switches between Vibe's companion and your own files. **Model Folder** opens `config/vibe/girlfriend`; every `.glb` in it appears under Model within two seconds, with no restart. The files stay on your computer and are never uploaded.
+**Model Folder** opens `config/vibe/girlfriend`; every `.glb` in it appears under Model within two seconds, with no restart. The names Cedric and Vibe are taken. The files stay on your computer and are never uploaded.
 
 A file needs a skeleton and skinned meshes, at most 64 MB, 120,000 triangles and 4096-pixel PNG or JPEG textures, without Draco or Meshopt compression. The model looks along +Z and is scaled to the height set by Model Scale. Vibe finds clips by a word in their name:
 
@@ -17,7 +21,7 @@ A file needs a skeleton and skinned meshes, at most 64 MB, 120,000 triangles and
 | Talk | A voice line plays, only above the hips |
 | Wave | Now and then while standing, only above the hips |
 
-**Neck Length**, **Head Size**, **Body Weight**, **Belly Size**, **Shoulder Width**, **Arm Length** and **Leg Length** change an own model while it moves; 1 is the size in the file and **Reset Proportions** returns to it. They find the bones by their names, such as Mixamo's or Blender's. The file itself is not changed.
+**Neck Length**, **Head Size**, **Body Weight**, **Belly Size**, **Shoulder Width**, **Arm Length** and **Leg Length** change Cedric or an own model while it moves; 1 is the size in the file and **Reset Proportions** returns to it. They find the bones by their names, such as Mixamo's or Blender's. The file itself is not changed.
 
 **Shirt Color** dyes the shirt. **Front Text** and **Back Text** print up to 80 characters on it, with **Text Color**, **Text Size** and **Text Font**. Long text wraps and shrinks until it fits, and `|` starts a new line. Shirts are the materials with `shirt`, `hoodie` or `jersey` in their name; a light texture takes colors best. The print moves with the body.
 

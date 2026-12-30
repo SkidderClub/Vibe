@@ -39,9 +39,16 @@ public final class RiggedCompanion {
     private String problem;
     private int age, hurtAt = -1000, waveAt = -1000, nextWave = 30, falling;
 
-    public RiggedCompanion(Path file) {
+    private interface Source { RiggedModel load() throws IOException; }
+
+    public RiggedCompanion(Path file) { this(() -> RiggedModel.load(file)); }
+
+    /** A model that comes with the client. */
+    public static RiggedCompanion bundled(String name) { return new RiggedCompanion(() -> RiggedModel.bundled(name)); }
+
+    private RiggedCompanion(Source source) {
         loading = CompletableFuture.supplyAsync(() -> {
-            try { return RiggedModel.load(file); }
+            try { return source.load(); }
             catch (IOException error) { throw new java.util.concurrent.CompletionException(error); }
         });
     }
@@ -84,6 +91,7 @@ public final class RiggedCompanion {
         return text;
     }
     public boolean ready() { return model != null; }
+    public boolean failed() { return loading.isCompletedExceptionally(); }
     public RiggedModel model() { return model; }
     public void hurt() { hurtAt = age; }
     public void wave() { if (greet != null) waveAt = age; }

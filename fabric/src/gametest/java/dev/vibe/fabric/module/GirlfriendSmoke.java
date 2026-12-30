@@ -25,9 +25,14 @@ public final class GirlfriendSmoke {
             context.runOnClient(c -> {
                 VibeFabric.HUD.elements.forEach(element -> element.shown.set("Off"));
                 girlfriend.refresh();
-                girlfriend.look.setValue("Broken");
+                if (!girlfriend.look.is("Cedric")) throw new AssertionError("Cedric is not the default but " + girlfriend.look.getValue());
                 girlfriend.module.enabled().set("On");
             });
+            context.waitTicks(60);
+            context.runOnClient(c -> { if (!girlfriend.shown()) throw new AssertionError("Cedric did not load"); });
+            look(context, girlfriend, 0);
+            context.takeScreenshot("girlfriend-default");
+            context.runOnClient(c -> girlfriend.look.setValue("Broken"));
             context.waitTicks(30);
             context.takeScreenshot("girlfriend-broken");
             context.runOnClient(c -> {

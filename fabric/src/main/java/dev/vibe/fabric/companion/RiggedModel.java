@@ -68,6 +68,13 @@ public final class RiggedModel {
         return read(Files.readAllBytes(file));
     }
 
+    static RiggedModel bundled(String name) throws IOException {
+        try (var in = RiggedModel.class.getResourceAsStream("/assets/vibe/companion/" + name + ".glb")) {
+            if (in == null) throw new IOException("it is missing from this copy of Vibe");
+            return read(in.readAllBytes());
+        }
+    }
+
     static RiggedModel read(byte[] bytes) throws IOException {
         var model = new RiggedModel();
         try {

@@ -39,9 +39,9 @@ public final class GirlfriendModule {
     public final NumberSetting closeRadius=addSetting(new NumberSetting("Stay Within",6,3,12,.5));
     public final NumberSetting followSpeed=addSetting(new NumberSetting("Follow Speed",1,.6,1.6,.05));
     public final NumberSetting modelScale=addSetting(new NumberSetting("Model Scale",.95,.8,1.1,.05));
-    private static final String BUILT_IN="Vibe";
-    /** Rigged GLB files from config/vibe/girlfriend. They stay on this computer. */
-    public final ModeSetting look=addSetting(new ModeSetting("Model",BUILT_IN,files().toArray(String[]::new)));
+    private static final String BUILT_IN="Vibe", CEDRIC="Cedric";
+    /** Cedric and Vibe come with the client, the others are rigged GLB files from config/vibe/girlfriend that stay on this computer. */
+    public final ModeSetting look=addSetting(new ModeSetting("Model",CEDRIC,files().toArray(String[]::new)));
     private final java.util.function.BooleanSupplier builtIn=()->look.is(BUILT_IN);
     public final ModeSetting outfit=addSetting(new ModeSetting("Outfit","Goth",builtIn,"Goth","Chic","Casual"));
     public final ColorSetting hairColor=addSetting(new ColorSetting("Hair Color",0xFF684332,builtIn));
@@ -92,10 +92,11 @@ public final class GirlfriendModule {
 
     private static java.util.List<String> files() {
         var names=new java.util.ArrayList<String>();
+        names.add(CEDRIC);
         names.add(BUILT_IN);
         try (var list=java.nio.file.Files.list(folder())) {
             list.map(file->file.getFileName().toString()).filter(name->name.toLowerCase(java.util.Locale.ROOT).endsWith(".glb"))
-                    .map(name->name.substring(0,name.length()-4)).filter(name->!name.equalsIgnoreCase(BUILT_IN)).sorted().forEach(names::add);
+                    .map(name->name.substring(0,name.length()-4)).filter(name->!name.equalsIgnoreCase(BUILT_IN) && !name.equalsIgnoreCase(CEDRIC)).sorted().forEach(names::add);
         } catch (java.io.IOException | RuntimeException ignored) { }
         return names;
     }
@@ -118,7 +119,7 @@ public final class GirlfriendModule {
         if (!look.getValue().equals(riggedName)) {
             if (rigged!=null) rigged.close();
             riggedName=look.getValue();
-            rigged=builtIn.getAsBoolean() ? null : new RiggedCompanion(folder().resolve(riggedName+".glb"));
+            rigged=builtIn.getAsBoolean() ? null : look.is(CEDRIC) ? RiggedCompanion.bundled("cedric") : new RiggedCompanion(folder().resolve(riggedName+".glb"));
         }
         if (rigged==null) return;
         rigged.tick(follower,voice!=null && mc.getSoundManager().isActive(voice));
@@ -245,6 +246,8 @@ public final class GirlfriendModule {
         var mc=Minecraft.getInstance();
         if (!module.active() || !follower.active || mc.level!=world || mc.player==null) return;
         boolean file=rigged!=null && rigged.ready();
+        // Nothing for the moment it takes to load, and the drawn companion if that fails.
+        if (rigged!=null && !file && !rigged.failed()) return;
         if (!file) skin(mc);
         float partial=context.levelState().cameraRenderState.cameraEntityPartialTicks;
         var f=follower;

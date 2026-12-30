@@ -104,6 +104,14 @@ public class RiggedModelTest {
         }
     }
 
+    @Test public void theBundledModelIsComplete() throws IOException {
+        var model = RiggedModel.bundled("cedric");
+        for (String clip : new String[]{"idle", "walk", "run", "air", "hurt", "talk", "wave"}) assertNotNull(clip, model.clip(clip));
+        assertTrue(model.hasShirt());
+        assertNotNull(model.print(false));
+        assertNotNull(model.print(true));
+    }
+
     @Test public void unusableFilesSayWhy() {
         assertTrue(assertThrows(IOException.class, () -> RiggedModel.read(file(""))).getMessage().contains("no skeleton"));
         assertTrue(assertThrows(IOException.class, () -> RiggedModel.read(new byte[64])).getMessage().contains("not a GLB"));
