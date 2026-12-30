@@ -32,6 +32,8 @@ public final class RiggedCompanion {
     private final Fade air = new Fade(), talk = new Fade(), wave = new Fade();
     private final Random random = new Random();
     private final List<Identifier> textures = new ArrayList<>();
+    private final Print front = new Print(false), back = new Print(true);
+    private Merch merch = Merch.NONE;
     private RiggedModel model;
     private RiggedModel.Clip idle, walk, run, jump, hurt, speak, greet;
     private String problem;
@@ -43,6 +45,37 @@ public final class RiggedCompanion {
             catch (IOException error) { throw new java.util.concurrent.CompletionException(error); }
         });
     }
+
+    /** One side of the shirt: where the text goes and the picture of it. */
+    private static final class Print {
+        final boolean behind;
+        RiggedModel.Print place;
+        /** The picture in full, half, a quarter and an eighth of its size, so that thin letters survive a distance. */
+        final Identifier[] textures = new Identifier[4];
+        Merch drawn;
+        Print(boolean behind) { this.behind = behind; }
+
+        void draw(RiggedModel model, Merch merch) {
+            if (merch.equals(drawn)) return;
+            drawn = merch;
+            release();
+            var image = merch.picture(behind);
+            if (image == null) return;
+            if (place == null) place = model.print(behind);
+            if (place != null) for (int i = 0; i < textures.length; i++) {
+                textures[i] = upload(image);
+                image = Merch.half(image);
+            }
+        }
+        void release() {
+            for (int i = 0; i < textures.length; i++) {
+                if (textures[i] != null) Minecraft.getInstance().getTextureManager().release(textures[i]);
+                textures[i] = null;
+            }
+        }
+    }
+
+    public void merch(Merch next) { merch = next; }
 
     /** Why the file can't be shown, once. */
     public String problem() {
@@ -78,17 +111,11 @@ public final class RiggedCompanion {
     }
 
     private void prepare(RiggedModel loaded) {
-        var client = Minecraft.getInstance();
         for (var part : loaded.parts) {
-            var id = Identifier.fromNamespaceAndPath("vibe", "companion/model_" + serial++);
-            var image = part.texture();
-            try (var pixels = new NativeImage(image == null ? 1 : image.getWidth(), image == null ? 1 : image.getHeight(), false)) {
-                for (int y = 0; y < pixels.getHeight(); y++) for (int x = 0; x < pixels.getWidth(); x++)
-                    pixels.setPixel(x, y, image == null ? -1 : image.getRGB(x, y));
-                var texture = TextureResources.from2dImage(id::toString, pixels, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
-                client.getTextureManager().registerProvider(id, new ExternalTextureProvider(texture));
-            }
-            textures.add(id);
+            // Parts may share a picture.
+            Identifier known = null;
+            for (int i = 0; i < textures.size() && known == null; i++) if (loaded.parts.get(i).texture() == part.texture()) known = textures.get(i);
+            textures.add(known == null ? upload(part.texture()) : known);
         }
         idle = loaded.clip("idle", "stand", "breath");
         walk = loaded.clip("walk");
@@ -98,6 +125,17 @@ public final class RiggedCompanion {
         speak = loaded.clip("talk", "speak");
         greet = loaded.clip("wave", "greet");
         model = loaded;
+    }
+
+    private static Identifier upload(java.awt.image.BufferedImage image) {
+        var id = Identifier.fromNamespaceAndPath("vibe", "companion/model_" + serial++);
+        try (var pixels = new NativeImage(image == null ? 1 : image.getWidth(), image == null ? 1 : image.getHeight(), false)) {
+            for (int y = 0; y < pixels.getHeight(); y++) for (int x = 0; x < pixels.getWidth(); x++)
+                pixels.setPixel(x, y, image == null ? -1 : image.getRGB(x, y));
+            var texture = TextureResources.from2dImage(id::toString, pixels, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+            Minecraft.getInstance().getTextureManager().registerProvider(id, new ExternalTextureProvider(texture));
+        }
+        return id;
     }
 
     /** The pose stack stands at the feet and faces where the companion looks. */
@@ -127,12 +165,32 @@ public final class RiggedCompanion {
         float[] points = model.skinned.clone();
         for (int i = 0; i < model.parts.size(); i++) {
             var part = model.parts.get(i);
+            int color = part.shirt() ? multiply(part.color(), merch.shirt()) : part.color();
             out.submitCustomGeometry(pose, RenderTypes.entityCutout(textures.get(i), false), (matrix, vertices) -> {
                 for (int c = 0; c < part.corners().length; c += 3) for (int k = 0; k < 4; k++) {
                     // Entities are drawn as quads. The last corner twice leaves a triangle.
                     int v = part.corners()[c + Math.min(k, 2)], at = v * 6;
-                    vertices.addVertex(matrix, points[at], points[at + 1], points[at + 2]).setColor(multiply(model.colors[v], part.color()))
+                    vertices.addVertex(matrix, points[at], points[at + 1], points[at + 2]).setColor(multiply(model.colors[v], color))
                             .setUv(model.uv[v * 2], model.uv[v * 2 + 1]).setOverlay(overlay).setLight(light)
+                            .setNormal(matrix, points[at + 3], points[at + 4], points[at + 5]);
+                }
+            });
+        }
+        for (var print : new Print[]{front, back}) {
+            print.draw(model, merch);
+            if (print.textures[0] == null) continue;
+            var place = print.place;
+            float distance = Math.max(.1f, pose.last().pose().getTranslation(new org.joml.Vector3f()).length());
+            float pixels = Minecraft.getInstance().getWindow().getHeight() * .75f * place.size() * scale / distance;
+            int level = 0;
+            while (level < 3 && Merch.PIXELS >> level + 1 >= pixels * .8f) level++;
+            // Just over the cloth, or both would fight for the same depth.
+            float over = .0016f * model.height;
+            out.submitCustomGeometry(pose, RenderTypes.entityTranslucent(print.textures[level], false), (matrix, vertices) -> {
+                for (int c = 0; c < place.corners().length; c += 3) for (int k = 0; k < 4; k++) {
+                    int i = c + Math.min(k, 2), at = place.corners()[i] * 6;
+                    vertices.addVertex(matrix, points[at] + points[at + 3] * over, points[at + 1] + points[at + 4] * over, points[at + 2] + points[at + 5] * over)
+                            .setColor(-1).setUv(place.uv()[i * 2], place.uv()[i * 2 + 1]).setOverlay(overlay).setLight(light)
                             .setNormal(matrix, points[at + 3], points[at + 4], points[at + 5]);
                 }
             });
@@ -147,7 +205,9 @@ public final class RiggedCompanion {
 
     public void close() {
         loading.cancel(false);
-        for (var id : textures) Minecraft.getInstance().getTextureManager().release(id);
+        front.release();
+        back.release();
+        for (var id : new java.util.HashSet<>(textures)) Minecraft.getInstance().getTextureManager().release(id);
         textures.clear();
         model = null;
     }

@@ -8,6 +8,7 @@ public final class VibeChangelog {
                     "+ Inventory for your skins with a 3D view, in Slots with I or from CustomModelRenderer",
                     "+ Jump in the casino with Space",
                     "+ Girlfriend can use your own rigged and animated 3D model, with sliders for its proportions",
+                    "+ Dye its shirt and print your own text on it",
                     "~ The CounterStrike weapons and the inspect key moved from Animations to CustomModelRenderer",
                     "~ Weapon Skins in CustomModelRenderer switches between Slots and your own models",
                     "~ The casino shows a key only when you look at something you can use"

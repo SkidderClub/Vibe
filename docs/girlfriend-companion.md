@@ -19,6 +19,8 @@ A file needs a skeleton and skinned meshes, at most 64 MB, 120,000 triangles and
 
 **Neck Length**, **Head Size**, **Body Weight**, **Belly Size**, **Shoulder Width**, **Arm Length** and **Leg Length** change an own model while it moves; 1 is the size in the file and **Reset Proportions** returns to it. They find the bones by their names, such as Mixamo's or Blender's. The file itself is not changed.
 
+**Shirt Color** dyes the shirt. **Front Text** and **Back Text** print up to 80 characters on it, with **Text Color**, **Text Size** and **Text Font**. Long text wraps and shrinks until it fits, and `|` starts a new line. Shirts are the materials with `shirt`, `hoodie` or `jersey` in their name; a light texture takes colors best. The print moves with the body.
+
 Missing clips are skipped. Joints with `head` and `neck` in their name turn towards you, and everything from the first `spine` or `chest` joint counts as above the hips. If a file can't be used, Vibe says why in chat.
 
 ## Behaviour

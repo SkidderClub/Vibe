@@ -51,6 +51,25 @@ public final class GirlfriendSmoke {
                 context.takeScreenshot("girlfriend-size-" + size.getName().toLowerCase(java.util.Locale.ROOT).replace(' ', '-') + (high ? "-high" : "-low"));
             }
             context.runOnClient(c -> { for (var other : sizes) other.setValue(1.0); });
+            int[][] looks = {{0xff202227, 0xffffffff}, {0xffc62f3b, 0xfff4e3b2}, {0xff2f6fd0, 0xffffe14a}, {0xffffffff, 0xff101010}};
+            for (int i = 0; i < looks.length; i++) {
+                int look = i;
+                context.runOnClient(c -> {
+                    girlfriend.shirtColor.setValue(looks[look][0]);
+                    girlfriend.textColor.setValue(looks[look][1]);
+                    girlfriend.shirtFront.setValue(look == 0 ? "VIBE" : look == 1 ? "I LOVE|MINECRAFT" : look == 2 ? "Official merch 2026, one size fits all" : "gg");
+                    girlfriend.shirtBack.setValue("CREW 26");
+                    girlfriend.textFont.setValue(dev.vibe.fabric.companion.Merch.FONTS[look]);
+                    girlfriend.textSize.setValue(look == 3 ? 3.0 : 1.4);
+                    girlfriend.bodyWeight.setValue(look == 2 ? 1.6 : 1.0);
+                });
+                context.waitTicks(4);
+                context.takeScreenshot("girlfriend-merch-" + i);
+            }
+            context.runOnClient(c -> { girlfriend.bodyWeight.setValue(1.0); girlfriend.turned = true; });
+            context.waitTicks(3);
+            context.takeScreenshot("girlfriend-merch-back");
+            context.runOnClient(c -> { girlfriend.turned = false; girlfriend.shirtColor.setValue(-1); girlfriend.shirtFront.setValue(""); girlfriend.shirtBack.setValue(""); });
             context.runOnClient(c -> girlfriend.greet());
             for (int i = 0; i < 4; i++) { context.waitTicks(8); context.takeScreenshot("girlfriend-wave-" + i); }
             context.waitTicks(30);

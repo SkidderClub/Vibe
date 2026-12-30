@@ -10,7 +10,7 @@
 - Valorant Case in Slots with eleven weapons in the style of Valorant and eight skins each: Tactical Knife, Hatchet, Reaper Karambit, Kunai, Ghost, Sheriff, Spectre, Phantom, Vandal, Judge and Operator. The first skin you win for one unlocks it.
 - An inventory for everything you won. Press I in Slots, or open it from CustomModelRenderer. It shows your loadout, sorts by rarity or weapon, and lets you turn an item in 3D before you equip it.
 - You can jump in the casino with Space.
-- Girlfriend can use your own rigged 3D model. Put a GLB file into the folder that Model Folder opens and pick it under Model. It idles, walks, runs, falls, waves, talks and reacts to hits with the clips in the file, and it looks at you. Sliders change its neck, head, weight, belly, shoulders, arms and legs.
+- Girlfriend can use your own rigged 3D model. Put a GLB file into the folder that Model Folder opens and pick it under Model. It idles, walks, runs, falls, waves, talks and reacts to hits with the clips in the file, and it looks at you. Sliders change its neck, head, weight, belly, shoulders, arms and legs, and you can dye its shirt and print your own text on the front and back.
 
 #### Improved
 

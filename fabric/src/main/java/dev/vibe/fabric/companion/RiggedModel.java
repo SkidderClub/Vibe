@@ -31,7 +31,9 @@ public final class RiggedModel {
     static final int POSE = 10;
 
     /** Corners of the triangles, three indices each, that share a texture. */
-    public record Part(int[] corners, BufferedImage texture, int color) { }
+    public record Part(int[] corners, BufferedImage texture, int color, boolean shirt) { }
+    /** Corners of the shirt that a print covers, with a picture position for each of them. */
+    public record Print(int[] corners, float[] uv, float size) { }
     private record Channel(int node, int at, float[] times, float[] values, boolean step) { }
     public record Clip(String name, float seconds, List<Object> channels) { }
 
@@ -185,6 +187,52 @@ public final class RiggedModel {
         }
     }
 
+    public boolean hasShirt() { return parts.stream().anyMatch(Part::shirt); }
+
+    /** The square on the chest or the back of the shirt, measured on the standing model. Null without a shirt. */
+    public Print print(boolean back) {
+        var arms = new boolean[colors.length];
+        float left = Float.MAX_VALUE, right = -Float.MAX_VALUE, low = Float.MAX_VALUE, high = -Float.MAX_VALUE;
+        for (var part : parts) if (part.shirt) for (int v : part.corners) {
+            float sleeve = 0;
+            for (int k = v * 4; k < v * 4 + 4; k++) switch (body[joints[influences[k]]]) {
+                case SHOULDER, ARM, FOREARM, HAND -> sleeve += influence[k];
+                default -> { }
+            }
+            if (arms[v] = sleeve > .5f) continue;
+            float x = bind[v * 6], y = bind[v * 6 + 1];
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            low = Math.min(low, y);
+            high = Math.max(high, y);
+        }
+        if (!(right > left) || !(high > low)) return null;
+        float size = Math.min((right - left) * .64f, (high - low) * .7f);
+        float x0 = (left + right - size) / 2, top = high - (high - low) * .17f;
+        var corners = new ArrayList<Integer>();
+        for (var part : parts) if (part.shirt) for (int c = 0; c + 2 < part.corners.length; c += 3) {
+            float facing = 0;
+            boolean inside = false, sleeve = false;
+            for (int k = 0; k < 3; k++) {
+                int v = part.corners[c + k];
+                float x = bind[v * 6], y = bind[v * 6 + 1];
+                facing += bind[v * 6 + 5];
+                inside |= x > x0 && x < x0 + size && y < top && y > top - size;
+                sleeve |= arms[v];
+            }
+            if (!sleeve && inside && (back ? facing < -.3f : facing > .3f)) for (int k = 0; k < 3; k++) corners.add(part.corners[c + k]);
+        }
+        if (corners.isEmpty()) return null;
+        int[] out = corners.stream().mapToInt(Integer::intValue).toArray();
+        float[] at = new float[out.length * 2];
+        for (int i = 0; i < out.length; i++) {
+            float u = (bind[out[i] * 6] - x0) / size;
+            at[i * 2] = back ? 1 - u : u;
+            at[i * 2 + 1] = (top - bind[out[i] * 6 + 1]) / size;
+        }
+        return new Print(out, at, size);
+    }
+
     private static void stretch(Vector3f[] axes, float length, float width, float depth, Vector3f value) {
         float a = value.dot(axes[0]) * length, b = value.dot(axes[1]) * width, c = value.dot(axes[2]) * depth;
         value.set(axes[0]).mul(a).add(axes[1].x * b, axes[1].y * b, axes[1].z * b).add(axes[2].x * c, axes[2].y * c, axes[2].z * c);
@@ -271,8 +319,11 @@ public final class RiggedModel {
     private Part part(JsonObject primitive, int[] corners, BufferedImage[] images) throws IOException {
         BufferedImage texture = null;
         int color = -1;
+        boolean shirt = false;
         if (primitive.has("material")) {
             var material = root.getAsJsonArray("materials").get(primitive.get("material").getAsInt()).getAsJsonObject();
+            String name = material.has("name") ? material.get("name").getAsString().toLowerCase(Locale.ROOT) : "";
+            shirt = name.contains("shirt") || name.contains("hoodie") || name.contains("jersey");
             if (material.has("pbrMetallicRoughness")) {
                 var pbr = material.getAsJsonObject("pbrMetallicRoughness");
                 float[] base = floats(pbr, "baseColorFactor", 1, 1, 1, 1);
@@ -286,7 +337,7 @@ public final class RiggedModel {
                 }
             }
         }
-        return new Part(corners, texture, color);
+        return new Part(corners, texture, color, shirt);
     }
 
     private BufferedImage image(int index) throws IOException {

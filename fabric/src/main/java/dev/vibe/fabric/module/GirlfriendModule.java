@@ -49,6 +49,13 @@ public final class GirlfriendModule {
     public final ColorSetting accentColor=addSetting(new ColorSetting("Accent Color",0xFFD9C5DF,builtIn));
     public final ColorSetting eyeColor=addSetting(new ColorSetting("Eye Color",0xFF5F9C91,builtIn));
     private final java.util.function.BooleanSupplier ownFile=()->!look.is(BUILT_IN);
+    public final ColorSetting shirtColor=addSetting(new ColorSetting("Shirt Color",0xFFFFFFFF,ownFile));
+    public final StringSetting shirtFront=addSetting(new StringSetting("Front Text","",80,ownFile));
+    public final StringSetting shirtBack=addSetting(new StringSetting("Back Text","",80,ownFile));
+    private final java.util.function.BooleanSupplier printed=()->ownFile.getAsBoolean() && !(shirtFront.getValue()+shirtBack.getValue()).isBlank();
+    public final ColorSetting textColor=addSetting(new ColorSetting("Text Color",0xFF101010,printed));
+    public final NumberSetting textSize=addSetting(new NumberSetting("Text Size",1,.4,3,.05,printed));
+    public final ModeSetting textFont=addSetting(new ModeSetting("Text Font","Bold",printed,dev.vibe.fabric.companion.Merch.FONTS));
     public final NumberSetting neckLength=proportion("Neck Length",.4,3);
     public final NumberSetting headSize=proportion("Head Size",.5,2);
     public final NumberSetting bodyWeight=proportion("Body Weight",.6,2);
@@ -75,7 +82,7 @@ public final class GirlfriendModule {
     private boolean wasDead, wasEating;
     private float previousHealth = -1;
     private RiggedCompanion rigged;
-    private String riggedName;
+    private String riggedName, withoutShirt;
     private Voice voice;
     private long voiceStarted;
 
@@ -100,6 +107,7 @@ public final class GirlfriendModule {
     }
 
     // For the game test.
+    boolean turned;
     boolean shown() { return rigged!=null && rigged.ready(); }
     Vec3 position() { return new Vec3(follower.x,follower.y,follower.z); }
     void greet() { rigged.wave(); }
@@ -114,6 +122,12 @@ public final class GirlfriendModule {
         }
         if (rigged==null) return;
         rigged.tick(follower,voice!=null && mc.getSoundManager().isActive(voice));
+        var merch=new dev.vibe.fabric.companion.Merch(shirtColor.getArgb()|0xFF000000,shirtFront.getValue(),shirtBack.getValue(),textColor.getArgb()|0xFF000000,textSize.getFloat(),textFont.getValue());
+        rigged.merch(merch);
+        if (rigged.ready() && !merch.plain() && !rigged.model().hasShirt() && !riggedName.equals(withoutShirt)) {
+            withoutShirt=riggedName;
+            mc.player.sendSystemMessage(dev.vibe.fabric.screen.VibeChat.prefix().append(riggedName+".glb has no material with shirt in its name, so its shirt can't be changed."));
+        }
         String problem=rigged.problem();
         if (problem!=null) mc.player.sendSystemMessage(dev.vibe.fabric.screen.VibeChat.prefix().append("Can't show "+riggedName+".glb: "+problem+"."));
     }
@@ -244,7 +258,7 @@ public final class GirlfriendModule {
             pose.pushPose();
             try {
                 pose.translate(at.x,at.y,at.z);
-                pose.rotateDegrees(Axis.YP,-yaw);
+                pose.rotateDegrees(Axis.YP,turned ? 180-yaw : -yaw);
                 var around=net.minecraft.core.BlockPos.containing(f.x,f.y+1.2*modelScale.getDouble(),f.z);
                 rigged.submit(pose,context.submitNodeCollector(),f,partial,-Mth.wrapDegrees(head-yaw),Mth.lerp(partial,f.previousPitch,f.pitch),
                         1.8f*modelScale.getFloat(),new dev.vibe.fabric.companion.Proportions(neckLength.getFloat(),headSize.getFloat(),bodyWeight.getFloat(),

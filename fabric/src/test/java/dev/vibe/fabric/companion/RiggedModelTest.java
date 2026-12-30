@@ -9,7 +9,8 @@ import static org.junit.Assert.*;
 
 public class RiggedModelTest {
     /** A triangle from the hips to the head, two joints, and a clip that turns the head joint by 90 degrees in a second. */
-    private static byte[] file(String skins) {
+    private static byte[] file(String skins) { return file(skins, ""); }
+    private static byte[] file(String skins, String material) {
         var data = ByteBuffer.allocate(400).order(ByteOrder.LITTLE_ENDIAN);
         for (float v : new float[]{0, 0, 0, 1, 1, 0, 0, 2, 0}) data.putFloat(v);
         for (int v : new int[]{0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0}) data.put((byte)v);
@@ -20,13 +21,13 @@ public class RiggedModelTest {
         for (float v : new float[]{0, 0, 0, 1, 0, 0, half, half}) data.putFloat(v);
         String json = """
                 {"asset":{"version":"2.0"},"nodes":[{"name":"Hips","children":[1]},{"name":"Head","translation":[0,1,0]},{"mesh":0,"skin":0}],
-                "meshes":[{"primitives":[{"attributes":{"POSITION":0,"JOINTS_0":1,"WEIGHTS_0":2}}]}],%s
+                "meshes":[{"primitives":[{"attributes":{"POSITION":0,"JOINTS_0":1,"WEIGHTS_0":2}%s}]}],%s
                 "animations":[{"name":"Hero_Walk","samplers":[{"input":4,"output":5}],"channels":[{"sampler":0,"target":{"node":1,"path":"rotation"}}]}],
                 "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":1,"componentType":5121,"count":3,"type":"VEC4"},
                 {"bufferView":2,"componentType":5126,"count":3,"type":"VEC4"},{"bufferView":3,"componentType":5126,"count":2,"type":"MAT4"},
                 {"bufferView":4,"componentType":5126,"count":2,"type":"SCALAR"},{"bufferView":5,"componentType":5126,"count":2,"type":"VEC4"}],
                 "bufferViews":[{"byteLength":36},{"byteOffset":36,"byteLength":12},{"byteOffset":48,"byteLength":48},{"byteOffset":96,"byteLength":128},
-                {"byteOffset":224,"byteLength":8},{"byteOffset":232,"byteLength":32}]}""".formatted(skins);
+                {"byteOffset":224,"byteLength":8},{"byteOffset":232,"byteLength":32}]}""".formatted(material, skins);
         byte[] text = json.getBytes(StandardCharsets.UTF_8);
         var out = ByteBuffer.allocate(28 + text.length + 400).order(ByteOrder.LITTLE_ENDIAN);
         out.putInt(0x46546C67).putInt(2).putInt(out.capacity()).putInt(text.length).putInt(0x4E4F534A).put(text).putInt(400).putInt(0x004E4942).put(data.array());
@@ -74,6 +75,33 @@ public class RiggedModelTest {
         assertEquals(Proportions.Part.HAND, Proportions.Part.of("lefthandindex1"));
         assertEquals(Proportions.Part.ARM, Proportions.Part.of("upper_arm.r"));
         assertEquals(Proportions.Part.OTHER, Proportions.Part.of("armature_root".replace("armature", "")));
+    }
+
+    @Test public void onlyAMaterialNamedShirtTakesAPrint() throws IOException {
+        var plain = RiggedModel.read(file(SKIN));
+        assertFalse(plain.hasShirt());
+        assertNull(plain.print(false));
+        String text = SKIN + "\"materials\":[{\"name\":\"T-Shirt\"}],";
+        // Normals point up without any in the file, so nothing faces the front either.
+        var shirt = RiggedModel.read(file(text, ",\"material\":0"));
+        assertTrue(shirt.hasShirt());
+        assertNull(shirt.print(false));
+    }
+
+    @Test public void textIsWrappedFitsAndKeepsItsColor() {
+        assertNull(Merch.NONE.picture(false));
+        assertNull(new Merch(-1, " | ", "", 0, 1, "Bold").picture(false));
+        for (String font : Merch.FONTS) for (String text : new String[]{"Hi", "VIBE|CLIENT", "A long text that needs quite a few lines on a shirt", "Donaudampfschifffahrtsgesellschaft"}) {
+            var image = new Merch(-1, "", text, 0xffcc3311, 3, font).picture(true);
+            int solid = 0;
+            for (int y = 0; y < Merch.PIXELS; y++) for (int x = 0; x < Merch.PIXELS; x++) {
+                int pixel = image.getRGB(x, y);
+                if (pixel >>> 24 > 200) solid++;
+                if (pixel >>> 24 > 0) assertEquals(0xcc3311, pixel & 0xffffff);
+                if (x < 4 || x >= Merch.PIXELS - 4) assertEquals(text + " is cut off in " + font, 0, pixel >>> 24);
+            }
+            assertTrue(text, solid > 500);
+        }
     }
 
     @Test public void unusableFilesSayWhy() {
