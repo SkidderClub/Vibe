@@ -131,6 +131,19 @@ public final class HudLayout {
             if (element == extras.target && island.target() || element == extras.notifications && island.notifications()) continue;
             if (element == instruments.bar && instruments.progressOnChest(client)) continue;
             if (element.addon != null && !element.addon.hasContent(client)) continue;
+            if (client.gui.screen() != null && element.addon != null && element.addon.drawsOverScreens()) continue;
+            element.draw(graphics, element.x(graphics.guiWidth()), element.y(graphics.guiHeight()), false, 1);
+        }
+    }
+
+    public void drawOverScreen(GuiGraphicsExtractor graphics, Minecraft client) {
+        if (client.player == null || client.gameRenderer.gameRenderState().guiRenderState.isHudHidden
+                || client.gui.screen() instanceof HudEditor) return;
+        for (Element element : elements) {
+            if (element.addon == null || !element.addon.drawsOverScreens() || !element.enabled()
+                    || !element.addon.hasContent(client)) continue;
+            element.addon.measure(client, false);
+            graphics.nextStratum();
             element.draw(graphics, element.x(graphics.guiWidth()), element.y(graphics.guiHeight()), false, 1);
         }
     }

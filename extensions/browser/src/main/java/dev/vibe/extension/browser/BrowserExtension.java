@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 
 /** A real browser inside the game, and a HUD element for its videos. */
 public final class BrowserExtension implements VibeExtension, Firefox.Listener {
@@ -31,6 +32,9 @@ public final class BrowserExtension implements VibeExtension, Firefox.Listener {
     private String waiting;
     private boolean muted;
     private boolean away;
+    private BrowserScreen openScreen;
+    private ClientLevel screenWorld;
+    private boolean interrupted;
     private String capture = "", size = "";
     volatile Firefox.Menu menu;
 
@@ -94,7 +98,29 @@ public final class BrowserExtension implements VibeExtension, Firefox.Listener {
 
     void toggleHud() { hud.element.shown.adjust(1); }
 
+    void browserClosed(BrowserScreen screen) {
+        if (screen != openScreen) return;
+        openScreen = null;
+        screenWorld = null;
+        interrupted = false;
+    }
+
+    private void updateScreen(Minecraft client) {
+        var screen = client.gui.screen();
+        if (screen instanceof BrowserScreen browserScreen) {
+            openScreen = browserScreen;
+            screenWorld = client.level;
+            interrupted = false;
+        } else if (openScreen != null) {
+            if (screenWorld == null || screenWorld != client.level) browserClosed(openScreen);
+            else if (screen != null) interrupted = true;
+            else if (interrupted) client.gui.setScreen(openScreen);
+            else browserClosed(openScreen);
+        }
+    }
+
     private void tick(Minecraft client) {
+        updateScreen(client);
         if (!firefox.running()) {
             capture = size = "";
             menu = null;

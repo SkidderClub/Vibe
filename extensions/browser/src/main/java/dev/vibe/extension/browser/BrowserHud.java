@@ -29,6 +29,8 @@ final class BrowserHud extends HudAddon {
 
     @Override public List<Option> options() { return List.of(content, width, frame); }
 
+    @Override public boolean drawsOverScreens() { return true; }
+
     @Override public boolean hasContent(Minecraft client) {
         if (client.gui.screen() instanceof BrowserScreen || !browser.firefox().running()) return false;
         var picture = browser.firefox().picture;

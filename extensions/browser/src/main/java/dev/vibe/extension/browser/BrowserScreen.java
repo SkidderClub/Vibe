@@ -509,6 +509,9 @@ public final class BrowserScreen extends Screen {
         return true;
     }
 
-    @Override public void onClose() { minecraft.gui.setScreen(parent); }
+    @Override public void onClose() {
+        browser.browserClosed(this);
+        minecraft.gui.setScreen(parent);
+    }
     @Override public boolean isPauseScreen() { return false; }
 }

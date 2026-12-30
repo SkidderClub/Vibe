@@ -53,6 +53,8 @@ abstract class ScreenOverlaysMixin {
         }));
         if (!behind && VibeFabric.MODULES.guiParticles.module.active()) GuiParticleOverlay.extract(screen, graphics, false);
         WaifuOverlay.extract(screen, graphics);
-        VibeFabric.HUD.drawChestProgress(graphics, net.minecraft.client.Minecraft.getInstance());
+        var client = net.minecraft.client.Minecraft.getInstance();
+        VibeFabric.HUD.drawChestProgress(graphics, client);
+        VibeFabric.HUD.drawOverScreen(graphics, client);
     }
 }

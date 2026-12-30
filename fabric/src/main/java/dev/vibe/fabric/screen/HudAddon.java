@@ -18,6 +18,9 @@ public abstract class HudAddon {
     /** False leaves the element out, except in the editor. */
     public boolean hasContent(Minecraft client) { return true; }
 
+    /** Draw above in-game screens so their backgrounds cannot cover this element. */
+    public boolean drawsOverScreens() { return false; }
+
     /** Called before drawing. Change the size with {@code element.setSize}. */
     public void measure(Minecraft client, boolean preview) { }
 
