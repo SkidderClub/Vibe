@@ -15,11 +15,31 @@ import javax.sound.sampled.AudioSystem;
 import net.minecraft.client.sounds.AudioStream;
 import net.minecraft.client.sounds.JOrbisAudioStream;
 
-/** The lines a companion says when it is hit: OGG and WAV files in a folder of the user. */
+/** The lines a companion says when it is hit: those that come with Cedric, and OGG and WAV files in a folder of the user. */
 public final class VoiceClips {
     static final int MAX_BYTES = 20 << 20, MAX_SECONDS = 30;
     private final Random random = new Random();
-    private Path last;
+    private Clip last;
+
+    /** A file of the user, or a line in the client if there is no file. */
+    public record Clip(String name, Path file) {
+        public AudioStream open() throws IOException {
+            if (file != null) return VoiceClips.open(file);
+            try (var in = VoiceClips.class.getResourceAsStream(BUNDLED + name + ".ogg")) {
+                if (in == null) throw new IOException("it is missing from this copy of Vibe");
+                return ogg(in.readAllBytes());
+            }
+        }
+    }
+    private static final String BUNDLED = "/assets/vibe/companion/cedric/";
+    private static List<Clip> bundled;
+
+    static synchronized List<Clip> bundled() {
+        if (bundled == null) try (var in = VoiceClips.class.getResourceAsStream(BUNDLED + "lines.txt")) {
+            bundled = in == null ? List.of() : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).lines().filter(name -> !name.isBlank()).map(name -> new Clip(name, null)).toList();
+        } catch (IOException error) { bundled = List.of(); }
+        return bundled;
+    }
 
     static List<Path> list(Path folder) {
         try (var files = Files.list(folder)) {
@@ -30,9 +50,10 @@ public final class VoiceClips {
         } catch (IOException | RuntimeException none) { return List.of(); }
     }
 
-    /** Any file but the one before, null if there are none. */
-    public Path next(Path folder) {
-        var files = list(folder);
+    /** Any line but the one before, null if there are none. */
+    public Clip next(Path folder, boolean cedric) {
+        var files = new java.util.ArrayList<Clip>(cedric ? bundled() : List.of());
+        for (var file : list(folder)) files.add(new Clip(file.getFileName().toString(), file));
         if (files.isEmpty()) return null;
         int before = files.indexOf(last);
         int pick = before < 0 || files.size() == 1 ? random.nextInt(files.size()) : (before + 1 + random.nextInt(files.size() - 1)) % files.size();

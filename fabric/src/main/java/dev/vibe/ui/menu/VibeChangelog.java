@@ -9,7 +9,7 @@ public final class VibeChangelog {
                     "+ Jump in the casino with Space",
                     "+ Cedric is the new default in Girlfriend, rigged and animated",
                     "+ Girlfriend can use your own rigged and animated 3D model, with sliders for its proportions",
-                    "+ Your own voice lines when you hit Cedric or your model",
+                    "+ Cedric says one of 75 voice lines when you hit him",
                     "+ Dye its shirt and print your own text on it",
                     "~ The CounterStrike weapons and the inspect key moved from Animations to CustomModelRenderer",
                     "~ Weapon Skins in CustomModelRenderer switches between Slots and your own models",

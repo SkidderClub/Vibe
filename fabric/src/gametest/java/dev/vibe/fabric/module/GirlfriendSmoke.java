@@ -32,6 +32,13 @@ public final class GirlfriendSmoke {
             context.runOnClient(c -> { if (!girlfriend.shown()) throw new AssertionError("Cedric did not load"); });
             look(context, girlfriend, 0);
             context.takeScreenshot("girlfriend-default");
+            context.runOnClient(c -> { if (girlfriend.line() == null) throw new AssertionError("Cedric says nothing"); });
+            if (System.getenv("ALSOFT_DRIVERS") != null) {
+                context.waitTicks(11);
+                context.runOnClient(c -> { if (!girlfriend.speaking()) throw new AssertionError("Cedric's line does not play"); });
+                context.takeScreenshot("girlfriend-talk");
+            }
+            context.waitTicks(180);
             context.runOnClient(c -> girlfriend.look.setValue("Broken"));
             context.waitTicks(30);
             context.takeScreenshot("girlfriend-broken");

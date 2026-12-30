@@ -19,17 +19,31 @@ public final class VoiceClipsTest {
 
     @Test public void neverTheSameLineTwiceInARow() throws IOException {
         var clips = new VoiceClips();
-        assertNull(clips.next(folder.getRoot().toPath()));
-        assertNull(clips.next(folder.getRoot().toPath().resolve("missing")));
+        assertNull(clips.next(folder.getRoot().toPath(), false));
+        assertNull(clips.next(folder.getRoot().toPath().resolve("missing"), false));
         for (String name : new String[]{"a.ogg", "b.WAV", "c.ogg", "notes.txt", "song.mp3"}) folder.newFile(name);
         var seen = new java.util.HashSet<String>();
-        Path before = null;
+        VoiceClips.Clip before = null;
         for (int i = 0; i < 300; i++) {
-            var next = clips.next(folder.getRoot().toPath());
+            var next = clips.next(folder.getRoot().toPath(), false);
             assertNotEquals(before, next);
-            seen.add((before = next).getFileName().toString());
+            seen.add((before = next).name());
         }
         assertEquals(java.util.Set.of("a.ogg", "b.WAV", "c.ogg"), seen);
+    }
+
+    @Test public void cedricsLinesAreAllThere() throws IOException {
+        assertEquals(75, VoiceClips.bundled().size());
+        for (var line : VoiceClips.bundled()) try (var clip = line.open()) {
+            assertEquals(line.name(), 44100, clip.getFormat().getSampleRate(), 0);
+            float seconds = clip.read(1 << 24).remaining() / 88200f;
+            assertTrue(line.name() + " takes " + seconds, seconds > .5f && seconds < 8);
+        }
+        folder.newFile("own.ogg");
+        var seen = new java.util.HashSet<String>();
+        var clips = new VoiceClips();
+        for (int i = 0; i < 3000; i++) seen.add(clips.next(folder.getRoot().toPath(), true).name());
+        assertEquals(76, seen.size());
     }
 
     @Test public void stereoBecomesOneChannel() throws IOException {

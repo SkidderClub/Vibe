@@ -205,10 +205,10 @@ public final class GirlfriendModule {
 
     private void play(String event) { play(event,null); }
 
-    /** Says a line from the folder of the model. Returns the file for the game test. */
-    java.nio.file.Path line() {
+    /** Says one of Cedric's lines or one from the folder of the model. Returns it for the game test. */
+    dev.vibe.fabric.companion.VoiceClips.Clip line() {
         if (speaking()) return null;
-        var clip=clips.next(voiceFolder());
+        var clip=clips.next(voiceFolder(),look.is(CEDRIC));
         if (clip!=null) play("clip",clip);
         return clip;
     }
@@ -217,7 +217,7 @@ public final class GirlfriendModule {
         return voice!=null && (System.currentTimeMillis()-voiceStarted<500 || Minecraft.getInstance().getSoundManager().isActive(voice));
     }
 
-    private void play(String event,java.nio.file.Path clip) {
+    private void play(String event,dev.vibe.fabric.companion.VoiceClips.Clip clip) {
         var mc=Minecraft.getInstance();
         if (!module.active() || !follower.active || volume.getInt()==0) return;
         if (speaking()) return;
@@ -227,8 +227,8 @@ public final class GirlfriendModule {
     }
 
     private final class Voice extends AbstractTickableSoundInstance {
-        private final java.nio.file.Path clip;
-        Voice(String event,java.nio.file.Path clip) {
+        private final dev.vibe.fabric.companion.VoiceClips.Clip clip;
+        Voice(String event,dev.vibe.fabric.companion.VoiceClips.Clip clip) {
             super(SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("vibe","girlfriend."+event)),
                     SoundSource.PLAYERS,RandomSource.create());
             this.clip=clip;
@@ -237,11 +237,11 @@ public final class GirlfriendModule {
         @Override public java.util.concurrent.CompletableFuture<net.minecraft.client.sounds.AudioStream> getAudioStream(net.minecraft.client.sounds.SoundBufferLibrary buffers,Identifier id,boolean loop) {
             if (clip==null) return super.getAudioStream(buffers,id,loop);
             return java.util.concurrent.CompletableFuture.supplyAsync(()->{
-                try { return dev.vibe.fabric.companion.VoiceClips.open(clip); }
+                try { return clip.open(); }
                 catch (java.io.IOException error) {
                     var mc=Minecraft.getInstance();
                     mc.execute(()->{
-                        if (mc.player!=null) mc.player.sendSystemMessage(dev.vibe.fabric.screen.VibeChat.prefix().append("Can't play "+clip.getFileName()+": "+error.getMessage()+"."));
+                        if (mc.player!=null) mc.player.sendSystemMessage(dev.vibe.fabric.screen.VibeChat.prefix().append("Can't play "+clip.name()+": "+error.getMessage()+"."));
                     });
                     return dev.vibe.fabric.companion.VoiceClips.silence();
                 }
