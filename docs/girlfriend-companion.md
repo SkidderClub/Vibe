@@ -27,6 +27,10 @@ A file needs a skeleton and skinned meshes, at most 64 MB, 120,000 triangles and
 
 Missing clips are skipped. Joints with `head` and `neck` in their name turn towards you, and everything from the first `spine` or `chest` joint counts as above the hips. If a file can't be used, Vibe says why in chat.
 
+## Own voice lines
+
+**Voice Folder** opens `config/vibe/girlfriend/<model>`. Put OGG (Vorbis) or WAV files into it, and Cedric or your own model says a random one when you hit it, never the same twice in a row and never two at once. The line comes from the model's direction and plays the Talk clip. A file can have at most 20 MB; Vibe plays up to 30 seconds of it. Without files a hit stays silent. The files stay on your computer.
+
 ## Behaviour
 
 Follow Distance defaults to two blocks. Stay Within defaults to six blocks. Follow Speed and Model Scale are configurable. The controller follows behind the player's direction of travel; turning the camera while standing still leaves her position unchanged. It routes around loaded block shapes, steps or jumps over obstacles and floats in water. It repositions in nearby safe terrain after a teleport or if it cannot get unstuck. Creative flight keeps her nearby in clear air.
@@ -37,4 +41,4 @@ All 19 existing reactions are available as mono Vorbis clips in seven native sou
 
 Original MP3s are retained. `tools/convert-girlfriend-audio.ps1` reproduces the mono Ogg derivatives using a local libsndfile library; this library is not needed to run Vibe.
 
-Validation: `RiggedModelTest`, `-PgirlfriendSmoke=<file.glb>`, `CompanionFollowerTest`, `GirlfriendVoiceTest`, `verifyCompanion`, `verifyFreecamProduction`.
+Validation: `RiggedModelTest`, `-PgirlfriendSmoke=<file.glb>`, `VoiceClipsTest`, `CompanionFollowerTest`, `GirlfriendVoiceTest`, `verifyCompanion`, `verifyFreecamProduction`.

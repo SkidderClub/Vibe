@@ -11,6 +11,7 @@
 - An inventory for everything you won. Press I in Slots, or open it from CustomModelRenderer. It shows your loadout, sorts by rarity or weapon, and lets you turn an item in 3D before you equip it.
 - You can jump in the casino with Space.
 - Cedric is the new default in Girlfriend: a rigged and animated 3D model. The previous companion is still there as Vibe under Model.
+- Cedric and your own Girlfriend models can say your own voice lines when you hit them. Put OGG or WAV files into the folder that Voice Folder opens.
 - Girlfriend can use your own rigged 3D model. Put a GLB file into the folder that Model Folder opens and pick it under Model. It idles, walks, runs, falls, waves, talks and reacts to hits with the clips in the file, and it looks at you. Sliders change its neck, head, weight, belly, shoulders, arms and legs, and you can dye its shirt and print your own text on the front and back.
 
 #### Improved

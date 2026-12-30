@@ -78,7 +78,25 @@ public final class GirlfriendSmoke {
             context.runOnClient(c -> girlfriend.greet());
             for (int i = 0; i < 4; i++) { context.waitTicks(8); context.takeScreenshot("girlfriend-wave-" + i); }
             context.waitTicks(30);
+            context.runOnClient(c -> {
+                try {
+                    Files.createDirectories(girlfriend.voiceFolder());
+                    for (String name : new String[]{"one", "two"}) try (var in = GirlfriendSmoke.class.getResourceAsStream("/assets/vibe/sounds/girlfriend/gettingdamaged/gettingdamaged1.ogg")) {
+                        Files.copy(in, girlfriend.voiceFolder().resolve(name + ".ogg"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    }
+                } catch (java.io.IOException error) { throw new AssertionError(error); }
+                if (girlfriend.line() == null) throw new AssertionError("No line was picked for a hit");
+                if (girlfriend.line() != null) throw new AssertionError("Two lines at once");
+            });
             context.runOnClient(c -> girlfriend.push());
+            // ALSOFT_DRIVERS=null gives a machine without a sound card a silent one, so that the line really plays.
+            if (System.getenv("ALSOFT_DRIVERS") != null) {
+                context.waitTicks(13);
+                context.runOnClient(c -> { if (!girlfriend.speaking()) throw new AssertionError("The line does not play"); });
+                context.waitTicks(200);
+                context.runOnClient(c -> { if (girlfriend.speaking()) throw new AssertionError("The line does not end"); });
+                context.runOnClient(c -> girlfriend.push());
+            }
             for (int i = 0; i < 4; i++) { context.waitTicks(2); context.takeScreenshot("girlfriend-hurt-" + i); }
             context.waitTicks(80);
             // Walking backwards keeps the companion, who follows behind the way of travel, in view.

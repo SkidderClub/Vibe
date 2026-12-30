@@ -66,6 +66,14 @@
       }
     ]
   },
+  "girlfriend.clip": {
+    "sounds": [
+      {
+        "stream": true,
+        "name": "fabric-sound-api-v1:empty"
+      }
+    ]
+  },
   "girlfriend.hurt": {
     "sounds": [
       {

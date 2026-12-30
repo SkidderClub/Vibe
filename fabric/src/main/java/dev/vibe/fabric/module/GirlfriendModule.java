@@ -71,6 +71,7 @@ public final class GirlfriendModule {
         dev.vibe.fabric.VibeFabric.saveSettings();
     }).when(ownFile)); }
     { options.add(Modules.Option.action("Model Folder",com.mojang.blaze3d.platform.InputConstants.UNKNOWN.getValue(),()->dev.vibe.fabric.VibeFabric.openFolder(folder()))); }
+    { options.add(Modules.Option.action("Voice Folder",com.mojang.blaze3d.platform.InputConstants.UNKNOWN.getValue(),()->dev.vibe.fabric.VibeFabric.openFolder(voiceFolder())).when(ownFile)); }
     public final Modules.Module module = Modules.toggle("Girlfriend","Meme",
             "A nearby companion with local positional voice reactions",false,options.toArray(Modules.Option[]::new));
     private static final Identifier SKIN = Identifier.fromNamespaceAndPath("vibe","companion/girlfriend");
@@ -83,6 +84,7 @@ public final class GirlfriendModule {
     private float previousHealth = -1;
     private RiggedCompanion rigged;
     private String riggedName, withoutShirt;
+    private final dev.vibe.fabric.companion.VoiceClips clips=new dev.vibe.fabric.companion.VoiceClips();
     private Voice voice;
     private long voiceStarted;
 
@@ -100,6 +102,9 @@ public final class GirlfriendModule {
         } catch (java.io.IOException | RuntimeException ignored) { }
         return names;
     }
+
+    /** Lines for hits, one folder for each model. */
+    java.nio.file.Path voiceFolder() { return folder().resolve(look.getValue()); }
 
     /** Finds files that were added while the game runs. */
     public void refresh() {
@@ -191,25 +196,56 @@ public final class GirlfriendModule {
                 Math.min(.4,follower.motionY()*.5+.4)+(bonus>0?.1:0),
                 follower.motionZ()*.5-dz*amount+Math.cos(yaw)*bonus*.5);
         hitCooldown=10;
-        if (rigged!=null) rigged.hurt();
+        if (rigged!=null) {
+            rigged.hurt();
+            line();
+        }
         return true;
     }
 
-    private void play(String event) {
+    private void play(String event) { play(event,null); }
+
+    /** Says a line from the folder of the model. Returns the file for the game test. */
+    java.nio.file.Path line() {
+        if (speaking()) return null;
+        var clip=clips.next(voiceFolder());
+        if (clip!=null) play("clip",clip);
+        return clip;
+    }
+
+    boolean speaking() {
+        return voice!=null && (System.currentTimeMillis()-voiceStarted<500 || Minecraft.getInstance().getSoundManager().isActive(voice));
+    }
+
+    private void play(String event,java.nio.file.Path clip) {
         var mc=Minecraft.getInstance();
         if (!module.active() || !follower.active || volume.getInt()==0) return;
-        long now=System.currentTimeMillis();
-        if (voice!=null && (now-voiceStarted<500 || mc.getSoundManager().isActive(voice))) return;
-        voice=new Voice(event);
-        voiceStarted=now;
+        if (speaking()) return;
+        voice=new Voice(event,clip);
+        voiceStarted=System.currentTimeMillis();
         mc.getSoundManager().play(voice);
     }
 
     private final class Voice extends AbstractTickableSoundInstance {
-        Voice(String event) {
+        private final java.nio.file.Path clip;
+        Voice(String event,java.nio.file.Path clip) {
             super(SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("vibe","girlfriend."+event)),
                     SoundSource.PLAYERS,RandomSource.create());
+            this.clip=clip;
             tick();
+        }
+        @Override public java.util.concurrent.CompletableFuture<net.minecraft.client.sounds.AudioStream> getAudioStream(net.minecraft.client.sounds.SoundBufferLibrary buffers,Identifier id,boolean loop) {
+            if (clip==null) return super.getAudioStream(buffers,id,loop);
+            return java.util.concurrent.CompletableFuture.supplyAsync(()->{
+                try { return dev.vibe.fabric.companion.VoiceClips.open(clip); }
+                catch (java.io.IOException error) {
+                    var mc=Minecraft.getInstance();
+                    mc.execute(()->{
+                        if (mc.player!=null) mc.player.sendSystemMessage(dev.vibe.fabric.screen.VibeChat.prefix().append("Can't play "+clip.getFileName()+": "+error.getMessage()+"."));
+                    });
+                    return dev.vibe.fabric.companion.VoiceClips.silence();
+                }
+            },net.minecraft.util.Util.ioPool());
         }
         @Override public void tick() {
             if (!module.active() || !follower.active || Minecraft.getInstance().level!=world) { stop(); return; }
