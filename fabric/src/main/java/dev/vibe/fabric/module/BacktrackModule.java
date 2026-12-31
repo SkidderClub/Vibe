@@ -23,17 +23,15 @@ import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.protocol.BundlePacket;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
-import net.minecraft.network.protocol.common.ClientboundKeepAlivePacket;
-import net.minecraft.network.protocol.common.ClientboundPingPacket;
 import net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket;
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
-import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerRotationPacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
 import net.minecraft.network.protocol.game.ClientboundSetHealthPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
-import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import net.minecraft.network.protocol.game.ClientboundStartConfigurationPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.network.protocol.game.VecDeltaCodec;
 import net.minecraft.sounds.SoundEvents;
@@ -185,9 +183,9 @@ public final class BacktrackModule {
             clear(time);
             return false;
         }
-        if (packet instanceof ClientboundSystemChatPacket || packet instanceof ClientboundPlayerChatPacket
-                || packet instanceof ClientboundPingPacket || packet instanceof ClientboundKeepAlivePacket
-                || packet instanceof ClientboundSoundPacket sound && sound.getSound().value() == SoundEvents.PLAYER_HURT) return false;
+        // Pings wait their turn as well. Servers put one around knockback and movement, and an answer
+        // tells them that everything before it has been applied. Keep alives never come through here.
+        if (packet instanceof ClientboundSoundPacket sound && sound.getSound().value() == SoundEvents.PLAYER_HURT) return false;
         boolean moved = track(packet);
         if (moved && CombatSupport.distanceToBoxFrom(client.player.getEyePosition(),
                 target.getBoundingBox().move(position.getBase().subtract(target.position()))) < CombatSupport.distanceToBox(client.player, target)) {
@@ -205,6 +203,7 @@ public final class BacktrackModule {
             for (Packet<?> child : bundle.subPackets()) if (barrier(child)) return true;
         }
         return packet instanceof ClientboundPlayerPositionPacket || packet instanceof ClientboundDisconnectPacket
+                || packet instanceof ClientboundPlayerRotationPacket || packet instanceof ClientboundStartConfigurationPacket
                 || packet instanceof ClientboundRespawnPacket || packet instanceof ClientboundSetHealthPacket health && health.getHealth() <= 0
                 || packet instanceof ClientboundRemoveEntitiesPacket removed && removed.entityIds().contains(target.getId());
     }

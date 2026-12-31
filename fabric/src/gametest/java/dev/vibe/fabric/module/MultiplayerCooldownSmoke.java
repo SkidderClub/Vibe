@@ -41,6 +41,7 @@ public final class MultiplayerCooldownSmoke {
         var left = combat.leftClicker;
         var aura = combat.killAura;
         server.runCommand("item replace entity @a weapon.mainhand with minecraft:diamond_sword");
+        var pinged = new java.util.concurrent.atomic.AtomicReference<Double>(Double.NaN);
         try {
             for (boolean killAura : new boolean[]{false, true}) {
                 server.runOnServer(s -> {
@@ -62,6 +63,11 @@ public final class MultiplayerCooldownSmoke {
                 context.runOnClient(c -> {
                     var delayed = c.level.getEntity(dummy.getId());
                     if (Math.abs(delayed.getX() - 30.5) > .05) throw new AssertionError("Backtrack did not hold the past position");
+                    // A ping may only be answered after everything the server sent before it.
+                    pinged.set(Double.NaN);
+                    if (!backtrack.enqueue(c, c.getConnection(), new net.minecraft.network.protocol.common.ClientboundPingPacket(7),
+                            () -> pinged.set(c.level.getEntity(dummy.getId()).getPositionCodec().getBase().x)))
+                        throw new AssertionError("Backtrack let a ping overtake held packets");
                     if (killAura) {
                         aura.clickingMode.set("Cooldown");
                         aura.module.enabled().set("On");
@@ -82,6 +88,7 @@ public final class MultiplayerCooldownSmoke {
                     backtrack.module.enabled().set("Off");
                 });
                 context.waitFor(c -> Math.abs(c.level.getEntity(dummy.getId()).getX() - 31.55) < .05, 120);
+                if (!(Math.abs(pinged.get() - 31.55) < .05)) throw new AssertionError("The ping was answered at " + pinged.get());
                 VibeFabric.LOGGER.info("{} attacked the held Backtrack position", killAura ? "Kill Aura" : "Left Clicker");
             }
         } finally {
