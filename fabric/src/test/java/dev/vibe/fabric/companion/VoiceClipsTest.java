@@ -19,13 +19,13 @@ public final class VoiceClipsTest {
 
     @Test public void neverTheSameLineTwiceInARow() throws IOException {
         var clips = new VoiceClips();
-        assertNull(clips.next(folder.getRoot().toPath(), false));
-        assertNull(clips.next(folder.getRoot().toPath().resolve("missing"), false));
+        assertNull(clips.next(folder.getRoot().toPath(), false, VoiceClips.HIT));
+        assertNull(clips.next(folder.getRoot().toPath().resolve("missing"), false, VoiceClips.HIT));
         for (String name : new String[]{"a.ogg", "b.WAV", "c.ogg", "notes.txt", "song.mp3"}) folder.newFile(name);
         var seen = new java.util.HashSet<String>();
         VoiceClips.Clip before = null;
         for (int i = 0; i < 300; i++) {
-            var next = clips.next(folder.getRoot().toPath(), false);
+            var next = clips.next(folder.getRoot().toPath(), false, VoiceClips.HIT);
             assertNotEquals(before, next);
             seen.add((before = next).name());
         }
@@ -33,8 +33,12 @@ public final class VoiceClipsTest {
     }
 
     @Test public void cedricsLinesAreAllThere() throws IOException {
-        assertEquals(75, VoiceClips.bundled().size());
-        for (var line : VoiceClips.bundled()) try (var clip = line.open()) {
+        assertEquals(75, VoiceClips.bundled(VoiceClips.HIT).size());
+        for (String situation : VoiceClips.SITUATIONS) {
+            assertTrue(situation + " has " + VoiceClips.bundled(situation).size(), VoiceClips.bundled(situation).size() >= 3);
+            assertTrue(VoiceClips.bundled(VoiceClips.HIT).containsAll(VoiceClips.bundled(situation)));
+        }
+        for (var line : VoiceClips.bundled(VoiceClips.HIT)) try (var clip = line.open()) {
             assertEquals(line.name(), 44100, clip.getFormat().getSampleRate(), 0);
             float seconds = clip.read(1 << 24).remaining() / 88200f;
             assertTrue(line.name() + " takes " + seconds, seconds > .5f && seconds < 8);
@@ -42,8 +46,16 @@ public final class VoiceClipsTest {
         folder.newFile("own.ogg");
         var seen = new java.util.HashSet<String>();
         var clips = new VoiceClips();
-        for (int i = 0; i < 3000; i++) seen.add(clips.next(folder.getRoot().toPath(), true).name());
+        for (int i = 0; i < 3000; i++) seen.add(clips.next(folder.getRoot().toPath(), true, VoiceClips.HIT).name());
         assertEquals(76, seen.size());
+        // Own lines for a situation lie in a folder with its name.
+        folder.newFolder("death");
+        folder.newFile("death/mine.ogg");
+        seen.clear();
+        for (int i = 0; i < 1000; i++) seen.add(clips.next(folder.getRoot().toPath(), true, "death").name());
+        assertEquals(VoiceClips.bundled("death").size() + 1, seen.size());
+        assertTrue(seen.contains("mine.ogg"));
+        assertFalse(seen.contains("own.ogg"));
     }
 
     @Test public void stereoBecomesOneChannel() throws IOException {

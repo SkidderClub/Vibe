@@ -1,75 +1,75 @@
-aber-dann-muss-ich-wohl-die-arbeit
-aber-es-bringt-nichts
-ach-ja-was-nicht-alles-inzwischen-moeglich
-ach-nee-ach-nee-der-arme-server
-ach-schade-warte-mal-kurz
-ah-so-perfekt-danke-schoen-danke-dir
-brauch-ich-davon-irgendwas-noe
-crack-geraucht-egal
-darf-ich-jetzt-schoen-sehr-schoen
-das-ist-auch-ein-bisschen-tragisch
-das-ist-bisschen-nervig
-das-ist-natuerlich-doof
-das-ist-schon-ziemlich-witzig-muss-ich
-das-ist-so-schlecht
-das-ist-wirklich-ganz-doof-muss-ich
-die-mobben-mich
-die-wunder-der-technologie
-er-hat-glaube-ich-einfach-keine-waffe
-haben-halt-keine-ahnung
-hat-niemand-gesehen
-ich-beschwere-mich-jetzt-gerade-so-persoenlich
-ich-checks-ueberhaupt-nicht
-ich-dachte-eigentlich-fuer-sowas-wird-man
-ich-muss-gar-nichts-machen-das-ist
-ich-verstehe-nicht-wo-da-das-problem
-in-was-fuer-einer-welt-wir-heutzutage
-ist-das-dumm-das-spiel-ist-so
-ist-das-kacke-gutes-spiel
-ist-echt-sehr-sehr-schade
-ja-danke-fuer-dein-equipment
-ja-das-ist-gerade-nicht-so-gut
-ja-ggwp-oh-bitte
-ja-ich-glaube-das-ist-ein-weltrekord
-ja-ich-hole-sie-trotzdem-oh-mein
-ja-ich-merk-schon
-ja-ja-ja-ja-ja-ja-alles
-ja-jetzt-kommen-sie-aber-halt-alle
-junge-also-das-ist-wirklich-krank
-junge-ist-das-dumm
-junge-junge-was-zur-hoelle-geht-hier
-kann-ja-nur-noch-besser-laufen
-komm-mal-her
-man-muss-es-ihm-lassen-er-hats
-mein-speedrun-was-soll-das
-na-ja-wenn-er-weglaeuft-dann-machen
-nee-glaub-nicht-dass-das-noch-was
-nee-nee-auf-gar-keinen-fall
-nur-am-nerven
-oh-gott-ja-nee-danke
-oh-jetzt-teamen-sie-jetzt-teamen-sie
-oh-mein-gott-ich-habe-gar-nicht
-oh-mein-gott-ist-das-schlecht
-oh-mein-gott-jetzt-gehen-die-mir
-oh-nee-nee-nee-nee
-okay-chillig-absolut-chillig-der-typ
-okay-da-haben-wir-unseren-ersten
-okay-dann-nehmen-wir-halt-dich
-okay-das-ist-crazy-das-ist-wirklich
-okay-gut-interessant-junge
-okay-ja-perfekt-dann-halt-so
-okay-schlechter-speedrun-verdammt
-renn-ruhig-weiter-weg
-reported-das-ist-illegal
-schon-wieder-gemobbt
-und-warum-geht-das
-ups-junge-junge
-warte-mal-hae-warum-lebt-noch-einer
-warum-geht-das-ich-checks-nicht-check
-warum-haben-wir-nicht-so-ein-cooles
-warum-zur-hoelle-geht-das
-was-ist-bloss-passiert
-was-zur-hoelle
-wenn-dafuer-kein-bann-reinkommt-dann-bin
-wir-tun-einfach-mal-so-als-waere
-wo-alle-leute-nur-noch-wegrennen-das
+aber-dann-muss-ich-wohl-die-arbeit fight break
+aber-es-bringt-nichts punch
+ach-ja-was-nicht-alles-inzwischen-moeglich join ride
+ach-nee-ach-nee-der-arme-server join break
+ach-schade-warte-mal-kurz left death
+ah-so-perfekt-danke-schoen-danke-dir eat kill
+brauch-ich-davon-irgendwas-noe break kill
+crack-geraucht-egal respawn ride
+darf-ich-jetzt-schoen-sehr-schoen fight eat
+das-ist-auch-ein-bisschen-tragisch death
+das-ist-bisschen-nervig left
+das-ist-natuerlich-doof death low fall
+das-ist-schon-ziemlich-witzig-muss-ich ride kill
+das-ist-so-schlecht death fall
+das-ist-wirklich-ganz-doof-muss-ich death
+die-mobben-mich low
+die-wunder-der-technologie join ride
+er-hat-glaube-ich-einfach-keine-waffe fight punch
+haben-halt-keine-ahnung kill fight
+hat-niemand-gesehen fall death bed
+ich-beschwere-mich-jetzt-gerade-so-persoenlich bed
+ich-checks-ueberhaupt-nicht death break
+ich-dachte-eigentlich-fuer-sowas-wird-man bed pet
+ich-muss-gar-nichts-machen-das-ist ride eat
+ich-verstehe-nicht-wo-da-das-problem bed pet
+in-was-fuer-einer-welt-wir-heutzutage join death
+ist-das-dumm-das-spiel-ist-so death
+ist-das-kacke-gutes-spiel death
+ist-echt-sehr-sehr-schade death
+ja-danke-fuer-dein-equipment kill
+ja-das-ist-gerade-nicht-so-gut low
+ja-ggwp-oh-bitte kill death
+ja-ich-glaube-das-ist-ein-weltrekord kill bed
+ja-ich-hole-sie-trotzdem-oh-mein fight punch
+ja-ich-merk-schon low
+ja-ja-ja-ja-ja-ja-alles respawn
+ja-jetzt-kommen-sie-aber-halt-alle fight low
+junge-also-das-ist-wirklich-krank kill
+junge-ist-das-dumm fall
+junge-junge-was-zur-hoelle-geht-hier fight
+kann-ja-nur-noch-besser-laufen respawn
+komm-mal-her fight punch left
+man-muss-es-ihm-lassen-er-hats kill
+mein-speedrun-was-soll-das left
+na-ja-wenn-er-weglaeuft-dann-machen escape
+nee-glaub-nicht-dass-das-noch-was low kill
+nee-nee-auf-gar-keinen-fall low
+nur-am-nerven punch
+oh-gott-ja-nee-danke eat low
+oh-jetzt-teamen-sie-jetzt-teamen-sie fight
+oh-mein-gott-ich-habe-gar-nicht low
+oh-mein-gott-ist-das-schlecht fall eat death
+oh-mein-gott-jetzt-gehen-die-mir fight
+oh-nee-nee-nee-nee low fall
+okay-chillig-absolut-chillig-der-typ ride eat
+okay-da-haben-wir-unseren-ersten kill
+okay-dann-nehmen-wir-halt-dich fight
+okay-das-ist-crazy-das-ist-wirklich ride
+okay-gut-interessant-junge eat break pet
+okay-ja-perfekt-dann-halt-so respawn left
+okay-schlechter-speedrun-verdammt death fall
+renn-ruhig-weiter-weg escape
+reported-das-ist-illegal bed pet
+schon-wieder-gemobbt low
+und-warum-geht-das break ride
+ups-junge-junge fall break
+warte-mal-hae-warum-lebt-noch-einer fight punch escape
+warum-geht-das-ich-checks-nicht-check break
+warum-haben-wir-nicht-so-ein-cooles fight punch
+warum-zur-hoelle-geht-das ride
+was-ist-bloss-passiert death respawn
+was-zur-hoelle fall
+wenn-dafuer-kein-bann-reinkommt-dann-bin punch bed
+wir-tun-einfach-mal-so-als-waere fall bed death
+wo-alle-leute-nur-noch-wegrennen-das escape

@@ -94,6 +94,7 @@ public final class CombatModules {
     public void onAttack(Minecraft client, Entity target) {
         critAndReset.onAttack(client, target);
         backtrack.onAttack(client, target);
+        dev.vibe.fabric.VibeFabric.MODULES.girlfriend.onAttack(client, target);
         buffAndPicken.finishPicken();
     }
 

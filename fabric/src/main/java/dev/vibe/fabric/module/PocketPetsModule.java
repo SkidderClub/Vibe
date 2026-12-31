@@ -15,10 +15,14 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.animal.pig.PigVariants;
+import net.minecraft.world.entity.animal.wolf.WolfSoundVariants;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.phys.AABB;
@@ -38,7 +42,6 @@ public final class PocketPetsModule {
     // The label is the one the old single choice was saved under, so existing configs keep their pet.
     public final MultiSelectSetting pet=addSetting(new MultiSelectSetting("Pet",List.of(GHOST,DUCK,ANTON,CARL),List.of(GHOST)));
     public final NumberSetting distance=addSetting(new NumberSetting("Follow Distance",1.4,.7,3,.1));
-    public final NumberSetting radius=addSetting(new NumberSetting("Stay Within",6,3,12,.5));
     public final NumberSetting speed=addSetting(new NumberSetting("Follow Speed",1,.5,1.5,.05));
     public final NumberSetting size=addSetting(new NumberSetting("Size",.65,.35,1.2,.05));
     public final BooleanSetting perch=addSetting(new BooleanSetting("Perch While Idle",false));
@@ -48,7 +51,7 @@ public final class PocketPetsModule {
     private final Map<String,Pet> pets = new LinkedHashMap<>();
 
     public final Modules.Module module = Modules.toggle("Pocket Pets", "Meme",
-            "A ghost, a rubber duck, Anton the dog on a leash and Carl the baby pig follow you", false, options.toArray(Modules.Option[]::new));
+            "A ghost, a rubber duck, Anton the dog on a leash and Carl the baby pig follow you and take a hit", false, options.toArray(Modules.Option[]::new));
     /** Sideways and backwards offsets, so that a group walks as a loose fan behind the player. */
     private static final double[][] FORMATION = {{.4, 0}, {-1.1, .3}, {1.6, .9}, {-.3, 1.5}};
 
@@ -67,9 +70,12 @@ public final class PocketPetsModule {
             pets.clear();
             return;
         }
-        pets.keySet().removeIf(name -> !pet.isSelected(name));
-        for (String name : pet.getOptions()) if (pet.isSelected(name)) pets.computeIfAbsent(name, key -> new Pet());
-        var group = pets.values().stream().map(value -> value.follower).toList();
+        // Cedric borrows the pet he rides.
+        var girlfriend = VibeFabric.MODULES.girlfriend;
+        pets.keySet().removeIf(name -> !pet.isSelected(name) || girlfriend.rides(name));
+        for (String name : pet.getOptions()) if (pet.isSelected(name) && !girlfriend.rides(name)) pets.computeIfAbsent(name, key -> new Pet());
+        var group = new java.util.ArrayList<>(girlfriend.followers());
+        pets.values().forEach(value -> group.add(value.follower));
         int slot = 0, shoulder = 0;
         for (var entry : pets.entrySet()) {
             var value = entry.getValue();
@@ -78,8 +84,8 @@ public final class PocketPetsModule {
             boolean animal = animal(entry.getKey());
             double s = size.getDouble();
             double back = distance.getDouble() + place[1];
-            follower.tick(level, p, back, place[0], Math.max(radius.getDouble(), back + 1.5), speed.getDouble(),
-                    animal ? .5 * animalScale() : .24 * s, group);
+            follower.tick(level, p, back, place[0], speed.getDouble(), animal ? .5 * animalScale() : .45 * s,
+                    animal ? height(entry.getKey()) : .5 * s, group, null);
             value.still = follower.walkAmount < .05F ? value.still + 1 : 0;
             value.perched = null;
             if (animal || shoulder > 1 || !perch.isEnabled() || VibeFabric.MODULES.meme.idleSeconds() <= 5
@@ -91,6 +97,34 @@ public final class PocketPetsModule {
         }
     }
 
+    /** A pet that Cedric gets off or on keeps its place. */
+    void put(String name, CompanionFollower at) {
+        if (!module.active() || !pet.isSelected(name)) return;
+        var value = new Pet();
+        value.follower.copy(at);
+        pets.put(name, value);
+    }
+
+    /** The pets a player can reach, for GirlfriendModule.hit. */
+    void targets(java.util.function.BiConsumer<CompanionFollower, Runnable> add) {
+        if (module.active()) pets.forEach((name, value) -> { if (value.perched == null) add.accept(value.follower, () -> cry(name, value.follower)); });
+    }
+
+    static void cry(String name, CompanionFollower at) {
+        var level = Minecraft.getInstance().level;
+        if (level == null) return;
+        SoundEvent sound = switch (name) {
+            case ANTON -> SoundEvents.WOLF_SOUNDS.get(WolfSoundVariants.SoundSet.CLASSIC).adultSounds().hurtSound().map(Holder::value).orElse(SoundEvents.ALLAY_HURT);
+            case CARL -> SoundEvents.BABY_PIG_SOUND_SET.hurtSound().map(Holder::value).orElse(SoundEvents.ALLAY_HURT);
+            case DUCK -> SoundEvents.BABY_CHICKEN_SOUND_SET.hurtSound().map(Holder::value).orElse(SoundEvents.ALLAY_HURT);
+            default -> SoundEvents.ALLAY_HURT;
+        };
+        level.playLocalSound(at.x, at.y + .3, at.z, sound, SoundSource.NEUTRAL, .8F, name.equals(DUCK) ? 1.6F : 1, false);
+    }
+
+    /** The height of the animal at the current size. */
+    double height(String name) { return (name.equals(ANTON) ? .85 : .45) * animalScale(); }
+
     private static boolean animal(String name) { return name.equals(ANTON) || name.equals(CARL); }
     /** The default size shows the animals exactly as large as the game's own. */
     private float animalScale() { return size.getFloat() / .65F; }
@@ -100,7 +134,7 @@ public final class PocketPetsModule {
         if (!module.active() || mc.player == null || mc.level == null) return;
         pets.forEach((name, value) -> {
             if (!value.follower.active) return;
-            if (animal(name)) submitAnimal(context, mc, name, value);
+            if (animal(name)) submitAnimal(context, mc, name, value.follower, value.still > 60, true);
             else submitToy(context, mc, name.equals(GHOST), value);
         });
     }
@@ -110,8 +144,7 @@ public final class PocketPetsModule {
     }
 
     /** Draws a vanilla mob from a render state alone. No entity is added to the level. */
-    private void submitAnimal(LevelSubmitContext context, Minecraft mc, String name, Pet value) {
-        var f = value.follower;
+    void submitAnimal(LevelSubmitContext context, Minecraft mc, String name, CompanionFollower f, boolean sitting, boolean leashed) {
         var player = mc.player;
         var camera = context.levelState().cameraRenderState;
         float partial = camera.cameraEntityPartialTicks, scale = animalScale();
@@ -125,7 +158,7 @@ public final class PocketPetsModule {
             wolf.texture = TAME_WOLF;
             wolf.collarColor = DyeColor.RED;
             wolf.tailAngle = .55F * Mth.PI;
-            wolf.isSitting = value.still > 60;
+            wolf.isSitting = sitting;
             state = wolf;
         } else {
             var pig = new PigRenderState();
@@ -135,11 +168,12 @@ public final class PocketPetsModule {
                     .get(PigVariants.DEFAULT).map(Holder::value).orElse(null);
             state = pig;
         }
-        float height = (dog ? .85F : .45F) * scale, width = (dog ? .6F : .45F) * scale;
+        float height = (float)height(name), width = (dog ? .6F : .45F) * scale;
         state.x = at.x;
         state.y = at.y;
         state.z = at.z;
         state.scale = scale;
+        state.hasRedOverlay = f.hurt > 0;
         state.ageInTicks = player.tickCount + partial;
         state.boundingBoxWidth = width;
         state.boundingBoxHeight = height;
@@ -154,12 +188,12 @@ public final class PocketPetsModule {
         BlockPos light = BlockPos.containing(at.x, at.y + height * .8, at.z);
         int block = mc.level.getBrightness(LightLayer.BLOCK, light), sky = mc.level.getBrightness(LightLayer.SKY, light);
         state.lightCoords = LightCoordsUtil.pack(block, sky);
-        if (names.isEnabled() && state.distanceToCameraSq < 256) {
+        if (leashed && names.isEnabled() && state.distanceToCameraSq < 256) {
             state.nameTag = Component.literal(dog ? "Anton" : "Carl");
             state.nameTagAttachment = new Vec3(0, height, 0);
             state.isDiscrete = true; // hidden behind walls, like a sneaking player's name
         }
-        if (dog) {
+        if (dog && leashed) {
             var leash = new EntityRenderState.LeashState();
             leash.offset = new Vec3(0, .41 * scale, .24 * scale).yRot(-state.bodyRot * Mth.DEG_TO_RAD);
             leash.start = at.add(leash.offset);
@@ -191,11 +225,13 @@ public final class PocketPetsModule {
             pose.rotate(Axis.YP.rotationDegrees(-follower.yaw));
             if (ghost) pose.translate(0,.12+Math.sin(age*.075)*.035,0);
             else pose.rotate(Axis.ZP.rotationDegrees(follower.walkAmount*8*(float)Math.sin(age*.8)));
-            int color = (ghost ? ghostColor : duckColor).getArgb();
+            int color = red(follower, (ghost ? ghostColor : duckColor).getArgb());
             context.submitNodeCollector().submitCustomGeometry(pose, RenderTypes.debugQuads(),
                     (matrix,vertices) -> new Mesh(matrix,vertices).draw(age,ghost,color));
         } finally { pose.popPose(); }
     }
+
+    private static int red(CompanionFollower f, int color) { return f.hurt > 0 ? color & 0xffff0000 | (color >> 8 & 255) / 2 << 8 | (color & 255) / 2 : color; }
 
     private record Mesh(PoseStack.Pose matrix, VertexConsumer vertices) {
         private void draw(double age, boolean ghost, int color) {

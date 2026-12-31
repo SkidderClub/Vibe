@@ -65,6 +65,29 @@ public class ClientSettingsTest {
         assertEquals(java.util.Set.of("Rubber Duck", "Anton the Dog"), restored.pets.pet.getValue());
     }
 
+    @Test public void oldGirlfriendGetsTheNewShirtAndCanBeTwo() throws Exception {
+        var modules = new Modules();
+        var store = new ClientSettings(temporary.getRoot().toPath(), new dev.vibe.fabric.screen.HudLayout(modules.client));
+        Files.createDirectories(store.directory());
+        Files.writeString(store.directory().resolve("Blank.json"), """
+            {"modules":[{"id":"%s","settings":{"Model":"Cedric","Front Text":"","Back Text":"","Text Font":"Bold","Stay Within":6}}]}
+            """.formatted(modules.girlfriend.module.key()));
+        assertTrue(store.loadProfile(modules, "Blank"));
+        assertEquals(java.util.Set.of("Cedric"), modules.girlfriend.look.getValue());
+        assertEquals("N an o", modules.girlfriend.shirtFront.getValue());
+        assertEquals("joxo.cc", modules.girlfriend.shirtBack.getValue());
+        assertEquals("Comic Sans", modules.girlfriend.textFont.getValue());
+        // From now on a shirt without a text is what somebody wanted.
+        modules.girlfriend.look.toggle("Vibe");
+        modules.girlfriend.shirtFront.setValue("");
+        store.save(modules);
+        var restored = new Modules();
+        store.load(restored);
+        assertEquals(java.util.Set.of("Cedric", "Vibe"), restored.girlfriend.look.getValue());
+        assertEquals("", restored.girlfriend.shirtFront.getValue());
+        assertEquals("joxo.cc", restored.girlfriend.shirtBack.getValue());
+    }
+
     @Test public void hudProfileRestoresOnlyHudAndArrayVisibility() throws Exception {
         var directory = temporary.getRoot().toPath();
         var modules = new Modules();

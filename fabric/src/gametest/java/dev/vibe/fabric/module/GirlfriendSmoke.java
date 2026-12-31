@@ -25,13 +25,16 @@ public final class GirlfriendSmoke {
             context.runOnClient(c -> {
                 VibeFabric.HUD.elements.forEach(element -> element.shown.set("Off"));
                 girlfriend.refresh();
-                if (!girlfriend.look.is("Cedric")) throw new AssertionError("Cedric is not the default but " + girlfriend.look.getValue());
+                if (!girlfriend.look.getValue().equals(java.util.Set.of("Cedric"))) throw new AssertionError("Cedric is not the default but " + girlfriend.look.getValue());
+                girlfriend.mount.setValue("Never");
                 girlfriend.module.enabled().set("On");
             });
             context.waitTicks(60);
             context.runOnClient(c -> { if (!girlfriend.shown()) throw new AssertionError("Cedric did not load"); });
             look(context, girlfriend, 0);
             context.takeScreenshot("girlfriend-default");
+            // He may still say hello.
+            context.waitFor(c -> !girlfriend.speaking(), 400);
             context.runOnClient(c -> { if (girlfriend.line() == null) throw new AssertionError("Cedric says nothing"); });
             if (System.getenv("ALSOFT_DRIVERS") != null) {
                 context.waitTicks(11);
@@ -39,12 +42,13 @@ public final class GirlfriendSmoke {
                 context.takeScreenshot("girlfriend-talk");
             }
             context.waitTicks(180);
-            context.runOnClient(c -> girlfriend.look.setValue("Broken"));
+            CompanionSmoke.verify(context, server);
+            context.runOnClient(c -> girlfriend.look.setValue(java.util.Set.of("Broken")));
             context.waitTicks(30);
             context.takeScreenshot("girlfriend-broken");
             context.runOnClient(c -> {
                 if (girlfriend.shown()) throw new AssertionError("A damaged file was shown");
-                girlfriend.look.setValue("Test Model");
+                girlfriend.look.setValue(java.util.Set.of("Test Model"));
                 c.gui.hud.getChat().clearMessages(false);
                 c.gui.toastManager().clear();
             });
@@ -71,7 +75,7 @@ public final class GirlfriendSmoke {
                     girlfriend.textColor.setValue(looks[look][1]);
                     girlfriend.shirtFront.setValue(look == 0 ? "VIBE" : look == 1 ? "I LOVE|MINECRAFT" : look == 2 ? "Official merch 2026, one size fits all" : "gg");
                     girlfriend.shirtBack.setValue("CREW 26");
-                    girlfriend.textFont.setValue(dev.vibe.fabric.companion.Merch.FONTS[look]);
+                    girlfriend.textFont.setValue(dev.vibe.fabric.companion.Merch.FONTS[look + 1]);
                     girlfriend.textSize.setValue(look == 3 ? 3.0 : 1.4);
                     girlfriend.bodyWeight.setValue(look == 2 ? 1.6 : 1.0);
                 });
@@ -119,7 +123,7 @@ public final class GirlfriendSmoke {
                 context.waitTicks(30);
             }
             context.runOnClient(c -> {
-                girlfriend.look.setValue("Vibe");
+                girlfriend.look.setValue(java.util.Set.of("Vibe"));
             });
             context.waitTicks(10);
             look(context, girlfriend, 0);

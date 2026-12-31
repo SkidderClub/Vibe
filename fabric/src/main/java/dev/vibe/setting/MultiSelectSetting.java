@@ -68,6 +68,16 @@ public final class MultiSelectSetting extends Setting<Set<String>> {
         }
     }
 
+    /** For options that are files. A choice without its file is dropped. */
+    public void replaceOptions(Collection<String> values) {
+        options.clear();
+        options.addAll(values);
+        optionSet.clear();
+        optionSet.addAll(values);
+        Set<String> kept = copyValue();
+        if (kept.retainAll(optionSet)) setValue(kept);
+    }
+
     public Set<String> copyValue() {
         return new LinkedHashSet<String>(getValue());
     }

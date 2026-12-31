@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+### 31 December 2026
+
+#### New
+
+- Several companions can follow you at once in Girlfriend, such as Cedric and Vibe. Model is a list now.
+- Cedric talks in 15 more situations: when you die, get low, fall, respawn, eat, break blocks or a bed, fight, win, lose sight of someone and more. You can add your own lines for each of them.
+- Cedric helps when you attack a player. He runs there and punches, only on your screen.
+- Cedric can ride Carl or Anton.
+- China Hat for Cedric, with the look you set in CustomCosmetics.
+- Comic Sans for the text on Cedric's shirt. It is the new default, with N an o on the front and joxo.cc on the back.
+- You can hit your pocket pets.
+
+#### Improved
+
+- Companions and pocket pets walk much better. They keep up on ice, cross soul sand, honey, deep snow, chests and beds, take the way around walls and rest where they are. They are only teleported if they are lost, so Stay Within is gone.
+- The voice lines of Cedric are cleaned of the Minecraft sounds in the background.
+- Slots has one Vibe Case with everything: 45% CounterStrike, 45% Valorant and 10% gloves. The separate cases and the case with tokens are gone. Everything you won stays.
+- Reset Proportions, Open Model Folder and Open Voice Folder in Girlfriend are switches instead of keybinds.
+
+#### Fixed
+
+- Cedric no longer uses the voice of the other companion.
+- Backtrack answered the server's pings before the packets it was still holding back, so anticheats could see knockback answered out of order. Pings and chat now keep their place.
+
 ### 30 December 2026
 
 #### New

@@ -29,15 +29,15 @@ public final class RiggedCompanion {
     }
 
     private final CompletableFuture<RiggedModel> loading;
-    private final Fade air = new Fade(), talk = new Fade(), wave = new Fade();
+    private final Fade air = new Fade(), talk = new Fade(), wave = new Fade(), seat = new Fade();
     private final Random random = new Random();
     private final List<Identifier> textures = new ArrayList<>();
     private final Print front = new Print(false), back = new Print(true);
     private Merch merch = Merch.NONE;
     private RiggedModel model;
-    private RiggedModel.Clip idle, walk, run, jump, hurt, speak, greet;
+    private RiggedModel.Clip idle, walk, run, jump, hurt, speak, greet, sit, strike;
     private String problem;
-    private int age, hurtAt = -1000, waveAt = -1000, nextWave = 30, falling;
+    private int age, hurtAt = -1000, waveAt = -1000, strikeAt = -1000, nextWave = 30, falling;
 
     private interface Source { RiggedModel load() throws IOException; }
 
@@ -94,9 +94,11 @@ public final class RiggedCompanion {
     public boolean failed() { return loading.isCompletedExceptionally(); }
     public RiggedModel model() { return model; }
     public void hurt() { hurtAt = age; }
+    public boolean fights() { return strike != null; }
+    public void punch() { strikeAt = age; }
     public void wave() { if (greet != null) waveAt = age; }
 
-    public void tick(CompanionFollower follower, boolean talking) {
+    public void tick(CompanionFollower follower, boolean talking, boolean riding) {
         age++;
         if (model == null && loading.isDone()) {
             if (textures.isEmpty() && !loading.isCompletedExceptionally()) prepare(loading.join());
@@ -108,7 +110,8 @@ public final class RiggedCompanion {
         }
         if (model == null) return;
         falling = follower.onGround ? 0 : falling + 1;
-        air.tick(falling > 2, .25f);
+        air.tick(falling > 2 && !riding, .25f);
+        seat.tick(riding, .2f);
         talk.tick(talking && speak != null, .2f);
         if (follower.walkAmount > .1f) nextWave = Math.max(nextWave, age + 60);
         if (age >= nextWave) {
@@ -132,6 +135,8 @@ public final class RiggedCompanion {
         hurt = loaded.clip("hurt", "hit", "damage");
         speak = loaded.clip("talk", "speak");
         greet = loaded.clip("wave", "greet");
+        sit = loaded.clip("ride", "sit");
+        strike = loaded.clip("punch", "attack");
         model = loaded;
     }
 
@@ -157,12 +162,18 @@ public final class RiggedCompanion {
         if (walk != null) model.blend(shape, model.sample(walk, step * walk.seconds(), true), Math.clamp(amount * 1.8f, 0, 1), false);
         if (run != null) model.blend(shape, model.sample(run, step * run.seconds(), true), Math.clamp((amount - .88f) / .1f, 0, 1), false);
         if (jump != null) model.blend(shape, model.sample(jump, time, true), air.at(partial), false);
+        if (sit != null && seat.at(partial) > 0) model.blend(shape, model.sample(sit, step * sit.seconds() + time * .25f, true), seat.at(partial), false);
         if (greet != null && wave.at(partial) > 0) model.blend(shape, model.sample(greet, (age + partial - waveAt) / 20, false), wave.at(partial), true);
         if (speak != null) model.blend(shape, model.sample(speak, time, true), talk.at(partial) * .9f, true);
         float since = (age + partial - hurtAt) / 20;
         if (hurt != null && since < hurt.seconds()) {
             float edge = Math.min(since, hurt.seconds() - since) / .08f;
             model.blend(shape, model.sample(hurt, since, false), Math.clamp(edge, 0, 1), false);
+        }
+        float swung = (age + partial - strikeAt) / 20;
+        if (strike != null && swung < strike.seconds()) {
+            float edge = Math.min(swung, strike.seconds() - swung) / .06f;
+            model.blend(shape, model.sample(strike, swung, false), Math.clamp(edge, 0, 1), true);
         }
         model.apply(shape, headYaw, headPitch, proportions);
         pose.pushPose();

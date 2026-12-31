@@ -672,6 +672,12 @@ public final class ClientSettings {
 
     private static JsonObject adapt(Modules modules, Module module, JsonObject settings) {
         settings = adaptVisuals(modules.visuals, module, settings);
+        // Until two companions could follow at once, Model held one name and the shirt was blank by default.
+        if (module == modules.girlfriend.module && settings.get("Model") instanceof JsonPrimitive) {
+            settings = settings.deepCopy();
+            for (String text : List.of("Front Text", "Back Text")) if (getString(settings, text, "").isEmpty()) settings.remove(text);
+            if (!settings.has("Front Text") && !settings.has("Back Text")) settings.remove("Text Font");
+        }
         for (var migration : modules.migrations) if (migration.module() == module) settings = migration.change().apply(settings);
         return settings;
     }

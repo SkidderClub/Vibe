@@ -21,7 +21,8 @@ public final class PathTerrain implements WalkPathfinder.Terrain {
     private static final int CACHE_LIMIT = 32768;
     private final Map<BlockPos, Cell> cells = new HashMap<>();
 
-    public PathTerrain(Level world, Entity player) { this(world,player,p->true); }
+    /** The ground for a companion of this size. */
+    PathTerrain(Level world,double half,double tall) { terrain=new WorldWalkTerrain(world,half,tall);allowed=p->true;this.world=world;player=null; }
     public PathTerrain(Level world, Entity player,java.util.function.Predicate<BlockPos> allowed) { terrain = new WorldWalkTerrain(world, player,true);this.allowed=allowed;this.world=world;this.player=player; }
     @Override public boolean canStand(BlockPos feet) {
         return allowed.test(feet)&&cell(feet).standable;

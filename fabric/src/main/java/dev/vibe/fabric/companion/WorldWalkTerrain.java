@@ -15,15 +15,22 @@ import net.minecraft.world.phys.Vec3;
 /** Uses block collision boxes, including slabs/fences, without treating nearby players as walls. */
 public final class WorldWalkTerrain implements WalkPathfinder.Terrain {
     private final Level world;
-    private final Entity player;
     private final boolean allowSwimming;
+    /** Half the width and the height of whoever walks. */
+    private final double half,tall;
+    /** Companions also use blocks that are a little lower than a whole one, and stay off what hurts or hides them. */
+    private final boolean companion;
     public WorldWalkTerrain(Level world, Entity player) { this(world,player,false); }
     public WorldWalkTerrain(Level world, Entity player,boolean allowSwimming) {
-        this.world=world;this.player=player;this.allowSwimming=allowSwimming;
+        this.world=world;this.allowSwimming=allowSwimming;companion=false;
+        half=Math.max(.3,player.getBbWidth()*.5);tall=Math.max(1.8,player.getBbHeight());
+    }
+    WorldWalkTerrain(Level world,double half,double tall) {
+        this.world=world;this.half=half;this.tall=tall;allowSwimming=companion=true;
     }
 
     @Override public boolean isSwimming(BlockPos feet) {
-        return allowSwimming && (water(feet) || water(feet.below()));
+        return allowSwimming && (water(feet) || water(feet.below()) && !(companion && !Double.isNaN(support(feet))));
     }
     private boolean water(BlockPos pos) {
         return world.hasChunkAt(pos) && world.getBlockState(pos).getFluidState().is(FluidTags.WATER);
@@ -68,20 +75,25 @@ public final class WorldWalkTerrain implements WalkPathfinder.Terrain {
             double surface=liquid.getY()+state.getFluidState().getHeight(world,liquid);
             // Keep the feet immersed at the surface, rather than inventing
             // solid ground above the water. Flowing water uses its real level.
-            return Math.max(liquid.getY(),surface-.4);
+            return Math.max(liquid.getY(),surface-(companion?Math.min(.4,tall*.5):.4));
         }
+        return support(pos);
+    }
+    /** The top of what lies under the feet, NaN if there is nothing. */
+    private double support(BlockPos pos) {
+        // Soul sand, honey, chests and beds end between half a block and a whole one.
+        double top=companion?.999:.5;
         AABB support=new AABB(pos.getX()+.2,pos.getY()-.01,pos.getZ()+.2,
-                pos.getX()+.8,pos.getY()+.51,pos.getZ()+.8);
+                pos.getX()+.8,pos.getY()+top+.01,pos.getZ()+.8);
         double result=Double.NaN;
         for(AABB collision:collisions(support))
-            if(collision.maxY>=pos.getY() && collision.maxY<=pos.getY()+.5)
+            if(collision.maxY>=pos.getY() && collision.maxY<=pos.getY()+top)
                 result=Double.isNaN(result)?collision.maxY:Math.max(result,collision.maxY);
         return result;
     }
     private AABB body(BlockPos pos,double y) {
-        double half = Math.max(.3,player.getBbWidth()*.5);
         return new AABB(pos.getX()+.5-half,y+.001,pos.getZ()+.5-half,
-                pos.getX()+.5+half,y+Math.max(1.8,player.getBbHeight()),pos.getZ()+.5+half);
+                pos.getX()+.5+half,y+tall,pos.getZ()+.5+half);
     }
     private boolean clear(AABB box) {
         for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(box.minX,box.minY,box.minZ),BlockPos.containing(box.maxX,box.maxY,box.maxZ)))
@@ -92,7 +104,9 @@ public final class WorldWalkTerrain implements WalkPathfinder.Terrain {
         if (!world.hasChunkAt(pos)) return false;
         Block block = world.getBlockState(pos).getBlock();
         return (world.getFluidState(pos).isEmpty() || allowSwimming && water(pos))
-                && block!=Blocks.FIRE && block!=Blocks.CACTUS;
+                && block!=Blocks.FIRE && block!=Blocks.CACTUS && !(companion && (block==Blocks.SOUL_FIRE || block==Blocks.MAGMA_BLOCK
+                || block==Blocks.CAMPFIRE || block==Blocks.SOUL_CAMPFIRE || block==Blocks.SWEET_BERRY_BUSH || block==Blocks.POWDER_SNOW
+                || block==Blocks.COBWEB || block==Blocks.WITHER_ROSE));
     }
     private List<AABB> collisions(AABB box) {
         List<AABB> result = new ArrayList<>();

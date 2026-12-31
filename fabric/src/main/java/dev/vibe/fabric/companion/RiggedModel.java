@@ -53,6 +53,9 @@ public final class RiggedModel {
     private Matrix4f[] inverse, global;
     private float[] bind;
     private int head = -1, neck = -1;
+    /** The top of the head on the standing model, and what moves it. */
+    private Vector3f crown;
+    private final Matrix4f crownTurn = new Matrix4f();
     private Proportions.Part[] body;
     /** The direction of the bone, to the side and to the front, in the space of the joint. */
     private Vector3f[][] axes;
@@ -531,6 +534,7 @@ public final class RiggedModel {
                 global[node].mul(inverse[i], local);
                 local.m31(local.m31() + lift);
             }
+            if (node == head) crownTurn.set(local);
             int at = i * 12;
             m[at] = local.m00(); m[at + 1] = local.m10(); m[at + 2] = local.m20(); m[at + 3] = local.m30();
             m[at + 4] = local.m01(); m[at + 5] = local.m11(); m[at + 6] = local.m21(); m[at + 7] = local.m31();
@@ -557,6 +561,33 @@ public final class RiggedModel {
             skinned[at + 4] = b / length;
             skinned[at + 5] = c / length;
         }
+    }
+
+    /** Where a hat goes in the pose that was applied last, with the directions up and to the front. False without a head. */
+    public boolean crown(Vector3f point, Vector3f up, Vector3f front) {
+        if (head < 0) return false;
+        if (crown == null) {
+            int joint = 0;
+            while (joints[joint] != head) joint++;
+            float top = -Float.MAX_VALUE, left = Float.MAX_VALUE, right = -Float.MAX_VALUE, back = Float.MAX_VALUE, face = -Float.MAX_VALUE;
+            for (int i = 0; i < colors.length; i++) {
+                float weight = 0;
+                for (int k = i * 4; k < i * 4 + 4; k++) if (influences[k] == joint) weight += influence[k];
+                if (weight < .6f) continue;
+                float x = bind[i * 6], y = bind[i * 6 + 1], z = bind[i * 6 + 2];
+                top = Math.max(top, y);
+                left = Math.min(left, x);
+                right = Math.max(right, x);
+                back = Math.min(back, z);
+                face = Math.max(face, z);
+            }
+            if (top == -Float.MAX_VALUE) return false;
+            crown = new Vector3f((left + right) / 2, top, (back + face) / 2);
+        }
+        crownTurn.transformPosition(crown, point);
+        crownTurn.transformDirection(up.set(0, 1, 0)).normalize();
+        crownTurn.transformDirection(front.set(0, 0, 1)).normalize();
+        return true;
     }
 
     private void bounds() throws IOException {

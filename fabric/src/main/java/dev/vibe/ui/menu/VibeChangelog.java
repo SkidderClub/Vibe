@@ -3,6 +3,17 @@ package dev.vibe.ui.menu;
 /** Static release notes used by the expandable main-menu changelog. */
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
+            new Entry("31.12.2026", new String[] {
+                    "+ Several companions at once in Girlfriend",
+                    "+ Cedric talks when you die, get low, eat, fight and more",
+                    "+ Cedric helps in fights and rides Carl or Anton",
+                    "+ China Hat and Comic Sans for Cedric",
+                    "+ You can hit your pocket pets",
+                    "~ Companions keep up on ice and difficult ground, and only teleport when they are lost",
+                    "~ One Vibe Case in Slots: 45% CounterStrike, 45% Valorant, 10% gloves",
+                    "~ Cedric's voice lines are cleaned of Minecraft sounds",
+                    "~ Backtrack keeps pings in order with the packets it holds back"
+            }),
             new Entry("30.12.2026", new String[] {
                     "+ Glove Case and Valorant Case in Slots",
                     "+ Inventory for your skins with a 3D view, in Slots with I or from CustomModelRenderer",

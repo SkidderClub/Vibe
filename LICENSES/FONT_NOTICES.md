@@ -18,3 +18,7 @@ The Novoline Client arraylist option uses the supplied SF.ttf. Dropdown and noti
 ## Diablo fonts
 
 The supplied sfregular.ttf, guiicons.ttf and checkmark.ttf are used by the Diablo ClickGUI and TargetHUD. See DIABLO_PORT.md for the source paths and available licensing information.
+
+## Comic Relief
+
+`fabric/src/main/resources/assets/vibe/companion/ComicRelief-Bold.ttf` is Comic Relief Bold, copyright 2013 The Comic Relief Project Authors (https://github.com/loudifier/Comic-Relief), under the SIL Open Font License 1.1. The license is next to the font. It stands in for Comic Sans on companions' shirts.

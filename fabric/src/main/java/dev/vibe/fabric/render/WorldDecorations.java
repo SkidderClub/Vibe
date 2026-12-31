@@ -364,8 +364,20 @@ public final class WorldDecorations {
         if (client.player.isCrouching()) pivot -= .125 + (.2 + 1.0 / 16) * .9375;
         if (client.player.isSwimming() || client.player.isFallFlying()) pivot = client.player.getEyeHeight() - .21;
         Vec3 head = player.add(0, pivot, 0);
-        Vec3 rim = head.add(up.scale(9.1 / 16 * .9375)), peak = rim.add(up.scale(EFFECTS.hatHeight.getDouble() * .9375));
-        double radius = EFFECTS.hatRadius.getDouble() * .9375;
+        Vec3 rim = head.add(up.scale(9.1 / 16 * .9375));
+        hat(context, rim, right, up, front, .9375, now);
+    }
+
+    /** The hat of Custom Cosmetics on somebody else's head. */
+    public void hat(LevelSubmitContext context, Vec3 rim, Vec3 up, Vec3 front, double scale) {
+        try (var collector = context.levelRenderer().collectPerFrameRenderThreadGizmos()) {
+            hat(context, rim, up.cross(front).normalize(), up, front, scale, millis());
+        }
+    }
+
+    private static void hat(LevelSubmitContext context, Vec3 rim, Vec3 right, Vec3 up, Vec3 front, double scale, long now) {
+        Vec3 peak = rim.add(up.scale(EFFECTS.hatHeight.getDouble() * scale));
+        double radius = EFFECTS.hatRadius.getDouble() * scale;
         int detail = EFFECTS.hatSegments.getInt();
         var points = new Vec3[detail];
         var colors = new int[detail];

@@ -9,7 +9,7 @@ import java.util.List;
 /** The color of the shirt and what is written on it. A | starts a new line. */
 public record Merch(int shirt, String front, String back, int ink, float size, String font) {
     public static final Merch NONE = new Merch(-1, "", "", 0xff000000, 1, "Bold");
-    public static final String[] FONTS = {"Bold", "Clean", "Serif", "Typewriter"};
+    public static final String[] FONTS = {"Comic Sans", "Bold", "Clean", "Serif", "Typewriter"};
     static final int PIXELS = 512;
     private static final int EDGE = 6;
 
@@ -26,7 +26,7 @@ public record Merch(int shirt, String front, String back, int ink, float size, S
             g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
             int room = PIXELS - 2 * EDGE;
             String family = switch (font) { case "Serif" -> Font.SERIF; case "Typewriter" -> Font.MONOSPACED; default -> Font.SANS_SERIF; };
-            var face = new Font(family, font.equals("Bold") || font.equals("Serif") ? Font.BOLD : Font.PLAIN, 100);
+            var face = font.equals("Comic Sans") ? comic() : new Font(family, font.equals("Bold") || font.equals("Serif") ? Font.BOLD : Font.PLAIN, 100);
             // As large as asked for, or smaller until everything fits.
             float points = 96 * size;
             List<String> lines;
@@ -52,6 +52,18 @@ public record Merch(int shirt, String front, String back, int ink, float size, S
             image.setRGB(x, y, (border ? 0 : image.getRGB(x, y) & 0xff000000) | ink & 0xffffff);
         }
         return image;
+    }
+
+    private static Font comic;
+
+    /** The font of the computer. Comic Sans can't come with the client, so one with the same letter widths stands in elsewhere. */
+    private static synchronized Font comic() {
+        if (comic != null) return comic;
+        var own = new Font("Comic Sans MS", Font.BOLD, 100);
+        if (own.getFamily(java.util.Locale.ROOT).startsWith("Comic Sans")) return comic = own;
+        try (var in = Merch.class.getResourceAsStream("/assets/vibe/companion/ComicRelief-Bold.ttf")) {
+            return comic = Font.createFont(Font.TRUETYPE_FONT, in).deriveFont(100f);
+        } catch (java.awt.FontFormatException | java.io.IOException error) { return comic = new Font(Font.SANS_SERIF, Font.BOLD, 100); }
     }
 
     static BufferedImage half(BufferedImage image) {

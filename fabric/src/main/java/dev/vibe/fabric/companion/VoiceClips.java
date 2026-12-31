@@ -7,15 +7,17 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Random;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
 import net.minecraft.client.sounds.AudioStream;
 import net.minecraft.client.sounds.JOrbisAudioStream;
 
-/** The lines a companion says when it is hit: those that come with Cedric, and OGG and WAV files in a folder of the user. */
+/** The lines a companion says when it is hit or something else happens: those that come with Cedric, and OGG and WAV files in a folder of the user. */
 public final class VoiceClips {
     static final int MAX_BYTES = 20 << 20, MAX_SECONDS = 30;
     private final Random random = new Random();
@@ -32,13 +34,28 @@ public final class VoiceClips {
         }
     }
     private static final String BUNDLED = "/assets/vibe/companion/cedric/";
-    private static List<Clip> bundled;
+    /** What can happen, also the names of the folders for the user's own lines. A hit has the lines outside of them. */
+    public static final String HIT = "hit";
+    public static final List<String> SITUATIONS = List.of("join", "low", "fall", "death", "respawn", "eat", "break", "bed",
+            "fight", "punch", "kill", "escape", "left", "ride", "pet");
+    private static Map<String, List<Clip>> bundled;
 
-    static synchronized List<Clip> bundled() {
-        if (bundled == null) try (var in = VoiceClips.class.getResourceAsStream(BUNDLED + "lines.txt")) {
-            bundled = in == null ? List.of() : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).lines().filter(name -> !name.isBlank()).map(name -> new Clip(name, null)).toList();
-        } catch (IOException error) { bundled = List.of(); }
-        return bundled;
+    /** Cedric's lines for a situation. Each line of the list is a file and the situations it fits besides a hit. */
+    static synchronized List<Clip> bundled(String situation) {
+        if (bundled == null) {
+            var read = new HashMap<String, List<Clip>>();
+            try (var in = VoiceClips.class.getResourceAsStream(BUNDLED + "lines.txt")) {
+                if (in != null) for (String line : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\\R")) {
+                    if (line.isBlank()) continue;
+                    String[] words = line.strip().split(" +");
+                    var clip = new Clip(words[0], null);
+                    words[0] = HIT;
+                    for (String word : words) read.computeIfAbsent(word, key -> new java.util.ArrayList<>()).add(clip);
+                }
+            } catch (IOException error) { read.clear(); }
+            bundled = read;
+        }
+        return bundled.getOrDefault(situation, List.of());
     }
 
     static List<Path> list(Path folder) {
@@ -50,10 +67,10 @@ public final class VoiceClips {
         } catch (IOException | RuntimeException none) { return List.of(); }
     }
 
-    /** Any line but the one before, null if there are none. */
-    public Clip next(Path folder, boolean cedric) {
-        var files = new java.util.ArrayList<Clip>(cedric ? bundled() : List.of());
-        for (var file : list(folder)) files.add(new Clip(file.getFileName().toString(), file));
+    /** Any line for this situation but the one before, null if there are none. */
+    public Clip next(Path folder, boolean cedric, String situation) {
+        var files = new java.util.ArrayList<Clip>(cedric ? bundled(situation) : List.of());
+        for (var file : list(situation.equals(HIT) ? folder : folder.resolve(situation))) files.add(new Clip(file.getFileName().toString(), file));
         if (files.isEmpty()) return null;
         int before = files.indexOf(last);
         int pick = before < 0 || files.size() == 1 ? random.nextInt(files.size()) : (before + 1 + random.nextInt(files.size() - 1)) % files.size();

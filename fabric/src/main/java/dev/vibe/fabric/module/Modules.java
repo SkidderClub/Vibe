@@ -510,7 +510,7 @@ public final class Modules {
             var option = new Option(setting.getRawName(), String.join(",", setting.getValue()), value -> {
                 var requested = java.util.Set.copyOf(List.of(value.split(",")));
                 var ordered = new java.util.LinkedHashSet<String>();
-                for (String choice : options) if (requested.contains(choice)) ordered.add(choice);
+                for (String choice : setting.getOptions()) if (requested.contains(choice)) ordered.add(choice);
                 setting.setValue(ordered);
                 return String.join(",", ordered);
             }, List.copyOf(options), 0);
@@ -557,7 +557,7 @@ public final class Modules {
                 case null, default -> value;
             };
         }
-        public List<String> choices() { return legacyMode == null ? choices : legacyMode.getModes(); }
+        public List<String> choices() { return legacyMode != null ? legacyMode.getModes() : multiple != null ? multiple.getOptions() : choices; }
         public boolean visible() { return visible.getAsBoolean(); }
         public Option when(java.util.function.BooleanSupplier condition) { visible = condition; return this; }
         public boolean on() { return "On".equals(value()); }
