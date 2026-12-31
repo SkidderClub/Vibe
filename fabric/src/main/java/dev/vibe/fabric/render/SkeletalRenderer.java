@@ -25,6 +25,15 @@ public final class SkeletalRenderer {
     private static final int[][] BONES = {{0,1},{2,3},{4,5},{5,6},{0,7},{1,8},{2,9},{3,10},{6,11}};
     private SkeletalRenderer() {}
 
+    public static boolean drawWireframe(AbstractClientPlayer player, float partial, Vec3 offset, int color) {
+        AvatarPose posed = pose(player, partial);
+        if (posed == null) return false;
+        Vec3[] joints = posed.joints();
+        for (int[] bone : BONES)
+            net.minecraft.gizmos.Gizmos.line(joints[bone[0]].add(offset), joints[bone[1]].add(offset), color, 1.5f);
+        return true;
+    }
+
     @SuppressWarnings({"rawtypes", "unchecked"})
     static AvatarPose pose(AbstractClientPlayer player, float partial) {
         var client = Minecraft.getInstance();

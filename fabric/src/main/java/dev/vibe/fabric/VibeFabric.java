@@ -356,6 +356,7 @@ public final class VibeFabric implements ClientModInitializer {
         LevelRenderEvents.BEFORE_GIZMOS.register(ESP::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(MODULES.pets::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(MODULES.girlfriend::submit);
+        LevelRenderEvents.BEFORE_GIZMOS.register(MODULES.combat.backtrack::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(VISUAL_WORLD::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(VISUAL_FEEDBACK::submit);
         LevelRenderEvents.BEFORE_GIZMOS.register(CAMERA::submit);

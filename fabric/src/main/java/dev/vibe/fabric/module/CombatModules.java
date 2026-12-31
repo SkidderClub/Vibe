@@ -26,6 +26,7 @@ public final class CombatModules {
     public final ProjectileCombatModules projectiles = new ProjectileCombatModules();
     public final AutoBuffAndPicken buffAndPicken = new AutoBuffAndPicken();
     public final CombatNetworkModules network = new CombatNetworkModules();
+    public final BacktrackModule backtrack = new BacktrackModule();
 
     /** Auras of extensions. They run instead of KillAura. */
     public final List<AuraProvider> auras = new CopyOnWriteArrayList<>();
@@ -76,6 +77,7 @@ public final class CombatModules {
         buffAndPicken.tick(client);
         aimAssist.tick(client);
         network.tick(client);
+        backtrack.tick(client);
         holeEsp.tick(client);
     }
 
@@ -91,13 +93,12 @@ public final class CombatModules {
 
     public void onAttack(Minecraft client, Entity target) {
         critAndReset.onAttack(client, target);
-        network.onAttack(target);
+        backtrack.onAttack(client, target);
         buffAndPicken.finishPicken();
     }
 
     public void render(Minecraft client) {
         projectiles.render();
-        network.render(client);
         surroundBreaker.render();
         holeEsp.render(client);
     }

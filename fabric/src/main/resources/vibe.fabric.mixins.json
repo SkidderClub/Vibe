@@ -93,6 +93,7 @@
     "DestroyProgressAccess",
     "CrosshairMixin",
     "CameraVisualsMixin",
+    "BacktrackPacketsMixin",
     "CameraInputMixin",
     "MenuFormMixins$WidgetText",
     "MenuFormMixins$ServerForms",

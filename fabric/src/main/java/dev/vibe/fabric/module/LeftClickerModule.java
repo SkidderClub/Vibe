@@ -241,7 +241,8 @@ public final class LeftClickerModule {
             resetInput();
             return;
         }
-        if (!cpsMode() && client.getCameraEntity() == client.player) ((AttackInputAccess)client).vibe$pick(1);
+        if ((!cpsMode() || VibeFabric.MODULES.combat.backtrack.buffering()) && client.getCameraEntity() == client.player)
+            ((AttackInputAccess)client).vibe$pick(1);
         if (client.hitResult != null && client.hitResult.getType() == HitResult.Type.BLOCK) {
             schedule.reset();
             lastForceTarget = null;

@@ -100,6 +100,7 @@ public final class Modules {
     public final Esp items = new Esp("ItemESP", "Highlights nearby dropped items.");
     public final Module noBob = toggle("NoBob", "Visual", "Suppress walking camera bobbing", false);
     public final Module noHurtCam = toggle("NoHurtCam", "Visual", "Remove the camera tilt when taking damage", false);
+    public final Module noFov = toggle("No FOV", "Visual", "Keep the configured field of view while moving or using items", false);
     public final Module fullbright = toggle("FullBright", "Visual", "Maximise local brightness", false);
     public final Module sprint = toggle("Sprint", "Movement", "Sprint while moving forward", false);
     public final Module noJumpDelay = toggle("NoJumpDelay", "Movement", "Removes the vanilla jump delay", false);
@@ -173,12 +174,12 @@ public final class Modules {
             visuals.path, items.module, visuals.tntEsp, visuals.hitmarker, visuals.killEffects, visuals.motionBlur,
             chests.module, visuals.bedEsp.module, visuals.blockChange, visuals.blocks, visuals.transparentLava, visuals.blockOverlay.module,
             visuals.cute, visuals.trajectories, fullbright, visuals.saturation, visuals.breakProgress,
-            visuals.fovChanger, noHurtCam, noBob, visuals.fakePlayer, visuals.smoothF5, visuals.fastSneak, visuals.freeLook,
+            visuals.fovChanger, noFov, noHurtCam, noBob, visuals.fakePlayer, visuals.smoothF5, visuals.fastSneak, visuals.freeLook,
             visuals.itemGlow, visuals.itemPhysics, visuals.totems.module, visuals.particleModifier.module, visuals.damageEsp, visuals.crosshair, visuals.shulkerPreview, visuals.cosmetics,
             visuals.chunkAnimation, client.music, visuals.animations, visuals.ambience,
             targets.module, keepSprint, client.disabler,
             movement.jesus.module, movement.phase.module, combat.aimAssist.module, combat.projectiles.antiFireball,
-            combat.projectiles.bowAimbot, combat.projectiles.projectileAura, combat.network.backtrack, combat.network.lagRange,
+            combat.projectiles.bowAimbot, combat.projectiles.projectileAura, combat.backtrack.module,
             combat.network.tickBase, combat.network.timerRange, combat.critAndReset.wtap, combat.critAndReset.sprintReset,
             combat.reachAndVelocity.reach, combat.reachAndVelocity.velocity, combat.leftClicker.module, combat.shieldBreaker.module,
             sprint, movement.autoWalk.module, movement.jumpLeague.module, movement.elytraSwap.module, movement.teleport.module,

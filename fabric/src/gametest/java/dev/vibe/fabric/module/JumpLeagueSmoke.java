@@ -59,6 +59,7 @@ public final class JumpLeagueSmoke {
             server.runCommand("gamemode adventure @p");
             // Damage makes the server send a velocity of its own.
             server.runCommand("gamerule minecraft:fall_damage false");
+            verifyNoFov(context, server::runCommand);
             selectedBlocks(context, server::runCommand, failed);
             server.runCommand("setblock 0 51 0 minecraft:light_weighted_pressure_plate");
             server.runCommand("tp @p -0.19 51 0.5");
@@ -136,6 +137,19 @@ public final class JumpLeagueSmoke {
             round(context, server::runCommand, failed);
         }
         if (!failed.isEmpty()) throw new AssertionError("Jump League did not finish: " + failed);
+    }
+
+    private static void verifyNoFov(ClientGameTestContext context, Consumer<String> server) {
+        var noFov = VibeFabric.MODULES.noFov;
+        server.accept("effect give @p minecraft:speed 10 5 true");
+        try {
+            context.waitFor(c -> c.gameRenderer.mainCamera().getFov() > c.options.fov().get() + 1, 100);
+            context.runOnClient(c -> noFov.enabled().set("On"));
+            context.waitFor(c -> Math.abs(c.gameRenderer.mainCamera().getFov() - c.options.fov().get()) < .01, 100);
+        } finally {
+            context.runOnClient(c -> noFov.enabled().set("Off"));
+            server.accept("effect clear @p minecraft:speed");
+        }
     }
 
     private static void clickButton(Screen screen, String name) {
@@ -217,6 +231,24 @@ public final class JumpLeagueSmoke {
                 context.runOnClient(c -> league.module.enabled().set("Off"));
                 context.waitTicks(3);
             }
+            server.accept("fill -1 50 0 1 50 75 minecraft:smooth_stone");
+            server.accept("setblock 0 51 74 minecraft:stone");
+            server.accept("tp @p 0.5 51 0.5 0 0.5");
+            context.waitFor(c -> c.player.onGround() && c.level.hasChunkAt(new BlockPos(0, 51, 74)), 100);
+            context.waitTicks(10);
+            context.getInput().pressKey(InputConstants.KEY_K);
+            long end = System.nanoTime() + 55_000_000_000L;
+            boolean reached = false;
+            while (!reached && System.nanoTime() < end) {
+                context.waitTicks(1);
+                reached = context.computeOnClient(c -> !league.running() && c.player.onGround() && c.player.getY() == 52
+                        && Math.abs(c.player.getZ() - 74.5) <= .7);
+            }
+            var at = context.computeOnClient(c -> c.player.position());
+            System.out.println("Jump League aimed 74 blocks away reached=" + reached + " at " + at);
+            if (!reached) failed.append("74-block aimed jump ended at ").append(at).append("; ");
+            server.accept("fill -1 50 0 1 51 75 minecraft:air");
+            server.accept("setblock 0 50 0 minecraft:smooth_stone");
         } finally {
             context.runOnClient(c -> {
                 league.module.enabled().set("Off");

@@ -69,6 +69,11 @@ abstract class CameraVisualsMixin {
         return Minecraft.getInstance().player != null && visual.fovChanger.active() ? visual.fov.number() : vanilla;
     }
 
+    @ModifyExpressionValue(method = "calculateFov", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Mth;lerp(FFF)F"))
+    private float vibe$dynamicFov(float modifier) {
+        return VibeFabric.MODULES.noFov.active() ? 1f : modifier;
+    }
+
     @ModifyArgs(method = "setupPerspective", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/Projection;setupPerspective(FFFFF)V"))
     private void vibe$worldAspect(Args args) {

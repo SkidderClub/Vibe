@@ -57,7 +57,6 @@ public final class JumpLeagueModule {
     /** Modules planned ahead, how far to the side the next checkpoint may be, and seconds before it sets off with half a way. */
     private static final int CHAIN = 4, LANE = 24, IMPATIENT = 8;
     private static final double TOLERANCE = .002, PROGRESS = 8;
-    private static final int AIM_RANGE = 64;
     private static final int CORES = Runtime.getRuntime().availableProcessors();
     private static final String DEFAULT_CHECKPOINT = "minecraft:light_weighted_pressure_plate";
 
@@ -211,7 +210,7 @@ public final class JumpLeagueModule {
         // The player waits for this one, so it gets the processor for itself.
         for (Job spare : spares.values()) if (!spare.plan.isDone()) spare.cancelled.set(true);
         spares.values().removeIf(spare -> spare.cancelled.get());
-        search = job(level, p, course, start, CORES - 1, Math.min(searchTime.number(), IMPATIENT));
+        search = job(level, p, course, start, CORES - 1, manualTarget != null ? searchTime.number() : Math.min(searchTime.number(), IMPATIENT));
     }
 
     private Job job(ClientLevel level, LocalPlayer p, Course course, ParkourState start, int threads, int seconds) {
@@ -253,7 +252,7 @@ public final class JumpLeagueModule {
                 next = course(Vec3.atBottomCenterOf(last.course.target.above()), planned);
             } else next = new Course(next.target, List.of(next.goals.getLast()));
             if (next != null) chain.add(job(level, p, next, last.result.end(), Math.max(1, CORES / 2),
-                    last.result.complete() ? searchTime.number() : Math.min(searchTime.number(), IMPATIENT + 4)));
+                    last.result.complete() || manualTarget != null ? searchTime.number() : Math.min(searchTime.number(), IMPATIENT + 4)));
             return;
         }
         if (manualTarget != null || CORES < 6) return;
@@ -379,7 +378,22 @@ public final class JumpLeagueModule {
         if (client.gui.screen() != null || !MovementSupport.playing(client)) return;
         var camera = client.gameRenderer.mainCamera();
         Vec3 eye = camera.position();
-        var hit = client.level.clip(new ClipContext(eye, eye.add(new Vec3(camera.forwardVector()).scale(AIM_RANGE)),
+        Vec3 direction = new Vec3(camera.forwardVector());
+        Vec3 end = eye;
+        // Stop at the edge of the loaded world, including when aiming into the sky.
+        boolean inside = !client.level.isOutsideBuildHeight(BlockPos.containing(eye));
+        while (true) {
+            Vec3 next = end.add(direction);
+            BlockPos block = BlockPos.containing(next);
+            if (!client.level.hasChunkAt(block)) break;
+            boolean inHeight = !client.level.isOutsideBuildHeight(block);
+            if (!inHeight && (inside || direction.y == 0
+                    || next.y >= client.level.getMaxY() && direction.y > 0
+                    || next.y < client.level.getMinY() && direction.y < 0)) break;
+            end = next;
+            inside |= inHeight;
+        }
+        var hit = client.level.clip(new ClipContext(eye, end,
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, client.player));
         if (hit.getType() == HitResult.Type.BLOCK) aimedBlock = hit.getBlockPos().immutable();
     }
@@ -390,8 +404,8 @@ public final class JumpLeagueModule {
         aimedBlock = null;
         if (!MovementSupport.playing(client) || !able(client)) return;
         LocalPlayer p = client.player;
-        if (pos == null || !pos.closerToCenterThan(p.position(), AIM_RANGE + 1)) {
-            say(p, "Aim at a block within " + AIM_RANGE + " blocks");
+        if (pos == null) {
+            say(p, "Aim at a loaded block");
             return;
         }
         BlockPos target = surface(client.level, pos, client.level.getBlockState(pos));

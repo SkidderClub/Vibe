@@ -5,43 +5,10 @@ import dev.vibe.fabric.module.Modules.Module;
 import dev.vibe.fabric.module.Modules.Option;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.gizmos.GizmoStyle;
-import net.minecraft.gizmos.Gizmos;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 
-/** Port of Legacy's Backtrack, LagRange, TickBase, and TimerRange combat timing modules. */
+/** Port of Legacy's TickBase and TimerRange combat timing modules. */
 public final class CombatNetworkModules {
-    // Backtrack
-    public final Option btMode = Option.choice("Mode", "Modern", "Modern", "Legacy");
-    public final Option btLatency = Option.range("Latency (ms)", 50, 100, 0, 500, 1);
-    public final Option btTrackingTime = Option.number("Tracking Time (ms)", 950, 100, 2500, 25);
-    public final Option btSafeDistance = Option.decimal("Safe Server Distance", 2.85, 1.0, 3.0, 0.05)
-            .when(() -> btMode.value().equals("Modern"));
-    public final Option btPauseOnHurt = Option.toggle("Pause On Hurt", true)
-            .when(() -> btMode.value().equals("Modern"));
-    public final Option btRender = Option.toggle("Render Server Position", true);
-    public final Option btColor = Option.color("Server Position Color", "#058669").when(btRender::on);
-    public final Module backtrack = Modules.toggle("Backtrack", "Combat",
-            "Safely buffers target movement updates", false,
-            btMode, btLatency, btTrackingTime, btSafeDistance, btPauseOnHurt, btRender, btColor);
-
-    // LagRange
-    public final Option lrReleaseMode = Option.choice("Release Mode", "Smart", "Smart", "Delay", "Full");
-    public final Option lrOnlyKillaura = Option.toggle("Only Kill Aura", true);
-    public final Option lrDelay = Option.number("Delay", 150, 50, 1000, 50).when(() -> lrReleaseMode.value().equals("Delay"));
-    public final Option lrLag = Option.number("Lag", 150, 50, 1000, 50).when(() -> lrReleaseMode.value().equals("Full"));
-    public final Option lrReleaseDist = Option.decimal("Release Distance", 3.0, 0.0, 3.0, 0.05)
-            .when(() -> lrReleaseMode.value().equals("Smart"));
-    public final Option lrSafeDist = Option.decimal("Safe Distance", 5.0, 3.0, 10.0, 0.05)
-            .when(() -> lrReleaseMode.value().equals("Smart"));
-    public final Option lrDebug = Option.toggle("Debug", false);
-    public final Module lagRange = Modules.toggle("LagRange", "Combat",
-            "Blink to give you reach and move you out of target reach", false,
-            lrReleaseMode, lrOnlyKillaura, lrDelay, lrLag, lrReleaseDist, lrSafeDist, lrDebug);
-
     // TickBase
     public final Option tbMode = Option.choice("Mode", "Screenshot", "Screenshot", "Burst");
     public final Option tbRange = Option.range("Range", 3.0, 4.0, 0.5, 7.0, 0.1);
@@ -68,40 +35,15 @@ public final class CombatNetworkModules {
             "Charge and release local timer speed to close combat distance", false,
             trOnlyKillaura, trMode, trRange, trChargeTimer, trDelay, trGround, trDebug);
 
-    private int btTargetId = -1;
-    private long btExpiresMs;
-    private Vec3 btServerPos;
     private double tickBalance;
     private int tbCooldownTicks;
     private volatile long screenshotUntil;
     private int trBurstTicks;
     private long trLastMs;
 
-    public void onAttack(Entity target) {
-        if (!backtrack.active() || !(target instanceof LivingEntity living)) return;
-        btTargetId = living.getId();
-        btExpiresMs = System.nanoTime() / 1_000_000L + btTrackingTime.number();
-        btServerPos = living.position();
-    }
-
     public void tick(Minecraft client) {
         LocalPlayer p = client.player;
         long now = System.nanoTime() / 1_000_000L;
-
-        // Backtrack tracking
-        if (!backtrack.active() || client.level == null || btTargetId < 0 || now > btExpiresMs) {
-            btTargetId = -1;
-            btServerPos = null;
-        } else {
-            Entity e = client.level.getEntity(btTargetId);
-            if (!(e instanceof LivingEntity living) || !living.isAlive()
-                    || btPauseOnHurt.on() && living.hurtTime > 0) {
-                btTargetId = -1;
-                btServerPos = null;
-            } else {
-                btServerPos = living.position();
-            }
-        }
 
         // Screenshot holds presentation briefly. Client ticks continue normally.
         if (!tickBase.active() || p == null || !p.isAlive() || client.gui.screen() != null) {
@@ -164,18 +106,5 @@ public final class CombatNetworkModules {
     public boolean holdingScreenshotFrame(Minecraft client) {
         return screenshotUntil > System.nanoTime() && tickBase.active() && tbMode.selected("Screenshot")
                 && client.level != null && client.gui.screen() == null;
-    }
-
-    public void render(Minecraft client) {
-        if (!backtrack.active() || !btRender.on() || btTargetId < 0 || btServerPos == null || client.level == null) return;
-        Entity e = client.level.getEntity(btTargetId);
-        if (e == null) return;
-        double hw = e.getBbWidth() * 0.5;
-        AABB box = new AABB(btServerPos.x - hw, btServerPos.y, btServerPos.z - hw,
-                btServerPos.x + hw, btServerPos.y + e.getBbHeight(), btServerPos.z + hw);
-        int base = btColor.argb();
-        int outline = 0xCC000000 | (base & 0x00FFFFFF);
-        int fill = 0x40000000 | (base & 0x00FFFFFF);
-        Gizmos.cuboid(box, GizmoStyle.strokeAndFill(outline, 1.5f, fill));
     }
 }

@@ -14,6 +14,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
@@ -33,6 +34,72 @@ import net.minecraft.world.phys.HitResult;
 /** Exercises cooldown attacks against a server-side player in a LAN-published world. */
 public final class MultiplayerCooldownSmoke {
     private MultiplayerCooldownSmoke() { }
+
+    private static void backtrackCombat(ClientGameTestContext context, TestServerContext server, ServerPlayer dummy) {
+        var combat = VibeFabric.MODULES.combat;
+        var backtrack = combat.backtrack;
+        var left = combat.leftClicker;
+        var aura = combat.killAura;
+        server.runCommand("item replace entity @a weapon.mainhand with minecraft:diamond_sword");
+        try {
+            for (boolean killAura : new boolean[]{false, true}) {
+                server.runOnServer(s -> {
+                    dummy.setPos(30.5, -60, 33.25);
+                    dummy.setHealth(1000);
+                    dummy.setInvulnerableTime(0);
+                });
+                context.waitFor(c -> c.hitResult instanceof EntityHitResult hit && hit.getEntity().getUUID().equals(dummy.getUUID()), 120);
+                context.waitTicks(22);
+                context.runOnClient(c -> {
+                    backtrack.delay.set("900;900");
+                    backtrack.lastAttackTime.set("5000");
+                    backtrack.module.enabled().set("On");
+                    backtrack.onAttack(c, ((EntityHitResult)c.hitResult).getEntity());
+                });
+                server.runOnServer(s -> dummy.setPos(31.55, -60, 33.25));
+                context.waitFor(c -> backtrack.buffering(), 60);
+                context.waitTicks(4);
+                context.runOnClient(c -> {
+                    var delayed = c.level.getEntity(dummy.getId());
+                    if (Math.abs(delayed.getX() - 30.5) > .05) throw new AssertionError("Backtrack did not hold the past position");
+                    if (killAura) {
+                        aura.clickingMode.set("Cooldown");
+                        aura.module.enabled().set("On");
+                    } else {
+                        left.mode.set("Cooldown");
+                        left.cooldownMode.set("Basic");
+                        left.requireHold.set("Off");
+                        left.triggerMode.set("On");
+                        left.module.enabled().set("On");
+                    }
+                });
+                server.waitFor(s -> dummy.getHealth() < 1000, 100);
+                context.runOnClient(c -> {
+                    if (Math.abs(c.level.getEntity(dummy.getId()).getX() - 30.5) > .05)
+                        throw new AssertionError("Attack landed after the delayed position was released");
+                    left.module.enabled().set("Off");
+                    aura.module.enabled().set("Off");
+                    backtrack.module.enabled().set("Off");
+                });
+                context.waitFor(c -> Math.abs(c.level.getEntity(dummy.getId()).getX() - 31.55) < .05, 120);
+                VibeFabric.LOGGER.info("{} attacked the held Backtrack position", killAura ? "Kill Aura" : "Left Clicker");
+            }
+        } finally {
+            context.runOnClient(c -> {
+                for (var option : java.util.List.of(backtrack.delay, backtrack.lastAttackTime, left.mode, left.cooldownMode,
+                        left.requireHold, left.triggerMode, aura.clickingMode)) option.reset();
+                backtrack.module.enabled().set("Off");
+                aura.module.enabled().set("Off");
+                left.module.enabled().set("Off");
+            });
+        }
+        server.runOnServer(s -> {
+            dummy.setPos(30.5, -60, 32.5);
+            dummy.setHealth(1000);
+        });
+        server.runCommand("item replace entity @a weapon.mainhand with minecraft:air");
+        context.waitFor(c -> Math.abs(c.level.getEntity(dummy.getId()).getZ() - 32.5) < .05, 120);
+    }
 
     /** Killaura and Speed with the inventory open, only as far as GUI Move allows. */
     private static void inventoryCombat(ClientGameTestContext context, TestServerContext server, ServerPlayer dummy) {
@@ -116,8 +183,9 @@ public final class MultiplayerCooldownSmoke {
             var dummy = server.computeOnServer(s -> {
                 var profile = new GameProfile(UUID.randomUUID(), "CooldownTarget");
                 var player = new ServerPlayer(s, s.overworld(), profile, ClientInformation.createDefault());
-                new ServerGamePacketListenerImpl(s, new Connection(PacketFlow.SERVERBOUND), player,
+                var connection = new ServerGamePacketListenerImpl(s, new Connection(PacketFlow.SERVERBOUND), player,
                         CommonListenerCookie.createInitial(profile, false));
+                new ServerboundPlayerLoadedPacket().handle(connection);
                 player.gameMode.changeGameModeForPlayer(GameType.SURVIVAL);
                 player.setPos(30.5, -60, 32.5);
                 player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
@@ -128,6 +196,7 @@ public final class MultiplayerCooldownSmoke {
                 return player;
             });
             context.waitFor(c -> c.hitResult instanceof EntityHitResult hit && hit.getEntity().getUUID().equals(dummy.getUUID()), 120);
+            backtrackCombat(context, server, dummy);
             inventoryCombat(context, server, dummy);
             for (String mode : List.of("Basic", "Advanced")) {
                 float before = server.computeOnServer(s -> dummy.getHealth());
