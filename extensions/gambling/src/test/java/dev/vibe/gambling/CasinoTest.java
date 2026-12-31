@@ -67,11 +67,11 @@ public class CasinoTest {
         var wallet=SlotEconomy.load(save);
         assertTrue(wallet.confirmAdultAge(30));
         var first=new SecureRandom() { @Override public int nextInt(int bound) { return 0; } };
-        var won=WeaponCase.WEAPONS.open(wallet.getSkins(),first);
+        var won=WeaponCase.open(wallet.getSkins(),first);
         assertEquals(KnifeSkin.RUST,won.item().skin());
         assertEquals(KnifeType.BUTTERFLY,won.item().weapon());
         assertEquals(0,won.payout());
-        var round=wallet.beginRound(WeaponCase.WEAPONS.title,WeaponCase.PRICE,won.label(),won.payout(),won.prize(),1);
+        var round=wallet.beginRound(WeaponCase.TITLE,WeaponCase.PRICE,won.label(),won.payout(),won.prize(),1);
         assertTrue(wallet.getSkins().isEmpty());
         // A crash between paying and the reveal must still hand over the skin.
         wallet=SlotEconomy.load(save);
@@ -80,17 +80,31 @@ public class CasinoTest {
         wallet=SlotEconomy.load(save);
         assertEquals(java.util.Set.of("BUTTERFLY:RUST"),wallet.getSkins());
         assertEquals(985,wallet.getBalance());
-        var again=WeaponCase.WEAPONS.open(wallet.getSkins(),first);
+        var again=WeaponCase.open(wallet.getSkins(),first);
         assertNull(again.prize());
         assertTrue(again.payout()>0 && again.payout()<WeaponCase.PRICE);
-        var last=new SecureRandom() { @Override public int nextInt(int bound) { return bound==WeaponCase.WEAPONS.weapons.size() ? bound-1 : 0; } };
-        assertTrue(WeaponCase.WEAPONS.open(wallet.getSkins(),last).item().weapon() instanceof GunType);
-        for (var old : java.util.List.of("Knife Case","Gun Case","Weapon Case")) assertEquals(WeaponCase.WEAPONS,WeaponCase.of(old));
+        for (var old : java.util.List.of("Vibe Cases","Knife Case","Gun Case","Weapon Case","Glove Case","Valorant Case","Vibe Case")) assertTrue(old,WeaponCase.holds(old));
+        assertFalse(WeaponCase.holds("Mines"));
         var settings=new WeaponSettings();
         settings.offerSkins(wallet.getSkins());
         assertEquals(java.util.List.of("Vanilla","Rust"),settings.skinSetting(KnifeType.BUTTERFLY).getModes());
         assertEquals(java.util.List.of("Vanilla"),settings.skinSetting(KnifeType.KARAMBIT).getModes());
         assertEquals(java.util.List.of("Vanilla"),settings.skinSetting(GunType.HEAVY_PISTOL).getModes());
+    }
+
+    @Test public void oneCaseMixesTheCollections() {
+        var random=new java.util.Random(7);
+        var drawn=new java.util.EnumMap<WeaponCase,Integer>(WeaponCase.class);
+        int rounds=200_000;
+        for (int i=0;i<rounds;i++) {
+            var item=WeaponCase.draw(random);
+            var from=WeaponCase.of(item.weapon());
+            assertTrue(from.skins().contains(item.skin()));
+            drawn.merge(from,1,Integer::sum);
+        }
+        assertEquals(.45,drawn.get(WeaponCase.WEAPONS)/(double)rounds,.005);
+        assertEquals(.45,drawn.get(WeaponCase.VALORANT)/(double)rounds,.005);
+        assertEquals(.10,drawn.get(WeaponCase.GLOVES)/(double)rounds,.005);
     }
 
     @Test public void skinsWonForAllKnivesStayOnAllKnives() throws Exception {

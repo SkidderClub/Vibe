@@ -136,13 +136,12 @@ public final class CasinoSmoke {
             screen.onClose();
             screen.keyPressed(new KeyEvent(KEY_TAB,0,0,false));
             click(screen,.13,.43);
-            click(screen,.87,.152);
-            click(screen,.84,.52);
-            checkGame(save,"Vibe Cases");
+            click(screen,.62,.416);
+            checkGame(save,"Vibe Case");
         });
         context.waitTicks(10);
         context.takeScreenshot("casino-case");
-        context.waitTicks(33);
+        context.waitTicks(125);
         context.runOnClient(c -> {
             click(screen,.13,.25);
             click(screen,.8,.38);
@@ -237,8 +236,8 @@ public final class CasinoSmoke {
         context.takeScreenshot("casino-knife-case");
         context.runOnClient(c -> {
             click(screen,.62,.416);
-            checkGame(save,"Weapon Case");
-            if (SlotEconomy.load(save).getBalance()!=985) throw new AssertionError("The Weapon Case did not cost 15 tokens");
+            checkGame(save,"Vibe Case");
+            if (SlotEconomy.load(save).getBalance()!=985) throw new AssertionError("The Vibe Case did not cost 15 tokens");
         });
         for (int i=0;i<5;i++) {
             context.waitTicks(i==0 ? 8 : 22);
@@ -255,9 +254,9 @@ public final class CasinoSmoke {
             for (var other : Weapon.all()) if (settings.skinSetting(other).getModes().size()!=(other==weapon ? 2 : 1))
                 throw new AssertionError("A win counted for another weapon");
             click(screen,.52,.77);
-            if (!settings.skinSetting(weapon).is(skin.label()) || !(weapon instanceof KnifeType ? settings.knife : settings.gun).is(weapon.label()))
+            if (!settings.skinSetting(weapon).is(skin.label()) || !settings.equipped(new dev.vibe.game.slots.WeaponCase.Item(weapon,skin)))
                 throw new AssertionError("The won skin was not put on its weapon");
-            int i=dev.vibe.game.slots.WeaponCase.WEAPONS.skins().indexOf(skin);
+            int i=dev.vibe.game.slots.WeaponCase.of(weapon).skins().indexOf(skin);
             clickCell(screen,i==0 ? 1 : 0);
             if (!settings.skinSetting(weapon).is(skin.label())) throw new AssertionError("A locked skin was usable");
             clickCell(screen,i);
@@ -295,10 +294,10 @@ public final class CasinoSmoke {
             slots.showCase(dev.vibe.game.slots.WeaponCase.GLOVES);
         });
         context.waitTicks(20);
-        context.takeScreenshot("casino-glove-case");
+        context.takeScreenshot("casino-collection-gloves");
         context.runOnClient(c -> ((SlotsScreen)c.gui.screen()).showCase(dev.vibe.game.slots.WeaponCase.VALORANT));
         context.waitTicks(20);
-        context.takeScreenshot("casino-valorant-case");
+        context.takeScreenshot("casino-collection-valorant");
         context.runOnClient(c -> {
             c.gui.setScreen(null);
         });

@@ -183,8 +183,8 @@ final class InventoryScreen extends Screen {
         scroll = Math.clamp(scroll, 0, limit());
         if (items.isEmpty()) {
             UI.centered(g, switch (tab) {
-                case GLOVES -> "Win gloves in the Glove Case in Slots";
-                case VALORANT -> "Win these in the Valorant Case in Slots";
+                case GLOVES -> "Win gloves in the Vibe Case in Slots";
+                case VALORANT -> "Win these in the Vibe Case in Slots";
                 default -> "Nothing here yet";
             }, left, TOP, gridRight() - left, gridHeight(), DIM);
             return;

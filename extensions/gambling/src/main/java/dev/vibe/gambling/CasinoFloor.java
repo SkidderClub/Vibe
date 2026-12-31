@@ -13,7 +13,7 @@ final class CasinoFloor {
         MINES("Mines", "Three hidden mines", "Pick safe tiles to raise your multiplier. Cash out before you uncover one of the three mines."),
         POKER("Texas Hold'em", "Heads-up poker", "Reveal five community cards. Your best five-card hand plays against mine. The house takes 3% of the pot."),
         BLACKJACK("Blackjack", "Six decks", "Get closer to 21 than I do without going over. I stand on 17. A natural pays three to two."),
-        CASES("Vibe Cases", "Weapon skins and tokens", "Weapon, Glove and Valorant Cases hold skins you can use in the game. A Vibe Case holds tokens. These are local, virtual items."),
+        CASES("Vibe Case", "CounterStrike, Valorant, gloves", "One case for every skin you can use in the game: 45% CounterStrike, 45% Valorant, 10% gloves. These are local, virtual items."),
         ROULETTE("European Roulette", "Single zero", "Choose a colour, range or number. The wheel has 37 pockets, including a green zero."),
         BACCARAT("Baccarat", "Eight decks", "Back Player, Banker or a tie. Last digit closest to nine wins. I draw the third cards for you. A tie returns Player and Banker bets."),
         DICE("Lucky Seven", "Two dice", "Pick under seven, exactly seven or over seven. The two dice are fair. A seven pays five times your stake, including your bet."),

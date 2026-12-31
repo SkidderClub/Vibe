@@ -6,7 +6,6 @@ final class CasinoMotion {
     private static final int[] WHEEL = {0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,
             5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26};
     static final int ROULETTE_MS = 2600;
-    static final int CASE_MS = 1800;
     static final int STRIP_MS = 6600;
     static final int STRIP_STOP = 46;
     static int distance(int reel) { return 12+reel*2; }
