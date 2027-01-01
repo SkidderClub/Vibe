@@ -12,6 +12,10 @@
 
 - After an update, Vibe Launcher 2.7.0 downloads only the extensions that changed. The others are kept from your last version and no longer take up space twice.
 
+#### Fixed
+
+- N an o Glow in Particle Modifier no longer crashes the game when a server's resource pack loads.
+
 ### 31 December 2026
 
 #### New

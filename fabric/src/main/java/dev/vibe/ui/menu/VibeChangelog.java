@@ -10,7 +10,8 @@ public final class VibeChangelog {
                     "+ Low Fire in Visual lowers the flames on your screen while you burn",
                     "~ Killaura stops sprinting for a critical",
                     "~ Custom rotations turn, follow and correct more calmly",
-                    "~ Killaura's Lockview moves the camera smoothly in every frame"
+                    "~ Killaura's Lockview moves the camera smoothly in every frame",
+                    "~ N an o Glow no longer crashes the game when a server's resource pack loads"
             }),
             new Entry("31.12.2026", new String[] {
                     "+ Several companions at once in Girlfriend",

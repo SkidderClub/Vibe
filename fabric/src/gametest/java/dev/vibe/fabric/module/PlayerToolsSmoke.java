@@ -131,6 +131,12 @@ public final class PlayerToolsSmoke {
                 option("N an o Glow").set("On");
             });
             particles(context, session, "fast-glow");
+            // A resource reload frees the pixels of a sprite while particles still use it.
+            context.runOnClient(c -> c.getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.PARTICLES)
+                    .getSprite(net.minecraft.resources.Identifier.withDefaultNamespace("heart")).contents().close());
+            server.runCommand("execute at @p run particle minecraft:heart ~ ~1.6 ~4 .6 .6 .6 0 20 force");
+            context.waitTicks(10);
+            VibeFabric.LOGGER.info("Probe glow with freed sprites passed");
             context.runOnClient(c -> m.visuals.particleModifier.module.enabled().set("Off"));
 
             // The own head in the middle of the radar.

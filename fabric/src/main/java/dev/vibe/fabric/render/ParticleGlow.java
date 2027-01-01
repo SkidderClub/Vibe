@@ -37,7 +37,12 @@ public final class ParticleGlow {
 
     public static void add(double x, double y, double z, float size, SpriteContents sprite, float r, float g, float b, float alpha) {
         if (halos.size() >= LIMIT || size <= 0 || alpha <= 0) return;
-        float[] tone = colors.computeIfAbsent(sprite, ParticleGlow::tone);
+        float[] tone = colors.get(sprite);
+        if (tone == null) {
+            // While resources reload, particles can still hold sprites of the old atlas, whose pixels are already freed.
+            if (((Pixels)(Object)sprite).vibe$pixels().isClosed()) return;
+            colors.put(sprite, tone = tone(sprite));
+        }
         r *= tone[0];
         g *= tone[1];
         b *= tone[2];
