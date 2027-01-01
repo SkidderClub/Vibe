@@ -9,6 +9,8 @@ import net.minecraft.gizmos.GizmoStyle;
 public final class VisualModules {
     public final Option lavaAlpha = Option.number("Alpha", 100, 0, 255, 1);
     public final Module transparentLava = visual("Transparent Lava", "Adjust lava surface opacity.", lavaAlpha);
+    public final Option fireHeight = Option.number("Height (%)", 50, 0, 100, 1);
+    public final Module lowFire = visual("Low Fire", "Lower the flames on your screen while you burn", fireHeight);
     public final Option fov = Option.number("FOV", 105, 30, 130, 1);
     public final Module fovChanger = visual("FOV Changer", "Set a custom client field of view", fov);
     public final Option ratio = Option.choice("Ratio", "4:3", "4:3", "16:9", "16:10", "21:9", "Custom");

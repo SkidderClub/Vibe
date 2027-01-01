@@ -7,6 +7,7 @@ public final class VibeChangelog {
                     "+ Custom rotations in Killaura: aim point, curves, mouse, tracking, overshoot and hand",
                     "+ Graphs in the settings that you can drag, with a live preview of the rotation",
                     "+ Advanced cooldown with Wait For Critical in Killaura",
+                    "+ Low Fire in Visual lowers the flames on your screen while you burn",
                     "~ Killaura stops sprinting for a critical",
                     "~ Custom rotations turn, follow and correct more calmly",
                     "~ Killaura's Lockview moves the camera smoothly in every frame"

@@ -4,6 +4,10 @@
 
 ### 1 January 2027
 
+#### New
+
+- Low Fire in Visual lowers the flames on your screen while you burn. Height sets how much of them you see: 100 is the normal height and 0 hides them.
+
 #### Improved
 
 - After an update, Vibe Launcher 2.7.0 downloads only the extensions that changed. The others are kept from your last version and no longer take up space twice.

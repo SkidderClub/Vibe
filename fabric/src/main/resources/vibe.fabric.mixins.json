@@ -203,6 +203,7 @@
     "InventoryEffectsMixin",
     "SoundEchoMixin",
     "StreamingChannelsMixin",
+    "LowFireMixin",
     "SmallTotemMixin",
     "SmallTotemMixin$Length",
     "AnimalHeartsMixin"

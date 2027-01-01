@@ -172,7 +172,7 @@ public final class Modules {
             meme.bobblehead, bigbrain, iqZellen.module, pets.module, hypixel.module, rewoundPit.module, phone.module, girlfriend.module,
             players.module, statsChecker.module, espEditor, visuals.targetEsp, visuals.arrows,
             visuals.path, items.module, visuals.tntEsp, visuals.hitmarker, visuals.killEffects, visuals.motionBlur,
-            chests.module, visuals.bedEsp.module, visuals.blockChange, visuals.blocks, visuals.transparentLava, visuals.blockOverlay.module,
+            chests.module, visuals.bedEsp.module, visuals.blockChange, visuals.blocks, visuals.transparentLava, visuals.lowFire, visuals.blockOverlay.module,
             visuals.cute, visuals.trajectories, fullbright, visuals.saturation, visuals.breakProgress,
             visuals.fovChanger, noFov, noHurtCam, noBob, visuals.fakePlayer, visuals.smoothF5, visuals.fastSneak, visuals.freeLook,
             visuals.itemGlow, visuals.itemPhysics, visuals.totems.module, visuals.particleModifier.module, visuals.damageEsp, visuals.crosshair, visuals.shulkerPreview, visuals.cosmetics,
