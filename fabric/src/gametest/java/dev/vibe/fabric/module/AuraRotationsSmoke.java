@@ -52,6 +52,12 @@ public final class AuraRotationsSmoke {
                     boolean turned = Math.abs(c.player.getYRot()) > 10;
                     if (turned != lock.equals("On")) throw new AssertionError("Lockview did not control the camera");
                     float yaw = MoveFix.angles(c.player).yaw();
+                    if (lock.equals("On")) {
+                        // The camera covers the way of a tick in every frame instead of jumping.
+                        float from = aura.viewYaw(yaw, 0), half = aura.viewYaw(yaw, .5f), to = aura.viewYaw(yaw, 1);
+                        if (to != yaw || Math.abs(half - (from + to) / 2) > .01) throw new AssertionError("Lock View moved from " + from + " over " + half + " to " + to);
+                        VibeFabric.LOGGER.info("Lock View camera {} to {}", from, to);
+                    }
                     if (Math.abs(yaw - 90) > 25) throw new AssertionError("Custom rotations looked at " + yaw);
                     aura.module.enabled().set("Off");
                     aura.hand.returnSpeed.set("15");

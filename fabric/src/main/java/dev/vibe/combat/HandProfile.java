@@ -20,10 +20,11 @@ public record HandProfile(Point point, Shape shape, Mouse mouse, Tracking tracki
         /** How far the mouse moves on the pad. A step is the smallest turn that the game's sensitivity allows. */
         public double centimetres(double degrees, double step) { return degrees / step / dpi * 2.54; }
 
-        /** The hand speeds up for half of the way and slows down for the other half. */
+        /** A longer way takes longer, but not as much longer. Sensitivity counts less than the angle, because the hand gets more careful. */
         public double milliseconds(double degrees, double step, double handSpeed) {
-            double push = handSpeed * 1.6 / ((.7 + weight / 350) * (1 + friction * 100 / 300));
-            return Math.clamp(2000 * Math.sqrt(centimetres(degrees, step) / push), 30, 1500);
+            double way = Math.pow(centimetres(degrees, step), .35) * Math.pow(degrees * .069, .65);
+            double load = (.7 + weight / 350) * (1 + friction * 100 / 300) / 1.292;
+            return Math.clamp(171 * Math.pow(way / 6.2, .7) * Math.sqrt(load * 214.5 / handSpeed), 30, 1500);
         }
     }
 

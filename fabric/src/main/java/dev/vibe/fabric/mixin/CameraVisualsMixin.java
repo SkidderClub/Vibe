@@ -46,6 +46,16 @@ abstract class CameraVisualsMixin {
         vibe$wasCrouching = crouching;
     }
 
+    @ModifyExpressionValue(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getViewYRot(F)F"))
+    private float vibe$lockedYaw(float yaw, float partial) {
+        return entity == Minecraft.getInstance().player ? VibeFabric.MODULES.combat.killAura.viewYaw(yaw, partial) : yaw;
+    }
+
+    @ModifyExpressionValue(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getViewXRot(F)F"))
+    private float vibe$lockedPitch(float pitch, float partial) {
+        return entity == Minecraft.getInstance().player ? VibeFabric.MODULES.combat.killAura.viewPitch(pitch, partial) : pitch;
+    }
+
     @Inject(method = "alignWithEntity", at = @At("RETURN"))
     private void vibe$cameraPosition(float partial, CallbackInfo ci) {
         var transform = VibeFabric.CAMERA.update(Minecraft.getInstance(), partial, position, yRot, xRot,

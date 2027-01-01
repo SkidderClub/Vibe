@@ -119,6 +119,35 @@ public class HandAimTest {
         assertTrue("On target in " + on + " of " + all, on > all * .75);
     }
 
+    /** Measured in recordings of the aim that Custom is modelled on: the speed changes by about .35 degrees per tick in calm moments. */
+    @Test public void theDefaultsMoveCalmly() {
+        var changes = new java.util.ArrayList<Double>();
+        for (int seed = 0; seed < 40; seed++) {
+            var aim = new HandAim(new Random(seed));
+            aim.reset(0, 10);
+            double[] yaw = new double[4];
+            for (int i = 0; i < 200; i++) {
+                double x = Math.sin(i * .12), last = Math.sin((i - 1) * .12);
+                aim.advance(loose(), "a", scene(x, 3, x - last), (a, b, c) -> true, STEP, 50, i % 10 > 7);
+                System.arraycopy(yaw, 1, yaw, 0, 3);
+                yaw[3] = aim.yaw();
+                if (i > 20) changes.add(Math.abs(yaw[3] - 2 * yaw[2] + yaw[1]));
+            }
+        }
+        changes.sort(null);
+        double middle = changes.get(changes.size() / 2);
+        assertTrue("Changes by " + middle, middle < .6);
+    }
+
+    @Test public void turnsStartAndEndGently() {
+        for (int seed = 0; seed < 50; seed++) {
+            var turn = HandAim.plan(loose(), new Random(seed), seed, new HandAim.Look(0, 0), new HandAim.Look(40, 0), 6, 16, 0, 0, STEP);
+            double end = turn.at(turn.duration, 40, 0).yaw();
+            assertTrue(Math.abs(turn.at(turn.duration * .05, 40, 0).yaw()) < .05 * end);
+            assertTrue(Math.abs(end - turn.at(turn.duration * .95, 40, 0).yaw()) < .05 * end);
+        }
+    }
+
     @Test public void overshootingStaysOnTheHitboxWhenAsked() {
         for (int seed = 0; seed < 200; seed++) {
             var profile = new HandProfile(loose().point(), loose().shape(), loose().mouse(), loose().tracking(),

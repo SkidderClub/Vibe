@@ -13,7 +13,10 @@ public final class HandAim {
 
     /** One movement of the hand towards a goal that may itself move. */
     public static final class Turn {
-        private final double fromYaw, fromPitch;
+        /** How much of the speed comes from the curve, the rest is an even movement. */
+        private static final double SHAPED = .6;
+        private double fromYaw, fromPitch;
+        private double pushYaw, pushPitch;
         private final HandCurve yaw, pitch, yawMix, pitchMix;
         private final double yawBlend, pitchBlend;
         private final boolean yawMirror, pitchMirror, pitchMixMirror;
@@ -47,27 +50,39 @@ public final class HandAim {
             bend = shape.bend() * .35 * side * (.6 + .4 * random.nextDouble());
         }
 
-        private static double at(HandCurve curve, boolean mirror, double t) { return mirror ? 1 - curve.at(1 - t) : curve.at(t); }
+        private static double at(HandCurve curve, boolean mirror, double t) {
+            return t * (1 - SHAPED) + (mirror ? 1 - curve.at(1 - t) : curve.at(t)) * SHAPED;
+        }
 
         public Look at(double time, double goalYaw, double goalPitch) {
-            double t = Math.clamp(time / duration, 0, 1);
+            double real = Math.clamp(time / duration, 0, 1);
+            // A hand gets going and comes to rest gently, the curves only shift the speed in between.
+            double t = real * real * (3 - 2 * real), rest = time * (1 - real) * (1 - real);
             unwrapped += wrap(goalYaw - unwrapped);
             double x = unwrapped + missYaw - fromYaw, y = goalPitch + missPitch - fromPitch;
             double yawShare = at(yaw, yawMirror, t) * (1 - yawBlend) + at(yawMix, yawMirror, t) * yawBlend;
             double pitchShare = at(pitch, pitchMirror, t) * (1 - pitchBlend) + at(pitchMix, pitchMixMirror, t) * pitchBlend;
             double arc = bend * Math.sin(Math.PI * t);
-            return new Look(fromYaw + x * yawShare - y * arc, fromPitch + y * pitchShare + x * arc);
+            return new Look(fromYaw + x * yawShare - y * arc + pushYaw * rest, fromPitch + y * pitchShare + x * arc + pushPitch * rest);
+        }
+
+        /** The hand keeps following the target while it corrects. */
+        private void carry(double yaw, double pitch) {
+            fromYaw += yaw;
+            fromPitch += pitch;
         }
 
         public double remaining() { return Math.max(0, duration - elapsed); }
     }
 
+    private static final double GLIDE = 150;
     private final Random random;
     private final ArrayDeque<double[]> motion = new ArrayDeque<>();
     private Object target;
     private double yaw, pitch, outYaw, outPitch;
     private double anchorYaw, anchorPitch;
-    private double spreadX, spreadY, spreadZ, holdLeft;
+    private double spreadX, spreadY, spreadZ, nextX, nextY, nextZ, holdLeft;
+    private double moveX, moveY, moveZ, speedYaw, speedPitch;
     private double waiting, outside, reaction;
     private boolean tracking;
     private Turn turn;
@@ -144,11 +159,19 @@ public final class HandAim {
         boolean fresh = next != target || goal == null;
         holdLeft -= millis;
         if (fresh || holdLeft <= 0) {
-            spreadX = 2 * random.nextDouble() - 1;
-            spreadY = 2 * random.nextDouble() - 1;
-            spreadZ = 2 * random.nextDouble() - 1;
+            nextX = 2 * random.nextDouble() - 1;
+            nextY = 2 * random.nextDouble() - 1;
+            nextZ = 2 * random.nextDouble() - 1;
             holdLeft = point.hold().pick(random);
         }
+        // The spot and the lead glide, so that the hand never has to jump.
+        double glide = fresh ? 1 : 1 - Math.exp(-millis / GLIDE);
+        spreadX += (nextX - spreadX) * glide;
+        spreadY += (nextY - spreadY) * glide;
+        spreadZ += (nextZ - spreadZ) * glide;
+        moveX += (s.moveX - moveX) * glide;
+        moveY += (s.moveY - moveY) * glide;
+        moveZ += (s.moveZ - moveZ) * glide;
         goal = goal(point, s, sight, middleX, middleY, middleZ, halfX, halfY, halfZ);
         if (fresh) {
             target = next;
@@ -164,7 +187,7 @@ public final class HandAim {
             wanderPitch = random.nextDouble() * 2 * Math.PI;
             yaw = outYaw;
             pitch = outPitch;
-            strength = slipLeft = 0;
+            strength = slipLeft = speedYaw = speedPitch = 0;
             var hand = profile.hand();
             earlyClick = random.nextDouble() < hand.earlyClick() ? hand.earlyClickTime().pick(random) : -1;
         }
@@ -172,6 +195,8 @@ public final class HandAim {
         anchorYaw = anchor.yaw;
         anchorPitch = anchor.pitch;
         double[] seen = delayed(movedYaw, movedPitch, track.followDelay() / millis);
+        double followYaw = seen[0] * track.follow(), followPitch = seen[1] * track.follow() * (s.airborne ? 1 - track.jumpCalm() : 1);
+        double startYaw = yaw, startPitch = pitch;
 
         if (!tracking && turn == null) {
             waiting -= millis;
@@ -183,6 +208,7 @@ public final class HandAim {
         }
         if (turn != null) {
             turn.elapsed += millis;
+            if (tracking) turn.carry(followYaw, followPitch);
             Look now = turn.at(turn.elapsed, goal.yaw, goal.pitch);
             yaw = now.yaw;
             pitch = now.pitch;
@@ -193,8 +219,8 @@ public final class HandAim {
                 outside = 0;
             }
         } else if (tracking) {
-            yaw += seen[0] * track.follow();
-            pitch += seen[1] * track.follow() * (s.airborne ? 1 - track.jumpCalm() : 1);
+            yaw += followYaw;
+            pitch += followPitch;
             double awayYaw = wrap(goal.yaw - yaw), awayPitch = goal.pitch - pitch;
             if (Math.max(Math.abs(awayYaw) / halfYaw, Math.abs(awayPitch) / halfPitch) > track.freeZone() + .02) {
                 outside += millis;
@@ -204,6 +230,8 @@ public final class HandAim {
                     // A target that is far away by now needs a whole turn.
                     if (angle > 20) time = Math.max(time, profile.mouse().milliseconds(angle, step, profile.mouse().speed().pick(random)));
                     turn = correction(profile, time);
+                    turn.pushYaw = speedYaw;
+                    turn.pushPitch = speedPitch;
                     outside = 0;
                     reaction = track.reaction().pick(random);
                 }
@@ -212,6 +240,8 @@ public final class HandAim {
             yaw += awayYaw * pull;
             pitch += awayPitch * pull;
         }
+        speedYaw = (wrap(yaw - startYaw) - (tracking ? followYaw : 0)) / millis;
+        speedPitch = (pitch - startPitch - (tracking ? followPitch : 0)) / millis;
         unsteady(profile, halfYaw, halfPitch, millis, hitSoon);
     }
 
@@ -237,9 +267,9 @@ public final class HandAim {
             y = (p.best() * inside(bestY, middleY, rangeY) + p.nearest() * inside(s.y, middleY, rangeY) + p.center() * centerY) / total;
             z = (p.best() * inside(bestZ, middleZ, rangeZ) + p.nearest() * inside(s.z, middleZ, rangeZ) + p.center() * middleZ) / total;
         }
-        x = inside(x + spreadX * p.spread() * rangeX + s.moveX * p.lead() * 2, middleX, rangeX);
-        y = inside(y + spreadY * p.spread() * rangeY + s.moveY * p.lead() * 2, middleY, rangeY);
-        z = inside(z + spreadZ * p.spread() * rangeZ + s.moveZ * p.lead() * 2, middleZ, rangeZ);
+        x = inside(x + spreadX * p.spread() * rangeX + moveX * p.lead() * 2, middleX, rangeX);
+        y = inside(y + spreadY * p.spread() * rangeY + moveY * p.lead() * 2, middleY, rangeY);
+        z = inside(z + spreadZ * p.spread() * rangeZ + moveZ * p.lead() * 2, middleZ, rangeZ);
         if (!sight.clear(x, y, z)) {
             x = middleX;
             y = s.minY + 2 * halfY * .6;
@@ -256,14 +286,16 @@ public final class HandAim {
         strength = Math.min(1, strength + (tracking ? .2 : .05) * millis / 50);
         if (slipLeft > 0) slipLeft -= millis;
         else if (tracking && random.nextDouble() < (1 - track.accuracy()) * .06 * calm * millis / 50) {
-            double direction = random.nextDouble() * 2 * Math.PI, distance = track.slipDistance().pick(random);
+            double direction = random.nextDouble() * 2 * Math.PI, distance = track.slipDistance().pick(random), time = Math.max(1, track.slipTime().pick(random));
+            // There is no time to get far in a short slip.
+            distance *= Math.min(1, time / 400);
             slipYaw = Math.cos(direction) * distance * halfYaw;
             slipPitch = Math.sin(direction) * distance * halfPitch;
-            slipTime = slipLeft = Math.max(1, track.slipTime().pick(random));
+            slipTime = slipLeft = time;
         }
-        double slip = slipLeft <= 0 ? 0 : Math.sin(Math.PI * slipLeft / slipTime);
-        wander += millis / 1000 * 2 * Math.PI * (.1 + 1.4 * hand.wanderSpeed());
-        double drift = hand.wander() * .4, shake = hand.shake() * .2;
+        double slip = slipLeft <= 0 ? 0 : square(Math.sin(Math.PI * slipLeft / slipTime));
+        wander += millis / 1000 * 2 * Math.PI * (.05 + .5 * hand.wanderSpeed());
+        double drift = hand.wander() * .4, shake = hand.shake() * .06;
         double x = slipYaw * slip + halfYaw * drift * wave(wander, wanderYaw) + gauss(random) * shake;
         double y = slipPitch * slip + halfPitch * drift * .6 * wave(wander * .83, wanderPitch) + gauss(random) * shake;
         outYaw = yaw + x * calm * strength;
@@ -294,7 +326,7 @@ public final class HandAim {
     }
 
     private static double inside(double value, double middle, double range) { return Math.clamp(value, middle - range, middle + range); }
-    private static double wave(double time, double phase) { return (Math.sin(time + phase) + .5 * Math.sin(2.3 * time + 2 * phase)) / 1.5; }
+    private static double wave(double time, double phase) { return (Math.sin(time + phase) + .35 * Math.sin(1.7 * time + 2 * phase)) / 1.35; }
     private static double gauss(Random random) { return Math.clamp(random.nextGaussian(), -2, 2); }
     private static double square(double value) { return value * value; }
     private static double wrap(double degrees) {

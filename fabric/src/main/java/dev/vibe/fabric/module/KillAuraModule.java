@@ -118,6 +118,8 @@ public final class KillAuraModule {
     private int criticalRoll;
     private boolean sampledAdvanced, missed, handReady;
     private LocalPlayer lastAttacker;
+    private float viewYaw, viewPitch;
+    private boolean viewTurns;
     private int lastAttackTick = Integer.MIN_VALUE;
 
     public LivingEntity target() { return target; }
@@ -173,11 +175,15 @@ public final class KillAuraModule {
         }
         // In a GUI the view stays still, so Lock View aims silently there.
         boolean lockedView = playing && lockView.on();
+        viewTurns = false;
         if (lockedView) {
             MoveFix.discardOwnedState(OWNER);
             // Turn the actual camera before the native attack picks its target.
+            viewYaw = p.getYRot();
+            viewPitch = p.getXRot();
             p.setYRot(rotation.getYaw());
             p.setXRot(rotation.getPitch());
+            viewTurns = true;
             ((AttackInputAccess)client).vibe$pick(1);
         } else if (!MoveFix.request(p, OWNER, 20, rotation.getYaw(), rotation.getPitch())) {
             resetCooldown();
@@ -528,7 +534,17 @@ public final class KillAuraModule {
         return list;
     }
 
+    /** Lock View turns the player once per tick. The camera covers the same way in every frame, and the mouse still counts.
+     *  @param shown where the player looks, which includes what the mouse did since the tick */
+    public float viewYaw(float shown, float partial) {
+        return viewTurns ? shown - RotationMath.difference(rotation.getYaw(), viewYaw) * (1 - partial) : shown;
+    }
+    public float viewPitch(float shown, float partial) {
+        return viewTurns ? Math.clamp(shown - (rotation.getPitch() - viewPitch) * (1 - partial), -90, 90) : shown;
+    }
+
     public void clear() {
+        viewTurns = false;
         releaseBlock(true);
         target = null;
         initialized = false;
