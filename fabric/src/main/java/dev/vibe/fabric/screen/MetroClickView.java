@@ -34,6 +34,8 @@ final class MetroClickView {
 
     private final ClickGui host;
     private final Modules modules = VibeFabric.MODULES;
+    private SettingWidget.Drag graphDrag;
+    private boolean settingHovered;
     private final ModuleHint moduleHint = new ModuleHint();
     private final List<ModuleTile> tiles = new ArrayList<>();
     private final List<Heading> headings = new ArrayList<>();
@@ -287,7 +289,11 @@ final class MetroClickView {
         }
         if (host.hasEditor(selected)) rows.add(new Row(Kind.EDITOR, null, "Open editor", 26));
         for (Option option : selected.options()) {
-            if (option.text() || !option.visible()) continue;
+            if (option.text() || !option.shown()) continue;
+            if (option.widget() != null) {
+                rows.add(new Row(Kind.WIDGET, option, option.label(), option.widget().height() + 4));
+                continue;
+            }
             boolean simple = ClickGui.isSwitch(option) || option.color();
             rows.add(new Row(Kind.OPTION, option, option.label(), simple ? 24 : option.numeric() ? 34 : 38));
             if (expanded == option) for (String choice : option.choices()) rows.add(new Row(Kind.CHOICE, option, choice, 17));
@@ -324,14 +330,19 @@ final class MetroClickView {
                     host.refreshWorkspace();
                 }
             };
-            case TEXT -> () -> { };
+            case TEXT, WIDGET -> () -> { };
         };
         Item item = new Item(row.label.isEmpty() ? "Description" : row.label, area, paneBody, action,
                 (g, a, hot) -> paint(g, row, a, hot, lines));
         item.active = row.kind != Kind.TEXT && !(row.kind == Kind.OPTION && o.editableText());
         if (o != null && (row.kind == Kind.OPTION || row.kind == Kind.CHOICE))
             item.middle = () -> host.captureKey(o, row.kind == Kind.CHOICE ? row.label : null);
+        if (row.kind == Kind.WIDGET) {
+            item.graph = o.widget();
+            item.frame = new SettingWidget.Frame(area.x, area.y, area.w, area.h - 2);
+        }
         if (row.kind != Kind.OPTION) return;
+        item.option = o;
         if (o.numeric()) {
             item.slider = o;
             item.track = new Box(area.x, area.y + 15, area.w, 16);
@@ -371,6 +382,7 @@ final class MetroClickView {
                 press(g, a.right() - w, a.y + 4, w, 16, host.capturingKey(selected), hot ? 1 : 0, true);
                 label().centered(g, label().fit(key, w - 6), a.right() - w, a.y + 4, w, 16, text());
             }
+            case WIDGET -> o.widget().draw(g, new SettingWidget.Frame(a.x, a.y, a.w, a.h - 2), SettingWidget.Look.of(label(), text(), soft(), accent));
             case ENABLED -> toggle(g, row.label, a, host.displayEnabled(selected), selected.enabled());
             case CHOICE -> {
                 boolean on = o.selected(row.label);
@@ -525,7 +537,10 @@ final class MetroClickView {
         }
     }
 
-    void finish(GuiGraphicsExtractor g, ModuleHint.Look look) { moduleHint.draw(g, look, pane != null || slide != null || panning || scrollbar); }
+    void finish(GuiGraphicsExtractor g, ModuleHint.Look look) {
+        moduleHint.draw(g, look, pane != null && !settingHovered || slide != null || graphDrag != null || panning || scrollbar);
+        settingHovered = false;
+    }
 
     private boolean overPane(double x, double y) { return pane != null && pane.has(x, y); }
 
@@ -546,6 +561,11 @@ final class MetroClickView {
             }
             if (child instanceof Item item && item.middle != null && event.buttonInfo().isMiddleMouse() && item.isMouseOver(x, y)) {
                 item.middle.run();
+                return true;
+            }
+            if (child instanceof Item item && item.graph != null && event.isLeftMouse() && item.isMouseOver(x, y)) {
+                graphDrag = item.graph.press(item.frame, x, y);
+                if (graphDrag != null) graphDrag.move(x, y);
                 return true;
             }
             if (child instanceof Item item && item.slider != null && event.isLeftMouse() && item.isMouseOver(x, y)) {
@@ -576,7 +596,8 @@ final class MetroClickView {
     }
 
     boolean drag(MouseButtonEvent event) {
-        if (slide != null) slide.accept(event.x());
+        if (graphDrag != null) graphDrag.move(event.x(), event.y());
+        else if (slide != null) slide.accept(event.x());
         else if (scrollbar) {
             Box bar = bar();
             scroll = target = (float)Math.clamp((event.x() - panFrom - left) / Math.max(1, host.width - 2 * left - bar.w) * limit, 0, limit);
@@ -589,7 +610,10 @@ final class MetroClickView {
 
     boolean release(MouseButtonEvent event) {
         if (!event.isLeftMouse()) return false;
-        if (slide != null) {
+        if (graphDrag != null) {
+            graphDrag = null;
+            host.saved();
+        } else if (slide != null) {
             slide = null;
             host.saved();
         } else if (scrollbar) scrollbar = false;
@@ -763,6 +787,9 @@ final class MetroClickView {
         Option slider;
         Box track;
         Runnable middle;
+        Option option;
+        SettingWidget graph;
+        SettingWidget.Frame frame;
 
         Item(String label, Box area, Box clip, Runnable action, Paint paint) {
             this(label, area, clip, action, paint, true);
@@ -787,13 +814,17 @@ final class MetroClickView {
         @Override protected void updateWidgetNarration(NarrationElementOutput out) { defaultButtonNarrationText(out); }
         @Override protected void extractContents(GuiGraphicsExtractor g) {
             boolean hot = active && isMouseOver(g.mouseX(), g.mouseY());
+            if (hot && option != null && !option.hint().isEmpty()) {
+                settingHovered = true;
+                moduleHint.over(option, area.x, area.y, area.w, area.h, false);
+            }
             if (inPane) clipped(g, clip, () -> paint.draw(g, area, hot));
             else paint.draw(g, area, hot);
         }
     }
 
     private interface Paint { void draw(GuiGraphicsExtractor g, Box area, boolean hot); }
-    private enum Kind { TEXT, ENABLED, KEY, EDITOR, OPTION, CHOICE }
+    private enum Kind { TEXT, ENABLED, KEY, EDITOR, OPTION, CHOICE, WIDGET }
     private record Row(Kind kind, Option option, String label, int h) { }
     private record Heading(String name, float x) { }
     private record Box(int x, int y, int w, int h) {

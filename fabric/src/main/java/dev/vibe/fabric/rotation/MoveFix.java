@@ -16,7 +16,8 @@ import net.minecraft.world.phys.Vec2;
 public final class MoveFix {
     public record Angles(float yaw, float pitch) { }
     private record Request(String owner, int priority, long expires, Angles angles, String correction) { }
-    private record Return(String owner, Angles angles, String correction) { }
+    /** A speed of NaN leaves the way back to the general settings. */
+    private record Return(String owner, Angles angles, String correction, float speed) { }
     private record ForcedMove(String owner, float forward, float strafe, boolean jump, long expires) { }
     private record MovementFrame(Vec2 vector, float yaw, Vec2 cameraInput) { }
 
@@ -74,10 +75,14 @@ public final class MoveFix {
         backTicks = 0;
     }
 
-    public static void release(String owner) {
+    public static void release(String owner) { release(owner, Float.NaN); }
+
+    /** @param speed degrees per tick on the way back to the camera, 0 to jump there */
+    public static void release(String owner, float speed) {
         if (request != null && request.owner().equals(owner)) {
             // A screen that stops a rotation module must not also turn the player back to the camera.
-            returning = VibeFabric.MODULES.smoothReturn.on() || Minecraft.getInstance().gui.screen() != null ? new Return(owner, request.angles(), request.correction()) : null;
+            returning = !Float.isNaN(speed) || VibeFabric.MODULES.smoothReturn.on() || Minecraft.getInstance().gui.screen() != null
+                    ? new Return(owner, request.angles(), request.correction(), speed) : null;
             request = null;
             backTicks = 0;
         }
@@ -151,9 +156,10 @@ public final class MoveFix {
         if (request != null && tick > request.expires()) release(request.owner());
         if (forcedMove != null && tick > forcedMove.expires()) forcedMove = null;
         if (returning == null || client.gui.screen() != null) return;
-        if (!VibeFabric.MODULES.smoothReturn.on()) { returning = null; return; }
+        boolean ownSpeed = !Float.isNaN(returning.speed());
+        if (!ownSpeed && !VibeFabric.MODULES.smoothReturn.on()) { returning = null; return; }
         var limits = VibeFabric.MODULES.returnSpeed;
-        float speed = (float)(limits.lower() + ThreadLocalRandom.current().nextDouble() * (limits.upper() - limits.lower()));
+        float speed = ownSpeed ? returning.speed() : (float)(limits.lower() + ThreadLocalRandom.current().nextDouble() * (limits.upper() - limits.lower()));
         if (speed <= 0) { returning = null; return; }
         float limit = speed * Math.min(1, ++backTicks / 3F);
         float sensitivity = client.options.sensitivity().get().floatValue();
@@ -162,7 +168,7 @@ public final class MoveFix {
         float yaw = MouseMath.angle(from.yaw(), backCounts(RotationMath.difference(player.getYRot(), from.yaw()), limit, step), sensitivity);
         float pitch = MouseMath.pitch(from.pitch(), backCounts(player.getXRot() - from.pitch(), limit, step), sensitivity);
         if (Math.abs(RotationMath.difference(player.getYRot(), yaw)) + Math.abs(player.getXRot() - pitch) >= 1) {
-            returning = new Return(returning.owner(), new Angles(yaw, pitch), returning.correction());
+            returning = new Return(returning.owner(), new Angles(yaw, pitch), returning.correction(), returning.speed());
         } else {
             float turn = Math.round((yaw - player.getYRot()) / 360F) * 360F;
             if (turn != 0) {

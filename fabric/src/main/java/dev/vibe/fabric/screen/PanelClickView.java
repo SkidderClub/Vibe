@@ -36,6 +36,7 @@ final class PanelClickView {
     private State state;
     private boolean phantom;
     private PanelMotion motion;
+    private SettingWidget.Drag graphDrag;
     private final ModuleHint moduleHint = new ModuleHint();
     private String hoveredHint, lastHint;
     private long hintSince;
@@ -213,7 +214,7 @@ final class PanelClickView {
     private boolean filtering() { return !search.getValue().isBlank(); }
 
     void finish(GuiGraphicsExtractor g) {
-        boolean busy = moving != null || motion != null || slide != null || scrolling != null;
+        boolean busy = moving != null || motion != null || slide != null || graphDrag != null || scrolling != null;
         moduleHint.draw(g, style.hint(), busy);
         if (!(style instanceof PhantomStyle p) || busy) return;
         if (!java.util.Objects.equals(hoveredHint, lastHint)) {
@@ -282,7 +283,11 @@ final class PanelClickView {
             if (host.hasEditor(module)) rows.add(new Row(Kind.EDITOR, module, null, "Open editor", style.row));
             boolean first = true;
             for (Option o : module.options()) {
-                if (o.text() || !o.visible()) continue;
+                if (o.text() || !o.shown()) continue;
+                if (o.widget() != null) {
+                    rows.add(new Row(Kind.WIDGET, module, o, o.label(), Math.round(o.widget().height() * Math.clamp(style.panelWidth / 140f, .7f, 1.4f))));
+                    continue;
+                }
                 String section = section(module, o, first);
                 if (!phantom && section != null) rows.add(new Row(Kind.SECTION, module, null, section, style.px(25)));
                 first = false;
@@ -353,6 +358,15 @@ final class PanelClickView {
                 button.module = module;
                 return;
             }
+            if (row.kind == Kind.WIDGET) {
+                int inset = style.px(6);
+                var frame = new SettingWidget.Frame(area.x + inset, area.y, area.w - 2 * inset, area.h);
+                var graph = new Button(row.label, area, this, () -> { }, (g, hot) -> o.widget().draw(g, frame,
+                        SettingWidget.Look.of(style.small, TEXT, SOFT, style.accent)));
+                graph.graph = o.widget();
+                graph.frame = frame;
+                return;
+            }
             int x = area.x + style.px(phantom ? 6 : 24), w = area.w - style.px(phantom ? 12 : 44), y = area.y, h = area.h;
             Button button = new Button(row.label, area, this, () -> {
                 switch (row.kind) {
@@ -407,7 +421,8 @@ final class PanelClickView {
                 button.track = new Box(x + style.pad, y + h - style.px(20), w - style.pad * 2, style.px(20));
             }
             if (o != null) button.middle = () -> host.captureKey(o, row.kind == Kind.CHOICE ? row.label : null);
-            if (o != null) button.hint(row.kind == Kind.CHOICE ? row.label : o.editableText()
+            if (row.kind == Kind.OPTION && !o.hint().isEmpty()) button.option = o;
+            else if (o != null) button.hint(row.kind == Kind.CHOICE ? row.label : o.editableText()
                     ? o.label() : o.label() + ": " + o.display());
             if (row.kind == Kind.OPTION && o.editableText()) {
                 var field = new ClickInput(client, o.label(), "", style.small, TEXT, MUTED, style.accent) {
@@ -510,6 +525,11 @@ final class PanelClickView {
                 button.secondary.run();
                 return true;
             }
+            if (event.isLeftMouse() && button.graph != null) {
+                graphDrag = button.graph.press(button.frame, x, y);
+                if (graphDrag != null) graphDrag.move(x, y);
+                return true;
+            }
             if (event.isLeftMouse() && button.slider != null) {
                 Box track = button.track;
                 if (y >= track.y) {
@@ -525,6 +545,10 @@ final class PanelClickView {
     }
 
     boolean drag(MouseButtonEvent event) {
+        if (graphDrag != null) {
+            graphDrag.move(event.x(), event.y());
+            return true;
+        }
         if (slide != null) {
             slide.accept(event.x());
             return true;
@@ -558,7 +582,10 @@ final class PanelClickView {
 
     boolean release(MouseButtonEvent event) {
         if (!event.isLeftMouse()) return false;
-        if (slide != null) {
+        if (graphDrag != null) {
+            graphDrag = null;
+            host.saved();
+        } else if (slide != null) {
             slide = null;
             host.saved();
         } else if (scrolling != null) scrolling = null;
@@ -631,6 +658,9 @@ final class PanelClickView {
         Box track;
         String hint;
         Module module;
+        Option option;
+        SettingWidget graph;
+        SettingWidget.Frame frame;
 
         void hint(String value) {
             if (phantom) hint = value;
@@ -662,6 +692,7 @@ final class PanelClickView {
             if (hot && hint != null) hoveredHint = hint;
             if (hot && module != null && !host.capturingKey(module))
                 moduleHint.over(module, panel.frame.x, getY(), panel.frame.w, getHeight(), true);
+            if (hot && option != null) moduleHint.over(option, panel.frame.x, getY(), panel.frame.w, getHeight(), true);
             if (panel != null && !header) {
                 if (panel.bending() && (getY() < panel.clip.y || getY() + getHeight() > panel.clip.bottom())) return;
                 panel.paintRow(g, () -> paint.draw(g, hot));
@@ -673,7 +704,7 @@ final class PanelClickView {
     }
 
     private interface Paint { void draw(GuiGraphicsExtractor g, boolean hot); }
-    private enum Kind { MODULE, EDITOR, SECTION, OPTION, CHOICE }
+    private enum Kind { MODULE, EDITOR, SECTION, OPTION, CHOICE, WIDGET }
     private record Row(Kind kind, Module module, Option option, String label, int h) { }
     private record Box(int x, int y, int w, int h) {
         int bottom() { return y + h; }

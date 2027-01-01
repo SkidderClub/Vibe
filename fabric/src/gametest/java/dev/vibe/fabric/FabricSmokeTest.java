@@ -95,6 +95,10 @@ final class FabricSmokeTest {
             dev.vibe.fabric.screen.PhantomSmoke.verify(context);
             return;
         }
+        if (System.getProperty("vibe.auraRotationsSmoke") != null) {
+            dev.vibe.fabric.module.AuraRotationsSmoke.verify(context, System.getProperty("vibe.auraRotationsSmoke").equals("menus"));
+            return;
+        }
         if (Boolean.getBoolean("vibe.clickThemesSmoke")) {
             dev.vibe.fabric.screen.ClickThemesSmoke.verify(context);
             return;

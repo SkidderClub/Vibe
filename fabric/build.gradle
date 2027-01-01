@@ -339,6 +339,9 @@ if (project.hasProperty('clientBrandSmoke')) {
 if (project.hasProperty('clickThemesSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.clickThemesSmoke=true') }
 }
+if (project.hasProperty('auraRotationsSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs("-Dvibe.auraRotationsSmoke=${project.property('auraRotationsSmoke')}") }
+}
 if (project.hasProperty('foregroundEffectsSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.foregroundEffectsSmoke=true') }
 }

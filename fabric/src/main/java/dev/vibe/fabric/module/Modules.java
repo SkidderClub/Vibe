@@ -231,7 +231,7 @@ public final class Modules {
         for (Module module : all) {
             if (module.enabled() != null) visitor.accept(new SettingRef(module.key() + ".enabled", module.enabled()));
             for (Option option : module.options()) {
-                if (option.action()) continue;
+                if (!option.persistent()) continue;
                 visitor.accept(new SettingRef(module.key() + "." + key(option.label()), option));
             }
         }
@@ -331,6 +331,9 @@ public final class Modules {
         private java.util.function.BooleanSupplier visible = () -> true;
         private Runnable action;
         private int initialKey;
+        private dev.vibe.fabric.screen.SettingWidget widget;
+        private Option parent;
+        private String hint = "";
 
         private Option(String label, String value, UnaryOperator<String> normalize, List<String> choices, double step) {
             this.label = label;
@@ -402,6 +405,24 @@ public final class Modules {
             option.initialKey = initialKey;
             return option;
         }
+        /** A heading or graph that a menu draws between the settings. It has no value of its own. */
+        public static Option widget(String label, dev.vibe.fabric.screen.SettingWidget widget) {
+            var option = new Option(label, "", value -> "", List.of(), 0);
+            option.widget = widget;
+            return option;
+        }
+        public dev.vibe.fabric.screen.SettingWidget widget() { return widget; }
+        /** Whether a config keeps a value for this. */
+        public boolean persistent() { return action == null && widget == null; }
+
+        /** Moves the setting below a heading, which also decides when it applies. */
+        public Option in(Option heading) { parent = heading; return this; }
+        public Option parent() { return parent; }
+
+        /** One sentence that menus show when the mouse rests on the setting. */
+        public Option hint(String text) { hint = text; return this; }
+        public String hint() { return hint; }
+
         public boolean action() { return action != null; }
         public void run() { action.run(); }
         public com.mojang.blaze3d.platform.InputConstants.Key initialKey() {
@@ -558,14 +579,20 @@ public final class Modules {
             };
         }
         public List<String> choices() { return legacyMode != null ? legacyMode.getModes() : multiple != null ? multiple.getOptions() : choices; }
-        public boolean visible() { return visible.getAsBoolean(); }
+        public boolean visible() { return (parent == null || parent.visible()) && visible.getAsBoolean(); }
+        /** Visible and not folded away below a closed heading. Only menus care about that. */
+        public boolean shown() {
+            for (Option heading = parent; heading != null; heading = heading.parent)
+                if (heading.widget instanceof dev.vibe.fabric.screen.SettingHeading fold && !fold.open()) return false;
+            return visible();
+        }
         public Option when(java.util.function.BooleanSupplier condition) { visible = condition; return this; }
         public boolean on() { return "On".equals(value()); }
         public int number() { return (int)Math.round(decimal()); }
         public double decimal() { return legacySetting instanceof NumberSetting n ? n.getDouble() : Double.parseDouble(value); }
         public boolean numeric() { return step != 0; }
         public boolean json() { return legacySetting instanceof dev.vibe.setting.JsonSetting; }
-        public boolean text() { return step == 0 && choices().isEmpty() && !color && !editableText && action == null; }
+        public boolean text() { return step == 0 && choices().isEmpty() && !color && !editableText && action == null && widget == null; }
         public boolean editableText() { return editableText; }
         public int maxLength() { return maxLength; }
         public boolean color() { return color; }

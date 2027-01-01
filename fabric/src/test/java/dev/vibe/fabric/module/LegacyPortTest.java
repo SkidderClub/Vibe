@@ -52,6 +52,52 @@ public class LegacyPortTest {
         assertEquals("None", aura.critical.value());
     }
 
+    @Test public void auraHasTheAdvancedCooldownOfLeftClicker() {
+        var aura = new KillAuraModule();
+        assertFalse(aura.cooldownStyle.visible());
+        assertFalse(aura.criticalChance.visible());
+        aura.clickingMode.set("Cooldown");
+        assertTrue(aura.cooldown.visible());
+        assertFalse(aura.reachMedian.visible());
+        aura.cooldownStyle.set("Advanced");
+        assertFalse(aura.cooldown.visible());
+        var click = new LeftClickerModule();
+        for (var option : java.util.List.of(click.reachVariance, click.cooldownMedian, click.cooldownVariance,
+                click.delayMedian, click.delayVariance, click.smartFail, click.criticalChance)) {
+            var copy = aura.module.options().stream().filter(o -> o.label().equals(option.label())).findFirst().orElseThrow();
+            assertTrue(copy.label(), copy.visible());
+            assertEquals(option.value(), copy.value());
+            assertEquals(option.maximum(), copy.maximum(), 0);
+        }
+        aura.criticalChance.set("35");
+        assertEquals("Smart", aura.criticalModeFor(34));
+        assertEquals("None", aura.criticalModeFor(35));
+    }
+
+    @Test public void customRotationsFoldWithoutLosingSettings() {
+        var aura = new KillAuraModule();
+        assertFalse(aura.hand.best.visible());
+        assertTrue(aura.yawAimpoint.visible());
+        aura.rotationMode.set("Custom");
+        assertFalse(aura.yawAimpoint.visible());
+        assertTrue(aura.hand.best.shown());
+        assertTrue(aura.hand.magnet.visible());
+        assertFalse(aura.hand.magnet.shown());
+        var heading = aura.hand.magnet.parent();
+        heading.widget().press(null, 0, 0);
+        assertTrue(aura.hand.magnet.shown());
+        assertFalse(heading.persistent());
+        assertFalse(heading.text());
+        aura.clickingMode.set("Cooldown");
+        assertFalse(aura.hand.earlyClick.visible());
+        var labels = aura.module.options().stream().map(o -> Modules.key(o.label())).toList();
+        assertEquals(labels.size(), new java.util.HashSet<>(labels).size());
+        for (var option : aura.hand.options)
+            if (option.widget() == null && !option.text()) assertFalse(option.label(), option.hint().isEmpty());
+        aura.hand.curves.set("2");
+        assertEquals(2, aura.hand.profile().shape().curves().size());
+    }
+
     @Test public void leftClickerCriticalWaitChanceUsesTheSelectedModeAndRoll() {
         var click = new LeftClickerModule();
         assertFalse(click.criticalChance.visible());

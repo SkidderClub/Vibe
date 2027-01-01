@@ -3,6 +3,12 @@ package dev.vibe.ui.menu;
 /** Static release notes used by the expandable main-menu changelog. */
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
+            new Entry("01.01.2027", new String[] {
+                    "+ Custom rotations in Killaura: aim point, curves, mouse, tracking, overshoot and hand",
+                    "+ Graphs in the settings that you can drag, with a live preview of the rotation",
+                    "+ Advanced cooldown with Wait For Critical in Killaura",
+                    "~ Killaura stops sprinting for a critical"
+            }),
             new Entry("31.12.2026", new String[] {
                     "+ Several companions at once in Girlfriend",
                     "+ Cedric talks when you die, get low, eat, fight and more",

@@ -145,7 +145,7 @@ public final class FabricSettingCommands {
             return result;
         }
         for (Option option : module.options()) {
-            if (compact(option.label()).startsWith(compact(trimmed))) result.add(prefix + option.label());
+            if (option.widget() == null && compact(option.label()).startsWith(compact(trimmed))) result.add(prefix + option.label());
         }
         int ranges = 0;
         Option onlyRange = null;
@@ -240,6 +240,7 @@ public final class FabricSettingCommands {
     private static Match findSetting(Module module, String[] words) {
         Match best = null;
         for (Option option : module.options()) {
+            if (option.widget() != null) continue;
             for (int count = 1; count <= words.length; count++) {
                 if (compact(join(words, 0, count)).equals(compact(option.label()))
                         && (best == null || count > best.words)) {
@@ -292,7 +293,7 @@ public final class FabricSettingCommands {
 
     private static String settingNames(Module module) {
         List<String> names = new ArrayList<>();
-        for (Option option : module.options()) names.add(option.label());
+        for (Option option : module.options()) if (option.widget() == null) names.add(option.label());
         return names.isEmpty() ? "none" : String.join(", ", names);
     }
 

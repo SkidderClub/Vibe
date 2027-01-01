@@ -195,7 +195,31 @@ public final class LeftClickerModule {
     public void beforeSendSprint(LocalPlayer player) {
         if (releaseSprint != player) return;
         releaseSprint = null;
-        if (module.active() && !cpsMode()) player.setSprinting(false);
+        player.setSprinting(false);
+    }
+
+    /** What the server knows about the charge of the held weapon.
+     *  @param remaining milliseconds until it is ready */
+    record Charge(boolean ready, double progress, double remaining) { }
+
+    /** Shared with Killaura, which waits for the same weapon. Returns null when the weapon has no attack speed. */
+    Charge charge(Minecraft client, long now, double required) {
+        observeSession(client);
+        double tps = serverRate(client, now), delay = weaponDelay(client);
+        if (!Double.isFinite(delay) || delay <= 0) return null;
+        double local = (((AttackStrengthAccess)client.player).vibe$attackTicks() + .5) / delay;
+        return new Charge(attackCooldown.ready(now, tps, delay, required) && local >= Math.max(.75, required),
+                Math.min(local, attackCooldown.progress(now, tps, delay)), attackCooldown.millisUntilReady(now, tps, delay, required));
+    }
+
+    /** Falling with a sprint is no critical. Lets vanilla send the end of the sprint before the next attack. */
+    boolean endSprint(Minecraft client, String criticalMode, double wait) {
+        var p = client.player;
+        if (criticalMode.equals("None") || !p.isSprinting() && !sentSprint || p.onGround()
+                || p.fallDistance <= 0 && p.getDeltaMovement().y >= 0
+                || wait > client.level.tickRateManager().millisecondsPerTick() || !ClickerCriticals.eligible(p)) return false;
+        releaseSprint = p;
+        return true;
     }
 
     public void resetInput() {
@@ -314,22 +338,11 @@ public final class LeftClickerModule {
         if (advanced() && pointed != null
                 && !withinSampledReach(CombatSupport.distanceToBox(p, pointed), now)) return;
 
-        double tps = serverRate(client, now);
-        double delay = weaponDelay(client);
-        if (!Double.isFinite(delay) || delay <= 0) return;
         double required = pointed != null && pointed != lastCooldownTarget && cooldownFirstHit.on() ? 1 : threshold;
-        double wait = attackCooldown.millisUntilReady(now, tps, delay, required);
+        Charge charge = charge(client, now, required);
+        if (charge == null) return;
         String criticalMode = criticalModeFor(criticalRoll);
-        if (pointed instanceof LivingEntity && !criticalMode.equals("None") && (p.isSprinting() || sentSprint)
-                && !p.onGround() && (p.fallDistance > 0 || p.getDeltaMovement().y < 0)
-                && wait <= client.level.tickRateManager().millisecondsPerTick() && ClickerCriticals.eligible(p)) {
-            // Let vanilla send the sprint update before the next attack.
-            releaseSprint = p;
-            return;
-        }
-        if (!attackCooldown.ready(now, tps, delay, required)) return;
-        double localCharge = (((AttackStrengthAccess)p).vibe$attackTicks() + .5) / delay;
-        if (localCharge < Math.max(.75, required)) return;
+        if (pointed instanceof LivingEntity && endSprint(client, criticalMode, charge.remaining) || !charge.ready) return;
 
         if (pointed == null) {
             if (tryEarlySwing(client)) missed = true;
@@ -337,8 +350,7 @@ public final class LeftClickerModule {
         }
 
         if (pointed instanceof LivingEntity && !criticalMode.equals("None")) {
-            double charge = Math.min(localCharge, attackCooldown.progress(now, tps, delay));
-            if (ClickerCriticals.waiting(client, criticalMode, charge, wait)) return;
+            if (ClickerCriticals.waiting(client, criticalMode, charge.progress, charge.remaining)) return;
         } else if (criticalMode.equals("Always")) {
             return;
         }
@@ -378,22 +390,25 @@ public final class LeftClickerModule {
     private boolean tryEarlySwing(Minecraft client) {
         var p = client.player;
         var eyes = p.getEyePosition();
-        double reach = p.entityInteractionRange();
         var end = eyes.add(p.getLookAngle().scale(6));
         for (var e : client.level.getEntitiesOfClass(LivingEntity.class,
                 new net.minecraft.world.phys.AABB(eyes, end).inflate(1))) {
-            if (!VibeFabric.MODULES.targets.canTarget(e) || VibeFabric.MODULES.targets.waitForShield(e)
-                    || e.getBoundingBox().clip(eyes, end).isEmpty() || !p.hasLineOfSight(e)) continue;
-            var axis = e.position().subtract(p.position()).normalize();
-            var velocity = e.position().subtract(e.xo, e.yo, e.zo);
-            double closing = p.getDeltaMovement().subtract(velocity).dot(axis);
-            double gap = CombatSupport.distanceToBox(p, e) - reach;
-            if (velocity.dot(axis) < -.01 || gap <= .25 + Math.max(.1, closing) * p.getCurrentItemAttackStrengthDelay()) continue;
+            if (e.getBoundingBox().clip(eyes, end).isEmpty() || !closing(p, e, p.entityInteractionRange())) continue;
             // A miss still sends a punch. The outgoing hook starts a full recharge before the next hit.
             ((AttackInputAccess)client).vibe$startAttack();
             return true;
         }
         return false;
+    }
+
+    /** Whether a target that comes closer is far enough away for a missed swing to recharge in time. */
+    static boolean closing(LocalPlayer p, LivingEntity e, double reach) {
+        if (!VibeFabric.MODULES.targets.canTarget(e) || VibeFabric.MODULES.targets.waitForShield(e) || !p.hasLineOfSight(e)) return false;
+        var axis = e.position().subtract(p.position()).normalize();
+        var velocity = e.position().subtract(e.xo, e.yo, e.zo);
+        double closing = p.getDeltaMovement().subtract(velocity).dot(axis);
+        double gap = CombatSupport.distanceToBox(p, e) - reach;
+        return velocity.dot(axis) >= -.01 && gap > .25 + Math.max(.1, closing) * p.getCurrentItemAttackStrengthDelay();
     }
 
     private static long millis() { return System.nanoTime() / 1_000_000L; }

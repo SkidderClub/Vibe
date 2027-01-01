@@ -47,6 +47,7 @@ public final class ClickGui extends Screen {
     private final XpBrowser browser = new XpBrowser(this);
     private final PanelClickView panelView = new PanelClickView(this);
     private final MetroClickView metro = new MetroClickView(this);
+    private SettingWidget.Drag graphDrag;
     private final ModuleHint moduleHint = new ModuleHint();
     private final Modules modules = VibeFabric.MODULES;
     /** Everything outside the dropdown panels. Each panel is a layer of its own above it, back to front. */
@@ -334,7 +335,11 @@ public final class ClickGui extends Screen {
     private int settingsWidth(Module module, int minimum) {
         int wanted = Math.max(minimum, font.width(module.name()) + 20);
         for (Option option : module.options()) {
-            if (!option.visible() || option.text()) continue;
+            if (!option.shown() || option.text()) continue;
+            if (option.widget() != null) {
+                wanted = Math.max(wanted, 168);
+                continue;
+            }
             int label = font.width(option.label());
             wanted = Math.max(wanted, option.numeric() ? label + font.width(option.display()) + 18
                     : isSwitch(option) ? label + 22 : option.color() ? label + 40 : option.editableText() ? label + 14
@@ -543,7 +548,7 @@ public final class ClickGui extends Screen {
     }
 
     private void resetSettings(Module module) {
-        module.options().stream().filter(option -> option.visible() && !option.text() && option != modules.theme).forEach(Option::reset);
+        module.options().stream().filter(option -> option.visible() && (!option.text() || option.parent() != null) && option != modules.theme).forEach(Option::reset);
     }
 
     private void latestSetting(Option option, int x, int y, int w, int h, String group) {
@@ -1008,7 +1013,7 @@ public final class ClickGui extends Screen {
         int height = title && module.enabled() != null ? step : 0;
         if (editorRow(module)) height += step;
         for (Option option : module.options()) {
-            if (!option.visible() || option.text()) continue;
+            if (!option.shown() || option.text()) continue;
             height += settingHeight(option, step, inspectorWidth());
             if (option == inlineColor) height += inlinePickerHeight();
             if (option == expanded) height += option.choices().size() * choiceHeight(option, step) + (lavaGlass() ? 8 : 0);
@@ -1019,6 +1024,7 @@ public final class ClickGui extends Screen {
     private int inspectorWidth() { return inspector == null ? 0 : inspector.w - 8; }
 
     private int settingHeight(Option option, int fallback, int width) {
+        if (option.widget() != null) return option.widget().height();
         if (design.layout == Layout.AUGUSTUS && written(option) && !isSwitch(option)) return (words(option, width).getLast().line + 1) * 12 + 3;
         if (design.layout == Layout.LAVALAMP) return frame.h < 285 ? fallback : isSwitch(option) ? 39 : option.color() ? 40 : option.numeric() ? 60 : 41;
         return design.settingHeight(option, fallback);
@@ -1053,10 +1059,15 @@ public final class ClickGui extends Screen {
             y += step;
         }
         for (Option option : module.options()) {
-            if (!option.visible() || option.text()) continue;
+            if (!option.shown() || option.text()) continue;
             int row = settingHeight(option, step, inspectorWidth()), choice = choiceHeight(option, step);
             if (design.separators() && y > area.y && y < area.bottom()) separators.add(new Area(area.x + 3, y, area.w - 6, 1, "Separator"));
-            if (design.layout == Layout.AUGUSTUS && written(option) && !isSwitch(option)) writtenModes(option, area, y, module.category());
+            if (!option.hint().isEmpty() && y + row > area.y && y < area.bottom())
+                layer.hints.add(new Hint(option, new Area(area.x, y, area.w, row, "Hint"), area));
+            if (option.widget() != null) {
+                if (y + row > area.y && y < area.bottom())
+                    layer.graphs.add(new Graph(option.widget(), new SettingWidget.Frame(area.x + 3, y, area.w - 9, row), area, module.category()));
+            } else if (design.layout == Layout.AUGUSTUS && written(option) && !isSwitch(option)) writtenModes(option, area, y, module.category());
             else if (area.row(y, row - 1)) setting(option, area.x + 3, y, area.w - 6,
                     design.layout == Layout.LAVALAMP ? row - 1 : row, narrow, module.category());
             bindRow(option, null, area, area.x, y, area.w, row);
@@ -1492,9 +1503,12 @@ public final class ClickGui extends Screen {
         }
         if (panelsActive() && picker == null) panelView.finish(g);
         else if (metroActive() && picker == null) metro.finish(g, design.hint());
-        else moduleHint.draw(g, design.hint(), panelsActive() || choosingTheme || picker != null || modePopup != null || capturing()
+        else {
+            hintSetting(g);
+            moduleHint.draw(g, design.hint(), panelsActive() || choosingTheme || picker != null || modePopup != null || capturing()
                 || draggingPanel != null || draggingScrollbar != null || draggingGauge != null || inlineDrag != null
-                || dragPan || moveFrame || resizeFrame);
+                || graphDrag != null || dragPan || moveFrame || resizeFrame);
+        }
         if (picker != null) {
             g.nextStratum();
             picker.draw(g, design);
@@ -1516,6 +1530,13 @@ public final class ClickGui extends Screen {
         }
     }
 
+    /** Explains the setting under the mouse. */
+    private void hintSetting(GuiGraphicsExtractor g) {
+        double x = g.mouseX(), y = g.mouseY();
+        for (Hint hint : layerAt(x, y).hints) if (hint.row.contains(x, y) && hint.clip.contains(x, y))
+            moduleHint.over(hint.option, hint.row.x, hint.row.y, hint.row.w, hint.row.h, design.layout == Layout.DROPDOWN);
+    }
+
     private void paintContents(GuiGraphicsExtractor g, Layer item) {
         for (Caption c : item.labels) {
             if (c.font == null) ClickThemeDesign.plainText(g, c.text, c.x, c.y, c.w, c.h, c.color);
@@ -1526,6 +1547,14 @@ public final class ClickGui extends Screen {
             else left(g, c.font, c.text, c.x, c.y, c.w, c.h, c.color);
         }
         for (Gauge gauge : item.gauges) paintGauge(g, gauge);
+        for (Graph graph : item.graphs) {
+            Area clip = graph.clip;
+            g.enableScissor(clip.x, clip.y, clip.right(), clip.bottom());
+            try {
+                graph.widget.draw(g, graph.frame, SettingWidget.Look.of(design.layout == Layout.LAVALAMP || design.layout == Layout.SKEET
+                        ? COMPACT : design.settingFont(), design.text, design.muted, design.groupAccent(graph.group)));
+            } finally { g.disableScissor(); }
+        }
         for (InlinePicker inline : item.pickers) {
             Area clip = inline.clip;
             g.enableScissor(clip.x, clip.y, clip.right(), clip.bottom());
@@ -1879,6 +1908,13 @@ public final class ClickGui extends Screen {
                 inlineDrag.sample(mx, my, part);
                 return true;
             }
+            for (Graph graph : top.graphs) {
+                if (!graph.clip.contains(mx, my) || !graph.frame.has(mx, my)) continue;
+                graphDrag = graph.widget.press(graph.frame, mx, my);
+                if (graphDrag == null) break;
+                graphDrag.move(mx, my);
+                return true;
+            }
             for (Gauge gauge : top.gauges) if (mx >= gauge.left - 4 && mx <= gauge.right + 4 && Math.abs(my - gauge.y) <= gauge.hotHeight) {
                 draggingGauge = gauge;
                 double ratio = gauge.ratio(mx);
@@ -1933,6 +1969,10 @@ public final class ClickGui extends Screen {
             inlineDrag.sample(event.x(), event.y(), colorDrag);
             return true;
         }
+        if (graphDrag != null) {
+            graphDrag.move(event.x(), event.y());
+            return true;
+        }
         if (picker != null && colorDrag != 0) {
             picker.sample(event.x(), event.y(), colorDrag);
             return true;
@@ -1981,6 +2021,11 @@ public final class ClickGui extends Screen {
         if (inlineDrag != null) {
             inlineDrag = null;
             colorDrag = 0;
+            saved();
+            return true;
+        }
+        if (graphDrag != null) {
+            graphDrag = null;
             saved();
             return true;
         }
@@ -2047,6 +2092,7 @@ public final class ClickGui extends Screen {
 
     @Override public void onClose() { VibeFabric.saveSettings(); minecraft.gui.setScreen(parent); }
     @Override public boolean isPauseScreen() { return false; }
+    public ClickThemeDesign design() { return design; }
     boolean lavaGlass() { return design != null && design.layout == Layout.LAVALAMP; }
 
     private void closePicker() {
@@ -2176,6 +2222,8 @@ public final class ClickGui extends Screen {
         final List<ModuleCard> cards = new ArrayList<>();
         final List<InlinePicker> pickers = new ArrayList<>();
         final List<BindRow> binds = new ArrayList<>();
+        final List<Graph> graphs = new ArrayList<>();
+        final List<Hint> hints = new ArrayList<>();
         final List<AbstractWidget> widgets = new ArrayList<>();
 
         Layer(Area panel) { this.panel = panel; }
@@ -2186,12 +2234,16 @@ public final class ClickGui extends Screen {
             cards.clear();
             pickers.clear();
             binds.clear();
+            graphs.clear();
+            hints.clear();
             widgets.clear();
         }
     }
 
     private record Offset(int x, int y) { }
     public record ModuleCard(Module module, Area bounds, Area clip, int lane) { }
+    private record Graph(SettingWidget widget, SettingWidget.Frame frame, Area clip, String group) { }
+    private record Hint(Option option, Area row, Area clip) { }
     private record InlinePicker(ColorPicker picker, Area clip) { }
     private record Caption(LegacyMenuFont font, String text, int x, int y, int w, int h, int color) { }
     public record Gauge(Option option, int left, int right, int y, int hotHeight, int rowY, int rowHeight, int valueWidth,

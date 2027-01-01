@@ -160,7 +160,7 @@ final class HudArrayList {
         var values = all ? new java.util.StringJoiner(" / ") : null;
         for (Option option : module.options()) {
             if (option.multi() || option.color() || option.choices().isEmpty()
-                    || option.choices().equals(List.of("Off", "On")) || !option.visible()) continue;
+                    || option.choices().equals(List.of("Off", "On")) || option.parent() != null || !option.visible()) continue;
             if (all) values.add(option.value());
             else if (option.label().equalsIgnoreCase("Mode")) return ArrayListStyle.decorate(option.value(), style);
             else if (first == null) first = option.value();

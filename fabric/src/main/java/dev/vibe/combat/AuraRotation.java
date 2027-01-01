@@ -32,6 +32,14 @@ public final class AuraRotation {
         pitch = RotationMath.clamp(pitch + quantize(pitchVelocity, mouseStep), -90.0F, 90.0F);
     }
 
+    /** Turns to an angle in whole mouse steps, rounding so that nothing adds up. */
+    public void turnTo(double targetYaw, double targetPitch, float sensitivity) {
+        yawVelocity = pitchVelocity = 0.0F;
+        float step = dev.vibe.aiaura.MouseMath.step(sensitivity);
+        yaw = dev.vibe.aiaura.MouseMath.angle(yaw, Math.round(RotationMath.difference((float) targetYaw, yaw) / step), sensitivity);
+        pitch = dev.vibe.aiaura.MouseMath.pitch(pitch, Math.round((float) (targetPitch - pitch) / step), sensitivity);
+    }
+
     private float accelerate(float velocity, float error, float acceleration) {
         // Braking distance determines speed; acceleration bounds changes in
         // momentum. Small errors decelerate instead of snapping to the point.

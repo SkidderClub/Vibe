@@ -483,7 +483,7 @@ public final class ClientSettings {
                     ? data.getAsJsonObject("settings") : new JsonObject();
             data.add("settingKeys", SettingKeys.save(module, data.get("settingKeys")));
             for (Option option : module.options()) {
-                if (option.action()) continue;
+                if (!option.persistent()) continue;
                 JsonElement value = writeOption(option);
                 if (espModule(modules, module) != null && option.multi() && settings.get(option.label()) instanceof JsonArray oldModes
                         && value instanceof JsonArray savedModes) {

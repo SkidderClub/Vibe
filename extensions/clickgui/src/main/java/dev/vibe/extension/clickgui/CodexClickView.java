@@ -18,6 +18,8 @@ import dev.vibe.fabric.screen.ClickView;
 import dev.vibe.fabric.screen.Glass;
 import dev.vibe.fabric.screen.HudEditor;
 import dev.vibe.fabric.screen.LegacyMenuFont;
+import dev.vibe.fabric.screen.ModuleHint;
+import dev.vibe.fabric.screen.SettingWidget;
 import dev.vibe.fabric.screen.SvgIconTextures;
 import dev.vibe.fabric.screen.ToolScreen;
 import java.util.ArrayList;
@@ -67,6 +69,8 @@ final class CodexClickView implements ClickView {
     private boolean sidebarHidden, noMatches;
     private ChoiceMenu menu;
     private Slider slider;
+    private SettingWidget.Drag graph;
+    private final ModuleHint hint = new ModuleHint();
     private Drag drag;
     private int navScroll, navLimit, feedLimit;
 
@@ -230,6 +234,10 @@ final class CodexClickView implements ClickView {
     }
 
     @Override public boolean drag(MouseButtonEvent event) {
+        if (graph != null) {
+            graph.move(event.x(), event.y());
+            return true;
+        }
         if (slider != null) {
             slider.move(event.x());
             return true;
@@ -256,6 +264,11 @@ final class CodexClickView implements ClickView {
     }
 
     @Override public boolean release(MouseButtonEvent event) {
+        if (graph != null && event.isLeftMouse()) {
+            graph = null;
+            changed();
+            return true;
+        }
         if (slider != null && event.isLeftMouse()) {
             slider = null;
             changed();
@@ -331,24 +344,33 @@ final class CodexClickView implements ClickView {
 
     private Conversation conversation() { return conversations.computeIfAbsent(selected, ignored -> new Conversation()); }
 
-    private List<Option> visibleOptions() { return selected.options().stream().filter(Option::visible).toList(); }
+    private List<Option> visibleOptions() { return selected.options().stream().filter(option -> option.visible() && option.widget() == null && !drawn(option)).toList(); }
+    /** Text that only a graph edits. */
+    private static boolean drawn(Option option) { return option.text() && option.parent() != null; }
 
     private void buildFeed() {
         blocks.clear();
         int y = 3;
         if (!selected.description().isBlank()) y = addBlock(y, selected.description(), Kind.REPLY, 0);
-        List<Option> options = visibleOptions();
         String query = filter == null ? "" : ModuleNames.compact(filter.getValue());
+        // A search also finds what is folded away.
+        List<Option> options = query.isEmpty() ? selected.options().stream().filter(option -> option.shown() && !drawn(option)).toList() : visibleOptions();
         if (!query.isEmpty()) options = options.stream()
                 .filter(o -> ModuleNames.compact(o.label()).contains(query)
                         || o.choices().stream().anyMatch(c -> ModuleNames.compact(c).contains(query))).toList();
         if (options.isEmpty()) y = addBlock(y, query.isEmpty() ? "No configurable settings." : "No matching settings.", Kind.REPLY, 0);
         else {
             y += 3;
-            blocks.add(new Block(new Box(feed.x, y, feed.w, 21), List.of(options.size() + (options.size() == 1 ? " setting" : " settings")),
+            blocks.add(new Block(new Box(feed.x, y, feed.w, 21), List.of(settingCount(options)),
                     Kind.HEADING, 0, 0, null));
             y += 21;
             if (!conversation().collapsed) for (Option option : options) {
+                if (option.widget() != null) {
+                    int height = option.widget().height() + 4;
+                    blocks.add(new Block(new Box(feed.x, y, feed.w, height), List.of(), Kind.SETTING, 8, 0, new Row(option, feed.w)));
+                    y += height;
+                    continue;
+                }
                 Row row = new Row(option, feed.w);
                 List<String> lines = wrap((dev.vibe.language.LanguageManager.translate(option.label()) + " " + SettingKeys.tag(option, null)).strip(), row.labelWidth());
                 int height = Math.max(20, lines.size() * LINE + 6);
@@ -364,6 +386,15 @@ final class CodexClickView implements ClickView {
         }
         feedLimit = Math.max(0, y - feed.h);
         conversation().scroll = Math.clamp(conversation().scroll, 0, feedLimit);
+    }
+
+    private static String settingCount(List<Option> options) {
+        long count = options.stream().filter(option -> option.widget() == null).count();
+        return count + (count == 1 ? " setting" : " settings");
+    }
+
+    private SettingWidget.Frame graphFrame(Block block) {
+        return new SettingWidget.Frame(feed.x + 6, feed.y + block.bounds.y - conversation().scroll + 2, block.bounds.w - 12, block.bounds.h - 3);
     }
 
     private int addBlock(int y, String text, Kind kind, long started) {
@@ -491,6 +522,7 @@ final class CodexClickView implements ClickView {
             graphics.nextStratum();
             menu.draw(graphics);
         }
+        hint.draw(graphics, host.design().hint(), menu != null || slider != null || graph != null || drag != null);
     }
 
     private void changed() {
@@ -528,6 +560,13 @@ final class CodexClickView implements ClickView {
             Option option = row.option;
             Box control = row.control(feed.x, feed.y + block.bounds.y - conversation().scroll, block.bounds.h);
             host.setFocused(null);
+            if (option.widget() != null) {
+                var frame = graphFrame(block);
+                if (edit || !frame.has(x, y)) return true;
+                graph = option.widget().press(frame, x, y);
+                if (graph != null) graph.move(x, y);
+                return true;
+            }
             if (option.action()) return host.captureKey(option, null);
             if (edit) prefill(option);
             else if (ClickGui.isSwitch(option) && !option.multi()) {
@@ -561,7 +600,7 @@ final class CodexClickView implements ClickView {
             menu.scroll(vertical);
             return true;
         }
-        if (slider != null) return true;
+        if (slider != null || graph != null) return true;
         int delta = (int)Math.signum(vertical) * 40;
         if (sidebar.has(x, y)) {
             navScroll = Math.clamp(navScroll - delta, 0, navLimit);
@@ -672,6 +711,11 @@ final class CodexClickView implements ClickView {
                     if (last) Glass.round(graphics, a.x, top, a.w, a.h, 5, background);
                     graphics.fill(a.x, top, a.right(), top + a.h - (last ? 5 : 0), background);
                     graphics.fill(a.x, top, a.right(), top + 1, DIVIDER);
+                    if (block.row.option.widget() != null) {
+                        block.row.option.widget().draw(graphics, graphFrame(block), SettingWidget.Look.of(COPY, TEXT, MUTED, ACCENT));
+                        continue;
+                    }
+                    if (hot && slider == null) hint.over(block.row.option, a.x, top, a.w, a.h, false);
                     int cy = top + a.h / 2 - (block.lines.size() - 1) * LINE / 2;
                     for (String line : block.lines) {
                         COPY.aligned(graphics, line, a.x + block.pad, cy, TEXT);

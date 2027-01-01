@@ -2,11 +2,12 @@ package dev.vibe.fabric.screen;
 
 import dev.vibe.fabric.VibeFabric;
 import dev.vibe.fabric.module.Modules.Module;
+import dev.vibe.fabric.module.Modules.Option;
 import dev.vibe.language.LanguageManager;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-/** The card beside a hovered module: its name, key and what it does, in the colours of the open ClickGUI. */
+/** The card beside a hovered module or setting: its name, key and what it does, in the colours of the open ClickGUI. */
 public final class ModuleHint {
     private static final long DELAY = 350_000_000L, FADE = 120_000_000L, WARM = 250_000_000L;
 
@@ -14,14 +15,22 @@ public final class ModuleHint {
     public record Look(LegacyMenuFont title, LegacyMenuFont body, LegacyMenuFont key, float scale, float radius,
                 int surface, int accent, int accentEnd, int text, int muted) { }
 
-    private Module hovered, shown;
+    /** A module or a setting. */
+    private Object hovered, shown;
     private int left, top, right, bottom;
     private boolean beside;
     private long since, visibleAt;
 
     /** Called by the hovered row every frame. A card beside its row leaves the rest of the list readable. */
-    public void over(Module module, int x, int y, int w, int h, boolean beside) {
-        hovered = module;
+    public void over(Module module, int x, int y, int w, int h, boolean beside) { place(module, x, y, w, h, beside); }
+
+    /** A setting that explains itself. */
+    public void over(Option option, int x, int y, int w, int h, boolean beside) {
+        if (!option.hint().isEmpty()) place(option, x, y, w, h, beside);
+    }
+
+    private void place(Object subject, int x, int y, int w, int h, boolean beside) {
+        hovered = subject;
         left = x;
         top = y;
         right = x + w;
@@ -30,30 +39,31 @@ public final class ModuleHint {
     }
 
     public void draw(GuiGraphicsExtractor g, Look look, boolean quiet) {
-        Module module = quiet ? null : hovered;
+        Object subject = quiet ? null : hovered;
         hovered = null;
         long now = System.nanoTime();
-        if (module != shown) {
-            shown = module;
+        if (subject != shown) {
+            shown = subject;
             // Moving along the list swaps the card at once. Only the first one waits.
             since = now - visibleAt < WARM ? now - DELAY - FADE : now;
         }
-        if (module == null || now - since < DELAY) return;
+        if (subject == null || now - since < DELAY) return;
         visibleAt = now;
         float fade = Math.clamp((now - since - DELAY) / (float)FADE, 0, 1);
-        paint(g, look, module, fade * (2 - fade));
+        paint(g, look, subject, fade * (2 - fade));
     }
 
-    private void paint(GuiGraphicsExtractor g, Look look, Module module, float fade) {
+    private void paint(GuiGraphicsExtractor g, Look look, Object subject, float fade) {
+        Module module = subject instanceof Module m ? m : null;
         float s = look.scale;
-        int pad = px(12, s), icon = px(18, s), gap = px(7, s), line = px(20, s), header = px(22, s), limit = px(250, s);
-        String name = module.name(), bind = VibeFabric.moduleKeyLabel(module);
+        int pad = px(12, s), icon = module == null ? 0 : px(18, s), gap = module == null ? 0 : px(7, s), line = px(20, s), header = px(22, s), limit = px(250, s);
+        String name = module == null ? LanguageManager.translate(((Option)subject).label()) : module.name(), bind = module == null ? "" : VibeFabric.moduleKeyLabel(module);
         if (bind.equals("Unbound")) bind = "";
         int chip = bind.isEmpty() ? 0 : (int)Math.ceil(look.key.width(bind)) + px(12, s);
         int heading = icon + gap + (int)Math.ceil(look.title.width(name)) + (chip == 0 ? 0 : chip + px(14, s));
-        String text = LanguageManager.translate(module.description());
+        String text = LanguageManager.translate(module == null ? ((Option)subject).hint() : module.description());
         List<String> lines = text.isBlank() ? List.of() : look.body.wrap(text, Math.max(limit, heading));
-        String aliases = module.aliases().isEmpty() ? "" : "Aliases: " + String.join(", ", module.aliases());
+        String aliases = module == null || module.aliases().isEmpty() ? "" : "Aliases: " + String.join(", ", module.aliases());
         int inner = Math.max(heading, (int)Math.ceil(lines.stream().mapToDouble(look.body::width).max().orElse(0)));
         inner = Math.min(Math.max(inner, (int)Math.ceil(look.key.width(aliases))), g.guiWidth() - 2 * pad);
         int w = inner + 2 * pad;
@@ -81,7 +91,7 @@ public final class ModuleHint {
         LegacyMenuPaint.outlineGradient(g, x + edge / 2, y + edge / 2, w - edge, h - edge, Math.max(0, look.radius - edge / 2), edge,
                 fade(ClickThemeDesign.alpha(look.accent, 150), fade), fade(ClickThemeDesign.alpha(look.accentEnd, 60), fade));
         float middle = y + pad + header / 2f;
-        PanelStyle.categoryIcon(g, module.category(), x + pad + icon / 2f, middle, icon, fade(look.accent, fade));
+        if (module != null) PanelStyle.categoryIcon(g, module.category(), x + pad + icon / 2f, middle, icon, fade(look.accent, fade));
         int nameLeft = x + pad + icon + gap;
         look.title.aligned(g, look.title.fit(name, x + w - pad - nameLeft - chip), nameLeft, middle, fade(look.text, fade));
         if (chip > 0) {
