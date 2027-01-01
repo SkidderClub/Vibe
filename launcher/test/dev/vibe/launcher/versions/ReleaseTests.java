@@ -123,6 +123,52 @@ public final class ReleaseTests {
             Check.equal(1, dev.vibe.launcher.core.FileUtil.children(folder).size());
         });
 
+        check.test("an update downloads only the extensions that changed", () -> {
+            Path root = Files.createDirectories(temp.resolve("unchanged-extensions"));
+            System.setProperty("vibe.launcher.home", root.toString());
+            AppPaths paths;
+            try { paths = AppPaths.detect(); }
+            finally { System.clearProperty("vibe.launcher.home"); }
+            AppLog log = new AppLog(root.resolve("logs"));
+            VersionStore store = new VersionStore(paths, new Settings(paths.settingsFile(), log), log);
+            Path folder = root.resolve("extensions-jar");
+            PublishedExtension same = PublishedExtension.GTA, changed = PublishedExtension.COSMETIC;
+            for (String tag : Arrays.asList("v1", "v2", "v3")) {
+                Path directory = Files.createDirectories(store.directory(tag));
+                try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(directory.resolve("Vibe-Fabric-26.4-" + tag + ".jar")))) {
+                    zip.putNextEntry(new ZipEntry("fabric.mod.json"));
+                    zip.write("{\"id\":\"vibe\"}".getBytes(StandardCharsets.UTF_8));
+                }
+            }
+            byte[] old = "same build".getBytes(StandardCharsets.UTF_8);
+            Files.write(store.directory("v1").resolve(same.jarPrefix() + "v1.jar"), old);
+            Files.write(store.directory("v1").resolve(changed.jarPrefix() + "v1.jar"), old);
+            for (PublishedExtension extension : Arrays.asList(same, changed))
+                store.installExtension(extension, store.installed("v1", true), null, folder, dev.vibe.launcher.core.Progress.NONE);
+            String hash = dev.vibe.launcher.core.Http.sha256(folder.resolve(same.managedJar()));
+
+            // No server answers at these addresses, so only a reused file can succeed.
+            ReleaseCatalog.Release second = extensionRelease("v2", same, hash, old.length, changed, repeat("a", 64));
+            Path copy = store.directory("v2").resolve(same.jarPrefix() + "v2.jar");
+            Check.isTrue(store.installExtension(same, store.installed("v2", true), second, folder, dev.vibe.launcher.core.Progress.NONE), "kept from the profile");
+            Check.equal(hash, dev.vibe.launcher.core.Http.sha256(copy));
+            Check.fails(IOException.class, () -> store.installExtension(changed, store.installed("v2", true), second, folder, dev.vibe.launcher.core.Progress.NONE));
+            Check.isTrue(!Files.exists(store.directory("v2").resolve(changed.jarPrefix() + "v2.jar")), "another build is not taken for the new one");
+
+            // Switched off, the extension is gone from the profile but still in the older version. A damaged copy is passed over.
+            Files.delete(folder.resolve(same.managedJar()));
+            Files.delete(copy);
+            Files.write(copy, "damaged !!".getBytes(StandardCharsets.UTF_8));
+            ReleaseCatalog.Release third = extensionRelease("v3", same, hash, old.length, changed, repeat("a", 64));
+            Check.isTrue(store.installExtension(same, store.installed("v3", true), third, folder, dev.vibe.launcher.core.Progress.NONE), "taken from another version");
+            Check.equal(hash, dev.vibe.launcher.core.Http.sha256(folder.resolve(same.managedJar())));
+
+            // Removing the old version leaves the newer one intact.
+            store.remove("v1", true);
+            Check.equal(hash, dev.vibe.launcher.core.Http.sha256(store.directory("v3").resolve(same.jarPrefix() + "v3.jar")));
+            Check.equal(2, dev.vibe.launcher.core.FileUtil.children(folder).size());
+        });
+
         check.test("launches follow development builds until an older build is selected", () -> {
             Path root = Files.createDirectories(temp.resolve("version-selection"));
             System.setProperty("vibe.launcher.home", root.toString());
@@ -391,6 +437,16 @@ public final class ReleaseTests {
             zip.putNextEntry(new ZipEntry("fabric.mod.json"));
             zip.write(("{\"id\":\"" + id + "\"}").getBytes(StandardCharsets.UTF_8));
         }
+    }
+
+    private static ReleaseCatalog.Release extensionRelease(String tag, PublishedExtension first, String firstHash, long firstSize,
+            PublishedExtension second, String secondHash) throws IOException {
+        return ReleaseCatalog.parse("[{\"tag_name\":\"" + tag + "\",\"assets\":["
+                + "{\"name\":\"Vibe-Fabric-26.4-" + tag + ".jar\"},"
+                + "{\"name\":\"" + first.jarPrefix() + tag + ".jar\",\"browser_download_url\":\"http://127.0.0.1:9/first.jar\","
+                + "\"digest\":\"sha256:" + firstHash + "\",\"size\":" + firstSize + "},"
+                + "{\"name\":\"" + second.jarPrefix() + tag + ".jar\",\"browser_download_url\":\"http://127.0.0.1:9/second.jar\","
+                + "\"digest\":\"sha256:" + secondHash + "\",\"size\":" + firstSize + "}]}]").get(0);
     }
 
     private static ReleaseCatalog.Release localRelease(AppPaths paths, String tag, boolean prerelease) throws IOException {

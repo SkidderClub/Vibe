@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 1 January 2027
+
+#### Improved
+
+- After an update, Vibe Launcher 2.7.0 downloads only the extensions that changed. The others are kept from your last version and no longer take up space twice.
+
 ### 31 December 2026
 
 #### New

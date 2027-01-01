@@ -395,7 +395,8 @@ public final class VersionStore {
             if (expected.isEmpty() && asset.sumUrl != null) expected = fetchSum(asset.sumUrl);
             if (expected.isEmpty()) throw new LauncherException(ErrorCode.RELEASE_CHECKSUM,
                     I18n.t("{0} has no checksum and was not installed.", extension.label));
-            if (!Files.isRegularFile(jar) || !expected.equals(Http.sha256(jar))) {
+            if ((!Files.isRegularFile(jar) || !expected.equals(Http.sha256(jar)))
+                    && !reuseExtension(extension, asset.size, expected, jar, extensionsDir)) {
                 String message = I18n.t("Downloading {0}", extension.label);
                 progress.update(message, asset.name, -1);
                 Path download = jar.resolveSibling(asset.name + ".part");
@@ -413,16 +414,47 @@ public final class VersionStore {
         }
         Files.createDirectories(extensionsDir);
         Path destination = extensionsDir.resolve(extension.managedJar());
-        if (!Files.isRegularFile(destination) || !Http.sha256(jar).equals(Http.sha256(destination))) {
-            Path staging = Files.createTempFile(extensionsDir, ".extension-", ".tmp");
-            try {
-                Files.copy(jar, staging, StandardCopyOption.REPLACE_EXISTING);
-                FileUtil.move(staging, destination);
-            } finally {
-                Files.deleteIfExists(staging);
-            }
+        if (!Files.isRegularFile(destination)
+                || !Files.isSameFile(jar, destination) && !Http.sha256(jar).equals(Http.sha256(destination))) {
+            place(jar, destination);
         }
         return true;
+    }
+
+    /** Most updates leave most extensions unchanged: takes the same build from the game profile or another version. */
+    private boolean reuseExtension(PublishedExtension extension, long size, String sha256, Path jar, Path extensionsDir) {
+        List<Path> candidates = new ArrayList<Path>();
+        candidates.add(extensionsDir.resolve(extension.managedJar()));
+        for (Path version : FileUtil.children(paths.versions()))
+            for (Path child : FileUtil.children(version))
+                if (extension.matches(child.getFileName().toString())) candidates.add(child);
+        for (Path candidate : candidates) {
+            try {
+                if (!Files.isRegularFile(candidate) || size > 0 && Files.size(candidate) != size
+                        || !sha256.equals(Http.sha256(candidate))) continue;
+                place(candidate, jar);
+                return true;
+            } catch (IOException error) {
+                log.warn("Could not reuse " + candidate + ": " + error);
+            }
+        }
+        return false;
+    }
+
+    /** Hard-links {@code source} to {@code target}, or copies it where the drive has no hard links. */
+    private static void place(Path source, Path target) throws IOException {
+        Path staging = target.resolveSibling(target.getFileName() + ".part");
+        Files.deleteIfExists(staging);
+        try {
+            try {
+                Files.createLink(staging, source);
+            } catch (IOException | UnsupportedOperationException | SecurityException ignored) {
+                Files.copy(source, staging, StandardCopyOption.REPLACE_EXISTING);
+            }
+            FileUtil.move(staging, target);
+        } finally {
+            Files.deleteIfExists(staging);
+        }
     }
 
     public void selectFabric(Installed installed) throws IOException {
