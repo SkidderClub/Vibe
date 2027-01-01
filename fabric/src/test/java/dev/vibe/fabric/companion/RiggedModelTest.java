@@ -8,6 +8,28 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class RiggedModelTest {
+    @Test public void textureBytesKeepColorAlphaAndRowOrder() {
+        var image = new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(0, 0, 0x80112233);
+        image.setRGB(1, 1, 0xffabcdef);
+        var texture = RiggedModel.Texture.from(image);
+        assertArrayEquals(new byte[]{17, 34, 51, -128, 0, 0, 0, 0, 0, 0, 0, 0,
+                (byte)0xab, (byte)0xcd, (byte)0xef, -1}, texture.rgba());
+    }
+
+    @Test public void shirtTexturesIncludeOnlyTheRequestedSideAndSizes() {
+        var merch = new Merch(-1, "Hello", " | ", 0xff123456, 1, "Bold");
+        assertEquals(0, merch.textures(true, 4).length);
+        var front = merch.textures(false, 4);
+        assertEquals(4, front.length);
+        for (int i = 0; i < front.length; i++) {
+            int size = Merch.PIXELS >> i;
+            assertEquals(size, front[i].width());
+            assertEquals(size, front[i].height());
+            assertEquals(size * size * 4, front[i].rgba().length);
+        }
+    }
+
     /** A triangle from the hips to the head, two joints, and a clip that turns the head joint by 90 degrees in a second. */
     private static byte[] file(String skins) { return file(skins, ""); }
     private static byte[] file(String skins, String material) {

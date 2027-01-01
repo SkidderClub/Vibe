@@ -15,6 +15,17 @@ public record Merch(int shirt, String front, String back, int ink, float size, S
 
     public boolean plain() { return (shirt | 0xff000000) == -1 && front.isBlank() && back.isBlank(); }
 
+    RiggedModel.Texture[] textures(boolean behind, int levels) {
+        var image = picture(behind);
+        if (image == null) return new RiggedModel.Texture[0];
+        var result = new RiggedModel.Texture[levels];
+        for (int i = 0; i < levels; i++) {
+            if (i > 0) image = half(image);
+            result[i] = RiggedModel.Texture.from(image);
+        }
+        return result;
+    }
+
     /** The print of one side on a clear square, null without a text. */
     BufferedImage picture(boolean behind) {
         String text = (behind ? back : front).strip();

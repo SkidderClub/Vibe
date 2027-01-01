@@ -59,22 +59,38 @@ public final class RiggedCompanion {
         RiggedModel.Print place;
         /** The picture in full, half, a quarter and an eighth of its size, so that thin letters survive a distance. */
         final Identifier[] textures = new Identifier[4];
-        Merch drawn;
+        Merch requested;
+        CompletableFuture<RiggedModel.Texture[]> pending;
         Print(boolean behind) { this.behind = behind; }
 
         void draw(RiggedModel model, Merch merch) {
-            if (merch.equals(drawn)) return;
-            drawn = merch;
-            release();
-            var image = merch.picture(behind);
-            if (image == null) return;
-            if (place == null) place = model.print(behind);
-            if (place != null) for (int i = 0; i < textures.length; i++) {
-                textures[i] = upload(image);
-                image = Merch.half(image);
+            if (!merch.equals(requested)) {
+                requested = merch;
+                release();
+                if ((behind ? merch.back() : merch.front()).isBlank()) return;
+                if (place == null) place = model.print(behind);
+                if (place == null) return;
+                boolean side = behind;
+                int levels = textures.length;
+                pending = CompletableFuture.supplyAsync(() -> merch.textures(side, levels));
             }
+            if (pending == null || !pending.isDone()) return;
+            var ready = pending;
+            pending = null;
+            if (ready.isCompletedExceptionally()) {
+                ready.exceptionally(error -> {
+                    dev.vibe.fabric.VibeFabric.LOGGER.warn("Could not draw companion shirt", error);
+                    return null;
+                });
+                return;
+            }
+            var images = ready.join();
+            for (int i = 0; i < images.length; i++) textures[i] = upload(images[i]);
         }
+
         void release() {
+            if (pending != null) pending.cancel(false);
+            pending = null;
             for (int i = 0; i < textures.length; i++) {
                 if (textures[i] != null) Minecraft.getInstance().getTextureManager().release(textures[i]);
                 textures[i] = null;
@@ -140,11 +156,11 @@ public final class RiggedCompanion {
         model = loaded;
     }
 
-    private static Identifier upload(java.awt.image.BufferedImage image) {
+    private static Identifier upload(RiggedModel.Texture image) {
         var id = Identifier.fromNamespaceAndPath("vibe", "companion/model_" + serial++);
-        try (var pixels = new NativeImage(image == null ? 1 : image.getWidth(), image == null ? 1 : image.getHeight(), false)) {
-            for (int y = 0; y < pixels.getHeight(); y++) for (int x = 0; x < pixels.getWidth(); x++)
-                pixels.setPixel(x, y, image == null ? -1 : image.getRGB(x, y));
+        try (var pixels = new NativeImage(image == null ? 1 : image.width(), image == null ? 1 : image.height(), false)) {
+            if (image == null) pixels.setPixel(0, 0, -1);
+            else pixels.getPixelBytes().put(image.rgba());
             var texture = TextureResources.from2dImage(id::toString, pixels, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
             Minecraft.getInstance().getTextureManager().registerProvider(id, new ExternalTextureProvider(texture));
         }

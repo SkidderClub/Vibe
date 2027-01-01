@@ -30,8 +30,28 @@ public final class RiggedModel {
     /** Per joint: translation, rotation, scale. */
     static final int POSE = 10;
 
+    /** Convert decoded images on the loader thread, in the byte order NativeImage expects. */
+    public record Texture(int width, int height, byte[] rgba) {
+        static Texture from(BufferedImage image) {
+            int w = image.getWidth(), h = image.getHeight();
+            byte[] data = new byte[w * h * 4];
+            int[] row = new int[w];
+            int index = 0;
+            for (int y = 0; y < h; y++) {
+                image.getRGB(0, y, w, 1, row, 0, w);
+                for (int argb : row) {
+                    data[index++] = (byte)(argb >>> 16);
+                    data[index++] = (byte)(argb >>> 8);
+                    data[index++] = (byte)argb;
+                    data[index++] = (byte)(argb >>> 24);
+                }
+            }
+            return new Texture(w, h, data);
+        }
+    }
+
     /** Corners of the triangles, three indices each, that share a texture. */
-    public record Part(int[] corners, BufferedImage texture, int color, boolean shirt) { }
+    public record Part(int[] corners, Texture texture, int color, boolean shirt) { }
     /** Corners of the shirt that a print covers, with a picture position for each of them. */
     public record Print(int[] corners, float[] uv, float size) { }
     private record Channel(int node, int at, float[] times, float[] values, boolean step) { }
@@ -255,7 +275,7 @@ public final class RiggedModel {
 
     private void meshes() throws IOException {
         var points = new ArrayList<float[][]>();
-        var images = new BufferedImage[array(root, "images").size()];
+        var images = new Texture[array(root, "images").size()];
         int total = 0, triangles = 0;
         for (var element : array(root, "nodes")) {
             var node = element.getAsJsonObject();
@@ -326,8 +346,8 @@ public final class RiggedModel {
         }
     }
 
-    private Part part(JsonObject primitive, int[] corners, BufferedImage[] images) throws IOException {
-        BufferedImage texture = null;
+    private Part part(JsonObject primitive, int[] corners, Texture[] images) throws IOException {
+        Texture texture = null;
         int color = -1;
         boolean shirt = false;
         if (primitive.has("material")) {
@@ -350,7 +370,7 @@ public final class RiggedModel {
         return new Part(corners, texture, color, shirt);
     }
 
-    private BufferedImage image(int index) throws IOException {
+    private Texture image(int index) throws IOException {
         var data = root.getAsJsonArray("images").get(index).getAsJsonObject();
         if (!data.has("bufferView")) throw new IOException("its textures are not inside the file");
         var view = root.getAsJsonArray("bufferViews").get(data.get("bufferView").getAsInt()).getAsJsonObject();
@@ -359,7 +379,7 @@ public final class RiggedModel {
         var image = ImageIO.read(new ByteArrayInputStream(bytes));
         if (image == null) throw new IOException("its textures are not PNG or JPEG");
         if (image.getWidth() > 4096 || image.getHeight() > 4096) throw new IOException("its textures are larger than 4096 pixels");
-        return image;
+        return Texture.from(image);
     }
 
     private void clips() throws IOException {
