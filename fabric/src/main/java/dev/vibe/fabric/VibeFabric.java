@@ -177,6 +177,7 @@ public final class VibeFabric implements ClientModInitializer {
         }
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
             dev.vibe.account.FabricAccounts.startCookieImporter();
+            WorldClasses.load();
             // Fabric loads options.txt after mod initialization. Install the profile keys after that load.
             CONFIG.startProtocolProfiles();
             controlsReady = true;

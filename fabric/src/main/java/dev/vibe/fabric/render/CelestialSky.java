@@ -30,7 +30,7 @@ public final class CelestialSky {
                 .withColorTargetState(new ColorTargetState(halo ? BlendFunction.ADDITIVE : BlendFunction.TRANSLUCENT))
                 .withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES);
         if (halo) builder.withShaderDefine("CORONA");
-        return builder.build();
+        return PipelineWarmup.add(builder.build());
     }
 
     public static void draw(RenderPass pass, Matrix4f transform, Celestial body, int phase, float visibility) {

@@ -75,6 +75,7 @@ public final class ClientSettings {
     private JsonObject previousSession = new JsonObject();
     private String lastSessionJson;
     private long nextSessionCheck;
+    private long savedStamp;
 
     public ClientSettings(Path directory, HudLayout hud) {
         this(directory, hud, Keybinds.NONE);
@@ -153,7 +154,31 @@ public final class ClientSettings {
         long now = System.nanoTime();
         if (now < nextSessionCheck) return;
         nextSessionCheck = now + 2_000_000_000L;
+        // Writing out every setting takes several frames, so only do it after a change.
+        if (stamp(modules) == savedStamp && Files.isRegularFile(sessionFile)) return;
         saveSession(modules);
+    }
+
+    /** Changes with everything that snapshot writes. */
+    long stamp(Modules modules) {
+        long stamp = SettingKeys.stamp();
+        for (Option option : modules.menu) stamp = stamp * 31 + option.stamp();
+        stamp = stamp * 31 + (protocolReady ? dev.vibe.fabric.screen.ViaFabricProtocols.selectedName() : pendingProtocol).hashCode();
+        if (hud != null) stamp = stamp * 31 + hud.stamp();
+        for (Module module : modules.all) {
+            stamp = stamp * 31 + module.name().hashCode();
+            if (module.enabled() != null) stamp = stamp * 31 + (module.active() ? 1 : 0);
+            InputConstants.Key key = safeModuleKey(module);
+            stamp = stamp * 31 + (key == null ? 0 : key.hashCode());
+            for (Option option : module.options()) if (option.persistent()) stamp = stamp * 31 + option.stamp();
+        }
+        ChatterEngine engine = chatter.get();
+        if (engine != null && engine.available()) try {
+            stamp = stamp * 31 + engine.snapshotProfile().hashCode();
+        } catch (IOException unreadable) {
+            // The save logs why the rules are missing.
+        }
+        return stamp * 31 + activeName.hashCode();
     }
 
     /** Saves current working state to session.json (and mirrors legacy client.properties for compatibility). */
@@ -169,15 +194,20 @@ public final class ClientSettings {
 
     public synchronized boolean saveSession(Modules modules) {
         if (loading || modules == null || beforePreview != null) return false;
+        long stamp = stamp(modules);
         JsonObject root = snapshot(modules, previousSession);
         root.addProperty("sessionVersion", 1);
         root.addProperty("profile", activeName);
         String json = root.toString();
-        if (json.equals(lastSessionJson) && Files.isRegularFile(sessionFile)) return true;
+        if (json.equals(lastSessionJson) && Files.isRegularFile(sessionFile)) {
+            savedStamp = stamp;
+            return true;
+        }
         try {
             writeAtomic(sessionFile, json);
             previousSession = root;
             lastSessionJson = json;
+            savedStamp = stamp;
             sessionReady = true;
             return true;
         } catch (IOException error) {

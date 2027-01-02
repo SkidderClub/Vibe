@@ -49,6 +49,39 @@ public class ClientSettingsTest {
         }
     }
 
+    /** The autosave skips a session whose stamp is unchanged, so a change it misses would only be saved on exit. */
+    @Test public void everyChangedSettingIsNoticedByTheAutosave() {
+        var modules = new Modules();
+        var hud = new dev.vibe.fabric.screen.HudLayout(modules.client);
+        var store = new ClientSettings(temporary.getRoot().toPath(), hud);
+        assertEquals(store.stamp(modules), store.stamp(modules));
+        int changed = 0;
+        for (var module : modules.all) for (var option : module.options()) {
+            // Buttons are toggles that run something and switch back off.
+            if (!option.persistent() || option.label().startsWith("Open ") || option.label().startsWith("Reset ")) continue;
+            String before = option.stored();
+            int stamp = option.stamp();
+            if (option.multi()) option.set(option.value().isEmpty() ? option.choices().getFirst() : "");
+            else if (option.editableText()) option.set("changed");
+            else option.adjust(1);
+            if (option.stored().equals(before)) continue;
+            assertNotEquals(module.name() + " " + option.label(), stamp, option.stamp());
+            changed++;
+        }
+        assertTrue("Only " + changed + " settings changed", changed > 1000);
+
+        long saved = store.stamp(modules);
+        modules.pets.module.enabled().adjust(1);
+        assertNotEquals(saved, store.stamp(modules));
+        saved = store.stamp(modules);
+        var layout = hud.toJson();
+        var moved = layout.entrySet().stream().map(java.util.Map.Entry::getValue).filter(item -> item.getAsJsonObject().has("x"))
+                .findFirst().orElseThrow().getAsJsonObject();
+        moved.addProperty("x", moved.get("x").getAsInt() + 7);
+        hud.fromJson(layout);
+        assertNotEquals(saved, store.stamp(modules));
+    }
+
     @Test public void singlePetFromOldProfilesStaysSelected() throws Exception {
         var modules = new Modules();
         var store = new ClientSettings(temporary.getRoot().toPath(), new dev.vibe.fabric.screen.HudLayout(modules.client));

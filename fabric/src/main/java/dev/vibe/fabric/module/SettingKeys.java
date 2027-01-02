@@ -105,6 +105,9 @@ public final class SettingKeys {
         }
     }
 
+    /** Changes whenever a setting gets another key. */
+    public static int stamp() { return KEYS.hashCode(); }
+
     /** @param previous the last saved keys, whose entries stay while the extension with their setting is missing */
     public static JsonArray save(Module module, JsonElement previous) {
         var result = new JsonArray();

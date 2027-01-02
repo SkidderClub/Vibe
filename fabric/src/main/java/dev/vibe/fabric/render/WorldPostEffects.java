@@ -29,10 +29,10 @@ public final class WorldPostEffects {
     private static final VisualModules OPTIONS = VibeFabric.MODULES.visuals;
     private static final Identifier GRADE = Identifier.fromNamespaceAndPath("vibe", "world/grade");
     private static final BindGroupLayout PARAMS = BindGroupLayout.builder().withUniform("Grade", UniformType.UNIFORM_BUFFER).build();
-    private static final RenderPipeline PIPELINE = RenderPipeline.builder().withLocation(GRADE)
+    private static final RenderPipeline PIPELINE = PipelineWarmup.add(RenderPipeline.builder().withLocation(GRADE)
             .withVertexShader("core/screentriangle").withFragmentShader(GRADE)
             .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1).withBindGroupLayout(PARAMS)
-            .withColorTargetState(ColorTargetState.DEFAULT).withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
+            .withColorTargetState(ColorTargetState.DEFAULT).withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build());
     private TextureTarget input, history;
     private ClientLevel world;
     private long previousFrame;

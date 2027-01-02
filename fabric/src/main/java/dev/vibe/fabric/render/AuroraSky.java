@@ -16,12 +16,12 @@ import org.joml.Vector4f;
 /** Polar lights over the whole sky, drawn behind clouds and terrain in Minecraft's sky pass. */
 public final class AuroraSky {
     private static final Identifier SHADER = Identifier.fromNamespaceAndPath("vibe", "world/aurora");
-    private static final RenderPipeline PIPELINE = RenderPipeline.builder()
+    private static final RenderPipeline PIPELINE = PipelineWarmup.add(RenderPipeline.builder()
             .withLocation(SHADER).withVertexShader(SHADER).withFragmentShader(SHADER)
             .withBindGroupLayout(BindGroupLayouts.PROJECTION)
             .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
             .withColorTargetState(new ColorTargetState(BlendFunction.ADDITIVE))
-            .withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
+            .withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build());
     private static long previous = System.nanoTime();
     private static double clock;
 

@@ -87,12 +87,12 @@ public final class DepthFog {
 
     private static RenderPipeline pipeline(String name) {
         boolean depth = name.equals("depth");
-        return RenderPipeline.builder().withLocation(Identifier.fromNamespaceAndPath("vibe", "world/fog_" + name))
+        return PipelineWarmup.add(RenderPipeline.builder().withLocation(Identifier.fromNamespaceAndPath("vibe", "world/fog_" + name))
                 .withVertexShader("core/screentriangle").withFragmentShader(Identifier.fromNamespaceAndPath("vibe", "world/fog_" + name))
                 .withBindGroupLayout(name.equals("blur") ? BindGroupLayouts.SAMPLER0 : BindGroupLayouts.SAMPLER0_SAMPLER1_SAMPLER2)
                 .withBindGroupLayout(PARAMS)
                 .withColorTargetState(depth ? new ColorTargetState(BlendFunction.TRANSLUCENT) : ColorTargetState.DEFAULT)
-                .withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
+                .withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build());
     }
 
     public static boolean active() {

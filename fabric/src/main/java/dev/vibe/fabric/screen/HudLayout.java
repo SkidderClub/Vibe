@@ -235,6 +235,22 @@ public final class HudLayout {
 
     public List<Option> musicOverlayOptions() { return music.overlayOptions(); }
 
+    /** Changes with everything that toJson writes. */
+    public long stamp() {
+        long stamp = 1;
+        for (Option option : general.options) stamp = stamp * 31 + option.stamp();
+        for (Element element : elements) {
+            stamp = stamp * 31 + (element.enabled() ? 1 : 0);
+            for (Option option : List.of(element.generalSize, element.generalStyle, element.style, element.scale))
+                stamp = stamp * 31 + option.stamp();
+            stamp = (stamp * 31 + element.x) * 31 + element.y;
+            stamp = (stamp * 31 + (element.horizontal == null ? 0 : element.horizontal.ordinal() + 1)) * 31
+                    + (element.vertical == null ? 0 : element.vertical.ordinal() + 1);
+            for (Option option : options(element)) stamp = stamp * 31 + option.stamp();
+        }
+        return stamp;
+    }
+
     public JsonObject toJson(JsonObject previous) {
         var root = previous == null ? new JsonObject() : previous.deepCopy();
         var shared = new JsonObject();

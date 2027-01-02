@@ -137,6 +137,8 @@
     "ChunkAnimationMixin",
     "ChunkAnimationMixin$UploadTime",
     "ChunkShaderMixin",
+    "PipelineWarmupMixin",
+    "PipelineCacheMixin",
     "SodiumChunkMotionMixin",
     "SodiumChunkMotionMixin$Region",
     "GloveMixin",

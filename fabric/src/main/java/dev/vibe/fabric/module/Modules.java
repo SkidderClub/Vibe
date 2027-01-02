@@ -578,6 +578,18 @@ public final class Modules {
                 case null, default -> value;
             };
         }
+        /** Changes with the stored value. Cheap enough to compare every setting while playing. */
+        public int stamp() {
+            int current = switch (legacySetting) {
+                case dev.vibe.setting.JsonSetting s -> s.getValue().hashCode();
+                case RangeSetting s -> Double.hashCode(s.getMin()) * 31 + Double.hashCode(s.getMax());
+                case NumberSetting s -> Double.hashCode(s.getDouble());
+                case dev.vibe.setting.BooleanSetting s -> Boolean.hashCode(s.isEnabled());
+                case MultiSelectSetting s -> List.copyOf(s.getValue()).hashCode();
+                case null, default -> value().hashCode();
+            };
+            return missing == null ? current : current * 31 + missing.hashCode();
+        }
         public List<String> choices() { return legacyMode != null ? legacyMode.getModes() : multiple != null ? multiple.getOptions() : choices; }
         public boolean visible() { return (parent == null || parent.visible()) && visible.getAsBoolean(); }
         /** Visible and not folded away below a closed heading. Only menus care about that. */

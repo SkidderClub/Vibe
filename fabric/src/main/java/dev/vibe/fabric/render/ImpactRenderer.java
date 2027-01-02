@@ -37,11 +37,11 @@ final class ImpactRenderer {
 
     private static final RenderPipeline SPRITE = sprites(false), HALO = sprites(true);
     private static final Identifier GLOW_ID = Identifier.fromNamespaceAndPath("vibe", "world/hit_glow");
-    private static final RenderPipeline GLOW = RenderPipeline.builder().withLocation(GLOW_ID)
+    private static final RenderPipeline GLOW = PipelineWarmup.add(RenderPipeline.builder().withLocation(GLOW_ID)
             .withVertexShader("core/screentriangle").withFragmentShader(GLOW_ID)
             .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
             .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
-            .withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
+            .withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build());
     private static final dev.vibe.fabric.module.HitmarkerSettings S = VibeFabric.MODULES.visuals.hit;
     private TextureTarget scene, mask;
     private net.minecraft.client.renderer.texture.TextureResources lettering;
@@ -49,11 +49,11 @@ final class ImpactRenderer {
 
     private static RenderPipeline sprites(boolean additive) {
         var id = Identifier.fromNamespaceAndPath("vibe", "world/hit_sprite");
-        return RenderPipeline.builder().withLocation(additive ? Identifier.fromNamespaceAndPath("vibe", "world/hit_halo") : id)
+        return PipelineWarmup.add(RenderPipeline.builder().withLocation(additive ? Identifier.fromNamespaceAndPath("vibe", "world/hit_halo") : id)
                 .withVertexShader(id).withFragmentShader(id)
                 .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1).withBindGroupLayout(PARAMS)
                 .withColorTargetState(new ColorTargetState(additive ? BlendFunction.ADDITIVE : BlendFunction.TRANSLUCENT))
-                .withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
+                .withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build());
     }
 
     private static net.minecraft.client.renderer.texture.TextureResources atlas() {
@@ -124,10 +124,10 @@ final class ImpactRenderer {
     }
 
     static RenderPipeline pipeline(Identifier location, Identifier shader, ColorTargetState target) {
-        return RenderPipeline.builder().withLocation(location).withVertexShader(shader).withFragmentShader(shader)
+        return PipelineWarmup.add(RenderPipeline.builder().withLocation(location).withVertexShader(shader).withFragmentShader(shader)
                 .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1).withBindGroupLayout(PARAMS)
                 .withColorTargetState(target)
-                .withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
+                .withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build());
     }
 
     static TextureTarget target(TextureTarget old, RenderTarget main) {

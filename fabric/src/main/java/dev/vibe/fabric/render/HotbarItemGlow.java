@@ -20,12 +20,12 @@ import net.minecraft.world.item.ItemStack;
 /** Uses the selected item's rendered alpha, so the outline also follows custom models. */
 public final class HotbarItemGlow {
     private static final Identifier SHADER = Identifier.fromNamespaceAndPath("vibe", "menu/hotbar_nano");
-    private static final GuiPipeline PIPELINE = GuiPipeline.of(() -> RenderPipeline.builder()
+    private static final GuiPipeline PIPELINE = PipelineWarmup.add(GuiPipeline.of(() -> RenderPipeline.builder()
             .withLocation(SHADER).withVertexShader(SHADER).withFragmentShader(SHADER)
             .withBindGroupLayout(BindGroupLayouts.PROJECTION).withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
             .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
             .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
-            .withCull(false).withVertexBinding(0, DefaultVertexFormat.ENTITY).withPrimitiveTopology(PrimitiveTopology.QUADS).build());
+            .withCull(false).withVertexBinding(0, DefaultVertexFormat.ENTITY).withPrimitiveTopology(PrimitiveTopology.QUADS).build()));
     private static final ThreadLocal<Integer> TINT = new ThreadLocal<>();
     private static final int PAD = 5;
 

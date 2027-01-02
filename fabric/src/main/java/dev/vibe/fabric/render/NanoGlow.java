@@ -28,11 +28,11 @@ public final class NanoGlow {
             Identifier.fromNamespaceAndPath("vibe", "world/nano_stroke"),
             new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA));
     private static final Identifier BLIT = Identifier.fromNamespaceAndPath("vibe", "world/nano_composite");
-    private static final RenderPipeline COMPOSITE = RenderPipeline.builder().withLocation(BLIT)
+    private static final RenderPipeline COMPOSITE = PipelineWarmup.add(RenderPipeline.builder().withLocation(BLIT)
             .withVertexShader("core/screentriangle").withFragmentShader(BLIT)
             .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
             .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
-            .withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
+            .withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build());
     private static final int CAPACITY = 256;
     private static final Vec3[] CIRCLE = new Vec3[192];
     private static final List<Stroke> strokes = new ArrayList<>();

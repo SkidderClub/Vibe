@@ -44,12 +44,12 @@ public final class HeldGlow {
     private HeldGlow() { }
 
     private static RenderPipeline pipeline(String name, boolean composite, ColorTargetState blend) {
-        return RenderPipeline.builder().withLocation(Identifier.fromNamespaceAndPath("vibe", "world/" + name))
+        return PipelineWarmup.add(RenderPipeline.builder().withLocation(Identifier.fromNamespaceAndPath("vibe", "world/" + name))
                 .withVertexShader("core/screentriangle")
                 .withFragmentShader(Identifier.fromNamespaceAndPath("vibe", composite ? "world/held_glow" : "world/item_glow_blur"))
                 .withBindGroupLayout(composite ? BindGroupLayouts.SAMPLER0_SAMPLER1 : BindGroupLayouts.SAMPLER0)
                 .withBindGroupLayout(PARAMS).withColorTargetState(blend).withCull(false)
-                .withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
+                .withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build());
     }
 
     public static void draw(RenderTarget main, GpuTextureView handDepth, CameraRenderState camera) {

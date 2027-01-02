@@ -30,7 +30,7 @@ public final class ShaderManager {
     }
 
     private static GuiPipeline gui(String name, Identifier vertex, String fragment, String... defines) {
-        return CACHE.computeIfAbsent(name, key -> GuiPipeline.of(() -> {
+        return CACHE.computeIfAbsent(name, key -> PipelineWarmup.add(GuiPipeline.of(() -> {
             var builder = RenderPipeline.builder()
                     .withLocation(id(key))
                     .withVertexShader(vertex)
@@ -47,7 +47,7 @@ public final class ShaderManager {
                     .withPrimitiveTopology(PrimitiveTopology.QUADS);
             for (String define : defines) builder.withShaderDefine(define);
             return builder.build();
-        }));
+        })));
     }
 
     private static Identifier id(String path) { return Identifier.fromNamespaceAndPath("vibe", path); }

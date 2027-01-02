@@ -45,6 +45,7 @@ dependencies {
         runtimeOnly modCoord
         include modCoord
     }
+    compileOnly bundledOptimizationMods[0] // PipelineWarmup prepares Sodium's terrain pipelines.
     runtimeOnly 'maven.modrinth:YL57xq9U:ZPKMScvh' // Iris 1.12.4, built for Sodium 0.9.4
     // Simple Voice Chat 2.6.28 for 26.4. Its licence forbids bundling, so it is only downloaded.
     // The launcher pins the same file in FabricRuntime.

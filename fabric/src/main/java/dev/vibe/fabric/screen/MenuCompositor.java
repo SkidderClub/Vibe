@@ -17,6 +17,7 @@ import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.vibe.fabric.mixin.GuiBlitAccess;
+import dev.vibe.fabric.render.PipelineWarmup;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
@@ -383,9 +384,9 @@ public final class MenuCompositor {
     private static Identifier id(String path) { return Identifier.fromNamespaceAndPath("vibe", path); }
 
     private static RenderPipeline pass(String name, BindGroupLayout textures, ColorTargetState blend) {
-        return RenderPipeline.builder().withLocation(id(name)).withVertexShader("core/screentriangle")
+        return PipelineWarmup.add(RenderPipeline.builder().withLocation(id(name)).withVertexShader("core/screentriangle")
                 .withFragmentShader(id(name)).withBindGroupLayout(textures).withBindGroupLayout(PARAMS)
-                .withColorTargetState(blend).withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
+                .withColorTargetState(blend).withCull(false).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build());
     }
 
     private static GuiPipeline marker(Identifier name) {
