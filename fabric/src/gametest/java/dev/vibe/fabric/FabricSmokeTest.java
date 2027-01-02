@@ -202,6 +202,10 @@ final class FabricSmokeTest {
             dev.vibe.fabric.module.FreecamSmoke.verify(context);
             return;
         }
+        if (Boolean.getBoolean("vibe.borderSmoke")) {
+            dev.vibe.fabric.module.BorderSmoke.verify(context);
+            return;
+        }
         if (Boolean.getBoolean("vibe.lowFireSmoke")) {
             dev.vibe.fabric.module.LowFireSmoke.verify(context);
             return;

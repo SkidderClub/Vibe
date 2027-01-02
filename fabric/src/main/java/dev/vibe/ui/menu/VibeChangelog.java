@@ -3,6 +3,9 @@ package dev.vibe.ui.menu;
 /** Static release notes used by the expandable main-menu changelog. */
 public final class VibeChangelog {
     private static final Entry[] ENTRIES = {
+            new Entry("02.01.2027", new String[] {
+                    "+ Border in QOL marks where you walked up to the world border and flies you up with a hotkey"
+            }),
             new Entry("01.01.2027", new String[] {
                     "+ Custom rotations in Killaura: aim point, curves, mouse, tracking, overshoot and hand",
                     "+ Graphs in the settings that you can drag, with a live preview of the rotation",

@@ -78,7 +78,7 @@ public final class ClientModules {
     // QOL
     public final Option qolFeatures = Option.multi("Features",
             List.of("Hide Black Background", "AntiInvisibility", "RealRewoundPlayers", "Visible Barriers",
-                    "AntiCrash", "Portal Screens", "Drop Confirm"),
+                    "AntiCrash", "Portal Screens", "Drop Confirm", BorderClimb.FEATURE),
             List.of("Hide Black Background", "AntiCrash"));
     public final Option qolViews = Option.multi("RealRewoundPlayers Views", List.of("ESP", "Tab"), List.of("ESP", "Tab"))
             .when(() -> qolFeatures.selected("RealRewoundPlayers"));
@@ -89,8 +89,10 @@ public final class ClientModules {
             List.of("Inventory", "ESC", "Other Vanilla GUIs")).when(() -> qolFeatures.selected("Hide Black Background"));
     public final Option qolInvisibleAlpha = Option.number("Invisible Alpha", 125, 0, 255, 1)
             .when(() -> qolFeatures.selected("AntiInvisibility"));
+    public final BorderClimb border = new BorderClimb(this, qolFeatures);
     public final Module qol = Modules.toggle("QOL", "Client",
-            "Client-side quality-of-life presentation", false, qolFeatures, qolViews, qolModes, qolGuiTargets, qolInvisibleAlpha);
+            "Client-side quality-of-life presentation", false, qolFeatures, qolViews, qolModes, qolGuiTargets, qolInvisibleAlpha,
+            border.hotkey, border.color);
     public final DropConfirmation dropConfirmation = new DropConfirmation();
 
     // Shop Saver
@@ -194,6 +196,7 @@ public final class ClientModules {
 
     public void tick(Minecraft client) {
         dropConfirmation.tick(client);
+        border.tick(client);
         chatterPhase.tick(System.nanoTime() / 1_000_000);
         if (chatterWorld != client.level || chatterPlayer != client.player) {
             chatterWorld = client.level;

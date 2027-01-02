@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 2 January 2027
+
+#### New
+
+- Border in QOL marks the block where you came within one block of the world border, in a color you choose. Press Border Hotkey there to fly up until the server sets your position. Pressing it again also stops.
+
 ### 1 January 2027
 
 #### New

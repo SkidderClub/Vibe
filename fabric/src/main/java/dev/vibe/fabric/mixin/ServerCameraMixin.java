@@ -60,6 +60,7 @@ abstract class ServerCameraMixin {
             VibeFabric.MODULES.movement.phase.onServerCorrection();
             VibeFabric.MODULES.movement.step.correction();
             VibeFabric.MODULES.world.scaffoldAndBlockIn.onCorrection();
+            VibeFabric.MODULES.client.border.correction();
             VibeFabric.MODULES.client.observePositionCorrection(client, packet);
         }
         vibe$keepCamera(() -> vanilla.call(packet));

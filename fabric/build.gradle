@@ -467,6 +467,9 @@ if (project.hasProperty('jumpLeagueSmoke')) {
 if (project.hasProperty('freecamSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.freecamSmoke=true') }
 }
+if (project.hasProperty('borderSmoke')) {
+    tasks.named('runClientGameTest') { jvmArgs('-Dvibe.borderSmoke=true') }
+}
 if (project.hasProperty('lowFireSmoke')) {
     tasks.named('runClientGameTest') { jvmArgs('-Dvibe.lowFireSmoke=true') }
 }

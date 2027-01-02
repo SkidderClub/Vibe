@@ -371,6 +371,7 @@ public final class VibeFabric implements ClientModInitializer {
                 MODULES.world.render();
                 MODULES.hypixel.renderWorld();
                 MODULES.targets.render();
+                MODULES.client.border.render();
             }
             EXTENSIONS.renderWorld(context);
         });
